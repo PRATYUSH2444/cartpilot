@@ -19,6 +19,46 @@ export interface SystemAlertDetails {
   context?: Record<string, any>;
 }
 
+export interface InvoiceEmailDetails {
+  orderNumber: string;
+  itemsCount: number;
+  formattedTotal: string;
+  deliveryStreet: string;
+  deliveryCity: string;
+  deliveryPincode: string;
+  deliveredAt?: string;
+}
+
+export interface PaymentFailureDetails {
+  orderNumber?: string;
+  amountRupees: number;
+  reason: string;
+}
+
+export interface SettlementEmailDetails {
+  settlementId: string;
+  period: string;
+  ordersCount: number;
+  grossRupees: number;
+  netRupees: number;
+  payoutAccountMasked: string;
+}
+
+export interface PickupSummaryDetails {
+  batchId: string;
+  readyOrdersCount: number;
+  slotWindow: string;
+}
+
+export interface MerchantAlertDetails {
+  merchantId: string;
+  storeName: string;
+  ownerEmail: string;
+  phone: string;
+  fssaiNumber: string;
+  city: string;
+}
+
 export interface IEmailAdapter {
   sendPasswordResetEmail(email: string, resetToken: string): Promise<boolean>;
   sendStaffInvitationEmail(
@@ -34,9 +74,16 @@ export interface IEmailAdapter {
     reason?: string
   ): Promise<boolean>;
   sendEmailVerification(email: string, token: string): Promise<boolean>;
+  sendWelcomeEmail(email: string, name: string): Promise<boolean>;
   sendOrderConfirmationEmail(email: string, details: OrderEmailDetails): Promise<boolean>;
+  sendOrderDeliveredInvoiceEmail(email: string, details: InvoiceEmailDetails): Promise<boolean>;
+  sendPaymentFailureEmail(email: string, details: PaymentFailureDetails): Promise<boolean>;
   sendLowBalanceAlertEmail(email: string, balanceRupees: number): Promise<boolean>;
   sendRefundConfirmationEmail(email: string, orderNumber: string, refundRupees: number): Promise<boolean>;
+  sendMerchantWelcomeEmail(email: string, storeName: string): Promise<boolean>;
+  sendMerchantSettlementEmail(email: string, storeName: string, details: SettlementEmailDetails): Promise<boolean>;
+  sendMerchantPickupSummaryEmail(email: string, storeName: string, details: PickupSummaryDetails): Promise<boolean>;
+  sendAdminNewMerchantAlertEmail(details: MerchantAlertDetails): Promise<boolean>;
   sendSystemAlertEmail(details: SystemAlertDetails): Promise<boolean>;
 }
 
@@ -289,6 +336,201 @@ export class ResendEmailAdapter implements IEmailAdapter {
     `;
     return this.dispatchEmail(email, `Refund Credited: ₹${refundRupees.toFixed(2)} for #${orderNumber}`, html);
   }
+
+  async sendWelcomeEmail(email: string, name: string): Promise<boolean> {
+    const shopperUrl = `${env.isProduction ? 'https://cartpilot.app' : 'http://localhost:5173'}/shopper`;
+    const html = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 32px 24px; border: 1px solid #e5e7eb; border-radius: 16px; background-color: #ffffff; color: #1f2937;">
+        <div style="text-align: center; margin-bottom: 24px;">
+          <h1 style="color: #059669; font-size: 26px; font-weight: 800; margin: 0; letter-spacing: -0.5px;">CartPilot</h1>
+          <p style="color: #6b7280; font-size: 13px; font-weight: 500; margin: 4px 0 0 0;">100% Certified Vegetarian Produce & Agentic Commerce</p>
+        </div>
+        <h2 style="color: #111827; font-size: 20px; font-weight: 700; margin-bottom: 12px;">Welcome to CartPilot, ${name}!</h2>
+        <p style="font-size: 15px; color: #4b5563; line-height: 1.6; margin: 0 0 16px 0;">
+          Your account is active. Experience fresh farm harvest delivered to your doorstep in guaranteed morning slots (6 AM – 10 AM) with zero compromise on purity.
+        </p>
+        <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 16px; margin: 20px 0;">
+          <p style="margin: 0 0 8px 0; font-size: 14px; font-weight: 700; color: #166534;">Here is what makes your shopping seamless:</p>
+          <ul style="margin: 0; padding-left: 20px; font-size: 13px; color: #15803d; line-height: 1.6;">
+            <li>1-Tap CartPilot Wallet with instant refunds and zero gateway failures</li>
+            <li>Autonomous Spending Guard to prevent budget overruns</li>
+            <li>Dedicated dark stores with zero cross-contamination</li>
+          </ul>
+        </div>
+        <div style="text-align: center; margin: 24px 0 16px 0;">
+          <a href="${shopperUrl}" style="background-color: #059669; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 14px; display: inline-block;">
+            Explore Fresh Harvest
+          </a>
+        </div>
+        <hr style="border: 0; border-top: 1px solid #e5e7eb; margin: 24px 0 12px 0;" />
+        <p style="font-size: 11px; color: #9ca3af; text-align: center; margin: 0;">Need assistance? We're here for you at support@cartpilot.app</p>
+      </div>
+    `;
+    return this.dispatchEmail(email, 'Welcome to CartPilot! Fresh harvest delivered to your doorstep 🌱', html);
+  }
+
+  async sendOrderDeliveredInvoiceEmail(email: string, details: InvoiceEmailDetails): Promise<boolean> {
+    const ordersUrl = `${env.isProduction ? 'https://cartpilot.app' : 'http://localhost:5173'}/shopper`;
+    const html = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px; background-color: #ffffff;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px;">
+          <h2 style="color: #059669; margin: 0; font-size: 20px;">Order Delivered! ✨</h2>
+          <span style="font-family: monospace; font-size: 13px; background: #ecfdf5; color: #059669; padding: 4px 8px; border-radius: 6px; font-weight: 700;">#${details.orderNumber}</span>
+        </div>
+        <p style="font-size: 15px; color: #374151; line-height: 1.5;">
+          Your order #${details.orderNumber} has been safely delivered to your doorstep. We hope you enjoy the harvest!
+        </p>
+        <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; margin: 20px 0;">
+          <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+            <span style="color: #6b7280; font-size: 14px;">Items Delivered:</span>
+            <span style="font-weight: 600; font-size: 14px;">${details.itemsCount}</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+            <span style="color: #6b7280; font-size: 14px;">Total Paid:</span>
+            <span style="font-weight: 700; font-size: 16px; color: #059669;">${details.formattedTotal}</span>
+          </div>
+          <div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid #e5e7eb;">
+            <span style="color: #6b7280; font-size: 13px;">Delivered To:</span>
+            <p style="font-size: 13px; color: #374151; margin: 4px 0 0 0;">${details.deliveryStreet}, ${details.deliveryCity} - ${details.deliveryPincode}</p>
+          </div>
+        </div>
+        <p style="margin: 20px 0;">
+          <a href="${ordersUrl}" style="background-color: #059669; color: white; padding: 10px 20px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 13px; display: inline-block;">View Order in CartPilot</a>
+        </p>
+        <hr style="border: 0; border-top: 1px solid #e5e7eb; margin: 24px 0 12px 0;" />
+        <p style="font-size: 11px; color: #9ca3af;">Official Delivery Confirmation & Invoice Receipt. Questions? support@cartpilot.app</p>
+      </div>
+    `;
+    return this.dispatchEmail(email, `Delivered: Your CartPilot Order #${details.orderNumber} Receipt`, html);
+  }
+
+  async sendPaymentFailureEmail(email: string, details: PaymentFailureDetails): Promise<boolean> {
+    const cartUrl = `${env.isProduction ? 'https://cartpilot.app' : 'http://localhost:5173'}/shopper`;
+    const html = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #fed7aa; border-radius: 12px; background-color: #ffffff;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px;">
+          <h2 style="color: #c2410c; margin: 0; font-size: 20px;">Payment Processing Notice</h2>
+          ${details.orderNumber ? `<span style="font-family: monospace; font-size: 13px; background: #fff7ed; color: #c2410c; padding: 4px 8px; border-radius: 6px; font-weight: 700;">#${details.orderNumber}</span>` : ''}
+        </div>
+        <p style="font-size: 15px; color: #374151; line-height: 1.5;">
+          We were unable to complete the payment of <strong>₹${details.amountRupees.toFixed(2)}</strong> for your cart items.
+        </p>
+        <div style="background: #fff7ed; border: 1px solid #fed7aa; border-radius: 8px; padding: 16px; margin: 20px 0;">
+          <p style="margin: 0; font-size: 14px; color: #9a3412;">${details.reason}</p>
+          <p style="margin: 8px 0 0 0; font-size: 13px; color: #7c2d12;">
+            Your cart items have been preserved. No amount was debited from your account.
+          </p>
+        </div>
+        <p style="margin: 24px 0;">
+          <a href="${cartUrl}" style="background-color: #059669; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600; display: inline-block;">Retry Payment / Open Cart</a>
+        </p>
+        <hr style="border: 0; border-top: 1px solid #e5e7eb; margin: 24px 0 12px 0;" />
+        <p style="font-size: 11px; color: #9ca3af;">CartPilot Agentic Commerce — Need help? Contact support@cartpilot.app</p>
+      </div>
+    `;
+    return this.dispatchEmail(email, `Payment Notice: Action required for CartPilot Order`, html);
+  }
+
+  async sendMerchantWelcomeEmail(email: string, storeName: string): Promise<boolean> {
+    const merchantPortalUrl = `${env.isProduction ? 'https://cartpilot.app' : 'http://localhost:5173'}/merchant`;
+    const html = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px; background-color: #ffffff;">
+        <h2 style="color: #059669; margin: 0 0 16px 0; font-size: 20px;">Welcome to CartPilot Partner Network!</h2>
+        <p style="font-size: 15px; color: #374151; line-height: 1.5;">
+          Thank you for registering <strong>${storeName}</strong> as a merchant partner on CartPilot.
+        </p>
+        <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 16px; margin: 20px 0;">
+          <p style="margin: 0; font-size: 14px; color: #166534; font-weight: 600;">Application Status: Pending Quality Review</p>
+          <p style="margin: 6px 0 0 0; font-size: 13px; color: #15803d; line-height: 1.5;">
+            Our catalog & compliance team reviews all partner applications within 24 hours to ensure 100% pure vegetarian dark-store standards. You will receive an email notice as soon as your store is approved.
+          </p>
+        </div>
+        <p style="margin: 20px 0;">
+          <a href="${merchantPortalUrl}" style="background-color: #059669; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600; display: inline-block;">Open Merchant Workspace</a>
+        </p>
+        <hr style="border: 0; border-top: 1px solid #e5e7eb; margin: 24px 0 12px 0;" />
+        <p style="font-size: 11px; color: #9ca3af;">CartPilot Merchant Network Desk — support@cartpilot.app</p>
+      </div>
+    `;
+    return this.dispatchEmail(email, `Application Received: ${storeName} on CartPilot`, html);
+  }
+
+  async sendMerchantSettlementEmail(email: string, storeName: string, details: SettlementEmailDetails): Promise<boolean> {
+    const html = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px; background-color: #ffffff;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px;">
+          <h2 style="color: #059669; margin: 0; font-size: 20px;">Merchant Settlement Initiated</h2>
+          <span style="font-family: monospace; font-size: 13px; background: #ecfdf5; color: #059669; padding: 4px 8px; border-radius: 6px; font-weight: 700;">#${details.settlementId}</span>
+        </div>
+        <p style="font-size: 15px; color: #374151; line-height: 1.5;">
+          A payout of <strong>₹${details.netRupees.toFixed(2)}</strong> has been initiated for <strong>${storeName}</strong>.
+        </p>
+        <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; margin: 20px 0;">
+          <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+            <span style="color: #6b7280; font-size: 14px;">Payout Period:</span>
+            <span style="font-weight: 600; font-size: 14px;">${details.period}</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+            <span style="color: #6b7280; font-size: 14px;">Orders Fulfilled:</span>
+            <span style="font-weight: 600; font-size: 14px;">${details.ordersCount}</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+            <span style="color: #6b7280; font-size: 14px;">Gross Revenue:</span>
+            <span style="font-weight: 600; font-size: 14px;">₹${details.grossRupees.toFixed(2)}</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; padding-top: 8px; border-top: 1px solid #e5e7eb;">
+            <span style="color: #111827; font-weight: 700; font-size: 15px;">Net Transferred:</span>
+            <span style="font-weight: 800; font-size: 16px; color: #059669;">₹${details.netRupees.toFixed(2)}</span>
+          </div>
+          <p style="margin: 12px 0 0 0; font-size: 12px; color: #6b7280;">Transferred to account ending in ${details.payoutAccountMasked}</p>
+        </div>
+        <hr style="border: 0; border-top: 1px solid #e5e7eb; margin: 24px 0 12px 0;" />
+        <p style="font-size: 11px; color: #9ca3af;">CartPilot Financial Operations — support@cartpilot.app</p>
+      </div>
+    `;
+    return this.dispatchEmail(email, `Settlement Initiated: ₹${details.netRupees.toFixed(2)} for ${storeName}`, html);
+  }
+
+  async sendMerchantPickupSummaryEmail(email: string, storeName: string, details: PickupSummaryDetails): Promise<boolean> {
+    const html = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px; background-color: #ffffff;">
+        <h2 style="color: #059669; margin: 0 0 16px 0; font-size: 20px;">Batch Pickup Manifest Ready</h2>
+        <p style="font-size: 15px; color: #374151; line-height: 1.5;">
+          Hello ${storeName}, our fleet has scheduled a batch collection for <strong>${details.readyOrdersCount} orders</strong> during window <strong>${details.slotWindow}</strong>.
+        </p>
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 20px 0;">
+          <p style="margin: 0; font-size: 14px; font-weight: 600; color: #334155;">Batch ID: #${details.batchId}</p>
+          <p style="margin: 6px 0 0 0; font-size: 13px; color: #64748b;">Please keep the sealed bags staged in the pickup bay with CartPilot order labels attached.</p>
+        </div>
+        <hr style="border: 0; border-top: 1px solid #e5e7eb; margin: 24px 0 12px 0;" />
+        <p style="font-size: 11px; color: #9ca3af;">CartPilot Dispatch & Logistics — support@cartpilot.app</p>
+      </div>
+    `;
+    return this.dispatchEmail(email, `Pickup Manifest: ${details.readyOrdersCount} orders scheduled for ${details.slotWindow}`, html);
+  }
+
+  async sendAdminNewMerchantAlertEmail(details: MerchantAlertDetails): Promise<boolean> {
+    const adminToEmail = env.SUPPORT_TO_EMAIL || 'praka.extra28@gmail.com';
+    const adminUrl = `${env.isProduction ? 'https://cartpilot.app' : 'http://localhost:5173'}/admin`;
+    const html = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #cbd5e1; border-radius: 12px; background-color: #ffffff;">
+        <h2 style="color: #059669; margin: 0 0 16px 0; font-size: 18px;">🏪 New Merchant Application Submitted</h2>
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 16px 0;">
+          <div style="margin-bottom: 8px;"><strong>Store Name:</strong> ${details.storeName}</div>
+          <div style="margin-bottom: 8px;"><strong>Owner Email:</strong> ${details.ownerEmail}</div>
+          <div style="margin-bottom: 8px;"><strong>Phone:</strong> ${details.phone}</div>
+          <div style="margin-bottom: 8px;"><strong>City:</strong> ${details.city}</div>
+          <div><strong>FSSAI Number:</strong> ${details.fssaiNumber || 'Pending'}</div>
+        </div>
+        <p style="margin: 20px 0;">
+          <a href="${adminUrl}" style="background-color: #059669; color: white; padding: 10px 20px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 13px; display: inline-block;">Review in Admin Panel</a>
+        </p>
+        <hr style="border: 0; border-top: 1px solid #e5e7eb; margin: 20px 0 12px 0;" />
+        <p style="font-size: 11px; color: #9ca3af;">Sent to Admin: ${adminToEmail}</p>
+      </div>
+    `;
+    return this.dispatchEmail(adminToEmail, `[CartPilot Admin] New Merchant Application: ${details.storeName}`, html);
+  }
 }
 
 export class ConsoleEmailAdapter implements IEmailAdapter {
@@ -331,8 +573,23 @@ export class ConsoleEmailAdapter implements IEmailAdapter {
     return true;
   }
 
+  async sendWelcomeEmail(email: string, name: string): Promise<boolean> {
+    logger.info({ to: email, name }, '📧 [Console Email] Welcome email dispatch');
+    return true;
+  }
+
   async sendOrderConfirmationEmail(email: string, details: OrderEmailDetails): Promise<boolean> {
     logger.info({ to: email, details }, '📧 [Console Email] Order confirmation dispatch');
+    return true;
+  }
+
+  async sendOrderDeliveredInvoiceEmail(email: string, details: InvoiceEmailDetails): Promise<boolean> {
+    logger.info({ to: email, details }, '📧 [Console Email] Order delivered invoice dispatch');
+    return true;
+  }
+
+  async sendPaymentFailureEmail(email: string, details: PaymentFailureDetails): Promise<boolean> {
+    logger.info({ to: email, details }, '📧 [Console Email] Payment failure alert dispatch');
     return true;
   }
 
@@ -343,6 +600,27 @@ export class ConsoleEmailAdapter implements IEmailAdapter {
 
   async sendRefundConfirmationEmail(email: string, orderNumber: string, refundRupees: number): Promise<boolean> {
     logger.info({ to: email, orderNumber, refundRupees }, '📧 [Console Email] Refund confirmation dispatch');
+    return true;
+  }
+
+  async sendMerchantWelcomeEmail(email: string, storeName: string): Promise<boolean> {
+    logger.info({ to: email, storeName }, '📧 [Console Email] Merchant welcome dispatch');
+    return true;
+  }
+
+  async sendMerchantSettlementEmail(email: string, storeName: string, details: SettlementEmailDetails): Promise<boolean> {
+    logger.info({ to: email, storeName, details }, '📧 [Console Email] Merchant settlement dispatch');
+    return true;
+  }
+
+  async sendMerchantPickupSummaryEmail(email: string, storeName: string, details: PickupSummaryDetails): Promise<boolean> {
+    logger.info({ to: email, storeName, details }, '📧 [Console Email] Merchant pickup summary dispatch');
+    return true;
+  }
+
+  async sendAdminNewMerchantAlertEmail(details: MerchantAlertDetails): Promise<boolean> {
+    const adminToEmail = env.SUPPORT_TO_EMAIL || 'praka.extra28@gmail.com';
+    logger.info({ to: adminToEmail, details }, '📧 [Console Email] Admin new merchant alert dispatch');
     return true;
   }
 }
@@ -375,8 +653,15 @@ export const emailAdapter: IEmailAdapter = {
   sendMerchantStatusEmail: (email, storeName, status, reason) =>
     EmailService.getAdapter().sendMerchantStatusEmail(email, storeName, status, reason),
   sendEmailVerification: (email, token) => EmailService.getAdapter().sendEmailVerification(email, token),
+  sendWelcomeEmail: (email, name) => EmailService.getAdapter().sendWelcomeEmail(email, name),
   sendOrderConfirmationEmail: (email, details) => EmailService.getAdapter().sendOrderConfirmationEmail(email, details),
+  sendOrderDeliveredInvoiceEmail: (email, details) => EmailService.getAdapter().sendOrderDeliveredInvoiceEmail(email, details),
+  sendPaymentFailureEmail: (email, details) => EmailService.getAdapter().sendPaymentFailureEmail(email, details),
   sendLowBalanceAlertEmail: (email, balanceRupees) => EmailService.getAdapter().sendLowBalanceAlertEmail(email, balanceRupees),
   sendRefundConfirmationEmail: (email, orderNumber, refundRupees) => EmailService.getAdapter().sendRefundConfirmationEmail(email, orderNumber, refundRupees),
+  sendMerchantWelcomeEmail: (email, storeName) => EmailService.getAdapter().sendMerchantWelcomeEmail(email, storeName),
+  sendMerchantSettlementEmail: (email, storeName, details) => EmailService.getAdapter().sendMerchantSettlementEmail(email, storeName, details),
+  sendMerchantPickupSummaryEmail: (email, storeName, details) => EmailService.getAdapter().sendMerchantPickupSummaryEmail(email, storeName, details),
+  sendAdminNewMerchantAlertEmail: (details) => EmailService.getAdapter().sendAdminNewMerchantAlertEmail(details),
   sendSystemAlertEmail: (details) => EmailService.getAdapter().sendSystemAlertEmail(details),
 };

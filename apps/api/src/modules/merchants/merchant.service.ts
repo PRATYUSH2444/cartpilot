@@ -11,6 +11,7 @@ import { SessionModel } from '../auth/session.model.js';
 import { AuthService, AuthResult, ClientContext } from '../auth/auth.service.js';
 import { auditService } from '../audit/audit.service.js';
 import { emailAdapter } from '../../integrations/email/email-adapter.js';
+import { notificationService } from '../notifications/notification.service.js';
 import { validatePasswordStrength } from '../../common/utils/password-validator.js';
 import {
   NotFoundError,
@@ -437,6 +438,17 @@ export class MerchantService {
       },
     });
 
+    // Dispatch merchant welcome + admin alert
+    void notificationService.dispatchMerchantApplicationReceived({
+      merchantId: merchant._id.toString(),
+      userId: user._id.toString(),
+      storeName: merchant.businessName,
+      ownerEmail: merchant.contactEmail,
+      phone: merchant.contactPhone,
+      fssaiNumber: merchant.fssaiLicenseNumber || '',
+      city: merchant.address?.city || '',
+    });
+
     return {
       user: {
         id: user._id.toString(),
@@ -489,13 +501,15 @@ export class MerchantService {
     merchant.status = targetStatus;
     await merchant.save();
 
-    // Dispatch status notification email
-    await emailAdapter.sendMerchantStatusEmail(
-      merchant.contactEmail,
-      merchant.businessName,
-      targetStatus,
-      reason
-    );
+    // Dispatch status notification email & in-app update
+    void notificationService.dispatchMerchantStatusChanged({
+      merchantId: merchant._id.toString(),
+      userId: merchant.ownerId?.toString() || '',
+      email: merchant.contactEmail,
+      storeName: merchant.businessName,
+      status: targetStatus as any,
+      reason,
+    });
 
     await auditService.recordEvent({
       eventType: 'MERCHANT_STATUS_UPDATED',

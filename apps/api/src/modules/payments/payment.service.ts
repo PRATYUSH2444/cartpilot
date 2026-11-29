@@ -6,7 +6,8 @@ import { OrderModel, IOrder } from '../orders/order.model.js';
 import { UserModel } from '../users/user.model.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { CartModel } from '../cart/cart.model.js';
-import { EmailService } from '../../integrations/email/email-adapter.js';
+import { EmailService, emailAdapter } from '../../integrations/email/email-adapter.js';
+import { notificationService } from '../notifications/notification.service.js';
 import { env } from '../../config/env.config.js';
 import { AppError, NotFoundError, BadRequestError } from '../../common/errors/app-error.js';
 import { logger } from '../../common/logging/logger.js';
@@ -177,6 +178,22 @@ export class PaymentService {
       order.status = 'FAILED';
       await order.save();
 
+      // Asynchronously dispatch payment failure notice
+      void (async () => {
+        try {
+          const user = await UserModel.findById(order.userId);
+          if (user?.email && !user.email.endsWith('.local')) {
+            await emailAdapter.sendPaymentFailureEmail(user.email, {
+              orderNumber: order.orderNumber,
+              amountRupees: payment.amountPaise / 100,
+              reason: 'Payment signature could not be verified by the gateway.',
+            });
+          }
+        } catch (err) {
+          logger.warn({ err, orderId }, 'Payment failure email dispatch skipped');
+        }
+      })();
+
       await auditService.recordEvent({
         eventType: 'PAYMENT_FAILED',
         actorId: userId,
@@ -219,24 +236,26 @@ export class PaymentService {
       );
       order.walletAmountPaidPaise = order.pricingSnapshot.totalPaise;
 
-      // Discretionary low-balance check (< ₹100) after order debit
+      // Discretionary low-balance check (< ₹100) after order debit with 7-day cooldown
       if (walletTxn && typeof walletTxn.balanceAfterPaise === 'number' && walletTxn.balanceAfterPaise < 10000) {
         void (async () => {
           try {
             const user = await UserModel.findById(order.userId);
-            if (
+            const cleanEmail =
               user?.email &&
               !user.email.endsWith('@cartpilot.local') &&
               !user.email.endsWith('@phone.cartpilot.com') &&
               !user.email.endsWith('.local')
-            ) {
-              await EmailService.getAdapter().sendLowBalanceAlertEmail(
-                user.email,
-                walletTxn.balanceAfterPaise / 100
-              );
-            }
+                ? user.email
+                : undefined;
+
+            await notificationService.dispatchLowBalanceAlert({
+              userId: order.userId.toString(),
+              email: cleanEmail,
+              balanceRupees: walletTxn.balanceAfterPaise / 100,
+            });
           } catch (err) {
-            logger.warn({ err, userId: order.userId }, 'Discretionary low-balance email notice skipped');
+            logger.warn({ err, userId: order.userId }, 'Low-balance notification dispatch skipped');
           }
         })();
       }
@@ -296,23 +315,31 @@ export class PaymentService {
       'Payment verified successfully; order confirmed'
     );
 
-    // Asynchronously dispatch real order confirmation email via configured adapter
+    // Asynchronously dispatch real order confirmation notification & email via configured adapter
     void (async () => {
       try {
         const user = await UserModel.findById(order.userId);
-        if (user?.email) {
-          await EmailService.getAdapter().sendOrderConfirmationEmail(user.email, {
-            orderNumber: order.orderNumber,
-            totalPaise: order.pricingSnapshot.totalPaise,
-            formattedTotal: `₹${(order.pricingSnapshot.totalPaise / 100).toFixed(2)}`,
-            itemsCount: order.items.reduce((acc: number, i) => acc + i.quantity, 0),
-            deliveryStreet: order.shippingAddressSnapshot.street,
-            deliveryCity: order.shippingAddressSnapshot.city,
-            deliveryPincode: order.shippingAddressSnapshot.postalCode,
-          });
-        }
+        const cleanEmail =
+          user?.email &&
+          !user.email.endsWith('@cartpilot.local') &&
+          !user.email.endsWith('@phone.cartpilot.com') &&
+          !user.email.endsWith('.local')
+            ? user.email
+            : undefined;
+
+        await notificationService.dispatchOrderConfirmed({
+          orderNumber: order.orderNumber,
+          userId: order.userId.toString(),
+          email: cleanEmail,
+          totalPaise: order.pricingSnapshot.totalPaise,
+          formattedTotal: `₹${(order.pricingSnapshot.totalPaise / 100).toFixed(2)}`,
+          itemsCount: order.items.reduce((acc: number, i) => acc + i.quantity, 0),
+          deliveryStreet: order.shippingAddressSnapshot.street,
+          deliveryCity: order.shippingAddressSnapshot.city,
+          deliveryPincode: order.shippingAddressSnapshot.postalCode,
+        });
       } catch (err) {
-        logger.error({ err, orderId: order._id }, 'Failed to send order confirmation email');
+        logger.error({ err, orderId: order._id }, 'Failed to dispatch order confirmation notification');
       }
     })();
 
@@ -390,6 +417,33 @@ export class PaymentService {
             if (order.reservationId) {
               await InventoryService.consumeReservation(order.reservationId);
             }
+
+            void (async () => {
+              try {
+                const user = await UserModel.findById(order.userId);
+                const cleanEmail =
+                  user?.email &&
+                  !user.email.endsWith('@cartpilot.local') &&
+                  !user.email.endsWith('@phone.cartpilot.com') &&
+                  !user.email.endsWith('.local')
+                    ? user.email
+                    : undefined;
+
+                await notificationService.dispatchOrderConfirmed({
+                  orderNumber: order.orderNumber,
+                  userId: order.userId.toString(),
+                  email: cleanEmail,
+                  totalPaise: order.pricingSnapshot.totalPaise,
+                  formattedTotal: `₹${(order.pricingSnapshot.totalPaise / 100).toFixed(2)}`,
+                  itemsCount: order.items.reduce((acc: number, i) => acc + i.quantity, 0),
+                  deliveryStreet: order.shippingAddressSnapshot.street,
+                  deliveryCity: order.shippingAddressSnapshot.city,
+                  deliveryPincode: order.shippingAddressSnapshot.postalCode,
+                });
+              } catch (err) {
+                logger.warn({ err, orderId: order._id }, 'Webhook order confirmation dispatch skipped');
+              }
+            })();
           }
         }
       }

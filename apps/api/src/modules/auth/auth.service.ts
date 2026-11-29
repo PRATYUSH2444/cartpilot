@@ -10,6 +10,7 @@ import { SessionModel, ISession } from './session.model.js';
 import { OtpVerificationModel } from './otp.model.js';
 import { auditService } from '../audit/audit.service.js';
 import { emailAdapter } from '../../integrations/email/email-adapter.js';
+import { notificationService } from '../notifications/notification.service.js';
 import { parseDeviceInfo } from '../../common/utils/device-parser.js';
 import { validatePasswordStrength } from '../../common/utils/password-validator.js';
 import {
@@ -252,6 +253,14 @@ export class AuthService {
       resourceType: 'USER',
       payload: { email: user.email, role: user.role, action: 'REGISTER' },
     });
+
+    if (user.role === 'CUSTOMER' && !user.email.endsWith('.local')) {
+      void notificationService.dispatchShopperWelcome({
+        id: user._id.toString(),
+        email: user.email,
+        name: user.name,
+      });
+    }
 
     return {
       user: {

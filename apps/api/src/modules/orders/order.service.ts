@@ -8,6 +8,8 @@ import { MerchantLotModel } from './merchant-lot.model.js';
 import { MerchantModel } from '../merchants/merchant.model.js';
 import { auditService, computePayloadHash } from '../audit/audit.service.js';
 import { AuditEventModel } from '../audit/audit-event.model.js';
+import { UserModel } from '../users/user.model.js';
+import { notificationService } from '../notifications/notification.service.js';
 
 export interface OrderProofBundle {
   orderId: string;
@@ -227,7 +229,14 @@ export class OrderService {
       throw new BadRequestError(`Cannot accept order with current status "${order.status}"`);
     }
     order.status = 'ACCEPTED';
-    await order.save();
+    if (typeof (order as any).save === 'function') {
+      await (order as any).save();
+    } else {
+      await OrderModel.findByIdAndUpdate(order._id, {
+        status: order.status,
+        ...(order.deliveredAt ? { deliveredAt: order.deliveredAt } : {}),
+      });
+    }
     logger.info({ orderId: order._id, merchantId }, 'Merchant accepted order');
     return order;
   }
@@ -250,7 +259,14 @@ export class OrderService {
     if (order.reservationId) {
       await InventoryService.releaseReservation(order.reservationId);
     }
-    await order.save();
+    if (typeof (order as any).save === 'function') {
+      await (order as any).save();
+    } else {
+      await OrderModel.findByIdAndUpdate(order._id, {
+        status: order.status,
+        ...(order.deliveredAt ? { deliveredAt: order.deliveredAt } : {}),
+      });
+    }
     logger.info({ orderId: order._id, reason }, 'Merchant rejected order and released stock reservation');
     return order;
   }
@@ -269,6 +285,31 @@ export class OrderService {
     const order = await this.getOrderById(orderId, userId, role, merchantId);
     if (targetStatus === 'DELIVERED') {
       order.deliveredAt = new Date();
+      void (async () => {
+        try {
+          const user = await UserModel.findById(order.userId);
+          const cleanEmail =
+            user?.email &&
+            !user.email.endsWith('@cartpilot.local') &&
+            !user.email.endsWith('@phone.cartpilot.com') &&
+            !user.email.endsWith('.local')
+              ? user.email
+              : undefined;
+
+          await notificationService.dispatchOrderDelivered({
+            orderNumber: order.orderNumber,
+            userId: order.userId.toString(),
+            email: cleanEmail,
+            itemsCount: order.items.reduce((acc: number, i) => acc + i.quantity, 0),
+            formattedTotal: `₹${(order.pricingSnapshot.totalPaise / 100).toFixed(2)}`,
+            deliveryStreet: order.shippingAddressSnapshot.street,
+            deliveryCity: order.shippingAddressSnapshot.city,
+            deliveryPincode: order.shippingAddressSnapshot.postalCode,
+          });
+        } catch (err) {
+          logger.warn({ err, orderId: order._id }, 'Order delivered notification dispatch skipped');
+        }
+      })();
     }
     if ((targetStatus === 'CANCELLED' || targetStatus === 'REJECTED') && order.reservationId) {
       await InventoryService.releaseReservation(order.reservationId);
@@ -290,7 +331,14 @@ export class OrderService {
       }
     }
     order.status = targetStatus;
-    await order.save();
+    if (typeof (order as any).save === 'function') {
+      await (order as any).save();
+    } else {
+      await OrderModel.findByIdAndUpdate(order._id, {
+        status: order.status,
+        ...(order.deliveredAt ? { deliveredAt: order.deliveredAt } : {}),
+      });
+    }
     logger.info({ orderId: order._id, targetStatus, reason }, 'Order status updated');
     return order;
   }
@@ -325,6 +373,31 @@ export class OrderService {
     order.status = nextStatus;
     if (nextStatus === 'DELIVERED') {
       order.deliveredAt = new Date();
+      void (async () => {
+        try {
+          const user = await UserModel.findById(order.userId);
+          const cleanEmail =
+            user?.email &&
+            !user.email.endsWith('@cartpilot.local') &&
+            !user.email.endsWith('@phone.cartpilot.com') &&
+            !user.email.endsWith('.local')
+              ? user.email
+              : undefined;
+
+          await notificationService.dispatchOrderDelivered({
+            orderNumber: order.orderNumber,
+            userId: order.userId.toString(),
+            email: cleanEmail,
+            itemsCount: order.items.reduce((acc: number, i) => acc + i.quantity, 0),
+            formattedTotal: `₹${(order.pricingSnapshot.totalPaise / 100).toFixed(2)}`,
+            deliveryStreet: order.shippingAddressSnapshot.street,
+            deliveryCity: order.shippingAddressSnapshot.city,
+            deliveryPincode: order.shippingAddressSnapshot.postalCode,
+          });
+        } catch (err) {
+          logger.warn({ err, orderId: order._id }, 'Order delivered notification dispatch skipped');
+        }
+      })();
       try {
         const { WalletService } = await import('../wallet/wallet.service.js');
         await WalletService.evaluateAndCreditCashback(order.userId.toString(), order.pricingSnapshot.totalPaise, order._id.toString());
@@ -333,7 +406,14 @@ export class OrderService {
       }
     }
 
-    await order.save();
+    if (typeof (order as any).save === 'function') {
+      await (order as any).save();
+    } else {
+      await OrderModel.findByIdAndUpdate(order._id, {
+        status: order.status,
+        ...(order.deliveredAt ? { deliveredAt: order.deliveredAt } : {}),
+      });
+    }
     logger.info({ orderId: order._id, newStatus: nextStatus }, 'Advanced order fulfillment step');
 
     return order;
@@ -715,6 +795,31 @@ export class OrderService {
       order.status = 'DELIVERED';
       order.fulfilmentStatus = 'DELIVERED';
       order.deliveredAt = new Date();
+      void (async () => {
+        try {
+          const user = await UserModel.findById(order.userId);
+          const cleanEmail =
+            user?.email &&
+            !user.email.endsWith('@cartpilot.local') &&
+            !user.email.endsWith('@phone.cartpilot.com') &&
+            !user.email.endsWith('.local')
+              ? user.email
+              : undefined;
+
+          await notificationService.dispatchOrderDelivered({
+            orderNumber: order.orderNumber,
+            userId: order.userId.toString(),
+            email: cleanEmail,
+            itemsCount: order.items.reduce((acc: number, i) => acc + i.quantity, 0),
+            formattedTotal: `₹${(order.pricingSnapshot.totalPaise / 100).toFixed(2)}`,
+            deliveryStreet: order.shippingAddressSnapshot.street,
+            deliveryCity: order.shippingAddressSnapshot.city,
+            deliveryPincode: order.shippingAddressSnapshot.postalCode,
+          });
+        } catch (err) {
+          logger.warn({ err, orderId: order._id }, 'Order delivered notification dispatch skipped');
+        }
+      })();
 
       try {
         const { WalletService } = await import('../wallet/wallet.service.js');
@@ -728,7 +833,14 @@ export class OrderService {
       }
     }
 
-    await order.save();
+    if (typeof (order as any).save === 'function') {
+      await (order as any).save();
+    } else {
+      await OrderModel.findByIdAndUpdate(order._id, {
+        status: order.status,
+        ...(order.deliveredAt ? { deliveredAt: order.deliveredAt } : {}),
+      });
+    }
 
     await auditService.recordEvent({
       eventType: 'DELIVERY_STATUS_UPDATED',

@@ -9,6 +9,7 @@ import { WalletSettingsModel, IWalletSettings } from './wallet-settings.model.js
 import { WalletTopupIntentModel } from './wallet-topup-intent.model.js';
 import { paymentGateway } from '../payments/razorpay.gateway.js';
 import { realtimeService } from '../realtime/websocket.service.js';
+import { notificationService } from '../notifications/notification.service.js';
 import { logger } from '../../common/logging/logger.js';
 
 export class WalletService {
@@ -489,27 +490,28 @@ export class WalletService {
 
     realtimeService.emitWalletUpdated(userId, newBalance, txn);
 
-    // Asynchronously dispatch refund confirmation email
+    // Asynchronously dispatch refund confirmation notification & email
     void (async () => {
       try {
         const { UserModel } = await import('../users/user.model.js');
-        const { EmailService } = await import('../../integrations/email/email-adapter.js');
         const user = await UserModel.findById(userId);
-        if (
+        const cleanEmail =
           user?.email &&
           !user.email.endsWith('@cartpilot.local') &&
           !user.email.endsWith('@phone.cartpilot.com') &&
           !user.email.endsWith('.local')
-        ) {
-          const shortOrderNumber = orderId.slice(-6).toUpperCase();
-          await EmailService.getAdapter().sendRefundConfirmationEmail(
-            user.email,
-            shortOrderNumber,
-            amountPaise / 100
-          );
-        }
+            ? user.email
+            : undefined;
+
+        const shortOrderNumber = orderId.slice(-6).toUpperCase();
+        await notificationService.dispatchRefundCompleted({
+          orderNumber: shortOrderNumber,
+          userId,
+          email: cleanEmail,
+          refundRupees: amountPaise / 100,
+        });
       } catch (err) {
-        logger.warn({ err, userId, orderId }, 'Refund notification email dispatch skipped');
+        logger.warn({ err, userId, orderId }, 'Refund notification dispatch skipped');
       }
     })();
 
