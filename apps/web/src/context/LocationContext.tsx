@@ -346,7 +346,21 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
   useEffect(() => {
     let ws: WebSocket | null = null;
     try {
-      const wsUrl = API_BASE.replace(/^http/, 'ws') + '/ws';
+      let wsHost = window.location.host;
+      let wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+
+      const explicitWsUrl = import.meta.env.VITE_WS_URL as string | undefined;
+      if (explicitWsUrl && explicitWsUrl.trim()) {
+        const url = new URL(explicitWsUrl.trim());
+        wsHost = url.host;
+        wsProtocol = url.protocol;
+      } else if (API_BASE && API_BASE.startsWith('http')) {
+        const url = new URL(API_BASE);
+        wsHost = url.host;
+        wsProtocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+      }
+
+      const wsUrl = `${wsProtocol}//${wsHost}/api/v1/ws`;
       ws = new WebSocket(wsUrl);
 
       ws.onmessage = (event) => {

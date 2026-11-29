@@ -27,7 +27,32 @@ export class RealtimeService {
   }
 
   public initialize(server: HttpServer): void {
-    this.wss = new WebSocketServer({ server, path: '/ws' });
+    this.wss = new WebSocketServer({ noServer: true });
+
+    server.on('upgrade', (request, socket, head) => {
+      let pathname = '/';
+      try {
+        const parsed = new URL(request.url || '', `http://${request.headers.host || 'localhost'}`);
+        pathname = parsed.pathname;
+      } catch {
+        pathname = request.url || '/';
+      }
+
+      // Accept /ws, /api/v1/ws, or any path ending with /ws (e.g. through reverse proxies)
+      if (
+        pathname === '/ws' ||
+        pathname === '/ws/' ||
+        pathname === '/api/v1/ws' ||
+        pathname === '/api/v1/ws/' ||
+        pathname.endsWith('/ws')
+      ) {
+        this.wss!.handleUpgrade(request, socket, head, (ws) => {
+          this.wss!.emit('connection', ws, request);
+        });
+      } else {
+        socket.destroy();
+      }
+    });
 
     this.wss.on('connection', (ws: AuthenticatedSocket, req) => {
       ws.isAlive = true;
@@ -115,7 +140,7 @@ export class RealtimeService {
       clearInterval(interval);
     });
 
-    logger.info('📡 Real-time WebSocket server initialized on path /ws');
+    logger.info('📡 Real-time WebSocket server initialized with dual-path support (/ws, /api/v1/ws)');
   }
 
   public emitToUser(userId: string, event: string, payload: any): void {
