@@ -171,6 +171,43 @@ export const AdminWorkspace: React.FC = () => {
     }
   };
 
+  // Resend Email Live Testing State
+  const [testEmailAddress, setTestEmailAddress] = useState<string>('prakash.extra20@gmail.com');
+  const [isTestingEmail, setIsTestingEmail] = useState<boolean>(false);
+  const [emailTestResult, setEmailTestResult] = useState<{ success: boolean; message: string; messageId?: string } | null>(null);
+
+  const handleTestEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token || !testEmailAddress.trim()) return;
+    setIsTestingEmail(true);
+    setEmailTestResult(null);
+    try {
+      const res = await authFetch(`${API_BASE}/system/integrations/test-email`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ to: testEmailAddress.trim() }),
+      });
+      const data = await res.json();
+      setEmailTestResult({
+        success: data.success,
+        message: data.data?.error || data.error || (data.success ? 'Test email successfully dispatched via Resend!' : 'Failed to dispatch test email'),
+        messageId: data.data?.messageId,
+      });
+      if (data.success) {
+        showBanner('success', 'Real test email dispatched via Resend to ' + testEmailAddress.trim() + '!');
+      } else {
+        showBanner('error', data.data?.error || data.error || 'Email dispatch failed');
+      }
+    } catch {
+      setEmailTestResult({
+        success: false,
+        message: 'Network error connecting to Email test endpoint',
+      });
+    } finally {
+      setIsTestingEmail(false);
+    }
+  };
+
   // Admin Provisioning state
   const [adminName, setAdminName] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
@@ -1538,6 +1575,78 @@ export const AdminWorkspace: React.FC = () => {
                         <div className="mt-0.5 opacity-90">{smsTestResult.message}</div>
                         {smsTestResult.sid && (
                           <div className="mt-1 font-mono text-[10px] text-mut">Message SID: {smsTestResult.sid}</div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </form>
+              </div>
+
+              {/* Resend Live Email Verification Box */}
+              <div className="p-4 sm:p-5 rounded-2xl bg-paper border border-brd space-y-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center shrink-0">
+                    <Mail className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-bold text-ink flex items-center gap-2">
+                      Live Transactional Email Verification (Resend)
+                      <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                        HTTPS API
+                      </span>
+                    </h4>
+                    <p className="text-[11px] text-mut mt-0.5">
+                      Dispatch an authentic live test email to verify your Resend API configuration and ensure inbox delivery
+                    </p>
+                  </div>
+                </div>
+
+                <form onSubmit={handleTestEmail} className="space-y-3 max-w-xl">
+                  <div className="flex gap-2.5">
+                    <input
+                      type="email"
+                      value={testEmailAddress}
+                      onChange={(e) => setTestEmailAddress(e.target.value)}
+                      placeholder="prakash.extra20@gmail.com"
+                      className="flex-1 px-3.5 py-2.5 text-xs bg-paper border border-brd rounded-xl font-mono text-ink placeholder:text-mut focus:outline-none focus:border-blue-500"
+                    />
+                    <button
+                      type="submit"
+                      disabled={isTestingEmail || !testEmailAddress.trim()}
+                      className="px-4 py-2.5 text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                    >
+                      {isTestingEmail ? (
+                        <>
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin text-white" /> Dispatching...
+                        </>
+                      ) : (
+                        <>
+                          <Mail className="w-3.5 h-3.5 text-white" /> Send Live Test Email
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {emailTestResult && (
+                    <div
+                      className={`p-3.5 rounded-2xl border text-xs flex items-start gap-2.5 ${
+                        emailTestResult.success
+                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
+                          : 'bg-rose-500/10 border-rose-500/30 text-rose-800 dark:text-rose-300'
+                      }`}
+                    >
+                      {emailTestResult.success ? (
+                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-500" />
+                      ) : (
+                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
+                      )}
+                      <div>
+                        <div className="font-bold">
+                          {emailTestResult.success ? 'Resend Email Dispatched Successfully' : 'Resend Email Dispatch Failed'}
+                        </div>
+                        <div className="mt-0.5 opacity-90">{emailTestResult.message}</div>
+                        {emailTestResult.messageId && (
+                          <div className="mt-1 font-mono text-[10px] text-mut">Resend ID: {emailTestResult.messageId}</div>
                         )}
                       </div>
                     </div>

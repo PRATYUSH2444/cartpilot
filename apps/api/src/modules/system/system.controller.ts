@@ -60,6 +60,34 @@ export async function testSmsIntegration(req: Request, res: Response, next: Next
   }
 }
 
+export async function testEmailIntegration(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const { to } = req.body;
+    const recipient = to || 'prakash.extra20@gmail.com';
+    const { httpsEmailService } = await import('../support/https-email.service.js');
+    const result = await httpsEmailService.sendSupportNotification({
+      ticketId: 'TEST-' + Date.now().toString(36).toUpperCase(),
+      name: 'Integration Diagnostics',
+      email: recipient,
+      topic: 'General Question',
+      message: 'This is a test notification from the CartPilot email integration diagnostics system.',
+      createdAt: new Date(),
+    });
+
+    res.status(result.success ? 200 : 400).json({
+      success: result.success,
+      data: {
+        provider: result.provider,
+        messageId: result.messageId,
+        recipient,
+        error: result.error,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function updateConfig(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { provider, apiKey } = req.body;
