@@ -30,7 +30,56 @@ export class HttpsEmailService {
 
     const html = this.buildSupportEmailHtml(params);
 
-    // 1. Try Brevo HTTPS API if key is present
+    // 1. Try Resend HTTPS API if key is present (Primary provider for CartPilot)
+    if (env.RESEND_API_KEY && env.RESEND_API_KEY.trim().length > 0 && env.RESEND_API_KEY !== 'your_resend_api_key_here') {
+      try {
+        const res = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${env.RESEND_API_KEY.trim()}`,
+          },
+          body: JSON.stringify({
+            from: fromEmail,
+            to: [adminToEmail],
+            reply_to: params.email,
+            subject,
+            html,
+          }),
+        });
+
+        if (!res.ok) {
+          const errorText = await res.text();
+          logger.error({ status: res.status, errorText, ticketId: params.ticketId }, 'Resend HTTPS email dispatch failed');
+          if (!env.BREVO_API_KEY || env.BREVO_API_KEY.trim().length === 0) {
+            return {
+              success: false,
+              provider: 'resend',
+              error: `Resend API HTTP ${res.status}: ${errorText}`,
+            };
+          }
+        } else {
+          const data = (await res.json()) as any;
+          logger.info({ messageId: data?.id, ticketId: params.ticketId }, '✅ Resend HTTPS email sent successfully');
+          return {
+            success: true,
+            provider: 'resend',
+            messageId: data?.id,
+          };
+        }
+      } catch (err: any) {
+        logger.error({ err: err?.message, ticketId: params.ticketId }, 'Error connecting to Resend HTTPS API');
+        if (!env.BREVO_API_KEY || env.BREVO_API_KEY.trim().length === 0) {
+          return {
+            success: false,
+            provider: 'resend',
+            error: err?.message || 'Network error connecting to Resend',
+          };
+        }
+      }
+    }
+
+    // 2. Try Brevo HTTPS API as fallback if key is present
     if (env.BREVO_API_KEY && env.BREVO_API_KEY.trim().length > 0) {
       try {
         const cleanFromEmail = this.extractEmailAddress(fromEmail);
@@ -83,51 +132,6 @@ export class HttpsEmailService {
           success: false,
           provider: 'brevo',
           error: err?.message || 'Network error connecting to Brevo',
-        };
-      }
-    }
-
-    // 2. Try Resend HTTPS API if key is present
-    if (env.RESEND_API_KEY && env.RESEND_API_KEY.trim().length > 0 && env.RESEND_API_KEY !== 'your_resend_api_key_here') {
-      try {
-        const res = await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${env.RESEND_API_KEY.trim()}`,
-          },
-          body: JSON.stringify({
-            from: fromEmail,
-            to: [adminToEmail],
-            reply_to: params.email,
-            subject,
-            html,
-          }),
-        });
-
-        if (!res.ok) {
-          const errorText = await res.text();
-          logger.error({ status: res.status, errorText, ticketId: params.ticketId }, 'Resend HTTPS email dispatch failed');
-          return {
-            success: false,
-            provider: 'resend',
-            error: `Resend API HTTP ${res.status}: ${errorText}`,
-          };
-        }
-
-        const data = (await res.json()) as any;
-        logger.info({ messageId: data?.id, ticketId: params.ticketId }, '✅ Resend HTTPS email sent successfully');
-        return {
-          success: true,
-          provider: 'resend',
-          messageId: data?.id,
-        };
-      } catch (err: any) {
-        logger.error({ err: err?.message, ticketId: params.ticketId }, 'Error connecting to Resend HTTPS API');
-        return {
-          success: false,
-          provider: 'resend',
-          error: err?.message || 'Network error connecting to Resend',
         };
       }
     }

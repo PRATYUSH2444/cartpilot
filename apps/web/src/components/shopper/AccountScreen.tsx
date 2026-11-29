@@ -102,10 +102,22 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
   const [supportError, setSupportError] = useState<string | null>(null);
   const [emailCopied, setEmailCopied] = useState(false);
 
-  const supportEmail =
-    (import.meta.env.VITE_PUBLIC_SUPPORT_EMAIL as string) ||
-    (import.meta.env.VITE_ADMIN_SUPPORT_EMAIL as string) ||
-    'support@cartpilot.app';
+  // Public-facing customer support desk email (strictly 'support@cartpilot.app', never personal emails)
+  const supportEmail = (() => {
+    const raw = (import.meta.env.VITE_PUBLIC_SUPPORT_EMAIL as string | undefined)?.trim();
+    if (
+      !raw ||
+      raw.includes('@gmail.') ||
+      raw.includes('@yahoo.') ||
+      raw.includes('@outlook.') ||
+      raw.includes('@hotmail.') ||
+      raw.includes('@icloud.') ||
+      raw.includes('.local')
+    ) {
+      return 'support@cartpilot.app';
+    }
+    return raw;
+  })();
 
   const { authFetch, sendEmailVerification, verifyEmail: verifyEmailAction, setUserProfile } = useAuth();
 
@@ -1051,7 +1063,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
                     <span>Ticket #{supportTicketId} Created Successfully!</span>
                   </div>
                   <p className="text-[11.5px] text-emerald-700 dark:text-emerald-300/90 leading-relaxed">
-                    Your inquiry has been recorded and dispatched to the CartPilot Support Desk (<strong>{supportEmail}</strong>). Our team will review your ticket and reply directly to <strong>{user?.email || 'your registered contact'}</strong>.
+                    Your inquiry has been submitted to the CartPilot Support Desk. Our team has received your ticket #{supportTicketId} and will review your request shortly.
                   </p>
                 </div>
               )}

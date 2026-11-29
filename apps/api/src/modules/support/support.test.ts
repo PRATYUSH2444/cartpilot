@@ -45,7 +45,7 @@ describe('SupportService & HttpsEmailService', () => {
         _id: 'mock_id_123',
         ticketId: 'TICK-TEST-1234',
         name: 'Pratyush',
-        email: 'prakash.pratyushx24@gmail.com',
+        email: 'customer@cartpilot.internal',
         topic: 'Order & Delivery',
         message: 'Where is my order?',
         status: 'OPEN',
@@ -62,7 +62,7 @@ describe('SupportService & HttpsEmailService', () => {
 
       const result = await supportService.createTicket({
         name: 'Pratyush',
-        email: 'prakash.pratyushx24@gmail.com',
+        email: 'customer@cartpilot.internal',
         topic: '📦 Order & Delivery',
         message: 'Where is my order?',
       });
