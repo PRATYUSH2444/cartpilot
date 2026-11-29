@@ -45,6 +45,7 @@ import {
   AdminFulfilmentHubView,
 } from '../../components/admin/AdminFulfilmentViews';
 import { AdminServiceAreasView } from '../../components/admin/AdminServiceAreasView';
+import { NotificationsModal, NotificationItem } from '../../components/shopper/NotificationsModal';
 
 interface PendingApprovalData {
   _id: string;
@@ -177,6 +178,81 @@ export const AdminWorkspace: React.FC = () => {
   const [currentAdminPassword, setCurrentAdminPassword] = useState('');
   const [isCreatingAdmin, setIsCreatingAdmin] = useState(false);
   const [isStreamConnected, setIsStreamConnected] = useState(false);
+
+  // Admin Real-time Notification State & Vanishing Lifecycle
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const [dismissedAdminNotifs, setDismissedAdminNotifs] = useState<Set<string>>(() => {
+    try {
+      const saved = localStorage.getItem('cartpilot_admin_dismissed_notifs');
+      return saved ? new Set(JSON.parse(saved)) : new Set();
+    } catch {
+      return new Set();
+    }
+  });
+
+  const adminNotifications: NotificationItem[] = React.useMemo(() => {
+    const list: NotificationItem[] = [];
+
+    // Pending cart approvals
+    if (pendingApprovals.length > 0 && !dismissedAdminNotifs.has('admin_pending_approvals')) {
+      list.push({
+        id: 'admin_pending_approvals',
+        type: 'mandate',
+        title: `${pendingApprovals.length} Cart Approval(s) Pending`,
+        message: 'High-value customer basket exceeded autonomous threshold and requires authorization.',
+        time: 'Pending Action',
+        read: false,
+      });
+    }
+
+    // Pending merchant verifications
+    const pendingMerchants = merchantsList.filter((m) => m.status === 'PENDING');
+    if (pendingMerchants.length > 0 && !dismissedAdminNotifs.has('admin_pending_merchants')) {
+      list.push({
+        id: 'admin_pending_merchants',
+        type: 'order',
+        title: `${pendingMerchants.length} Merchant Application(s) Awaiting Review`,
+        message: 'New store partner onboardings submitted dark-store documents for verification.',
+        time: 'Governance',
+        read: false,
+      });
+    }
+
+    // Degraded health alert
+    if (systemHealth && systemHealth.status !== 'ok' && !dismissedAdminNotifs.has('admin_sys_health')) {
+      list.push({
+        id: 'admin_sys_health',
+        type: 'mandate',
+        title: 'Gateway Alert: Subsystem Degraded',
+        message: 'One or more backend health probes reported non-optimal latency or failure.',
+        time: 'System Alert',
+        read: false,
+      });
+    }
+
+    return list;
+  }, [pendingApprovals, merchantsList, systemHealth, dismissedAdminNotifs]);
+
+  const handleDismissAdminNotification = (id: string) => {
+    setDismissedAdminNotifs((prev) => {
+      const next = new Set([...prev, id]);
+      try {
+        localStorage.setItem('cartpilot_admin_dismissed_notifs', JSON.stringify(Array.from(next)));
+      } catch {}
+      return next;
+    });
+  };
+
+  const handleClearAllAdminNotifications = () => {
+    const allIds = adminNotifications.map((n) => n.id);
+    setDismissedAdminNotifs((prev) => {
+      const next = new Set([...prev, ...allIds]);
+      try {
+        localStorage.setItem('cartpilot_admin_dismissed_notifs', JSON.stringify(Array.from(next)));
+      } catch {}
+      return next;
+    });
+  };
 
   // Real-time Audit Event Streaming via SSE
   useEffect(() => {
@@ -495,8 +571,14 @@ export const AdminWorkspace: React.FC = () => {
     <div className="relative min-h-screen flex flex-col font-sans selection:bg-acc selection:text-white bg-paper text-ink">
       <LivingBackground />
 
-      {/* Admin Header */}
-      <Header isDark={isDark} onToggleTheme={toggleTheme} onLogout={handleAdminLogout} />
+      {/* Admin Header with Real-Time Notification Center */}
+      <Header
+        isDark={isDark}
+        onToggleTheme={toggleTheme}
+        onLogout={handleAdminLogout}
+        unreadNotificationsCount={adminNotifications.filter((n) => !n.read).length}
+        onOpenNotifications={() => setIsNotificationsOpen(true)}
+      />
 
       {/* Flash Banner */}
       {banner && (
@@ -1482,6 +1564,17 @@ export const AdminWorkspace: React.FC = () => {
           <AdminServiceAreasView token={token} />
         )}
       </main>
+
+      {/* Admin Notifications Modal with Vanishing Lifecycle */}
+      <NotificationsModal
+        isOpen={isNotificationsOpen}
+        onClose={() => setIsNotificationsOpen(false)}
+        notifications={adminNotifications}
+        onDismissItem={handleDismissAdminNotification}
+        onClearAll={handleClearAllAdminNotifications}
+        isDark={isDark}
+        onToggleTheme={toggleTheme}
+      />
     </div>
   );
 };

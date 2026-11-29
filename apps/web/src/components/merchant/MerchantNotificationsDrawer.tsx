@@ -5,7 +5,7 @@ import {
   ShoppingBag,
   AlertTriangle,
   Clock,
-  Sparkles,
+  CheckCheck,
 } from 'lucide-react';
 import { OrderData, Product } from './types';
 import { ModalPortal } from '../common/ModalPortal';
@@ -50,63 +50,64 @@ export const MerchantNotificationsDrawer: React.FC<NotificationsDrawerProps> = (
 }) => {
   useScrollLock(isOpen, { onEscape: onClose });
   const [activeFilter, setActiveFilter] = useState<'all' | 'order' | 'inventory' | 'system'>('all');
-  const [readIds, setReadIds] = useState<Set<string>>(new Set());
+  const [readIds, setReadIds] = useState<Set<string>>(() => {
+    try {
+      const saved = localStorage.getItem('cartpilot_merchant_read_notifs');
+      return saved ? new Set(JSON.parse(saved)) : new Set();
+    } catch {
+      return new Set();
+    }
+  });
+  const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => {
+    try {
+      const saved = localStorage.getItem('cartpilot_merchant_dismissed_notifs');
+      return saved ? new Set(JSON.parse(saved)) : new Set();
+    } catch {
+      return new Set();
+    }
+  });
 
   // Generate dynamic contextual notifications from orders & products
   const notifications: NotificationItem[] = React.useMemo(() => {
     const list: NotificationItem[] = [];
 
-    // Order notifications
-    orders.slice(0, 10).forEach((order) => {
+    // Order notifications (only active/recent orders)
+    orders.slice(0, 8).forEach((order) => {
+      const notifId = `notif-order-${order._id}`;
+      if (dismissedIds.has(notifId)) return;
+
       const isNew = order.status === 'CONFIRMED' || order.status === 'PENDING_PAYMENT' || order.status === 'PAID';
       list.push({
-        id: `notif-order-${order._id}`,
+        id: notifId,
         type: 'order',
         title: isNew
-          ? `New Order #${order.orderNumber || (order._id ? String(order._id).slice(-6).toUpperCase() : 'NEW')}`
-          : `Order #${order.orderNumber || (order._id ? String(order._id).slice(-6).toUpperCase() : 'NEW')} updated to ${order.status}`,
-        description: `Customer order with ${order.items?.length || 1} items for ₹${(
-          (order.pricingSnapshot?.totalPaise || 0) / 100
-        ).toFixed(2)}`,
+          ? `New Order #${order.orderNumber || (order._id ? String(order._id).slice(-4).toUpperCase() : 'NEW')}`
+          : `Order #${order.orderNumber || (order._id ? String(order._id).slice(-4).toUpperCase() : 'NEW')} (${order.status})`,
+        description: `${order.items?.length || 1} items • ₹${((order.pricingSnapshot?.totalPaise || 0) / 100).toFixed(2)}`,
         timeAgo: formatTimeAgo(order.createdAt),
-        unread: !readIds.has(`notif-order-${order._id}`),
+        unread: !readIds.has(notifId),
         actionPayload: order._id,
       });
     });
 
-    // Inventory notifications
+    // Inventory notifications (only true low stock items)
     const lowStock = products.filter((p) => p.availableStock <= 10 && p.isActive);
     lowStock.slice(0, 5).forEach((p) => {
+      const notifId = `notif-stock-${p._id}`;
+      if (dismissedIds.has(notifId)) return;
+
       list.push({
-        id: `notif-stock-${p._id}`,
+        id: notifId,
         type: 'inventory',
         title: p.availableStock === 0 ? `Out of stock: ${p.name}` : `Low stock alert: ${p.name}`,
         description: `Only ${p.availableStock} ${p.packageUnit || 'units'} remaining in inventory`,
         timeAgo: formatTimeAgo((p as any).updatedAt),
-        unread: !readIds.has(`notif-stock-${p._id}`),
+        unread: !readIds.has(notifId),
       });
     });
 
-    // System notifications
-    list.push({
-      id: 'notif-sys-fssai',
-      type: 'system',
-      title: 'FSSAI Pure Vegetarian Verification Active',
-      description: 'Your store catalog is certified 100% vegetarian compliant.',
-      timeAgo: '1 day ago',
-      unread: !readIds.has('notif-sys-fssai'),
-    });
-    list.push({
-      id: 'notif-sys-settlement',
-      type: 'system',
-      title: 'Weekly Settlement Transferred',
-      description: 'Net payable settlement of ₹1,15,805 processed to your bank account.',
-      timeAgo: '2 days ago',
-      unread: !readIds.has('notif-sys-settlement'),
-    });
-
     return list;
-  }, [orders, products, readIds]);
+  }, [orders, products, readIds, dismissedIds]);
 
   const filtered = notifications.filter(
     (n) => activeFilter === 'all' || n.type === activeFilter
@@ -114,7 +115,35 @@ export const MerchantNotificationsDrawer: React.FC<NotificationsDrawerProps> = (
 
   const markAllAsRead = () => {
     const allIds = new Set(notifications.map((n) => n.id));
-    setReadIds(allIds);
+    setReadIds((prev) => {
+      const next = new Set([...prev, ...allIds]);
+      try {
+        localStorage.setItem('cartpilot_merchant_read_notifs', JSON.stringify(Array.from(next)));
+      } catch {}
+      return next;
+    });
+  };
+
+  const handleClearAll = () => {
+    const allIds = new Set(notifications.map((n) => n.id));
+    setDismissedIds((prev) => {
+      const next = new Set([...prev, ...allIds]);
+      try {
+        localStorage.setItem('cartpilot_merchant_dismissed_notifs', JSON.stringify(Array.from(next)));
+      } catch {}
+      return next;
+    });
+    markAllAsRead();
+  };
+
+  const handleDismiss = (id: string) => {
+    setDismissedIds((prev) => {
+      const next = new Set([...prev, id]);
+      try {
+        localStorage.setItem('cartpilot_merchant_dismissed_notifs', JSON.stringify(Array.from(next)));
+      } catch {}
+      return next;
+    });
   };
 
   if (!isOpen) return null;
@@ -141,21 +170,26 @@ export const MerchantNotificationsDrawer: React.FC<NotificationsDrawerProps> = (
                   Notifications
                 </h3>
                 <p className="text-[11px] text-slate-400">
-                  Live orders, stock alerts & system updates
+                  Live orders, stock alerts &amp; system updates
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2">
+              {filtered.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearAll}
+                  className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
+                >
+                  Clear All
+                </button>
+              )}
               <button
-                onClick={markAllAsRead}
-                className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 hover:underline px-2 py-1 cursor-pointer"
-              >
-                Mark all read
-              </button>
-              <button
+                type="button"
                 onClick={onClose}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                aria-label="Close"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -164,7 +198,7 @@ export const MerchantNotificationsDrawer: React.FC<NotificationsDrawerProps> = (
 
           {/* Filter Tabs */}
           <div className="flex-shrink-0 px-4 py-2 border-b border-slate-100 dark:border-slate-800/80 flex items-center gap-1 text-xs bg-slate-50/50 dark:bg-slate-800/20">
-            {(['all', 'order', 'inventory', 'system'] as const).map((tab) => (
+            {(['all', 'order', 'inventory'] as const).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveFilter(tab)}
@@ -179,73 +213,88 @@ export const MerchantNotificationsDrawer: React.FC<NotificationsDrawerProps> = (
             ))}
           </div>
 
-          {/* Scrollable Notifications List */}
+          {/* Scrollable Notifications List (Vanishing Lifecycle) */}
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-2.5">
-          {filtered.length === 0 ? (
-            <div className="py-20 text-center text-xs text-slate-400">
-              No notifications in this tab
-            </div>
-          ) : (
-            filtered.map((item) => {
-              const Icon =
-                item.type === 'order'
-                  ? ShoppingBag
-                  : item.type === 'inventory'
-                  ? AlertTriangle
-                  : Sparkles;
-              return (
-                <div
-                  key={item.id}
-                  onClick={() => {
-                    if (item.actionPayload && onSelectOrder) {
-                      onSelectOrder(item.actionPayload);
-                      onClose();
-                    }
-                  }}
-                  className={`p-3.5 rounded-xl border transition-all cursor-pointer ${
-                    item.unread
-                      ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/60 shadow-xs'
-                      : 'bg-white dark:bg-slate-800/60 border-slate-200 dark:border-slate-800 hover:border-slate-300'
-                  }`}
-                >
-                  <div className="flex items-start gap-3">
-                    <div
-                      className={`p-2 rounded-lg flex-shrink-0 ${
-                        item.type === 'order'
-                          ? 'bg-sky-100 dark:bg-sky-950/50 text-sky-600 dark:text-sky-400'
-                          : item.type === 'inventory'
-                          ? 'bg-amber-100 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400'
-                          : 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" />
+            {filtered.length === 0 ? (
+              <div className="py-20 text-center space-y-2.5 animate-in fade-in duration-200">
+                <div className="w-12 h-12 mx-auto rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shadow-xs">
+                  <CheckCheck className="w-6 h-6 stroke-[2]" />
+                </div>
+                <h4 className="font-bold text-sm text-slate-900 dark:text-white">
+                  All caught up!
+                </h4>
+                <p className="text-xs text-slate-400 max-w-xs mx-auto">
+                  No active notifications. New orders and inventory alerts will appear here in real time.
+                </p>
+              </div>
+            ) : (
+              filtered.map((item) => {
+                const Icon =
+                  item.type === 'order'
+                    ? ShoppingBag
+                    : AlertTriangle;
+                return (
+                  <div
+                    key={item.id}
+                    onClick={() => {
+                      if (item.actionPayload && onSelectOrder) {
+                        onSelectOrder(item.actionPayload);
+                        onClose();
+                      }
+                    }}
+                    className={`p-3.5 rounded-xl border transition-all cursor-pointer relative group ${
+                      item.unread
+                        ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/60 shadow-xs'
+                        : 'bg-white dark:bg-slate-800/60 border-slate-200 dark:border-slate-800 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div
+                        className={`p-2 rounded-lg flex-shrink-0 ${
+                          item.type === 'order'
+                            ? 'bg-sky-100 dark:bg-sky-950/50 text-sky-600 dark:text-sky-400'
+                            : 'bg-amber-100 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" />
+                      </div>
+
+                      <div className="flex-1 min-w-0 pr-6">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                            {item.title}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                          {item.description}
+                        </p>
+                        <div className="mt-2 flex items-center gap-1.5 text-[10px] text-slate-400 font-mono">
+                          <Clock className="w-3 h-3" />
+                          <span>{item.timeAgo}</span>
+                        </div>
+                      </div>
                     </div>
 
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">
-                          {item.title}
-                        </span>
-                        {item.unread && (
-                          <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
-                        )}
-                      </div>
-                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                        {item.description}
-                      </p>
-                      <div className="mt-2 flex items-center gap-1.5 text-[10px] text-slate-400 font-mono">
-                        <Clock className="w-3 h-3" />
-                        <span>{item.timeAgo}</span>
-                      </div>
-                    </div>
+                    {/* Individual Dismiss X button */}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDismiss(item.id);
+                      }}
+                      className="absolute top-3 right-3 p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 transition-colors cursor-pointer"
+                      title="Dismiss notification"
+                      aria-label="Dismiss"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                </div>
-              );
-            })
-          )}
+                );
+              })
+            )}
+          </div>
         </div>
       </div>
-    </div>
-  </ModalPortal>
+    </ModalPortal>
   );
 };

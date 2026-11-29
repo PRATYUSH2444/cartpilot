@@ -47,6 +47,7 @@ export interface IUser extends Document {
   hasSeenTour?: boolean;
   experienceRating?: number;
   readNotificationIds?: string[];
+  dismissedNotificationIds?: string[];
   lastNotificationReadAt?: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -214,6 +215,10 @@ const UserSchema = new Schema<IUser>(
       default: undefined,
     },
     readNotificationIds: {
+      type: [String],
+      default: [],
+    },
+    dismissedNotificationIds: {
       type: [String],
       default: [],
     },

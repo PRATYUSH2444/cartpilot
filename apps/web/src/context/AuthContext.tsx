@@ -61,6 +61,7 @@ export interface UserProfile {
   hasSeenTour?: boolean;
   experienceRating?: number;
   readNotificationIds?: string[];
+  dismissedNotificationIds?: string[];
 }
 
 /**

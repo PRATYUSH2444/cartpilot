@@ -8,6 +8,7 @@ import {
   User,
   LogOut,
   Store,
+  Bell,
 } from 'lucide-react';
 import { DecisionLamp } from './DecisionLamp';
 import { LampStatus, CartData } from '../types';
@@ -22,6 +23,8 @@ interface HeaderProps {
   mandateSummary?: string;
   onOpenMandate?: () => void;
   onLogout?: () => void;
+  unreadNotificationsCount?: number;
+  onOpenNotifications?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -33,6 +36,8 @@ export const Header: React.FC<HeaderProps> = ({
   mandateSummary,
   onOpenMandate,
   onLogout,
+  unreadNotificationsCount,
+  onOpenNotifications,
 }) => {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
@@ -170,6 +175,21 @@ export const Header: React.FC<HeaderProps> = ({
                 </span>
               </div>
             </Link>
+          )}
+
+          {/* Notifications button if handler provided */}
+          {onOpenNotifications && (
+            <button
+              onClick={onOpenNotifications}
+              className="relative p-2 rounded-xl border border-brd text-mut hover:text-ink hover:bg-paper transition-all cursor-pointer shadow-2xs"
+              title="Notifications"
+              aria-label="Notifications"
+            >
+              <Bell className="w-4 h-4" />
+              {(unreadNotificationsCount || 0) > 0 && (
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-zinc-900 animate-pulse" />
+              )}
+            </button>
           )}
 
           {/* Theme toggle */}

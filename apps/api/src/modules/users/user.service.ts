@@ -66,6 +66,7 @@ export class UserService {
       hasSeenTour: Boolean(user.hasSeenTour),
       experienceRating: user.experienceRating ?? null,
       readNotificationIds: user.readNotificationIds || [],
+      dismissedNotificationIds: user.dismissedNotificationIds || [],
       defaultAddress,
       createdAt: user.createdAt,
     };
@@ -225,5 +226,32 @@ export class UserService {
     await user.save();
 
     return user.readNotificationIds;
+  }
+
+  public static async dismissNotifications(
+    userId: string,
+    notificationIds: string[]
+  ): Promise<string[]> {
+    const userObjectId = new mongoose.Types.ObjectId(userId);
+    const user = await UserModel.findById(userObjectId);
+    if (!user) {
+      throw new NotFoundError('User profile not found');
+    }
+
+    const existingDismissed = new Set<string>(user.dismissedNotificationIds || []);
+    const existingRead = new Set<string>(user.readNotificationIds || []);
+    (notificationIds || []).forEach((id) => {
+      if (typeof id === 'string' && id.trim()) {
+        existingDismissed.add(id.trim());
+        existingRead.add(id.trim());
+      }
+    });
+
+    user.dismissedNotificationIds = Array.from(existingDismissed);
+    user.readNotificationIds = Array.from(existingRead);
+    user.lastNotificationReadAt = new Date();
+    await user.save();
+
+    return user.dismissedNotificationIds;
   }
 }

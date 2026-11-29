@@ -111,4 +111,31 @@ export class UserController {
       next(err);
     }
   }
+
+  public static async dismissNotifications(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const { dismissedIds } = req.body;
+      const updatedIds = await UserService.dismissNotifications(
+        req.user!.userId,
+        Array.isArray(dismissedIds) ? dismissedIds : []
+      );
+
+      // Instantaneous real-time broadcast to all active sessions & devices of this user
+      const { realtimeService } = await import('../realtime/websocket.service.js');
+      realtimeService.emitNotificationsDismissed(req.user!.userId, updatedIds);
+
+      res.status(200).json({
+        success: true,
+        data: {
+          dismissedNotificationIds: updatedIds,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
 }

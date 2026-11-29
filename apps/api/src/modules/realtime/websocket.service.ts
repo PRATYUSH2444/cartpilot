@@ -169,6 +169,13 @@ export class RealtimeService {
     });
   }
 
+  public emitNotificationsDismissed(userId: string, dismissedNotificationIds: string[]): void {
+    this.emitToUser(userId, 'notifications:dismissed', {
+      type: 'NOTIFICATIONS_DISMISSED',
+      dismissedNotificationIds,
+    });
+  }
+
   public emitNewNotification(userId: string, notification: any): void {
     this.emitToUser(userId, 'notification:new', {
       type: 'NEW_NOTIFICATION',

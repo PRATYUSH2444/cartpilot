@@ -466,17 +466,10 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
                       <span>Notifications Center</span>
                     </div>
                     {unreadNotificationsCount > 0 ? (
-                      <div className="flex items-center gap-1.5">
-                        <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded-full uppercase border ${badgeConfig.tagBg}`}>
-                          {badgeConfig.label}
-                        </span>
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full font-mono text-white ${badgeConfig.bg}`}>
-                          {unreadNotificationsCount}
-                        </span>
-                      </div>
-                    ) : (
-                      <span className="text-[10px] text-stone-400 font-mono">0 new</span>
-                    )}
+                      <span className="flex items-center gap-1.5">
+                        <span className={`w-2 h-2 rounded-full ${badgeConfig.bg} ${badgeConfig.glow} animate-pulse`} />
+                      </span>
+                    ) : null}
                   </button>
 
                   {/* Dark & Light Theme Switcher inside Control Hub */}

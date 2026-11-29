@@ -13,6 +13,8 @@ import {
   Lock,
   Plus,
   Minus,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { MandateData, CartData } from '../../types';
 import { useScrollLock } from '../../hooks/useScrollLock';
@@ -25,6 +27,8 @@ interface RulesSheetProps {
   onSelectPreset: (presetKey: string) => Promise<void>;
   onUpdateCustomLimits: (autoApprovePaise: number, perOrderPaise: number, dailyPaise: number) => Promise<void>;
   isSlideOver?: boolean;
+  isDark?: boolean;
+  onToggleTheme?: () => void;
 }
 
 const PRESETS = [
@@ -70,6 +74,8 @@ export const RulesSheet: React.FC<RulesSheetProps> = ({
   cart,
   onSelectPreset,
   onUpdateCustomLimits,
+  isDark,
+  onToggleTheme,
 }) => {
   // Lock background scrolling completely on mobile and desktop
   useScrollLock(isOpen, { onEscape: onClose });
@@ -182,13 +188,30 @@ export const RulesSheet: React.FC<RulesSheetProps> = ({
               </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-stone-900 dark:hover:bg-stone-800 border border-stone-200 dark:border-stone-800 text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-            aria-label="Close rules sheet"
-          >
-            <X className="w-4.5 h-4.5" />
-          </button>
+          <div className="flex items-center gap-2">
+            {onToggleTheme && (
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                className="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-stone-900 dark:hover:bg-stone-800 border border-stone-200 dark:border-stone-800 text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                title={isDark ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
+                aria-label="Toggle theme"
+              >
+                {isDark ? (
+                  <Sun className="w-4 h-4 text-amber-500" />
+                ) : (
+                  <Moon className="w-4 h-4 text-stone-600" />
+                )}
+              </button>
+            )}
+            <button
+              onClick={onClose}
+              className="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-stone-900 dark:hover:bg-stone-800 border border-stone-200 dark:border-stone-800 text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              aria-label="Close rules sheet"
+            >
+              <X className="w-4.5 h-4.5" />
+            </button>
+          </div>
         </div>
 
         {/* ── Scrollable Body ─────────────────────────────────────────────────── */}

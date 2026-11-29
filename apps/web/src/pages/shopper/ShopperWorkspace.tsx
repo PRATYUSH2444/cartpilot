@@ -322,6 +322,15 @@ export const ShopperWorkspace: React.FC = () => {
               } catch {}
               return merged;
             });
+          } else if (msg.event === 'notifications:dismissed' && msg.data?.dismissedNotificationIds && isMounted) {
+            const incomingIds: string[] = msg.data.dismissedNotificationIds;
+            setDismissedNotificationIds((prev) => {
+              const merged = Array.from(new Set([...prev, ...incomingIds]));
+              try {
+                localStorage.setItem(userDismissedNotificationsKey, JSON.stringify(merged));
+              } catch {}
+              return merged;
+            });
           } else if (msg.event === 'notification:new' && msg.data?.notification && isMounted) {
             setActiveToastNotification(msg.data.notification);
           }
@@ -369,6 +378,21 @@ export const ShopperWorkspace: React.FC = () => {
   }, [userFavoritesKey]);
 
   // Dynamic user-scoped notifications with full multi-device database persistence
+  const userDismissedNotificationsKey = useMemo(() => {
+    return user?.id ? `cartpilot_dismissed_notifications_${user.id}` : 'cartpilot_dismissed_notifications_guest';
+  }, [user?.id]);
+
+  const [dismissedNotificationIds, setDismissedNotificationIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(userDismissedNotificationsKey);
+      const localIds = saved ? JSON.parse(saved) : [];
+      const serverIds = user?.dismissedNotificationIds || [];
+      return Array.from(new Set([...localIds, ...serverIds]));
+    } catch {
+      return user?.dismissedNotificationIds || [];
+    }
+  });
+
   const [readNotificationIds, setReadNotificationIds] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem(userReadNotificationsKey);
@@ -393,67 +417,79 @@ export const ShopperWorkspace: React.FC = () => {
     }
   }, [userReadNotificationsKey, user?.readNotificationIds]);
 
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(userDismissedNotificationsKey);
+      const localIds = saved ? JSON.parse(saved) : [];
+      const serverIds = user?.dismissedNotificationIds || [];
+      const merged = Array.from(new Set([...localIds, ...serverIds]));
+      setDismissedNotificationIds(merged);
+    } catch {
+      setDismissedNotificationIds(user?.dismissedNotificationIds || []);
+    }
+  }, [userDismissedNotificationsKey, user?.dismissedNotificationIds]);
+
   const dynamicNotifications = useMemo<NotificationItem[]>(() => {
     const list: NotificationItem[] = [];
 
-    // Real order notification
+    // Real order notification (only for active orders)
     if (orders && orders.length > 0) {
-      const latest = orders[0];
-      list.push({
-        id: `order_${latest._id || latest.orderNumber}`,
-        title: `Order #${latest.orderNumber} Confirmed`,
-        message: `Status: ${latest.status}. Guaranteed morning delivery tomorrow between 6:00 AM and 10:00 AM.`,
-        time: 'Active Order',
-        type: 'order',
-        read: readNotificationIds.includes(`order_${latest._id || latest.orderNumber}`),
-      });
+      const activeOrder = orders.find(
+        (o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED' && o.status !== 'FAILED'
+      ) || orders[0];
+
+      const stableOrderId = `order_${activeOrder.orderNumber || activeOrder._id}`;
+      if (!dismissedNotificationIds.includes(stableOrderId)) {
+        list.push({
+          id: stableOrderId,
+          title: `Order #${activeOrder.orderNumber || String(activeOrder._id).slice(-4)} Confirmed`,
+          message: 'Morning delivery scheduled between 6:00 AM – 10:00 AM.',
+          time: activeOrder.status === 'CONFIRMED' ? 'Confirmed' : 'Active Order',
+          type: 'order',
+          read: readNotificationIds.includes(stableOrderId),
+        });
+      }
     }
 
-    // Real wallet notifications (contextual low-balance vs active balance)
+    // Real contextual wallet notification (low balance alert only)
     if (walletBalance < 100) {
-      list.unshift({
-        id: `wallet_low_${Math.round(walletBalance)}`,
-        title: walletBalance === 0 ? 'Wallet Empty — Add Balance' : `Low Balance: ₹${Math.round(walletBalance)} Remaining`,
-        message: 'Your wallet balance is low. Upcoming scheduled or daily grocery baskets may be delayed. Top up when convenient.',
-        time: 'Balance Reminder',
-        type: 'wallet',
-        read: readNotificationIds.includes(`wallet_low_${Math.round(walletBalance)}`),
-      });
-    } else {
-      list.push({
-        id: `wallet_${Math.round(walletBalance)}`,
-        title: `₹${walletBalance.toLocaleString('en-IN')} in CartPilot Wallet`,
-        message: 'Your wallet balance is active for instant 1-tap checkout with 0 transaction fees.',
-        time: 'Live Balance',
-        type: 'wallet',
-        read: readNotificationIds.includes(`wallet_${Math.round(walletBalance)}`),
-      });
+      const stableWalletId = 'wallet_low_balance_alert';
+      if (!dismissedNotificationIds.includes(stableWalletId)) {
+        list.push({
+          id: stableWalletId,
+          title: walletBalance === 0 ? 'Wallet Empty' : `Low Balance: ₹${Math.round(walletBalance)}`,
+          message: 'Your wallet balance is low. Top up anytime for 1-tap zero-fee checkout.',
+          time: 'Wallet Notice',
+          type: 'wallet',
+          read: readNotificationIds.includes(stableWalletId),
+        });
+      }
     }
 
-    // Real spending guard mandate
-    if (mandate && mandate.dailyBudgetPaise > 0) {
-      list.push({
-        id: `mandate_${mandate.dailyBudgetPaise}`,
-        title: 'Autonomous Spending Guard Active',
-        message: `Daily grocery ceiling: ₹${Math.round(mandate.dailyBudgetPaise / 100)}. Zero unauthorized budget spikes.`,
-        time: 'Policy Active',
-        type: 'mandate',
-        read: readNotificationIds.includes(`mandate_${mandate.dailyBudgetPaise}`),
-      });
+    // Real spending mandate alert (only when approaching daily budget limit)
+    if (
+      policyEval &&
+      policyEval.dailyBudgetPaise > 0 &&
+      policyEval.todaySpentPaise > 0 &&
+      (policyEval.todaySpentPaise / policyEval.dailyBudgetPaise) >= 0.8
+    ) {
+      const stableMandateId = 'mandate_budget_warning';
+      if (!dismissedNotificationIds.includes(stableMandateId)) {
+        list.push({
+          id: stableMandateId,
+          title: 'Daily Budget Alert',
+          message: `You have reached ${Math.round(
+            (policyEval.todaySpentPaise / policyEval.dailyBudgetPaise) * 100
+          )}% of your daily grocery limit.`,
+          time: 'Spending Guard',
+          type: 'mandate',
+          read: readNotificationIds.includes(stableMandateId),
+        });
+      }
     }
-
-    // Pure Veg Dark Store Guarantee
-    list.push({
-      id: 'pure_veg_dark_store_guarantee',
-      title: '100% Certified Pure Vegetarian',
-      message: 'Farm-fresh harvest stored in dedicated dark stores with zero meat or egg cross-contamination.',
-      time: 'Dark Store Verified',
-      type: 'catalog',
-      read: readNotificationIds.includes('pure_veg_dark_store_guarantee'),
-    });
 
     return list;
-  }, [orders, walletBalance, mandate, readNotificationIds]);
+  }, [orders, walletBalance, policyEval, readNotificationIds, dismissedNotificationIds]);
 
   const unreadNotificationsCount = useMemo(() => {
     return dynamicNotifications.filter((n: NotificationItem) => !n.read).length;
@@ -466,10 +502,13 @@ export const ShopperWorkspace: React.FC = () => {
 
   const handleMarkAllNotificationsRead = useCallback(() => {
     const allIds = dynamicNotifications.map((n: NotificationItem) => n.id);
-    setReadNotificationIds(allIds);
-    try {
-      localStorage.setItem(userReadNotificationsKey, JSON.stringify(allIds));
-    } catch {}
+    setReadNotificationIds((prev) => {
+      const next = Array.from(new Set([...prev, ...allIds]));
+      try {
+        localStorage.setItem(userReadNotificationsKey, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
 
     // Persist to backend database so all devices (Laptop, Phone, etc.) sync in real time
     if (token) {
@@ -481,18 +520,72 @@ export const ShopperWorkspace: React.FC = () => {
     }
   }, [dynamicNotifications, userReadNotificationsKey, token, authFetch]);
 
+  const handleDismissNotification = useCallback((id: string) => {
+    setDismissedNotificationIds((prev) => {
+      const next = Array.from(new Set([...prev, id]));
+      try {
+        localStorage.setItem(userDismissedNotificationsKey, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+
+    // Also mark as read
+    setReadNotificationIds((prev) => {
+      const next = Array.from(new Set([...prev, id]));
+      try {
+        localStorage.setItem(userReadNotificationsKey, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+
+    if (token) {
+      authFetch(`${API_BASE}/users/notifications/dismiss`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dismissedIds: [id] }),
+      }).catch(() => {});
+    }
+  }, [userDismissedNotificationsKey, userReadNotificationsKey, token, authFetch]);
+
+  const handleClearAllNotifications = useCallback(() => {
+    const allIds = dynamicNotifications.map((n) => n.id);
+    setDismissedNotificationIds((prev) => {
+      const next = Array.from(new Set([...prev, ...allIds]));
+      try {
+        localStorage.setItem(userDismissedNotificationsKey, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+
+    setReadNotificationIds((prev) => {
+      const next = Array.from(new Set([...prev, ...allIds]));
+      try {
+        localStorage.setItem(userReadNotificationsKey, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+
+    if (token) {
+      authFetch(`${API_BASE}/users/notifications/dismiss`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dismissedIds: allIds }),
+      }).catch(() => {});
+    }
+  }, [dynamicNotifications, userDismissedNotificationsKey, userReadNotificationsKey, token, authFetch]);
+
   // Real-time humble bottom drawer toast popup for newly arriving notifications
   const [activeToastNotification, setActiveToastNotification] = useState<NotificationItem | null>(null);
   const seenToastIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     // Only popup for true unread notifications that haven't been shown in toast during this session
-    const unread = dynamicNotifications.find((n) => !n.read);
+    const unread = dynamicNotifications.find((n) => !n.read && !dismissedNotificationIds.includes(n.id));
     if (unread && !seenToastIdsRef.current.has(unread.id)) {
       seenToastIdsRef.current.add(unread.id);
       setActiveToastNotification(unread);
     }
-  }, [dynamicNotifications]);
+  }, [dynamicNotifications, dismissedNotificationIds]);
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
   const [isWalletOpen, setIsWalletOpen] = useState(false);
   const [isCouponsOpen, setIsCouponsOpen] = useState(false);
@@ -2124,6 +2217,12 @@ export const ShopperWorkspace: React.FC = () => {
         onClose={() => setIsNotificationsOpen(false)}
         notifications={dynamicNotifications}
         onMarkAllRead={handleMarkAllNotificationsRead}
+        onDismissItem={handleDismissNotification}
+        onClearAll={handleClearAllNotifications}
+        isDark={isDark}
+        onToggleTheme={toggleTheme}
+        onOpenOrders={() => setIsOrdersSheetOpen(true)}
+        onOpenWallet={() => setIsWalletOpen(true)}
       />
 
       {/* ── Real-Time Bottom Drawer Notification Toast ─────────────────────── */}
@@ -2133,7 +2232,12 @@ export const ShopperWorkspace: React.FC = () => {
           setIsNotificationsOpen(true);
           setActiveToastNotification(null);
         }}
-        onDismiss={() => setActiveToastNotification(null)}
+        onDismiss={() => {
+          if (activeToastNotification) {
+            handleDismissNotification(activeToastNotification.id);
+          }
+          setActiveToastNotification(null);
+        }}
       />
 
       {/* ── Live Tracking Modal (Screen 13) ─────────────────────────────────── */}
@@ -2234,6 +2338,8 @@ export const ShopperWorkspace: React.FC = () => {
         onSelectPreset={handleSelectPreset}
         onUpdateCustomLimits={handleUpdateCustomLimits}
         isSlideOver={typeof window !== 'undefined' && window.innerWidth >= 641}
+        isDark={isDark}
+        onToggleTheme={toggleTheme}
       />
 
       {/* ── Customer Account & Profile Modal ──────────────────────────────── */}

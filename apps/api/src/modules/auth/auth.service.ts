@@ -67,6 +67,7 @@ export interface AuthUserDTO {
   experienceRating?: number;
   hasSeenTour?: boolean;
   readNotificationIds?: string[];
+  dismissedNotificationIds?: string[];
 }
 
 export interface AuthResult {
@@ -392,6 +393,7 @@ export class AuthService {
         mustChangePassword: user.mustChangePassword,
         isEmailVerified: user.isEmailVerified,
         readNotificationIds: user.readNotificationIds || [],
+        dismissedNotificationIds: user.dismissedNotificationIds || [],
       },
       accessToken,
       refreshToken,
@@ -586,6 +588,7 @@ export class AuthService {
         mustChangePassword: user.mustChangePassword,
         isEmailVerified: user.isEmailVerified,
         readNotificationIds: user.readNotificationIds || [],
+        dismissedNotificationIds: user.dismissedNotificationIds || [],
       },
       accessToken,
       refreshToken: newRefreshToken,
@@ -1238,6 +1241,7 @@ export class AuthService {
       experienceRating: user.experienceRating,
       hasSeenTour: user.hasSeenTour,
       readNotificationIds: user.readNotificationIds || [],
+      dismissedNotificationIds: user.dismissedNotificationIds || [],
     };
   }
 
@@ -1319,6 +1323,7 @@ export class AuthService {
       experienceRating: user.experienceRating,
       hasSeenTour: user.hasSeenTour,
       readNotificationIds: user.readNotificationIds || [],
+      dismissedNotificationIds: user.dismissedNotificationIds || [],
     };
   }
 
