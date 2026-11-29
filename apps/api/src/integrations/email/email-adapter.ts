@@ -103,14 +103,15 @@ export class ResendEmailAdapter implements IEmailAdapter {
     }
 
     try {
-      const res = await fetch('https://api.resend.com/emails', {
+      const from = this.fromEmail;
+      let res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${this.apiKey}`,
         },
         body: JSON.stringify({
-          from: this.fromEmail,
+          from,
           to: [to],
           subject,
           html,
@@ -119,8 +120,29 @@ export class ResendEmailAdapter implements IEmailAdapter {
 
       if (!res.ok) {
         const errorText = await res.text();
-        logger.error({ status: res.status, errorText, to, subject }, 'Resend API email dispatch failed');
-        return false;
+        // If sender domain is unverified in Resend, automatically fallback to onboarding@resend.dev
+        if (!from.includes('@resend.dev') && (errorText.includes('domain') || errorText.includes('verify') || res.status === 403)) {
+          logger.warn({ from, errorText }, 'Resend sender domain unverified; retrying with onboarding@resend.dev');
+          res = await fetch('https://api.resend.com/emails', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${this.apiKey}`,
+            },
+            body: JSON.stringify({
+              from: 'CartPilot <onboarding@resend.dev>',
+              to: [to],
+              subject,
+              html,
+            }),
+          });
+        }
+
+        if (!res.ok) {
+          const finalError = await res.text();
+          logger.error({ status: res.status, finalError, to, subject }, 'Resend API email dispatch failed');
+          return false;
+        }
       }
 
       const data = await res.json();
@@ -235,7 +257,7 @@ export class ResendEmailAdapter implements IEmailAdapter {
   }
 
   async sendSystemAlertEmail(details: SystemAlertDetails): Promise<boolean> {
-    const adminToEmail = env.SUPPORT_TO_EMAIL || 'praka.extra28@gmail.com';
+    const adminToEmail = env.SUPPORT_TO_EMAIL || 'prakash.extra20@gmail.com';
     const level = details.level || 'ERROR';
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 640px; margin: 0 auto; padding: 24px; border: 1px solid #fecaca; border-radius: 12px; background-color: #ffffff;">
@@ -510,7 +532,7 @@ export class ResendEmailAdapter implements IEmailAdapter {
   }
 
   async sendAdminNewMerchantAlertEmail(details: MerchantAlertDetails): Promise<boolean> {
-    const adminToEmail = env.SUPPORT_TO_EMAIL || 'praka.extra28@gmail.com';
+    const adminToEmail = env.SUPPORT_TO_EMAIL || 'prakash.extra20@gmail.com';
     const adminUrl = `${env.isProduction ? 'https://cartpilot.app' : 'http://localhost:5173'}/admin`;
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #cbd5e1; border-radius: 12px; background-color: #ffffff;">
@@ -568,7 +590,7 @@ export class ConsoleEmailAdapter implements IEmailAdapter {
   }
 
   async sendSystemAlertEmail(details: SystemAlertDetails): Promise<boolean> {
-    const adminToEmail = env.SUPPORT_TO_EMAIL || 'praka.extra28@gmail.com';
+    const adminToEmail = env.SUPPORT_TO_EMAIL || 'prakash.extra20@gmail.com';
     logger.warn({ to: adminToEmail, details }, '📧 [Console Email] System incident alert dispatch');
     return true;
   }
@@ -619,7 +641,7 @@ export class ConsoleEmailAdapter implements IEmailAdapter {
   }
 
   async sendAdminNewMerchantAlertEmail(details: MerchantAlertDetails): Promise<boolean> {
-    const adminToEmail = env.SUPPORT_TO_EMAIL || 'praka.extra28@gmail.com';
+    const adminToEmail = env.SUPPORT_TO_EMAIL || 'prakash.extra20@gmail.com';
     logger.info({ to: adminToEmail, details }, '📧 [Console Email] Admin new merchant alert dispatch');
     return true;
   }

@@ -27,7 +27,7 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
       'Server-side processing error'
     );
 
-    // Asynchronously dispatch system incident alert to the configured backend admin email (praka.extra28@gmail.com)
+    // Asynchronously dispatch system incident alert to the configured backend admin email (prakash.extra20@gmail.com)
     const now = Date.now();
     if (now - lastAlertTimestamp > ALERT_THROTTLE_MS) {
       lastAlertTimestamp = now;

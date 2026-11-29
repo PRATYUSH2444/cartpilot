@@ -160,6 +160,21 @@ export class SupportService {
           'Support ticket email notification was not delivered; ticket preserved in database'
         );
       }
+
+      // Also attempt to dispatch receipt confirmation to the inquiring customer
+      httpsEmailService
+        .sendCustomerConfirmation({
+          ticketId,
+          name: resolvedName,
+          email: resolvedEmail,
+          phone: resolvedPhone,
+          topic,
+          message: sanitizedMessage,
+          createdAt: ticket.createdAt,
+        })
+        .catch((cErr) => {
+          logger.warn({ cErr, ticketId }, 'Could not dispatch customer ticket confirmation');
+        });
     } catch (sendErr: any) {
       ticket.status = 'EMAIL_FAILED';
       ticket.emailDelivered = false;

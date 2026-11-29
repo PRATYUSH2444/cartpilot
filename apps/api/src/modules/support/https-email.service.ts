@@ -24,7 +24,7 @@ export class HttpsEmailService {
    * Completely avoids SMTP (Render free tier blocks ports 25, 465, 587).
    */
   async sendSupportNotification(params: SendSupportEmailParams): Promise<EmailDispatchResult> {
-    const adminToEmail = env.SUPPORT_TO_EMAIL || 'praka.extra28@gmail.com';
+    const adminToEmail = env.SUPPORT_TO_EMAIL || 'prakash.extra20@gmail.com';
     const fromEmail = env.SUPPORT_FROM_EMAIL || env.RESEND_FROM_EMAIL || 'CartPilot Support <onboarding@resend.dev>';
     const subject = `[CartPilot Support: ${params.topic}] Ticket #${params.ticketId} from ${params.name}`;
 
@@ -33,20 +33,45 @@ export class HttpsEmailService {
     // 1. Try Resend HTTPS API if key is present (Primary provider for CartPilot)
     if (env.RESEND_API_KEY && env.RESEND_API_KEY.trim().length > 0 && env.RESEND_API_KEY !== 'your_resend_api_key_here') {
       try {
-        const res = await fetch('https://api.resend.com/emails', {
+        let from = fromEmail;
+        let res = await fetch('https://api.resend.com/emails', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${env.RESEND_API_KEY.trim()}`,
           },
           body: JSON.stringify({
-            from: fromEmail,
+            from,
             to: [adminToEmail],
             reply_to: params.email,
             subject,
             html,
           }),
         });
+
+        if (!res.ok) {
+          const errorText = await res.text();
+          logger.warn({ status: res.status, errorText, ticketId: params.ticketId, from }, 'Resend HTTPS dispatch attempt failed');
+          // If sender domain is unverified, automatically fallback to onboarding@resend.dev
+          if (!from.includes('@resend.dev') && (errorText.includes('domain') || errorText.includes('verify') || res.status === 403)) {
+            logger.info({ ticketId: params.ticketId }, 'Retrying Resend dispatch with verified onboarding@resend.dev sender');
+            from = 'CartPilot Support <onboarding@resend.dev>';
+            res = await fetch('https://api.resend.com/emails', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${env.RESEND_API_KEY.trim()}`,
+              },
+              body: JSON.stringify({
+                from,
+                to: [adminToEmail],
+                reply_to: params.email,
+                subject,
+                html,
+              }),
+            });
+          }
+        }
 
         if (!res.ok) {
           const errorText = await res.text();
@@ -241,6 +266,110 @@ export class HttpsEmailService {
             CartPilot Agentic Commerce &bull; Pure Vegetarian Fresh Groceries &bull; Automated Support Router
           </div>
 
+        </div>
+      </body>
+      </html>
+    `;
+  }
+
+  /**
+   * Dispatches receipt confirmation email to the customer who submitted the ticket.
+   */
+  async sendCustomerConfirmation(params: SendSupportEmailParams): Promise<EmailDispatchResult> {
+    if (!params.email || !params.email.includes('@')) {
+      return { success: false, provider: 'failed', error: 'Invalid recipient email' };
+    }
+
+    const fromEmail = env.SUPPORT_FROM_EMAIL || env.RESEND_FROM_EMAIL || 'CartPilot Support <onboarding@resend.dev>';
+    const subject = `[CartPilot] Ticket #${params.ticketId} Received: ${params.topic}`;
+    const html = this.buildCustomerConfirmationHtml(params);
+
+    if (env.RESEND_API_KEY && env.RESEND_API_KEY.trim().length > 0 && env.RESEND_API_KEY !== 'your_resend_api_key_here') {
+      try {
+        let from = fromEmail;
+        let res = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${env.RESEND_API_KEY.trim()}`,
+          },
+          body: JSON.stringify({
+            from,
+            to: [params.email],
+            subject,
+            html,
+          }),
+        });
+
+        if (!res.ok) {
+          const errorText = await res.text();
+          if (!from.includes('@resend.dev') && (errorText.includes('domain') || errorText.includes('verify') || res.status === 403)) {
+            res = await fetch('https://api.resend.com/emails', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${env.RESEND_API_KEY.trim()}`,
+              },
+              body: JSON.stringify({
+                from: 'CartPilot Support <onboarding@resend.dev>',
+                to: [params.email],
+                subject,
+                html,
+              }),
+            });
+          }
+        }
+
+        if (res.ok) {
+          const data = (await res.json()) as any;
+          logger.info({ messageId: data?.id, ticketId: params.ticketId, to: params.email }, '✅ Customer ticket confirmation sent');
+          return { success: true, provider: 'resend', messageId: data?.id };
+        }
+      } catch (err: any) {
+        logger.warn({ err: err?.message, ticketId: params.ticketId }, 'Customer ticket confirmation email not dispatched via Resend');
+      }
+    }
+    return { success: false, provider: 'unconfigured' };
+  }
+
+  private buildCustomerConfirmationHtml(params: SendSupportEmailParams): string {
+    return `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Inquiry Received</title>
+      </head>
+      <body style="margin: 0; padding: 24px; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b;">
+        <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);">
+          <div style="background: linear-gradient(135deg, #059669 0%, #047857 100%); padding: 24px; color: #ffffff; text-align: center;">
+            <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #a7f3d0; margin-bottom: 4px;">
+              CartPilot Support Desk
+            </div>
+            <h1 style="margin: 0; font-size: 20px; font-weight: 800; color: #ffffff;">
+              Inquiry Received Successfully
+            </h1>
+            <div style="margin-top: 8px; font-size: 13px; font-weight: 600; background: rgba(255, 255, 255, 0.2); display: inline-block; padding: 4px 12px; border-radius: 20px;">
+              Ticket #${params.ticketId}
+            </div>
+          </div>
+          <div style="padding: 24px 28px;">
+            <p style="font-size: 15px; color: #1e293b; margin-top: 0;">Hi <strong>${params.name}</strong>,</p>
+            <p style="font-size: 14px; color: #475569; line-height: 1.6;">
+              Thank you for contacting CartPilot Support. We have received your inquiry regarding <strong>${params.topic}</strong> and our team is actively reviewing your request.
+            </p>
+            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #059669; border-radius: 8px; padding: 14px 16px; margin: 20px 0; font-size: 14px; color: #334155;">
+              <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 6px;">Your Inquiry:</div>
+              ${params.message}
+            </div>
+            <p style="font-size: 14px; color: #475569; line-height: 1.6;">
+              Our dedicated support team will review your ticket and reply directly to this email address shortly.
+            </p>
+          </div>
+          <div style="background: #f8fafc; padding: 16px; border-radius: 0 0 16px 16px; text-align: center; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0;">
+            CartPilot Agentic Commerce &bull; Dedicated Support Desk: support@cartpilot.app
+          </div>
         </div>
       </body>
       </html>
