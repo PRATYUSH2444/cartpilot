@@ -12,6 +12,7 @@ import { AuthService, AuthResult, ClientContext } from '../auth/auth.service.js'
 import { auditService } from '../audit/audit.service.js';
 import { emailAdapter } from '../../integrations/email/email-adapter.js';
 import { notificationService } from '../notifications/notification.service.js';
+import { logger } from '../../common/logging/logger.js';
 import { validatePasswordStrength } from '../../common/utils/password-validator.js';
 import {
   NotFoundError,
@@ -444,8 +445,8 @@ export class MerchantService {
       userId: user._id.toString(),
       storeName: merchant.businessName,
       ownerEmail: merchant.contactEmail,
-      phone: merchant.contactPhone,
-      fssaiNumber: merchant.fssaiLicenseNumber || '',
+      phone: merchant.contactPhone || (input as any).phone || '',
+      fssaiNumber: (input as any).fssaiLicenseNumber || (input as any).fssaiNumber || '',
       city: merchant.address?.city || '',
     });
 
@@ -502,14 +503,22 @@ export class MerchantService {
     await merchant.save();
 
     // Dispatch status notification email & in-app update
-    void notificationService.dispatchMerchantStatusChanged({
-      merchantId: merchant._id.toString(),
-      userId: merchant.ownerId?.toString() || '',
-      email: merchant.contactEmail,
-      storeName: merchant.businessName,
-      status: targetStatus as any,
-      reason,
-    });
+    void (async () => {
+      try {
+        const ownerMapping = await MerchantUserModel.findOne({ merchantId: merchant._id, role: 'OWNER' });
+        const ownerUserId = ownerMapping?.userId?.toString() || '';
+        await notificationService.dispatchMerchantStatusChanged({
+          merchantId: merchant._id.toString(),
+          userId: ownerUserId,
+          email: merchant.contactEmail,
+          storeName: merchant.businessName,
+          status: targetStatus as any,
+          reason,
+        });
+      } catch (err) {
+        logger.warn({ err, merchantId: merchant._id }, 'Merchant status notification dispatch failed');
+      }
+    })();
 
     await auditService.recordEvent({
       eventType: 'MERCHANT_STATUS_UPDATED',

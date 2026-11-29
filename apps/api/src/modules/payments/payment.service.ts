@@ -6,7 +6,7 @@ import { OrderModel, IOrder } from '../orders/order.model.js';
 import { UserModel } from '../users/user.model.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { CartModel } from '../cart/cart.model.js';
-import { EmailService, emailAdapter } from '../../integrations/email/email-adapter.js';
+import { emailAdapter } from '../../integrations/email/email-adapter.js';
 import { notificationService } from '../notifications/notification.service.js';
 import { env } from '../../config/env.config.js';
 import { AppError, NotFoundError, BadRequestError } from '../../common/errors/app-error.js';
