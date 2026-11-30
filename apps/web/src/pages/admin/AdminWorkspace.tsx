@@ -493,6 +493,14 @@ export const AdminWorkspace: React.FC = () => {
     showBanner('success', 'Full governance snapshot downloaded (JSON)');
   };
 
+  const extractErrorText = (data: any, fallback: string): string =>
+    data?.data?.error ||
+    data?.data?.message ||
+    data?.error?.message ||
+    (typeof data?.error === 'string' ? data.error : null) ||
+    data?.message ||
+    fallback;
+
   const handleTestSms = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!token || !testSmsPhone.trim()) return;
@@ -505,15 +513,16 @@ export const AdminWorkspace: React.FC = () => {
         body: JSON.stringify({ phone: testSmsPhone.trim() }),
       });
       const data = await res.json();
+      const msg = extractErrorText(data, 'Failed to dispatch test SMS');
       setSmsTestResult({
         success: data.success,
-        message: data.data?.message || data.error || 'Failed to dispatch test SMS',
+        message: msg,
         sid: data.data?.sid,
       });
       if (data.success) {
         showBanner('success', 'Real test SMS dispatched via Twilio to carrier!');
       } else {
-        showBanner('error', data.data?.message || data.error || 'SMS dispatch failed');
+        showBanner('error', msg);
       }
     } catch {
       setSmsTestResult({
@@ -537,18 +546,18 @@ export const AdminWorkspace: React.FC = () => {
         body: JSON.stringify({ to: testEmailAddress.trim() }),
       });
       const data = await res.json();
+      const msg = data.success
+        ? 'Test email successfully dispatched via Resend!'
+        : extractErrorText(data, 'Failed to dispatch test email');
       setEmailTestResult({
         success: data.success,
-        message:
-          data.data?.error ||
-          data.error ||
-          (data.success ? 'Test email successfully dispatched via Resend!' : 'Failed to dispatch test email'),
+        message: msg,
         messageId: data.data?.messageId,
       });
       if (data.success) {
         showBanner('success', 'Real test email dispatched via Resend to ' + testEmailAddress.trim() + '!');
       } else {
-        showBanner('error', data.data?.error || data.error || 'Email dispatch failed');
+        showBanner('error', msg);
       }
     } catch {
       setEmailTestResult({
@@ -583,7 +592,7 @@ export const AdminWorkspace: React.FC = () => {
       } else {
         setTestResult({
           success: false,
-          message: data.error || data.data?.message || 'Connection test failed',
+          message: extractErrorText(data, 'Connection test failed'),
         });
         showBanner('error', 'Live connection test failed');
       }
@@ -617,7 +626,7 @@ export const AdminWorkspace: React.FC = () => {
         setApiKeyInput('');
         fetchIntegrations();
       } else {
-        showBanner('error', data.error || 'Failed to update provider configuration');
+        showBanner('error', extractErrorText(data, 'Failed to update provider configuration'));
       }
     } catch {
       showBanner('error', 'Network error saving provider configuration');

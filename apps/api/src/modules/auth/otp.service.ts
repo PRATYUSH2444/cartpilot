@@ -104,6 +104,23 @@ export class OtpService {
   }
 
   /**
+   * Verifies an OTP code against Twilio Verify (if active) or the local bcrypt hash.
+   */
+  private static async verifyCodeAgainstProvider(
+    cleanPhone: string,
+    code: string,
+    hashedOtp: string
+  ): Promise<{ matches: boolean; errorMessage?: string }> {
+    const { TwilioSmsService } = await import('../sms/twilio-sms.service.js');
+    if (TwilioSmsService.isVerifyServiceActive()) {
+      const result = await TwilioSmsService.verifyCode(cleanPhone, code);
+      return { matches: result.valid, errorMessage: result.error };
+    }
+    const matches = await bcrypt.compare(code.trim(), hashedOtp);
+    return { matches };
+  }
+
+  /**
    * Verifies an OTP code and updates the user's phone verification state.
    */
   public static async verifyOtp(
@@ -128,11 +145,11 @@ export class OtpService {
       throw new BadRequestError('Too many failed attempts. This OTP has been invalidated. Please request a new code.');
     }
 
-    const matches = await bcrypt.compare(code.trim(), record.hashedOtp);
+    const { matches, errorMessage } = await this.verifyCodeAgainstProvider(cleanPhone, code, record.hashedOtp);
     if (!matches) {
       record.attempts += 1;
       await record.save();
-      throw new BadRequestError(`Incorrect OTP code. ${3 - record.attempts} attempts remaining.`);
+      throw new BadRequestError(errorMessage || `Incorrect OTP code. ${3 - record.attempts} attempts remaining.`);
     }
 
     record.isVerified = true;
@@ -176,11 +193,11 @@ export class OtpService {
       throw new BadRequestError('Too many failed attempts. This OTP has been invalidated. Please request a new code.');
     }
 
-    const matches = await bcrypt.compare(code.trim(), record.hashedOtp);
+    const { matches, errorMessage } = await this.verifyCodeAgainstProvider(cleanPhone, code, record.hashedOtp);
     if (!matches) {
       record.attempts += 1;
       await record.save();
-      throw new BadRequestError(`Incorrect OTP code. ${3 - record.attempts} attempts remaining.`);
+      throw new BadRequestError(errorMessage || `Incorrect OTP code. ${3 - record.attempts} attempts remaining.`);
     }
 
     record.isVerified = true;

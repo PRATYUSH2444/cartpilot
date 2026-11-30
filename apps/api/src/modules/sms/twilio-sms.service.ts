@@ -121,6 +121,63 @@ export class TwilioSmsService {
   }
 
   /**
+   * Checks whether Twilio Verify Service is configured (where Twilio generates & validates the OTP).
+   */
+  public static isVerifyServiceActive(): boolean {
+    return Boolean(env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_VERIFY_SERVICE_SID);
+  }
+
+  /**
+   * Validates an OTP code against Twilio Verify Service's VerificationCheck endpoint.
+   */
+  public static async verifyCode(
+    phone: string,
+    code: string
+  ): Promise<{ valid: boolean; status?: string; error?: string }> {
+    if (!this.isVerifyServiceActive()) {
+      return { valid: false, error: 'Twilio Verify Service is not configured' };
+    }
+
+    const normalizedPhone = this.normalizeE164(phone);
+    const masked = this.maskPhone(normalizedPhone);
+    const auth = Buffer.from(`${env.TWILIO_ACCOUNT_SID}:${env.TWILIO_AUTH_TOKEN}`).toString('base64');
+    const checkUrl = `https://verify.twilio.com/v2/Services/${env.TWILIO_VERIFY_SERVICE_SID}/VerificationCheck`;
+
+    try {
+      const bodyParams = new URLSearchParams();
+      bodyParams.append('To', normalizedPhone);
+      bodyParams.append('Code', code.trim());
+
+      const res = await fetch(checkUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${auth}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: bodyParams.toString(),
+      });
+
+      const responseText = await res.text();
+      if (res.ok) {
+        const json = JSON.parse(responseText);
+        if (json.status === 'approved') {
+          logger.info({ phone: masked, sid: json.sid }, '✅ Twilio Verify OTP approved');
+          return { valid: true, status: json.status };
+        }
+        logger.warn({ phone: masked, status: json.status }, '⚠️ Twilio Verify OTP not approved');
+        return { valid: false, status: json.status, error: 'Invalid or expired OTP code.' };
+      }
+
+      const friendly = this.parseTwilioError(responseText, normalizedPhone);
+      logger.warn({ phone: masked, error: friendly }, '⚠️ Twilio Verify check failed');
+      return { valid: false, error: friendly };
+    } catch (err: any) {
+      logger.error({ phone: masked, err: err?.message }, '❌ Network error verifying code with Twilio Verify');
+      return { valid: false, error: 'Unable to verify OTP with SMS carrier. Please try again.' };
+    }
+  }
+
+  /**
    * Delivers an SMS message to the carrier via Twilio Programmable Messaging or Twilio Verify.
    */
   public static async sendSms(params: SendSmsParams): Promise<SendSmsResult> {

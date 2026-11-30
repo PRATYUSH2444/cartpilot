@@ -166,7 +166,12 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         setShowOtpInput(true);
         setOtpNotice({ type: 'success', text: '6-digit OTP dispatched to your mobile number' });
       } else {
-        setOtpNotice({ type: 'error', text: data.error || 'Failed to send OTP' });
+        const errMsg =
+          data.error?.message ||
+          (typeof data.error === 'string' ? data.error : null) ||
+          data.message ||
+          'Failed to send OTP';
+        setOtpNotice({ type: 'error', text: errMsg });
       }
     } catch {
       setOtpNotice({ type: 'error', text: 'Network error sending verification code' });
@@ -202,7 +207,12 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           });
         }
       } else {
-        setOtpNotice({ type: 'error', text: data.error || 'Invalid or expired OTP code' });
+        const errMsg =
+          data.error?.message ||
+          (typeof data.error === 'string' ? data.error : null) ||
+          data.message ||
+          'Invalid or expired OTP code';
+        setOtpNotice({ type: 'error', text: errMsg });
       }
     } catch {
       setOtpNotice({ type: 'error', text: 'Network error verifying code' });
