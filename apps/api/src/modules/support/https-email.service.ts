@@ -24,21 +24,23 @@ export class HttpsEmailService {
    * Completely avoids SMTP (Render free tier blocks ports 25, 465, 587).
    */
   async sendSupportNotification(params: SendSupportEmailParams): Promise<EmailDispatchResult> {
-    const adminToEmail = env.SUPPORT_TO_EMAIL || 'prakash.extra20@gmail.com';
-    const fromEmail = env.SUPPORT_FROM_EMAIL || env.RESEND_FROM_EMAIL || 'CartPilot Support <onboarding@resend.dev>';
+    const sanitizeStr = (s?: string) => (s ? s.replace(/^['"]|['"]$/g, '').trim() : '');
+    const adminToEmail = sanitizeStr(env.SUPPORT_TO_EMAIL) || 'prakash.extra20@gmail.com';
+    const fromEmail = sanitizeStr(env.SUPPORT_FROM_EMAIL) || sanitizeStr(env.RESEND_FROM_EMAIL) || 'CartPilot Support <onboarding@resend.dev>';
+    const resendApiKey = sanitizeStr(env.RESEND_API_KEY);
     const subject = `[CartPilot Support: ${params.topic}] Ticket #${params.ticketId} from ${params.name}`;
 
     const html = this.buildSupportEmailHtml(params);
 
     // 1. Try Resend HTTPS API if key is present (Primary provider for CartPilot)
-    if (env.RESEND_API_KEY && env.RESEND_API_KEY.trim().length > 0 && env.RESEND_API_KEY !== 'your_resend_api_key_here') {
+    if (resendApiKey && resendApiKey.length > 0 && resendApiKey !== 'your_resend_api_key_here') {
       try {
         let from = fromEmail;
         let res = await fetch('https://api.resend.com/emails', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${env.RESEND_API_KEY.trim()}`,
+            Authorization: `Bearer ${resendApiKey}`,
           },
           body: JSON.stringify({
             from,
@@ -50,8 +52,9 @@ export class HttpsEmailService {
         });
 
         if (!res.ok) {
-          const errorText = await res.text();
+          let errorText = await res.text();
           logger.warn({ status: res.status, errorText, ticketId: params.ticketId, from }, 'Resend HTTPS dispatch attempt failed');
+
           // If sender domain is unverified, automatically fallback to onboarding@resend.dev
           if (!from.includes('@resend.dev') && (errorText.includes('domain') || errorText.includes('verify') || res.status === 403)) {
             logger.info({ ticketId: params.ticketId }, 'Retrying Resend dispatch with verified onboarding@resend.dev sender');
@@ -60,7 +63,7 @@ export class HttpsEmailService {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
-                Authorization: `Bearer ${env.RESEND_API_KEY.trim()}`,
+                Authorization: `Bearer ${resendApiKey}`,
               },
               body: JSON.stringify({
                 from,
@@ -70,6 +73,37 @@ export class HttpsEmailService {
                 html,
               }),
             });
+            if (!res.ok) {
+              errorText = await res.text();
+            }
+          }
+
+          // If Resend test domain restricts delivery to the account owner's email, automatically forward to that owner email
+          if (!res.ok && res.status === 403 && errorText.includes('your own email address')) {
+            const ownEmailMatch = errorText.match(/your own email address \(([^)]+)\)/i);
+            if (ownEmailMatch && ownEmailMatch[1]) {
+              const fallbackOwnerEmail = ownEmailMatch[1].trim();
+              logger.info({ ticketId: params.ticketId, fallbackOwnerEmail }, 'Retrying Resend dispatch to verified account owner email');
+              res = await fetch('https://api.resend.com/emails', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${resendApiKey}`,
+                },
+                body: JSON.stringify({
+                  from: 'CartPilot Support <onboarding@resend.dev>',
+                  to: [fallbackOwnerEmail],
+                  reply_to: params.email,
+                  subject: `[FORWARDED TO OWNER] ${subject}`,
+                  html: `
+                    <div style="background: #fef3c7; border: 1px solid #f59e0b; padding: 12px 16px; border-radius: 8px; margin-bottom: 20px; font-family: sans-serif; font-size: 13px; color: #92400e;">
+                      <strong>⚠️ Resend Test Tier Notice:</strong> This inquiry was intended for <code>${adminToEmail}</code>, but delivered to your registered Resend account (<code>${fallbackOwnerEmail}</code>) because the test domain only delivers to the account owner until a custom domain is verified at <a href="https://resend.com/domains" style="color: #b45309; font-weight: bold;">resend.com/domains</a>.
+                    </div>
+                    ${html}
+                  `,
+                }),
+              });
+            }
           }
         }
 

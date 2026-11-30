@@ -119,7 +119,7 @@ export class ResendEmailAdapter implements IEmailAdapter {
       });
 
       if (!res.ok) {
-        const errorText = await res.text();
+        let errorText = await res.text();
         // If sender domain is unverified in Resend, automatically fallback to onboarding@resend.dev
         if (!from.includes('@resend.dev') && (errorText.includes('domain') || errorText.includes('verify') || res.status === 403)) {
           logger.warn({ from, errorText }, 'Resend sender domain unverified; retrying with onboarding@resend.dev');
@@ -136,6 +136,31 @@ export class ResendEmailAdapter implements IEmailAdapter {
               html,
             }),
           });
+          if (!res.ok) {
+            errorText = await res.text();
+          }
+        }
+
+        // If Resend test domain restricts delivery to the account owner's email, automatically forward to that owner email
+        if (!res.ok && res.status === 403 && errorText.includes('your own email address')) {
+          const ownEmailMatch = errorText.match(/your own email address \(([^)]+)\)/i);
+          if (ownEmailMatch && ownEmailMatch[1]) {
+            const fallbackOwnerEmail = ownEmailMatch[1].trim();
+            logger.info({ to, fallbackOwnerEmail }, 'Retrying Resend dispatch to verified account owner email');
+            res = await fetch('https://api.resend.com/emails', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${this.apiKey}`,
+              },
+              body: JSON.stringify({
+                from: 'CartPilot <onboarding@resend.dev>',
+                to: [fallbackOwnerEmail],
+                subject: `[FORWARDED TO OWNER] ${subject}`,
+                html,
+              }),
+            });
+          }
         }
 
         if (!res.ok) {

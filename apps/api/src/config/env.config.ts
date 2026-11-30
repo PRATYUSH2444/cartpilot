@@ -93,7 +93,20 @@ const envSchema = z
     }
   });
 
-const parsedEnv = envSchema.safeParse(process.env);
+const cleanEnvValue = (val: unknown): unknown => {
+  if (typeof val === 'string') {
+    // Strip accidental leading and trailing single/double quotes, and whitespace
+    return val.trim().replace(/^['"]|['"]$/g, '').trim();
+  }
+  return val;
+};
+
+const sanitizedProcessEnv: Record<string, any> = {};
+for (const [key, value] of Object.entries(process.env)) {
+  sanitizedProcessEnv[key] = cleanEnvValue(value);
+}
+
+const parsedEnv = envSchema.safeParse(sanitizedProcessEnv);
 
 if (!parsedEnv.success) {
   console.error('❌ FATAL: Invalid environment variable configuration:');
