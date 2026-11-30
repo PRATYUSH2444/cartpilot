@@ -23,6 +23,7 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
     <nav
       role="tablist"
       aria-label="Bottom Navigation"
+      data-tour="bottom-nav"
       className="w-full bg-white dark:bg-stone-900 border-t border-stone-200/90 dark:border-stone-800 shadow-[0_-2px_12px_rgba(0,0,0,0.04)] select-none"
       style={{
         paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom, 0.75rem))',
@@ -33,6 +34,7 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
         <button
           type="button"
           role="tab"
+          data-tour="home"
           aria-selected={activeTab === 'home'}
           data-testid="tab-home"
           aria-label="Home"
@@ -65,6 +67,7 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
         <button
           type="button"
           role="tab"
+          data-tour="browse"
           aria-selected={activeTab === 'browse'}
           data-testid="tab-browse"
           aria-label="Browse"

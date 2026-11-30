@@ -255,7 +255,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               {/* Profile Avatar */}
               <button
                 type="button"
-                data-tour="account"
+                data-tour="profile-avatar"
                 onClick={onOpenProfile}
                 className="relative w-8 h-8 rounded-full bg-emerald-700 text-white font-extrabold text-xs flex items-center justify-center shadow-xs cursor-pointer border border-emerald-600/40 active:scale-95 overflow-hidden"
                 title="Profile & Settings"

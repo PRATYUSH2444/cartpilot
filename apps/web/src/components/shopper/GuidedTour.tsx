@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { ArrowRight, ArrowLeft, X, Sparkles, Check } from 'lucide-react';
 
 export interface TourStep {
@@ -11,32 +11,32 @@ const TOUR_STEPS: TourStep[] = [
   {
     targetAttr: 'search',
     title: 'Smart Product Search',
-    text: 'Find fresh vegetables, daily essentials, or pantry staples in seconds.',
-  },
-  {
-    targetAttr: 'ai-assistant',
-    title: 'AI Cooking Assistant',
-    text: "Tell AI what you're cooking to generate instant recipe ingredient carts.",
-  },
-  {
-    targetAttr: 'cart',
-    title: 'Instant Optimistic Cart',
-    text: 'Zero-latency cart with instant steppers and live policy checks.',
-  },
-  {
-    targetAttr: 'wallet',
-    title: 'Wallet & Budget Guard',
-    text: 'Fast 1-tap checkout protected by autonomous daily spending limits.',
+    text: 'Find fresh 100% vegetarian produce, daily essentials, or pantry staples in seconds.',
   },
   {
     targetAttr: 'delivery-location',
     title: 'Morning Delivery Point',
-    text: 'Set your address for guaranteed 6–10 AM farm deliveries.',
+    text: 'Set your delivery location for guaranteed 6–10 AM fresh morning farm deliveries.',
+  },
+  {
+    targetAttr: 'wallet',
+    title: 'Wallet & Budget Guard',
+    text: 'Fast 1-tap checkout protected by autonomous daily spending caps and anomaly alerts.',
+  },
+  {
+    targetAttr: 'ai-assistant',
+    title: 'AI Cooking Assistant',
+    text: 'Tap this signature button to turn any dish into an instant ingredient cart or ask culinary questions.',
+  },
+  {
+    targetAttr: 'cart',
+    title: 'Instant Optimistic Cart',
+    text: 'Zero-latency cart with instant steppers, live policy validation, and 1-tap checkout.',
   },
   {
     targetAttr: 'account',
     title: 'Account & Orders',
-    text: 'Track live harvest orders and replay this tour anytime.',
+    text: 'Track live dispatches, review past orders, manage addresses, or replay this tour anytime.',
   },
 ];
 
@@ -56,6 +56,7 @@ interface TargetRect {
 export const GuidedTour: React.FC<GuidedTourProps> = ({ isOpen, onComplete, userId }) => {
   const [currentStepIdx, setCurrentStepIdx] = useState(0);
   const [targetRect, setTargetRect] = useState<TargetRect | null>(null);
+  const tooltipRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -81,15 +82,21 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({ isOpen, onComplete, user
     }
 
     const step = TOUR_STEPS[stepIdx];
-    // Search for all elements matching the tour attribute; pick the one currently rendered and visible (mobile vs desktop)
+    // Find all matching elements and pick the currently visible one (mobile vs desktop)
     const elements = Array.from(document.querySelectorAll<HTMLElement>(`[data-tour="${step.targetAttr}"]`));
     const el = elements.find((e) => {
       const r = e.getBoundingClientRect();
-      return r.width > 0 && r.height > 0;
+      const style = window.getComputedStyle(e);
+      return (
+        r.width > 0 &&
+        r.height > 0 &&
+        style.display !== 'none' &&
+        style.visibility !== 'hidden' &&
+        style.opacity !== '0'
+      );
     }) || elements[0];
 
     if (!el) {
-      // Step target missing: silently skip to next step
       if (stepIdx < TOUR_STEPS.length - 1) {
         setCurrentStepIdx(stepIdx + 1);
       } else {
@@ -98,16 +105,28 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({ isOpen, onComplete, user
       return;
     }
 
-    // Scroll into view if outside visible viewport
-    const curRect = el.getBoundingClientRect();
-    if (curRect.top < 20 || curRect.bottom > window.innerHeight - 20) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+    // Check if element or any of its ancestors is fixed/sticky (e.g., bottom tab bar or top header)
+    const isFixed = (() => {
+      let node: HTMLElement | null = el;
+      while (node && node !== document.body) {
+        const pos = window.getComputedStyle(node).position;
+        if (pos === 'fixed' || pos === 'sticky') return true;
+        node = node.parentElement;
+      }
+      return false;
+    })();
+
+    // Only scroll normal document-flow elements into view; NEVER scroll fixed bars
+    if (!isFixed) {
+      const curRect = el.getBoundingClientRect();
+      if (curRect.top < 70 || curRect.bottom > window.innerHeight - 90) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+      }
     }
 
     // Measure bounding rect
     const updateRect = () => {
       const rect = el.getBoundingClientRect();
-      // Ensure target has non-zero size
       if (rect.width > 0 && rect.height > 0) {
         setTargetRect({
           top: rect.top,
@@ -116,7 +135,6 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({ isOpen, onComplete, user
           height: rect.height,
         });
       } else if (stepIdx < TOUR_STEPS.length - 1) {
-        // If element is hidden (e.g. 0 width/height), skip
         setCurrentStepIdx(stepIdx + 1);
       } else {
         finishTour();
@@ -124,7 +142,7 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({ isOpen, onComplete, user
     };
 
     updateRect();
-    const timeout = setTimeout(updateRect, 350); // Re-measure after smooth scroll
+    const timeout = setTimeout(updateRect, 300);
 
     return () => clearTimeout(timeout);
   }, [finishTour]);
@@ -136,15 +154,29 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({ isOpen, onComplete, user
 
     const handleScrollOrResize = () => {
       const step = TOUR_STEPS[currentStepIdx];
-      const el = document.querySelector(`[data-tour="${step.targetAttr}"]`);
+      const elements = Array.from(document.querySelectorAll<HTMLElement>(`[data-tour="${step.targetAttr}"]`));
+      const el = elements.find((e) => {
+        const r = e.getBoundingClientRect();
+        const style = window.getComputedStyle(e);
+        return (
+          r.width > 0 &&
+          r.height > 0 &&
+          style.display !== 'none' &&
+          style.visibility !== 'hidden' &&
+          style.opacity !== '0'
+        );
+      }) || elements[0];
+
       if (el) {
         const rect = el.getBoundingClientRect();
-        setTargetRect({
-          top: rect.top,
-          left: rect.left,
-          width: rect.width,
-          height: rect.height,
-        });
+        if (rect.width > 0 && rect.height > 0) {
+          setTargetRect({
+            top: rect.top,
+            left: rect.left,
+            width: rect.width,
+            height: rect.height,
+          });
+        }
       }
     };
 
@@ -189,66 +221,104 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({ isOpen, onComplete, user
   const currentStep = TOUR_STEPS[currentStepIdx];
   const isLast = currentStepIdx === TOUR_STEPS.length - 1;
 
-  // Tooltip positioning logic
-  // Determine if tooltip sits above or below target based on viewport space
+  // Viewport measurements
   const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 800;
   const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 380;
 
-  const targetCenterY = targetRect ? targetRect.top + targetRect.height / 2 : viewportHeight / 2;
-  const isTargetInUpperHalf = targetCenterY < viewportHeight * 0.55;
+  // Spotlight Box padding & bounds
+  const pad = 6;
+  const spotlightTop = targetRect ? Math.max(2, targetRect.top - pad) : 0;
+  const spotlightLeft = targetRect ? Math.max(2, targetRect.left - pad) : 0;
+  const spotlightWidth = targetRect ? targetRect.width + pad * 2 : 0;
+  const spotlightHeight = targetRect ? targetRect.height + pad * 2 : 0;
 
-  // Tooltip coordinates
+  // Target center
+  const targetCenterY = targetRect ? targetRect.top + targetRect.height / 2 : viewportHeight / 2;
+  const targetCenterX = targetRect ? targetRect.left + targetRect.width / 2 : viewportWidth / 2;
+  const isTargetInUpperHalf = targetCenterY < viewportHeight * 0.52;
+
+  // Tooltip dimensions & bounds
+  const tooltipWidth = Math.min(340, viewportWidth - 28);
+  const estimatedTooltipHeight = 180;
+
   let tooltipTop = 100;
   if (targetRect) {
     if (isTargetInUpperHalf) {
-      // Below target
-      tooltipTop = Math.min(targetRect.top + targetRect.height + 14, viewportHeight - 220);
+      // Position below target
+      tooltipTop = Math.min(
+        targetRect.top + targetRect.height + 14,
+        viewportHeight - estimatedTooltipHeight - 16
+      );
     } else {
-      // Above target
-      tooltipTop = Math.max(targetRect.top - 180, 16);
+      // Position above target
+      tooltipTop = Math.max(16, targetRect.top - estimatedTooltipHeight - 14);
     }
   }
 
-  // Horizontal clamping
-  const tooltipWidth = Math.min(320, viewportWidth - 32);
-  let tooltipLeft = targetRect
-    ? Math.max(16, Math.min(targetRect.left + targetRect.width / 2 - tooltipWidth / 2, viewportWidth - tooltipWidth - 16))
-    : 16;
+  // Horizontal clamping to keep card within viewport
+  const tooltipLeft = targetRect
+    ? Math.max(14, Math.min(targetCenterX - tooltipWidth / 2, viewportWidth - tooltipWidth - 14))
+    : 14;
+
+  // Arrow horizontal offset relative to tooltip card
+  const arrowLeft = Math.max(18, Math.min(targetCenterX - tooltipLeft - 8, tooltipWidth - 34));
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Interactive Guided Tour"
-      className="fixed inset-0 z-50 pointer-events-auto select-none"
+      className="fixed inset-0 z-50 pointer-events-auto select-none overflow-hidden"
     >
-      {/* ── Spotlight Box with Massive Mask Shadow ── */}
-      {targetRect && (
-        <div
-          style={{
-            position: 'fixed',
-            top: `${Math.max(0, targetRect.top - 6)}px`,
-            left: `${Math.max(0, targetRect.left - 6)}px`,
-            width: `${targetRect.width + 12}px`,
-            height: `${targetRect.height + 12}px`,
-            borderRadius: '16px',
-            boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.65)',
-            transition: 'all 300ms cubic-bezier(0.16, 1, 0.3, 1)',
-            pointerEvents: 'none',
-          }}
-          className="border-2 border-emerald-400 dark:border-emerald-500 ring-4 ring-emerald-500/20"
-        />
-      )}
-
-      {/* Dim backdrop click-to-dismiss */}
+      {/* ── Dim Backdrop click-to-dismiss ── */}
       <div
         className="fixed inset-0 pointer-events-auto"
         onClick={finishTour}
         aria-hidden="true"
       />
 
+      {/* ── Spotlight Frame with Cutout Mask Shadow ── */}
+      {targetRect && (
+        <>
+          <div
+            style={{
+              position: 'fixed',
+              top: `${spotlightTop}px`,
+              left: `${spotlightLeft}px`,
+              width: `${spotlightWidth}px`,
+              height: `${spotlightHeight}px`,
+              borderRadius: '18px',
+              boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.72)',
+              transition: 'all 300ms cubic-bezier(0.16, 1, 0.3, 1)',
+              pointerEvents: 'none',
+            }}
+            className="border-2 border-emerald-400 dark:border-emerald-400 ring-4 ring-emerald-500/30 shadow-[0_0_24px_rgba(16,185,129,0.35)]"
+          />
+
+          {/* Interactive target click area: tapping highlighted element advances tour */}
+          <div
+            style={{
+              position: 'fixed',
+              top: `${spotlightTop}px`,
+              left: `${spotlightLeft}px`,
+              width: `${spotlightWidth}px`,
+              height: `${spotlightHeight}px`,
+              borderRadius: '18px',
+              cursor: 'pointer',
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleNext();
+            }}
+            title="Click to proceed"
+            className="z-50 pointer-events-auto"
+          />
+        </>
+      )}
+
       {/* ── Guided Tour Tooltip Card ── */}
       <div
+        ref={tooltipRef}
         style={{
           position: 'fixed',
           top: `${tooltipTop}px`,
@@ -257,19 +327,49 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({ isOpen, onComplete, user
           transition: 'top 300ms cubic-bezier(0.16, 1, 0.3, 1), left 300ms cubic-bezier(0.16, 1, 0.3, 1)',
         }}
         onClick={(e) => e.stopPropagation()}
-        className="pointer-events-auto bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 rounded-2xl shadow-2xl p-4 sm:p-4.5 space-y-3 z-50 text-[#18231F] dark:text-[#EAF1EC] animate-in zoom-in-95 duration-200"
+        className="pointer-events-auto relative bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 rounded-2xl shadow-2xl p-4 sm:p-4.5 space-y-3 z-50 text-[#18231F] dark:text-[#EAF1EC] animate-in zoom-in-95 duration-200"
       >
-        {/* Header: Step counter & Skip button */}
-        <div className="flex items-center justify-between border-b border-stone-100 dark:border-stone-800 pb-2">
-          <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-emerald-800 dark:text-emerald-400">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Step {currentStepIdx + 1} of {TOUR_STEPS.length}</span>
+        {/* Caret / Pointer Arrow */}
+        {targetRect && (
+          <div
+            style={{ left: `${arrowLeft}px` }}
+            className={`absolute w-3.5 h-3.5 bg-white dark:bg-stone-900 border-stone-200/90 dark:border-stone-800 transform rotate-45 pointer-events-none ${
+              isTargetInUpperHalf
+                ? '-top-2 border-t border-l'
+                : '-bottom-2 border-b border-r'
+            }`}
+          />
+        )}
+
+        {/* Header: Step Badge, Progress Dots & Skip Button */}
+        <div className="flex items-center justify-between border-b border-stone-100 dark:border-stone-800 pb-2.5">
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200/70 dark:border-emerald-800/60 text-[11px] font-extrabold text-emerald-800 dark:text-emerald-300">
+              <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>Step {currentStepIdx + 1} of {TOUR_STEPS.length}</span>
+            </div>
+
+            {/* Progress Dots */}
+            <div className="flex items-center gap-1">
+              {TOUR_STEPS.map((_, i) => (
+                <div
+                  key={i}
+                  className={`h-1.5 rounded-full transition-all duration-300 ${
+                    i === currentStepIdx
+                      ? 'w-4.5 bg-emerald-600 dark:bg-emerald-400'
+                      : i < currentStepIdx
+                      ? 'w-1.5 bg-emerald-300 dark:bg-emerald-700'
+                      : 'w-1.5 bg-stone-200 dark:bg-stone-700'
+                  }`}
+                />
+              ))}
+            </div>
           </div>
 
           <button
             type="button"
             onClick={finishTour}
-            className="flex items-center gap-1 text-[11px] font-semibold text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 cursor-pointer transition-colors"
+            className="flex items-center gap-1 text-[11px] font-semibold text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 cursor-pointer transition-colors p-1 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800"
             aria-label="Skip tour"
           >
             <span>Skip</span>
@@ -287,14 +387,14 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({ isOpen, onComplete, user
           </p>
         </div>
 
-        {/* Progress Bar & Actions */}
+        {/* Actions */}
         <div className="flex items-center justify-between pt-1 gap-2">
           {/* Back Button */}
           {currentStepIdx > 0 ? (
             <button
               type="button"
               onClick={handlePrev}
-              className="py-1.5 px-3 rounded-lg border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
+              className="py-1.5 px-3 rounded-xl border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 active:scale-95"
               aria-label="Previous step"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
@@ -308,9 +408,9 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({ isOpen, onComplete, user
           <button
             type="button"
             onClick={handleNext}
-            className="py-1.5 px-3.5 rounded-lg bg-[#08643D] hover:bg-[#064E30] text-white font-heading font-bold text-xs shadow-xs transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 ml-auto"
+            className="py-1.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-heading font-bold text-xs shadow-sm shadow-emerald-700/20 transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 ml-auto"
           >
-            <span>{isLast ? 'Done' : 'Next'}</span>
+            <span>{isLast ? 'Finish Tour' : 'Next'}</span>
             {isLast ? <Check className="w-3.5 h-3.5" /> : <ArrowRight className="w-3.5 h-3.5" />}
           </button>
         </div>

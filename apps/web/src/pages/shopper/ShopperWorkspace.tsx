@@ -672,8 +672,7 @@ export const ShopperWorkspace: React.FC = () => {
     isConversationDrawerOpen ||
     isPhoneLoginOpen ||
     isUnserviceableModalOpen ||
-    isWelcomeSheetOpen ||
-    isTourOpen
+    isWelcomeSheetOpen
   );
 
   // Freeze background page scroll completely on mobile touch and desktop wheel
@@ -2395,7 +2394,7 @@ export const ShopperWorkspace: React.FC = () => {
         onDismissNotification={() => setFeedbackBanner(null)}
         cart={cart}
         activeTab={activeMobileTab}
-        isAnyModalOpen={isAnyModalOpen}
+        isAnyModalOpen={isAnyModalOpen || isTourOpen}
         onOpenCart={() => handleSelectTab('cart')}
         isDark={isDark}
       />
