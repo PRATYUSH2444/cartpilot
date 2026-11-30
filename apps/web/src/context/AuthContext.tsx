@@ -131,7 +131,7 @@ export interface AuthContextType {
   refreshSession: () => Promise<boolean>;
   authFetch: (url: string, options?: RequestInit) => Promise<Response>;
   setUserProfile: (user: UserProfile) => void;
-  setSession: (token: string, user: UserProfile) => void;
+  setSession: (token: string, user: UserProfile, refreshToken?: string) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -147,6 +147,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Synchronization refs
   const latestTokenRef = useRef<string | null>(token);
   const activeRefreshPromiseRef = useRef<Promise<boolean> | null>(null);
+  const lastRefreshFailureAtRef = useRef<number>(0);
   const authChannelRef = useRef<BroadcastChannel | null>(null);
   const clerkGetTokenRef = useRef<(() => Promise<string | null>) | null>(null);
   const clerkSignOutRef = useRef<(() => Promise<void>) | null>(null);
@@ -308,6 +309,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return false;
       }
 
+      // Cooldown guard: prevent concurrent 401 bursts from spamming /auth/refresh after a failure
+      if (Date.now() - lastRefreshFailureAtRef.current < 3000) {
+        return false;
+      }
+
       const storedRefreshToken =
         typeof window !== 'undefined' ? localStorage.getItem('cartpilot_refresh_token') : null;
 
@@ -325,6 +331,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
 
         if (res.ok) {
+          lastRefreshFailureAtRef.current = 0;
           const data = await res.json();
           const profile: UserProfile = {
             id: data.data.user.id || data.data.user.userId,
@@ -352,12 +359,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             if (data.data.refreshToken) {
               localStorage.setItem('cartpilot_refresh_token', data.data.refreshToken);
             }
+            if (profile.role === 'ADMIN') {
+              sessionStorage.setItem('cartpilot_admin_token', data.data.accessToken);
+              sessionStorage.setItem('cartpilot_admin_user', JSON.stringify(profile));
+            }
           } catch {}
 
           return true;
         } else {
-          // Only clear if this was an active native session
-          if (authProvider === 'native') {
+          lastRefreshFailureAtRef.current = Date.now();
+          if (authProvider === 'native' || localStorage.getItem('cartpilot_user_role') === 'ADMIN') {
             latestTokenRef.current = null;
             setToken(null);
             setUser(null);
@@ -367,18 +378,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               localStorage.removeItem('cartpilot_user_role');
               localStorage.removeItem('cartpilot_auth_provider');
               localStorage.removeItem('cartpilot_refresh_token');
+              sessionStorage.removeItem('cartpilot_admin_token');
+              sessionStorage.removeItem('cartpilot_admin_user');
             } catch {}
           }
           return false;
         }
       } catch {
-        if (authProvider === 'native') {
+        lastRefreshFailureAtRef.current = Date.now();
+        if (authProvider === 'native' || localStorage.getItem('cartpilot_user_role') === 'ADMIN') {
           latestTokenRef.current = null;
           setToken(null);
           setUser(null);
           setAuthStatus('UNAUTHENTICATED');
           try {
             localStorage.removeItem('cartpilot_refresh_token');
+            sessionStorage.removeItem('cartpilot_admin_token');
+            sessionStorage.removeItem('cartpilot_admin_user');
           } catch {}
         }
         return false;
@@ -472,14 +488,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     let isMounted = true;
     const initAuth = async () => {
-      // 1. Check for private Master Admin session first
+      // 1. Check for private Master Admin session first (only if token is not expired)
       if (typeof window !== 'undefined') {
         const adminToken = sessionStorage.getItem('cartpilot_admin_token');
         const adminUserStr = sessionStorage.getItem('cartpilot_admin_user');
         if (adminToken && adminUserStr) {
           try {
             const adminUser = JSON.parse(adminUserStr);
-            if (adminUser.role === 'ADMIN') {
+            const parts = adminToken.split('.');
+            let isStillValid = false;
+            if (parts.length >= 2) {
+              const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+              isStillValid = Boolean(payload.exp && payload.exp * 1000 > Date.now() + 15000);
+            }
+            if (adminUser.role === 'ADMIN' && isStillValid) {
               latestTokenRef.current = adminToken;
               setToken(adminToken);
               setUser(adminUser);
@@ -915,7 +937,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsSessionExpired(false);
   };
 
-  const setSession = (accessToken: string, userProfile: UserProfile) => {
+  const setSession = (accessToken: string, userProfile: UserProfile, refreshToken?: string) => {
+    lastRefreshFailureAtRef.current = 0;
     latestTokenRef.current = accessToken;
     setToken(accessToken);
     setUser(userProfile);
@@ -924,6 +947,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       localStorage.setItem('cartpilot_has_session', 'true');
       localStorage.setItem('cartpilot_user_role', userProfile.role);
+      localStorage.setItem('cartpilot_auth_provider', 'native');
+      if (refreshToken) {
+        localStorage.setItem('cartpilot_refresh_token', refreshToken);
+      }
       if (userProfile.role === 'ADMIN') {
         sessionStorage.setItem('cartpilot_admin_token', accessToken);
         sessionStorage.setItem('cartpilot_admin_user', JSON.stringify(userProfile));

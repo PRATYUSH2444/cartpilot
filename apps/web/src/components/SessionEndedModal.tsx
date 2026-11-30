@@ -8,7 +8,15 @@ export const SessionEndedModal: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
-  if (!isSessionExpired) return null;
+  const isAuthRoute =
+    location.pathname === '/login' ||
+    location.pathname === '/admin/login' ||
+    location.pathname === '/register' ||
+    location.pathname === '/forgot-password' ||
+    location.pathname === '/reset-password' ||
+    location.pathname === '/become-merchant';
+
+  if (!isSessionExpired || isAuthRoute) return null;
 
   const handleReLogin = () => {
     dismissSessionExpired();

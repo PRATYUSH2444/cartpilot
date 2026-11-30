@@ -196,7 +196,7 @@ export const AdminLoginPage: React.FC = () => {
       // Store authenticated admin session and redirect to Admin Control Center
       if (data.data?.accessToken && data.data?.user) {
         if (typeof setSession === 'function') {
-          setSession(data.data.accessToken, data.data.user);
+          setSession(data.data.accessToken, data.data.user, data.data.refreshToken);
         } else {
           localStorage.setItem('cartpilot_token', data.data.accessToken);
           localStorage.setItem('cartpilot_user', JSON.stringify(data.data.user));
