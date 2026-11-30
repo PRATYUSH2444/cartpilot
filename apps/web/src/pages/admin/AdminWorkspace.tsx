@@ -377,7 +377,9 @@ export const AdminWorkspace: React.FC = () => {
       }
       if (appRes.ok) {
         const apData = await appRes.json();
-        setPendingApprovals(apData.data ? [apData.data] : []);
+        setPendingApprovals(
+          Array.isArray(apData.data) ? apData.data : apData.data ? [apData.data] : []
+        );
       }
       if (healthRes.ok) {
         const hData = await healthRes.json();
@@ -396,6 +398,10 @@ export const AdminWorkspace: React.FC = () => {
 
   useEffect(() => {
     fetchAdminData();
+    const interval = setInterval(() => {
+      fetchAdminData();
+    }, 30000);
+    return () => clearInterval(interval);
   }, [fetchAdminData]);
 
   const fetchIntegrations = useCallback(async () => {
@@ -841,9 +847,9 @@ export const AdminWorkspace: React.FC = () => {
   const renderSidebarContent = () => (
     <div className="flex flex-col h-full bg-surface border-r border-line">
       {/* Brand Header */}
-      <div className="h-16 px-5 border-b border-line flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
+      <div className="h-[72px] px-5 border-b border-line flex items-center justify-between shrink-0">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm shrink-0">
             <ShieldAlert className="w-5 h-5" />
           </div>
           <div>
@@ -853,7 +859,7 @@ export const AdminWorkspace: React.FC = () => {
                 Admin
               </span>
             </div>
-            <div className="text-[11px] text-mut mt-0.5">Dark-Store #01 • GRC</div>
+            <div className="text-[11px] text-mut mt-1">Dark-Store #01 • GRC</div>
           </div>
         </div>
         <button
@@ -866,8 +872,8 @@ export const AdminWorkspace: React.FC = () => {
         </button>
       </div>
 
-      {/* Navigation Groups */}
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+      {/* Independent Scrollable Navigation Subsection */}
+      <nav className="flex-1 overflow-y-auto px-3.5 py-5 space-y-5">
         {navGroups.map((group) => (
           <div key={group.label}>
             <div className="px-3 mb-1.5 text-[10px] font-mono font-semibold uppercase tracking-wider text-mut">
@@ -947,9 +953,9 @@ export const AdminWorkspace: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen flex bg-bg text-ink font-sans selection:bg-emerald-600 selection:text-white">
-      {/* Desktop Fixed Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen z-30">
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden flex bg-bg text-ink font-sans selection:bg-emerald-600 selection:text-white">
+      {/* Desktop Locked Sidebar */}
+      <aside className="hidden lg:flex lg:flex-col w-72 shrink-0 h-full overflow-hidden z-30">
         {renderSidebarContent()}
       </aside>
 
@@ -966,10 +972,10 @@ export const AdminWorkspace: React.FC = () => {
         </div>
       )}
 
-      {/* Main Content Shell */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Sticky Top Command Header */}
-        <header className="sticky top-0 z-20 h-16 bg-surface/90 backdrop-blur-md border-b border-line px-4 sm:px-6 flex items-center justify-between gap-3">
+      {/* Main Content Column (Header Pinned + Independent Scrollable Canvas) */}
+      <div className="flex-1 flex flex-col min-w-0 lg:h-full lg:overflow-hidden">
+        {/* Pinned Top Command Header */}
+        <header className="shrink-0 z-20 min-h-[72px] py-3 bg-surface/95 backdrop-blur-md border-b border-line px-5 sm:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -980,35 +986,37 @@ export const AdminWorkspace: React.FC = () => {
               <Menu className="w-4 h-4" />
             </button>
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[11px] text-mut font-medium">
+              <div className="flex items-center gap-1.5 text-xs text-mut font-medium">
                 <span>{TAB_META[activeTab].group}</span>
-                <ChevronRight className="w-3 h-3" />
-                <span className="text-ink font-semibold truncate">{TAB_META[activeTab].title}</span>
+                <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                <span className="text-ink font-heading font-bold text-sm truncate">
+                  {TAB_META[activeTab].title}
+                </span>
               </div>
-              <p className="hidden sm:block text-[11px] text-mut truncate">
+              <p className="hidden sm:block text-xs text-mut truncate mt-0.5">
                 {TAB_META[activeTab].subtitle}
               </p>
             </div>
           </div>
 
           {/* Search & Quick Actions */}
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="hidden md:flex items-center relative w-60">
-              <Search className="w-3.5 h-3.5 text-mut absolute left-3 pointer-events-none" />
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="hidden md:flex items-center relative w-64 xl:w-72">
+              <Search className="w-4 h-4 text-mut absolute left-3.5 pointer-events-none" />
               <input
                 type="text"
                 value={globalSearch}
                 onChange={(e) => setGlobalSearch(e.target.value)}
                 placeholder="Search merchants, events..."
-                className="w-full pl-8 pr-7 py-1.5 rounded-xl border border-line bg-surface-2 text-xs text-ink placeholder:text-mut focus:outline-none focus:border-emerald-500 transition-colors"
+                className="w-full pl-9 pr-8 py-2 rounded-xl border border-line bg-surface-2 text-xs text-ink placeholder:text-mut focus:outline-none focus:border-emerald-500 transition-colors"
               />
               {globalSearch && (
                 <button
                   type="button"
                   onClick={() => setGlobalSearch('')}
-                  className="absolute right-2 text-mut hover:text-ink"
+                  className="absolute right-2.5 text-mut hover:text-ink"
                 >
-                  <X className="w-3 h-3" />
+                  <X className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
@@ -1018,7 +1026,7 @@ export const AdminWorkspace: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsExportMenuOpen((prev) => !prev)}
-                className="px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-100 text-white dark:text-zinc-950 text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                className="h-9 px-3.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-100 text-white dark:text-zinc-950 text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5 text-emerald-400 dark:text-emerald-600" />
                 <span className="hidden sm:inline">Export</span>
@@ -1136,8 +1144,9 @@ export const AdminWorkspace: React.FC = () => {
           </div>
         )}
 
-        {/* Workspace Canvas */}
-        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+        {/* Independent Scrollable Workspace Canvas */}
+        <div className="flex-1 lg:overflow-y-auto">
+          <main className="max-w-7xl w-full mx-auto px-5 sm:px-8 py-6 space-y-6">
           {/* Governance Command Strip + KPI Grid */}
           <section className="space-y-4">
             <div className="p-5 sm:p-6 rounded-2xl bg-surface border border-line shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
@@ -2147,7 +2156,8 @@ export const AdminWorkspace: React.FC = () => {
 
           {/* Service Areas & Demand Analytics */}
           {activeTab === 'locations' && <AdminServiceAreasView token={token} />}
-        </main>
+          </main>
+        </div>
       </div>
 
       {/* Admin Real-Time Notification Center Modal */}
