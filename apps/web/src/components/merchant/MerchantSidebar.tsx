@@ -96,7 +96,7 @@ export const MerchantSidebar: React.FC<MerchantSidebarProps> = ({
 
   return (
     <aside
-      className={`h-full bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800/80 flex flex-col justify-between transition-all duration-200 select-none overflow-hidden ${
+      className={`h-full bg-white dark:bg-[#0B0B0E] border-r border-slate-200/80 dark:border-zinc-800/80 flex flex-col justify-between transition-all duration-200 select-none overflow-hidden ${
         isCollapsed ? 'w-[72px]' : 'w-[250px]'
       }`}
     >
@@ -161,10 +161,10 @@ export const MerchantSidebar: React.FC<MerchantSidebarProps> = ({
             <button
               key={item.id}
               onClick={() => onSelectTab(item.id)}
-              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold transition-all cursor-pointer ${
+              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 item.isActive
                   ? 'bg-emerald-700 text-white shadow-xs font-bold'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/60'
+                  : 'text-slate-600 dark:text-zinc-300 hover:bg-slate-100/80 dark:hover:bg-zinc-900'
               }`}
               title={item.label}
             >
@@ -194,22 +194,22 @@ export const MerchantSidebar: React.FC<MerchantSidebarProps> = ({
       </nav>
 
       {/* ── Bottom Support Card (Stationary) ─────────────────────────────── */}
-      <div className="flex-shrink-0 border-t border-slate-100 dark:border-slate-800/60">
+      <div className="flex-shrink-0 border-t border-slate-100 dark:border-zinc-800/80">
         {!isCollapsed ? (
           <div className="p-4">
-            <div className="p-3.5 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-800/40 relative overflow-hidden space-y-2">
+            <div className="p-3.5 rounded-xl bg-emerald-50/60 dark:bg-[#111413] border border-emerald-200/60 dark:border-emerald-900/50 relative overflow-hidden space-y-2">
               <div className="flex items-center gap-2">
                 <div className="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
                   <Headphones className="w-4 h-4" />
                 </div>
                 <span className="font-bold text-xs text-slate-900 dark:text-white">Need Help?</span>
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                Chat with our support team or get instant assistance.
+              <p className="text-[11px] text-slate-500 dark:text-zinc-400 leading-snug">
+                Submit a support ticket or complaint directly to our Admin Desk.
               </p>
               <button
-                onClick={() => onSelectTab('shop')}
-                className="w-full py-2 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer text-center block"
+                onClick={() => onSelectTab('support')}
+                className="w-full py-2 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer text-center block"
               >
                 Get Support
               </button>
@@ -218,8 +218,8 @@ export const MerchantSidebar: React.FC<MerchantSidebarProps> = ({
         ) : (
           <div className="p-3 flex justify-center">
             <button
-              onClick={() => onSelectTab('shop')}
-              className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center cursor-pointer"
+              onClick={() => onSelectTab('support')}
+              className="w-10 h-10 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center cursor-pointer"
               title="Help & Support"
             >
               <Headphones className="w-5 h-5" />

@@ -68,6 +68,8 @@ export const MerchantWorkspace: React.FC = () => {
       setActiveTab('products');
     } else if (path.includes('/delivery') || path.includes('/delivery-settings')) {
       setActiveTab('delivery');
+    } else if (path.includes('/support')) {
+      setActiveTab('support');
     } else if (
       path.includes('/shop') ||
       path.includes('/store-profile') ||
@@ -77,8 +79,7 @@ export const MerchantWorkspace: React.FC = () => {
       path.includes('/analytics') ||
       path.includes('/marketing') ||
       path.includes('/notifications') ||
-      path.includes('/security') ||
-      path.includes('/support')
+      path.includes('/security')
     ) {
       setActiveTab('shop');
     } else {
@@ -94,6 +95,7 @@ export const MerchantWorkspace: React.FC = () => {
       else if (tab === 'orders' || tab === 'fulfilment') targetSubpath = '/orders';
       else if (tab === 'products' || tab === 'inventory' || tab === 'categories') targetSubpath = '/products';
       else if (tab === 'delivery' || tab === 'delivery-settings') targetSubpath = '/delivery';
+      else if (tab === 'support') targetSubpath = '/support';
       else targetSubpath = '/shop';
 
       const fullPath = `/merchant${targetSubpath}`;
@@ -789,6 +791,9 @@ export const MerchantWorkspace: React.FC = () => {
               staffList={staffList}
               orders={orders}
               analytics={storeAnalytics}
+              token={token}
+              authFetch={authFetch}
+              showBanner={showBanner}
               initialSubTab={
                 activeTab === 'customers'
                   ? 'customers'

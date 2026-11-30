@@ -67,12 +67,16 @@ export const MerchantNotificationsDrawer: React.FC<NotificationsDrawerProps> = (
     }
   });
 
-  // Generate dynamic contextual notifications from orders & products
+  // Generate dynamic contextual notifications from last 24 hours only
   const notifications: NotificationItem[] = React.useMemo(() => {
     const list: NotificationItem[] = [];
+    const cutoffMs = Date.now() - 24 * 60 * 60 * 1000;
 
-    // Order notifications (only active/recent orders)
-    orders.slice(0, 8).forEach((order) => {
+    // Order notifications (strictly last 24 hours)
+    orders.slice(0, 12).forEach((order) => {
+      const orderTime = order.createdAt ? new Date(order.createdAt).getTime() : Date.now();
+      if (orderTime < cutoffMs) return;
+
       const notifId = `notif-order-${order._id}`;
       if (dismissedIds.has(notifId)) return;
 
@@ -90,8 +94,12 @@ export const MerchantNotificationsDrawer: React.FC<NotificationsDrawerProps> = (
       });
     });
 
-    // Inventory notifications (only true low stock items)
-    const lowStock = products.filter((p) => p.availableStock <= 10 && p.isActive);
+    // Inventory notifications (only true low stock items updated within last 24 hours)
+    const lowStock = products.filter((p) => {
+      if (p.availableStock > 10 || !p.isActive) return false;
+      const updated = (p as any).updatedAt ? new Date((p as any).updatedAt).getTime() : Date.now();
+      return updated >= cutoffMs;
+    });
     lowStock.slice(0, 5).forEach((p) => {
       const notifId = `notif-stock-${p._id}`;
       if (dismissedIds.has(notifId)) return;
@@ -158,9 +166,9 @@ export const MerchantNotificationsDrawer: React.FC<NotificationsDrawerProps> = (
         />
 
         {/* Drawer */}
-        <div className="relative w-full max-w-md h-full bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 z-10 flex flex-col overflow-hidden animate-in slide-in-from-right duration-200">
+        <div className="relative w-full max-w-md h-full bg-white dark:bg-[#0B0B0E] shadow-2xl border-l border-slate-200 dark:border-zinc-800/80 z-10 flex flex-col overflow-hidden animate-in slide-in-from-right duration-200">
           {/* Header */}
-          <div className="flex-shrink-0 p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-white dark:bg-slate-900">
+          <div className="flex-shrink-0 p-4 border-b border-slate-200 dark:border-zinc-800/80 flex items-center justify-between bg-white dark:bg-[#0B0B0E]">
             <div className="flex items-center gap-2.5">
               <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400">
                 <Bell className="w-4 h-4" />

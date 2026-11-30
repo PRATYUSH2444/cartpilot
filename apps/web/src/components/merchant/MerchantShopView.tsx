@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Store,
   Wallet,
@@ -7,22 +7,28 @@ import {
   Headphones,
   Save,
   CheckCircle2,
-  Phone,
   Mail,
   MapPin,
   Building2,
   Lock,
   Volume2,
   MessageSquare,
-  ExternalLink,
+  Send,
+  Copy,
+  Check,
+  RefreshCw,
 } from 'lucide-react';
 import { MerchantStoreData, StaffMemberData, OrderData, MerchantStoreAnalytics } from './types';
+import { API_BASE } from '../../config/api';
 
 interface MerchantShopViewProps {
   store: MerchantStoreData | null;
   staffList: StaffMemberData[];
   orders?: OrderData[];
   analytics?: MerchantStoreAnalytics | null;
+  token?: string | null;
+  authFetch?: (url: string, options?: RequestInit) => Promise<Response>;
+  showBanner?: (type: 'success' | 'error', message: string) => void;
   initialSubTab?: ShopSubTab;
   onSaveProfile: (updates: Partial<MerchantStoreData>) => Promise<void>;
   isSavingProfile: boolean;
@@ -38,6 +44,9 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
   staffList,
   orders = [],
   analytics,
+  token,
+  authFetch,
+  showBanner,
   initialSubTab,
   onSaveProfile,
   isSavingProfile,
@@ -87,6 +96,74 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
   // Security / Audio alerts
   const [soundAlertsEnabled, setSoundAlertsEnabled] = useState(true);
   const [newOrderChimeVolume, setNewOrderChimeVolume] = useState(80);
+
+  // Real Merchant Support Ticket Desk State
+  const [supportTopic, setSupportTopic] = useState<string>('Order & Delivery');
+  const [supportMessage, setSupportMessage] = useState('');
+  const [isSubmittingTicket, setIsSubmittingTicket] = useState(false);
+  const [ticketConfirmation, setTicketConfirmation] = useState<{ ticketId: string; message: string } | null>(null);
+  const [myTickets, setMyTickets] = useState<any[]>([]);
+  const [isLoadingTickets, setIsLoadingTickets] = useState(false);
+  const [copiedSupportEmail, setCopiedSupportEmail] = useState(false);
+
+  const fetchMyTickets = useCallback(async () => {
+    if (!token || !authFetch) return;
+    setIsLoadingTickets(true);
+    try {
+      const res = await authFetch(`${API_BASE}/support/my-tickets`);
+      if (res.ok) {
+        const d = await res.json();
+        setMyTickets(d.data?.tickets || d.data || []);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setIsLoadingTickets(false);
+    }
+  }, [token, authFetch]);
+
+  useEffect(() => {
+    if (activeSubTab === 'support') {
+      fetchMyTickets();
+    }
+  }, [activeSubTab, fetchMyTickets]);
+
+  const handleSubmitSupportTicket = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supportMessage.trim() || !authFetch) return;
+    setIsSubmittingTicket(true);
+    setTicketConfirmation(null);
+    try {
+      const res = await authFetch(`${API_BASE}/support`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          topic: supportTopic,
+          message: `[Merchant: ${store?.businessName || 'Partner Store'}] ${supportMessage.trim()}`,
+          name: store?.businessName || 'Merchant Partner',
+          email: store?.email,
+          phone: store?.phone,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setTicketConfirmation({
+          ticketId: data.data?.ticketId || 'DISPATCHED',
+          message: 'Your ticket has been logged and dispatched to the CartPilot Admin Support Desk.',
+        });
+        setSupportMessage('');
+        showBanner?.('success', 'Support ticket dispatched to Admin Support Desk');
+        fetchMyTickets();
+      } else {
+        const errMsg = data.error?.message || (typeof data.error === 'string' ? data.error : null) || 'Failed to submit support ticket';
+        showBanner?.('error', errMsg);
+      }
+    } catch {
+      showBanner?.('error', 'Network error submitting support ticket');
+    } finally {
+      setIsSubmittingTicket(false);
+    }
+  };
 
   // Play test sound
   const handlePlayTestChime = () => {
@@ -664,64 +741,163 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
         </div>
       )}
 
-      {/* ── Sub-Tab 6: Help & Support ─────────────────────────────────────────── */}
+      {/* ── Sub-Tab 6: Help & Support (Real Ticket Desk -> Admin Email) ──────── */}
       {activeSubTab === 'support' && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center">
-              <Phone className="w-5 h-5" />
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          {/* Left: Official Support Desk Info + Direct Ticket Form */}
+          <div className="lg:col-span-2 p-6 rounded-xl bg-white dark:bg-[#0F0F13] border border-slate-200/80 dark:border-zinc-800/80 shadow-2xs space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-zinc-800">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-emerald-600/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <Headphones className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    CartPilot Merchant Support Desk
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400">
+                    Direct priority escalation to CartPilot Admin Operations &amp; Settlement Review
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-[#141419] border border-slate-200 dark:border-zinc-800">
+                <Mail className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                <span className="font-mono text-xs font-semibold text-slate-800 dark:text-zinc-200">
+                  support@cartpilot.app
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText('support@cartpilot.app');
+                    setCopiedSupportEmail(true);
+                    setTimeout(() => setCopiedSupportEmail(false), 1500);
+                  }}
+                  className="p-1 rounded hover:bg-slate-200 dark:hover:bg-zinc-800 text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+                  title="Copy support email"
+                >
+                  {copiedSupportEmail ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                </button>
+              </div>
             </div>
-            <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-              Toll-Free Partner Hotline
-            </h4>
-            <p className="text-xs text-slate-500">
-              Direct phone assistance for order disputes, rider delays, or system queries.
-            </p>
-            <a
-              href="tel:18002661234"
-              className="inline-block font-mono font-bold text-emerald-600 text-sm hover:underline"
-            >
-              1800-266-1234
-            </a>
+
+            <form onSubmit={handleSubmitSupportTicket} className="space-y-4">
+              <div>
+                <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300 block mb-2">
+                  Inquiry Topic
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {['Order & Delivery', 'Payment & Wallet', 'Item Quality', 'General Question'].map((topic) => (
+                    <button
+                      key={topic}
+                      type="button"
+                      onClick={() => setSupportTopic(topic)}
+                      className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-all cursor-pointer text-center ${
+                        supportTopic === topic
+                          ? 'bg-emerald-700 text-white border-emerald-600'
+                          : 'bg-slate-50 dark:bg-[#141419] text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-emerald-500/40'
+                      }`}
+                    >
+                      {topic}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300 block mb-1.5">
+                  Describe Your Issue or Complaint
+                </label>
+                <textarea
+                  rows={4}
+                  required
+                  maxLength={900}
+                  value={supportMessage}
+                  onChange={(e) => setSupportMessage(e.target.value)}
+                  placeholder="Describe your order dispute, payout inquiry, catalog issue, or technical question..."
+                  className="w-full px-3.5 py-2.5 rounded-lg text-xs border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-[#141419] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-emerald-500 resize-none"
+                />
+              </div>
+
+              {ticketConfirmation && (
+                <div className="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs flex items-start gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-500" />
+                  <div>
+                    <div className="font-bold">Ticket #{ticketConfirmation.ticketId} Created</div>
+                    <div className="mt-0.5 opacity-90">{ticketConfirmation.message}</div>
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={isSubmittingTicket || !supportMessage.trim()}
+                className="px-5 py-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-xs flex items-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {isSubmittingTicket ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <span>Dispatching to Admin Desk...</span>
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Submit Support Ticket</span>
+                  </>
+                )}
+              </button>
+            </form>
           </div>
 
-          <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center">
-              <MessageSquare className="w-5 h-5" />
+          {/* Right: Submitted Tickets History */}
+          <div className="p-5 rounded-xl bg-white dark:bg-[#0F0F13] border border-slate-200/80 dark:border-zinc-800/80 shadow-2xs flex flex-col justify-between space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-zinc-800">
+              <div className="flex items-center gap-2">
+                <MessageSquare className="w-4 h-4 text-emerald-500" />
+                <h4 className="text-xs font-bold text-slate-900 dark:text-white">
+                  Recent Store Tickets
+                </h4>
+              </div>
+              <button
+                type="button"
+                onClick={fetchMyTickets}
+                disabled={isLoadingTickets}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-900 cursor-pointer"
+                title="Refresh tickets"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isLoadingTickets ? 'animate-spin' : ''}`} />
+              </button>
             </div>
-            <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-              Merchant WhatsApp Desk
-            </h4>
-            <p className="text-xs text-slate-500">
-              Chat instantly with our merchant onboarding and operations officers on WhatsApp.
-            </p>
-            <a
-              href="https://wa.me/919876543210"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 font-bold text-emerald-600 text-xs hover:underline"
-            >
-              <span>+91 98765 43210</span>
-              <ExternalLink className="w-3 h-3" />
-            </a>
-          </div>
 
-          <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center">
-              <Mail className="w-5 h-5" />
+            <div className="flex-1 space-y-2.5 max-h-72 overflow-y-auto pr-1">
+              {myTickets.length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-400 dark:text-zinc-500">
+                  No support tickets submitted yet.
+                </div>
+              ) : (
+                myTickets.map((t) => (
+                  <div
+                    key={t._id || t.ticketId}
+                    className="p-3 rounded-lg bg-slate-50 dark:bg-[#141419] border border-slate-200/70 dark:border-zinc-800 space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                        #{t.ticketId}
+                      </span>
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                        {t.status}
+                      </span>
+                    </div>
+                    <div className="text-[11px] font-semibold text-slate-800 dark:text-zinc-200">
+                      {t.topic}
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-zinc-400 line-clamp-2">
+                      {t.message}
+                    </p>
+                  </div>
+                ))
+              )}
             </div>
-            <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-              Email Care
-            </h4>
-            <p className="text-xs text-slate-500">
-              Official written communication for GST tax invoices and settlement audits.
-            </p>
-            <a
-              href="mailto:merchants@cartpilot.in"
-              className="inline-block font-bold text-emerald-600 text-xs hover:underline"
-            >
-              merchants@cartpilot.in
-            </a>
           </div>
         </div>
       )}
