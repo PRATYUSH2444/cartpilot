@@ -853,8 +853,8 @@ export const AdminWorkspace: React.FC = () => {
                 : 'text-mut hover:text-ink hover:bg-card/60'
             }`}
           >
-            <Cpu className="w-4 h-4" />
-            <span>Cloud AI</span>
+            <Zap className="w-4 h-4 text-emerald-500" />
+            <span>Integrations & Cloud AI</span>
           </button>
 
           <button
