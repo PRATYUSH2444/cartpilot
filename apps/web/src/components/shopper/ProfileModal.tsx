@@ -55,7 +55,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   onLogout,
 }) => {
   useScrollLock(isOpen, { onEscape: onClose });
-  const { authFetch, setUserProfile } = useAuth();
+  const { authFetch, setUserProfile, token: contextToken, user } = useAuth();
+  const activeToken = token || contextToken;
   const [activeTab, setActiveTab] = useState<'PROFILE' | 'SECURITY' | 'PREFERENCES'>('PROFILE');
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -83,6 +84,16 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const [isSendingOtp, setIsSendingOtp] = useState<boolean>(false);
   const [isVerifyingOtp, setIsVerifyingOtp] = useState<boolean>(false);
   const [otpNotice, setOtpNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [simulatedCode, setSimulatedCode] = useState<string | null>(null);
+  const [resendCooldown, setResendCooldown] = useState<number>(0);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendCooldown]);
 
   // Password Change state
   const [currentPassword, setCurrentPassword] = useState('');
@@ -127,7 +138,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   };
 
   useEffect(() => {
-    if (!isOpen || !token) return;
+    if (!isOpen) return;
 
     const fetchProfile = async () => {
       setIsLoading(true);
@@ -150,7 +161,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             setNotifications(u.notificationPreferences);
           }
         } else {
-          setStatusMessage({ type: 'error', text: data.error?.message || 'Failed to load profile' });
+          if (res.status !== 401 || activeToken) {
+            setStatusMessage({ type: 'error', text: data.error?.message || 'Failed to load profile' });
+          }
         }
       } catch {
         setStatusMessage({ type: 'error', text: 'Network error loading profile' });
@@ -160,10 +173,20 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     };
 
     fetchProfile();
-  }, [isOpen, token]);
+  }, [isOpen, activeToken]);
 
   const handleSendOtp = async () => {
-    if (!token || !phone.trim()) return;
+    const rawPhone = phone.trim();
+    if (!rawPhone) {
+      setOtpNotice({ type: 'error', text: 'Please enter a valid mobile number first.' });
+      return;
+    }
+    const cleanPhone = rawPhone.replace(/[\s\-\(\)]/g, '');
+    if (cleanPhone.length < 10) {
+      setOtpNotice({ type: 'error', text: 'Please enter a valid 10-digit mobile number.' });
+      return;
+    }
+
     setIsSendingOtp(true);
     setOtpNotice(null);
     try {
@@ -172,25 +195,45 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ phone: phone.trim() }),
+        body: JSON.stringify({ phone: cleanPhone, purpose: 'PHONE_VERIFY' }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
         setShowOtpInput(true);
-        setOtpNotice({ type: 'success', text: '6-digit OTP dispatched to your mobile number' });
+        setResendCooldown(60);
+        const simCode = data.data?.simulatedCode;
+        if (simCode) {
+          setSimulatedCode(simCode);
+          setOtpCode(simCode);
+          setOtpNotice({
+            type: 'success',
+            text: `Verification code sent! (Sandbox code: ${simCode})`,
+          });
+        } else {
+          setSimulatedCode(null);
+          setOtpNotice({
+            type: 'success',
+            text: data.data?.message || 'Verification code sent to your mobile number via SMS.',
+          });
+        }
       } else {
         const errMsg = safeErrorMessage(data, 'Failed to send verification code. Please try again.');
         setOtpNotice({ type: 'error', text: errMsg });
       }
     } catch {
-      setOtpNotice({ type: 'error', text: 'Network error sending verification code' });
+      setOtpNotice({ type: 'error', text: 'Network error sending verification code. Please check your connection.' });
     } finally {
       setIsSendingOtp(false);
     }
   };
 
   const handleVerifyOtp = async () => {
-    if (!token || !otpCode.trim()) return;
+    const rawCode = otpCode.trim();
+    if (!rawCode) {
+      setOtpNotice({ type: 'error', text: 'Please enter the verification code.' });
+      return;
+    }
+    const cleanPhone = phone.trim().replace(/[\s\-\(\)]/g, '');
     setIsVerifyingOtp(true);
     setOtpNotice(null);
     try {
@@ -199,28 +242,34 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ phone: phone.trim(), code: otpCode.trim() }),
+        body: JSON.stringify({
+          phone: cleanPhone,
+          code: rawCode,
+          purpose: 'PHONE_VERIFY',
+        }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
         setIsPhoneVerified(true);
         setShowOtpInput(false);
         setOtpCode('');
+        setSimulatedCode(null);
         setOtpNotice({ type: 'success', text: 'Phone number verified successfully!' });
         if (setUserProfile) {
           (setUserProfile as any)({
-            ...(profile || {}),
-            phone: phone.trim(),
+            ...(profile || user || {}),
+            phone: cleanPhone,
             isPhoneVerified: true,
             hasPhone: true,
           });
         }
+        setProfile((prev) => (prev ? { ...prev, phone: cleanPhone, isPhoneVerified: true, hasPhone: true } : null));
       } else {
         const errMsg = safeErrorMessage(data, 'Invalid or expired OTP code. Please check and try again.');
         setOtpNotice({ type: 'error', text: errMsg });
       }
     } catch {
-      setOtpNotice({ type: 'error', text: 'Network error verifying code' });
+      setOtpNotice({ type: 'error', text: 'Network error verifying code. Please check your connection.' });
     } finally {
       setIsVerifyingOtp(false);
     }
@@ -228,7 +277,6 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token) return;
 
     setIsSaving(true);
     setStatusMessage(null);
@@ -285,7 +333,6 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token) return;
 
     if (newPassword.length < 8) {
       setStatusMessage({ type: 'error', text: 'New password must be at least 8 characters long' });
@@ -526,22 +573,22 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-xs font-semibold text-stone-900 dark:text-white">Phone Number</label>
                   {isPhoneVerified ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
                       <CheckCircle2 className="w-3.5 h-3.5" /> Verified
                     </span>
-                  ) : phone.trim().length >= 10 ? (
+                  ) : phone.trim().replace(/\D/g, '').length >= 10 ? (
                     <button
                       type="button"
                       onClick={handleSendOtp}
                       disabled={isSendingOtp}
-                      className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+                      className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:underline flex items-center gap-1 disabled:opacity-50 cursor-pointer transition-colors"
                     >
                       {isSendingOtp && <Loader2 className="w-3 h-3 animate-spin" />}
                       Verify via OTP
                     </button>
                   ) : (
                     <span className="text-[10px] text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-full border border-amber-200 dark:border-amber-800 font-semibold">
-                      + Add Phone
+                      + Add 10-digit Phone
                     </span>
                   )}
                 </div>
@@ -551,8 +598,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     type="tel"
                     value={phone}
                     onChange={(e) => {
-                      setPhone(e.target.value);
-                      if (e.target.value !== profile?.phone) {
+                      const val = e.target.value;
+                      setPhone(val);
+                      if (val.trim() !== (profile?.phone || '').trim()) {
                         setIsPhoneVerified(false);
                       }
                     }}
@@ -561,42 +609,113 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   />
                 </div>
 
+                {/* Inline Notice when OTP box is closed */}
+                {otpNotice && !showOtpInput && (
+                  <div
+                    className={`mt-2 p-2.5 rounded-xl text-xs flex items-center gap-2 ${
+                      otpNotice.type === 'success'
+                        ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50'
+                        : 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/50'
+                    }`}
+                  >
+                    {otpNotice.type === 'success' ? (
+                      <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                    )}
+                    <span className="flex-1 font-medium">{otpNotice.text}</span>
+                  </div>
+                )}
+
+                {/* OTP Verification Interactive Panel */}
                 {showOtpInput && (
-                  <div className="mt-2.5 p-3 rounded-xl bg-stone-50 dark:bg-zinc-900/80 border border-stone-200 dark:border-zinc-800 space-y-2">
-                    <div className="text-[11px] text-stone-500 dark:text-zinc-400">Enter 6-digit verification code sent to {phone}:</div>
+                  <div className="mt-2.5 p-3.5 rounded-xl bg-gradient-to-b from-stone-50 to-stone-100 dark:from-zinc-900/90 dark:to-zinc-950 border border-emerald-500/30 dark:border-emerald-500/40 shadow-xs space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="text-xs font-semibold text-stone-900 dark:text-white flex items-center gap-1.5">
+                        <Lock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        Verify Mobile Number
+                      </div>
+                      {resendCooldown > 0 ? (
+                        <span className="text-[10px] text-stone-400 dark:text-zinc-500 font-mono">
+                          Resend in {resendCooldown}s
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleSendOtp}
+                          disabled={isSendingOtp}
+                          className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline disabled:opacity-50 cursor-pointer"
+                        >
+                          Resend OTP
+                        </button>
+                      )}
+                    </div>
+
+                    <p className="text-[11px] text-stone-500 dark:text-zinc-400">
+                      Enter the 6-digit verification code sent to <strong className="text-stone-800 dark:text-zinc-200">{phone}</strong>:
+                    </p>
+
+                    {simulatedCode && (
+                      <div className="flex items-center justify-between p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs">
+                        <span className="text-emerald-800 dark:text-emerald-300 font-medium">
+                          Sandbox Dev Code: <strong className="font-mono tracking-wider font-bold">{simulatedCode}</strong>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setOtpCode(simulatedCode)}
+                          className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-900/60 px-2 py-0.5 rounded cursor-pointer hover:bg-emerald-200 dark:hover:bg-emerald-800 transition-colors"
+                        >
+                          Auto-fill
+                        </button>
+                      </div>
+                    )}
+
                     <div className="flex items-center gap-2">
                       <input
                         type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
                         maxLength={6}
                         value={otpCode}
                         onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
-                        placeholder="123456"
-                        className="w-32 px-3 py-1.5 text-center font-mono tracking-widest text-sm bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 rounded-lg text-stone-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                        placeholder="••••••"
+                        className="w-36 px-3 py-2 text-center font-mono tracking-[0.25em] text-base font-bold bg-white dark:bg-zinc-950 border border-stone-300 dark:border-zinc-700 rounded-lg text-stone-900 dark:text-white focus:outline-hidden focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
                       />
                       <button
                         type="button"
                         onClick={handleVerifyOtp}
-                        disabled={isVerifyingOtp || otpCode.length < 6}
-                        className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50 transition-opacity flex items-center gap-1.5 cursor-pointer"
+                        disabled={isVerifyingOtp || otpCode.trim().length < 4}
+                        className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50 transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
                       >
-                        {isVerifyingOtp && <Loader2 className="w-3 h-3 animate-spin" />}
-                        Verify
+                        {isVerifyingOtp && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                        Confirm & Verify
                       </button>
                       <button
                         type="button"
-                        onClick={() => setShowOtpInput(false)}
-                        className="text-xs text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-white px-2 py-1 cursor-pointer"
+                        onClick={() => {
+                          setShowOtpInput(false);
+                          setOtpNotice(null);
+                        }}
+                        className="text-xs text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-white px-2 py-1.5 cursor-pointer"
                       >
                         Cancel
                       </button>
                     </div>
+
                     {otpNotice && (
                       <div
-                        className={`text-[11px] ${
-                          otpNotice.type === 'success' ? 'text-emerald-600' : 'text-rose-600'
+                        className={`text-[11px] p-2 rounded-lg flex items-center gap-1.5 ${
+                          otpNotice.type === 'success'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40'
+                            : 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/40'
                         }`}
                       >
-                        {otpNotice.text}
+                        {otpNotice.type === 'success' ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                        ) : (
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-600 dark:text-rose-400" />
+                        )}
+                        <span>{otpNotice.text}</span>
                       </div>
                     )}
                   </div>

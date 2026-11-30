@@ -675,9 +675,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const sendPhoneOtp = async (phone: string, purpose: string = 'PHONE_LOGIN') => {
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (latestTokenRef.current) {
+        headers['Authorization'] = `Bearer ${latestTokenRef.current}`;
+      }
       const res = await fetch(`${API_BASE}/auth/phone/send-otp`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         credentials: 'include',
         body: JSON.stringify({ phone, purpose }),
       });

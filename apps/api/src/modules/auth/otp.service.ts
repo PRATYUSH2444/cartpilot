@@ -41,10 +41,16 @@ export class OtpService {
   }> {
     const cleanPhone = this.normalizePhone(phone);
 
+    // Support both PHONE_VERIFY and PHONE_VERIFICATION synonyms
+    const targetPurposes =
+      purpose === 'PHONE_VERIFY' || purpose === 'PHONE_VERIFICATION'
+        ? ['PHONE_VERIFY', 'PHONE_VERIFICATION']
+        : [purpose];
+
     // Rate-limit check: Prevent spamming OTP within 60 seconds
     const existing = await OtpVerificationModel.findOne({
       phone: cleanPhone,
-      purpose,
+      purpose: { $in: targetPurposes },
       createdAt: { $gte: new Date(Date.now() - 60000) },
     });
 
@@ -62,7 +68,7 @@ export class OtpService {
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes TTL
 
     // Invalidate prior active OTPs for this phone/purpose
-    await OtpVerificationModel.deleteMany({ phone: cleanPhone, purpose });
+    await OtpVerificationModel.deleteMany({ phone: cleanPhone, purpose: { $in: targetPurposes } });
 
     await OtpVerificationModel.create({
       phone: cleanPhone,
@@ -139,13 +145,19 @@ export class OtpService {
   public static async verifyOtp(
     phone: string,
     code: string,
-    purpose: OtpPurpose = 'PHONE_VERIFICATION',
+    purpose: OtpPurpose = 'PHONE_VERIFY',
     userId?: string
   ): Promise<{ verified: boolean; message: string }> {
     const cleanPhone = this.normalizePhone(phone);
+    // Support both PHONE_VERIFY and PHONE_VERIFICATION synonyms
+    const targetPurposes =
+      purpose === 'PHONE_VERIFY' || purpose === 'PHONE_VERIFICATION'
+        ? ['PHONE_VERIFY', 'PHONE_VERIFICATION']
+        : [purpose];
+
     const record = await OtpVerificationModel.findOne({
       phone: cleanPhone,
-      purpose,
+      purpose: { $in: targetPurposes },
       isVerified: false,
     });
 
