@@ -509,6 +509,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               setIsLoading(false);
               return;
             }
+            // Expired admin token: clear stale sessionStorage so we don't mount with an invalid token
+            if (!isStillValid) {
+              sessionStorage.removeItem('cartpilot_admin_token');
+              sessionStorage.removeItem('cartpilot_admin_user');
+              if (!localStorage.getItem('cartpilot_refresh_token')) {
+                setAuthStatus('UNAUTHENTICATED');
+                setIsLoading(false);
+                return;
+              }
+            }
           } catch {}
         }
       }

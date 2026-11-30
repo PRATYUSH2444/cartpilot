@@ -359,9 +359,9 @@ export const AdminWorkspace: React.FC = () => {
     };
   }, [token]);
 
-  const fetchAdminData = useCallback(async () => {
+  const fetchAdminData = useCallback(async (silent = false) => {
     if (!token) return;
-    setIsLoading(true);
+    if (!silent) setIsLoading(true);
 
     try {
       const [auditRes, appRes, healthRes, merchRes] = await Promise.all([
@@ -390,16 +390,20 @@ export const AdminWorkspace: React.FC = () => {
         setMerchantsList(mData.data || []);
       }
     } catch {
-      showBanner('error', 'Error refreshing governance data');
+      if (!silent) {
+        showBanner('error', 'Error refreshing governance data');
+      }
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
   }, [token, authFetch, showBanner]);
 
   useEffect(() => {
-    fetchAdminData();
+    fetchAdminData(false);
     const interval = setInterval(() => {
-      fetchAdminData();
+      if (typeof document === 'undefined' || !document.hidden) {
+        fetchAdminData(true);
+      }
     }, 30000);
     return () => clearInterval(interval);
   }, [fetchAdminData]);
@@ -1093,7 +1097,7 @@ export const AdminWorkspace: React.FC = () => {
 
             <button
               type="button"
-              onClick={fetchAdminData}
+              onClick={() => fetchAdminData(false)}
               disabled={isLoading}
               title="Refresh Governance Data"
               className="p-2 rounded-xl border border-line bg-surface hover:bg-surface-2 text-ink transition-colors cursor-pointer"
