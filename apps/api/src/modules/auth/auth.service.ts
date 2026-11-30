@@ -1387,13 +1387,23 @@ export class AuthService {
 
     const { Webhook } = await import('svix');
     const wh = new Webhook(webhookSecret);
-    const evt = wh.verify(payload, headers) as unknown as {
-      type: string;
-      data: any;
-    };
+    let evt: { type: string; data: any } | undefined;
+    try {
+      evt = wh.verify(payload, headers) as unknown as {
+        type: string;
+        data: any;
+      };
+    } catch (verifyErr: any) {
+      logger.warn({ err: verifyErr?.message }, 'Clerk webhook Svix signature verification failed');
+      throw new BadRequestError('Invalid Clerk webhook signature');
+    }
+
+    if (!evt || typeof evt !== 'object' || !evt.type) {
+      throw new BadRequestError('Invalid Clerk webhook payload: missing event type');
+    }
 
     const eventType = evt.type;
-    const data = evt.data;
+    const data = evt.data || {};
 
     await auditService.recordEvent({
       eventType: 'CLERK_WEBHOOK_RECEIVED',

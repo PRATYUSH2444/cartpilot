@@ -482,12 +482,26 @@ export async function clerkWebhook(
   next: NextFunction
 ): Promise<void> {
   try {
-    const rawPayload = (req as any).rawBody || (typeof req.body === 'string' ? req.body : JSON.stringify(req.body));
+    const rawPayload =
+      (req as any).rawBody ||
+      (typeof req.body === 'string'
+        ? req.body
+        : req.body !== undefined
+          ? JSON.stringify(req.body)
+          : '');
     const headers = {
       'svix-id': (req.headers['svix-id'] as string) || '',
       'svix-timestamp': (req.headers['svix-timestamp'] as string) || '',
       'svix-signature': (req.headers['svix-signature'] as string) || '',
     };
+
+    if (!rawPayload || !headers['svix-id'] || !headers['svix-signature']) {
+      res.status(400).json({
+        success: false,
+        error: { code: 'BAD_REQUEST', message: 'Missing Svix webhook payload or signature headers' },
+      });
+      return;
+    }
 
     await AuthService.handleClerkWebhook(rawPayload, headers);
 
