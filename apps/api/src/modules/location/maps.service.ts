@@ -6,8 +6,8 @@ import { buildLocalityLabel } from './label-builder.js';
 export interface GeocodeResult {
   latitude: number;
   longitude: number;
-  lat: number;
-  lng: number;
+  lat?: number;
+  lng?: number;
   formattedAddress: string;
   houseFlat?: string;
   street?: string;
@@ -402,6 +402,8 @@ export class MapsService {
       result = {
         latitude: lat,
         longitude: lng,
+        lat,
+        lng,
         formattedAddress: `Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}`,
         locality: 'Current Location',
         city: '',
@@ -416,14 +418,16 @@ export class MapsService {
     }
 
     // Write to cache
-    try {
-      await GeocodeCacheModel.updateOne(
-        { key: cacheKey },
-        { $set: { normalisedResult: result, provider: result.source, createdAt: new Date() } },
-        { upsert: true }
-      );
-    } catch {
-      // Non-fatal cache write failure
+    if (result) {
+      try {
+        await GeocodeCacheModel.updateOne(
+          { key: cacheKey },
+          { $set: { normalisedResult: result, provider: result.source, createdAt: new Date() } },
+          { upsert: true }
+        );
+      } catch {
+        // Non-fatal cache write failure
+      }
     }
 
     return result;

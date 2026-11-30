@@ -97,6 +97,8 @@ export class LocationService {
       geo = {
         latitude: input.lat || 0,
         longitude: input.lng || 0,
+        lat: input.lat || 0,
+        lng: input.lng || 0,
         formattedAddress: input.pincode ? `PIN Code ${input.pincode}` : 'Current Location',
         locality: '',
         city: '',
