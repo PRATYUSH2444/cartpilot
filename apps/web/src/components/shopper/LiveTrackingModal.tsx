@@ -10,6 +10,8 @@ import {
   Check,
 } from 'lucide-react';
 import { OrderData } from '../../types';
+import { ModalPortal } from '../common/ModalPortal';
+import { useScrollLock } from '../../hooks/useScrollLock';
 
 interface LiveTrackingModalProps {
   order: OrderData | null;
@@ -24,6 +26,8 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
   onClose,
   onRefresh,
 }) => {
+  useScrollLock(Boolean(isOpen && order), { onEscape: onClose });
+
   if (!isOpen || !order) return null;
 
   const resolvedOrder: any = (order as any)?.order || order;
@@ -37,8 +41,17 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
     resolvedOrder.deliverySlot || 'Next-Day Morning Shift (6:00 AM – 9:00 AM)';
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200">
-      <div className="w-full max-w-lg bg-[--surface] border border-[--line] rounded-3xl shadow-2xl flex flex-col max-h-[88dvh] overflow-hidden animate-in zoom-in-95 duration-200">
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        <div
+          className="w-full max-w-lg bg-[--surface] border border-[--line] rounded-3xl shadow-2xl flex flex-col max-h-[88dvh] overflow-hidden animate-in zoom-in-95 duration-200"
+          onClick={(e) => e.stopPropagation()}
+        >
         {/* Header */}
         <div className="p-4 border-b border-[--line] flex items-center justify-between">
           <div>
@@ -234,5 +247,6 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

@@ -10,6 +10,8 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { Product, OrderData } from '../../types';
+import { ModalPortal } from '../common/ModalPortal';
+import { useScrollLock } from '../../hooks/useScrollLock';
 
 interface GlobalSearchModalProps {
   isOpen: boolean;
@@ -46,6 +48,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   onSelectOrder,
   onSelectChat,
 }) => {
+  useScrollLock(isOpen, { onEscape: onClose });
   const [query, setQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<SearchFilter>('ALL');
   const [recentSearches, setRecentSearches] = useState<string[]>([
@@ -99,8 +102,17 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex flex-col justify-start">
-      <div className="w-full max-w-2xl mx-auto h-full bg-[--surface] flex flex-col shadow-2xl animate-in fade-in duration-200">
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-md flex flex-col justify-start"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        <div
+          className="w-full max-w-2xl mx-auto h-full bg-[--surface] flex flex-col shadow-2xl animate-in fade-in duration-200"
+          onClick={(e) => e.stopPropagation()}
+        >
         {/* ── Search Input Bar ────────────────────────────────────────────── */}
         <div className="p-4 border-b border-[--line] space-y-3">
           <div className="flex items-center gap-2">
@@ -347,5 +359,6 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

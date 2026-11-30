@@ -6,6 +6,8 @@ import { buildLocalityLabel } from './label-builder.js';
 export interface GeocodeResult {
   latitude: number;
   longitude: number;
+  lat: number;
+  lng: number;
   formattedAddress: string;
   houseFlat?: string;
   street?: string;
@@ -60,8 +62,11 @@ export class MapsService {
     try {
       const cached = await GeocodeCacheModel.findOne({ key: cacheKey }).lean();
       if (cached && cached.normalisedResult) {
+        const norm = cached.normalisedResult as any;
         return {
-          ...(cached.normalisedResult as GeocodeResult),
+          ...(norm as GeocodeResult),
+          lat: norm.lat ?? norm.latitude,
+          lng: norm.lng ?? norm.longitude,
           source: 'cache',
         };
       }
@@ -123,6 +128,8 @@ export class MapsService {
             result = {
               latitude: loc.lat,
               longitude: loc.lng,
+              lat: loc.lat,
+              lng: loc.lng,
               formattedAddress: first.formatted_address,
               houseFlat,
               street,
@@ -180,9 +187,13 @@ export class MapsService {
               item.display_name
             );
 
+            const parsedLat = parseFloat(item.lat);
+            const parsedLon = parseFloat(item.lon);
             result = {
-              latitude: parseFloat(item.lat),
-              longitude: parseFloat(item.lon),
+              latitude: parsedLat,
+              longitude: parsedLon,
+              lat: parsedLat,
+              lng: parsedLon,
               formattedAddress: item.display_name,
               houseFlat: addr.house_number || addr.building || '',
               street: addr.road || addr.street || '',
@@ -235,8 +246,11 @@ export class MapsService {
     try {
       const cached = await GeocodeCacheModel.findOne({ key: cacheKey }).lean();
       if (cached && cached.normalisedResult) {
+        const norm = cached.normalisedResult as any;
         return {
-          ...(cached.normalisedResult as GeocodeResult),
+          ...(norm as GeocodeResult),
+          lat: norm.lat ?? norm.latitude,
+          lng: norm.lng ?? norm.longitude,
           source: 'cache',
         };
       }
@@ -297,6 +311,8 @@ export class MapsService {
             result = {
               latitude: lat,
               longitude: lng,
+              lat,
+              lng,
               formattedAddress: first.formatted_address,
               houseFlat,
               street,
@@ -353,9 +369,13 @@ export class MapsService {
               item.display_name
             );
 
+            const parsedLat = parseFloat(item.lat);
+            const parsedLon = parseFloat(item.lon);
             result = {
-              latitude: parseFloat(item.lat),
-              longitude: parseFloat(item.lon),
+              latitude: parsedLat,
+              longitude: parsedLon,
+              lat: parsedLat,
+              lng: parsedLon,
               formattedAddress: item.display_name,
               houseFlat: addr.house_number || addr.building || '',
               street: addr.road || addr.street || '',

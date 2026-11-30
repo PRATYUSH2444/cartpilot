@@ -16,6 +16,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE } from '../../config/api';
 import { useScrollLock } from '../../hooks/useScrollLock';
+import { ModalPortal } from '../common/ModalPortal';
 
 interface WalletModalProps {
   isOpen: boolean;
@@ -295,13 +296,14 @@ export const WalletModal: React.FC<WalletModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/60 dark:bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="wallet-modal-title"
-    >
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200"
+        onClick={onClose}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="wallet-modal-title"
+      >
       <div
         className="relative w-full max-w-md bg-white dark:bg-stone-950 text-stone-900 dark:text-stone-100 rounded-3xl shadow-2xl border border-stone-200/90 dark:border-stone-800/80 overflow-hidden flex flex-col max-h-[88dvh] animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
@@ -578,5 +580,6 @@ export const WalletModal: React.FC<WalletModalProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

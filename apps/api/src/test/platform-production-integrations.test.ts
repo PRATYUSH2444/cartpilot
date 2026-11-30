@@ -40,7 +40,7 @@ describe('Production Integrations, System Status, RBAC Security, OTP, and Locati
       tokenVersion: 0,
     });
     adminToken = AuthService.generateTokens(adminUser).accessToken;
-  });
+  }, 30000);
 
   afterAll(async () => {
     await teardownTestDatabase();
@@ -156,7 +156,7 @@ describe('Production Integrations, System Status, RBAC Security, OTP, and Locati
         });
 
       expect(res.status).toBe(429);
-      expect(res.body.error).toContain('Please wait');
+      expect(res.body.error?.message || res.body.error).toContain('Please wait');
     });
 
     it('should reject invalid OTP code during verification', async () => {

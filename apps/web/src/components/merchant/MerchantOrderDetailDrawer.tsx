@@ -38,17 +38,25 @@ export const MerchantOrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
   const order = orders.find((o) => o._id === orderId);
   if (!order) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-2xs">
-        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-xl max-w-sm text-center space-y-3">
-          <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">Order not found</p>
-          <button
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold"
+      <ModalPortal>
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200"
+          onClick={onClose}
+        >
+          <div
+            className="bg-white dark:bg-slate-900 p-6 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 max-w-sm w-full text-center space-y-3"
+            onClick={(e) => e.stopPropagation()}
           >
-            Close
-          </button>
+            <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">Order not found</p>
+            <button
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
         </div>
-      </div>
+      </ModalPortal>
     );
   }
 
@@ -88,10 +96,10 @@ export const MerchantOrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
 
   return (
     <ModalPortal>
-      <div className="fixed inset-0 z-50 flex justify-end">
+      <div className="fixed inset-0 z-[100] flex justify-end">
         {/* Backdrop */}
         <div
-          className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-200"
+          className="fixed inset-0 bg-black/75 backdrop-blur-md transition-opacity animate-in fade-in duration-200"
           onClick={onClose}
         />
 

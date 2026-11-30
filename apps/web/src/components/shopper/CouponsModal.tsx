@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { X, Ticket, Check, Copy, Sparkles, AlertCircle } from 'lucide-react';
 import { OFFICIAL_COUPONS, validateAndComputeCoupon } from '../../config/couponConfig';
+import { ModalPortal } from '../common/ModalPortal';
+import { useScrollLock } from '../../hooks/useScrollLock';
 
 interface CouponsModalProps {
   isOpen: boolean;
@@ -20,6 +22,8 @@ export const CouponsModal: React.FC<CouponsModalProps> = ({
   isFirstOrder = true,
 }) => {
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+
+  useScrollLock(isOpen, { onEscape: onClose });
 
   if (!isOpen) return null;
 
@@ -44,8 +48,17 @@ export const CouponsModal: React.FC<CouponsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="relative w-full max-w-md bg-white dark:bg-zinc-950 rounded-3xl shadow-2xl border border-stone-200/80 dark:border-zinc-800 overflow-hidden text-stone-900 dark:text-zinc-100 animate-in zoom-in-95 duration-200 flex flex-col max-h-[85vh]">
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        <div
+          className="relative w-full max-w-md bg-white dark:bg-zinc-950 rounded-3xl shadow-2xl border border-stone-200/80 dark:border-zinc-800 overflow-hidden text-stone-900 dark:text-zinc-100 animate-in zoom-in-95 duration-200 flex flex-col max-h-[85vh]"
+          onClick={(e) => e.stopPropagation()}
+        >
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-stone-150 dark:border-zinc-800 bg-stone-50/60 dark:bg-zinc-900/60 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -180,5 +193,6 @@ export const CouponsModal: React.FC<CouponsModalProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

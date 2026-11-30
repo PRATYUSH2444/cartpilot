@@ -337,9 +337,9 @@ export const MerchantCommandPalette: React.FC<CommandPaletteProps> = ({
 
   return (
     <ModalPortal>
-      <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 sm:px-6">
+      <div className="fixed inset-0 z-[100] flex items-start justify-center pt-20 px-4 sm:px-6">
         <div
-          className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-150"
+          className="fixed inset-0 bg-black/75 backdrop-blur-md transition-opacity animate-in fade-in duration-150"
           onClick={onClose}
         />
 

@@ -10,6 +10,8 @@ import {
 import { OrderData, ProofVerificationResult } from '../../types';
 import { API_BASE } from '../../config/api';
 import { useAuth } from '../../context/AuthContext';
+import { ModalPortal } from '../common/ModalPortal';
+import { useScrollLock } from '../../hooks/useScrollLock';
 
 interface OrdersSheetProps {
   isOpen: boolean;
@@ -30,15 +32,7 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
   const [verifyingOrderId, setVerifyingOrderId] = useState<string | null>(null);
   const [proofResults, setProofResults] = useState<Record<string, ProofVerificationResult>>({});
 
-  React.useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  useScrollLock(isOpen, { onEscape: onClose });
 
   if (!isOpen) return null;
 
@@ -79,15 +73,16 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
   };
 
   return (
-    <div
-      className={`fixed inset-0 z-[100] bg-black/80 backdrop-blur-md flex ${
-        isSlideOver ? 'justify-end' : 'items-center justify-center p-3 sm:p-4'
-      }`}
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="orders-sheet-title"
-    >
+    <ModalPortal>
+      <div
+        className={`fixed inset-0 z-[100] bg-black/75 backdrop-blur-md flex ${
+          isSlideOver ? 'justify-end' : 'items-center justify-center p-3 sm:p-4'
+        }`}
+        onClick={onClose}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="orders-sheet-title"
+      >
       <div
         data-testid="orders-sheet"
         className={`w-full ${
@@ -246,5 +241,6 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

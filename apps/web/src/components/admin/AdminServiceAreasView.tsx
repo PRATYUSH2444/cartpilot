@@ -10,8 +10,11 @@ import {
   Shield,
   Layers,
   Send,
+  X,
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
+import { ModalPortal } from '../common/ModalPortal';
+import { useScrollLock } from '../../hooks/useScrollLock';
 
 interface ServiceArea {
   _id: string;
@@ -57,6 +60,10 @@ export const AdminServiceAreasView: React.FC<{ token: string | null }> = ({ toke
   const [searchQuery, setSearchQuery] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [notificationStatus, setNotificationStatus] = useState<string | null>(null);
+
+  useScrollLock(isAddModalOpen, {
+    onEscape: () => setIsAddModalOpen(false),
+  });
 
   // New Area Form State
   const [newPincode, setNewPincode] = useState('');
@@ -422,87 +429,107 @@ export const AdminServiceAreasView: React.FC<{ token: string | null }> = ({ toke
 
       {/* ── Add Service Area Modal ──────────────────────────────────────────── */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="w-full max-w-md p-6 rounded-3xl bg-[--card-bg] border border-[--card-border] shadow-2xl">
-            <h3 className="text-base font-bold text-[--fg-main] mb-3">Add Service Area</h3>
-            <form onSubmit={handleAddArea} className="space-y-3">
-              <div>
-                <label className="text-xs font-semibold text-[--mut] block mb-1">PIN Code *</label>
-                <input
-                  type="text"
-                  value={newPincode}
-                  onChange={(e) => setNewPincode(e.target.value)}
-                  placeholder="e.g. 201308"
-                  maxLength={6}
-                  required
-                  className="w-full px-3.5 py-2 rounded-xl bg-[--bg-sec] border border-[--border] text-xs text-[--fg-main] focus:outline-none focus:border-emerald-500 font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-[--mut] block mb-1">City *</label>
-                <input
-                  type="text"
-                  value={newCity}
-                  onChange={(e) => setNewCity(e.target.value)}
-                  placeholder="e.g. Greater Noida"
-                  required
-                  className="w-full px-3.5 py-2 rounded-xl bg-[--bg-sec] border border-[--border] text-xs text-[--fg-main] focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-[--mut] block mb-1">Locality (Optional)</label>
-                <input
-                  type="text"
-                  value={newLocality}
-                  onChange={(e) => setNewLocality(e.target.value)}
-                  placeholder="e.g. La Residencia / Sector 137"
-                  className="w-full px-3.5 py-2 rounded-xl bg-[--bg-sec] border border-[--border] text-xs text-[--fg-main] focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-[--mut] block mb-1">State</label>
-                <input
-                  type="text"
-                  value={newState}
-                  onChange={(e) => setNewState(e.target.value)}
-                  placeholder="e.g. Uttar Pradesh"
-                  className="w-full px-3.5 py-2 rounded-xl bg-[--bg-sec] border border-[--border] text-xs text-[--fg-main] focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-[--mut] block mb-1">Launch Status</label>
-                <select
-                  value={newStatus}
-                  onChange={(e) => setNewStatus(e.target.value as 'active' | 'planned')}
-                  className="w-full px-3.5 py-2 rounded-xl bg-[--bg-sec] border border-[--border] text-xs text-[--fg-main] focus:outline-none focus:border-emerald-500"
-                >
-                  <option value="active">Active (Immediate Deliveries)</option>
-                  <option value="planned">Planned (Coming Soon Waitlist)</option>
-                </select>
-              </div>
-
-              <div className="flex items-center justify-end space-x-2 pt-3">
+        <ModalPortal>
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setIsAddModalOpen(false);
+            }}
+          >
+            <div
+              className="w-full max-w-md p-6 rounded-3xl bg-surface border border-line shadow-2xl animate-in zoom-in-95 duration-200"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between border-b border-line pb-3 mb-4">
+                <h3 className="text-base font-bold text-ink">Add Service Area</h3>
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-[--bg-sec] hover:bg-[--border] text-xs font-bold text-[--fg-main]"
+                  className="p-1.5 rounded-xl text-mut hover:text-ink hover:bg-surface-2 transition-colors cursor-pointer"
+                  title="Close modal"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white shadow-md shadow-emerald-600/30"
-                >
-                  Save Area
+                  <X className="w-5 h-5" />
                 </button>
               </div>
-            </form>
+              <form onSubmit={handleAddArea} className="space-y-3">
+                <div>
+                  <label className="text-xs font-semibold text-mut block mb-1">PIN Code *</label>
+                  <input
+                    type="text"
+                    value={newPincode}
+                    onChange={(e) => setNewPincode(e.target.value)}
+                    placeholder="e.g. 201308"
+                    maxLength={6}
+                    required
+                    className="w-full px-3.5 py-2 rounded-xl bg-surface-2 border border-line text-xs text-ink focus:outline-none focus:border-emerald-500 font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-mut block mb-1">City *</label>
+                  <input
+                    type="text"
+                    value={newCity}
+                    onChange={(e) => setNewCity(e.target.value)}
+                    placeholder="e.g. Greater Noida"
+                    required
+                    className="w-full px-3.5 py-2 rounded-xl bg-surface-2 border border-line text-xs text-ink focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-mut block mb-1">Locality (Optional)</label>
+                  <input
+                    type="text"
+                    value={newLocality}
+                    onChange={(e) => setNewLocality(e.target.value)}
+                    placeholder="e.g. La Residencia / Sector 137"
+                    className="w-full px-3.5 py-2 rounded-xl bg-surface-2 border border-line text-xs text-ink focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-mut block mb-1">State</label>
+                  <input
+                    type="text"
+                    value={newState}
+                    onChange={(e) => setNewState(e.target.value)}
+                    placeholder="e.g. Uttar Pradesh"
+                    className="w-full px-3.5 py-2 rounded-xl bg-surface-2 border border-line text-xs text-ink focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-mut block mb-1">Launch Status</label>
+                  <select
+                    value={newStatus}
+                    onChange={(e) => setNewStatus(e.target.value as 'active' | 'planned')}
+                    className="w-full px-3.5 py-2 rounded-xl bg-surface-2 border border-line text-xs text-ink focus:outline-none focus:border-emerald-500"
+                  >
+                    <option value="active">Active (Immediate Deliveries)</option>
+                    <option value="planned">Planned (Coming Soon Waitlist)</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center justify-end space-x-2 pt-3 border-t border-line">
+                  <button
+                    type="button"
+                    onClick={() => setIsAddModalOpen(false)}
+                    className="px-4 py-2 rounded-xl bg-surface-2 hover:bg-surface text-xs font-bold text-ink cursor-pointer border border-line transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white shadow-md shadow-emerald-600/30 cursor-pointer transition-colors"
+                  >
+                    Save Area
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );

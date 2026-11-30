@@ -37,6 +37,7 @@ describe('Task S2: OrderLine Contract & Concurrency Invariants', () => {
       passwordHash: 'hashed_pw_2026',
       role: 'CUSTOMER',
       isActive: true,
+      isEmailVerified: true,
       tokenVersion: 0,
     });
     customerToken = AuthService.generateAccessToken(customerUser);

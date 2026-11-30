@@ -537,9 +537,9 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
       {/* ── Quick Add (10 Seconds) Modal ─────────────────────────────────────── */}
       {isQuickAddOpen && (
         <ModalPortal>
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
             <div
-              className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs animate-in fade-in"
+              className="fixed inset-0 bg-black/75 backdrop-blur-md animate-in fade-in duration-200"
               onClick={() => setIsQuickAddOpen(false)}
             />
             <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 z-10 animate-in zoom-in-95">
@@ -662,9 +662,9 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
       {/* ── Bulk CSV Upload Modal ────────────────────────────────────────────── */}
       {isBulkModalOpen && (
         <ModalPortal>
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
             <div
-              className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs animate-in fade-in"
+              className="fixed inset-0 bg-black/75 backdrop-blur-md animate-in fade-in duration-200"
               onClick={() => setIsBulkModalOpen(false)}
             />
             <div className="relative w-full max-w-xl bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 z-10 animate-in zoom-in-95 space-y-4">

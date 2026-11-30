@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { MandateData, CartData } from '../../types';
 import { useScrollLock } from '../../hooks/useScrollLock';
+import { ModalPortal } from '../common/ModalPortal';
 
 interface RulesSheetProps {
   isOpen: boolean;
@@ -156,13 +157,14 @@ export const RulesSheet: React.FC<RulesSheetProps> = ({
   const isAutoApprovable = currentTotalPaise <= autoApproveRupees * 100;
 
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/60 dark:bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="spending-rules-title"
-    >
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200"
+        onClick={onClose}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="spending-rules-title"
+      >
       <div
         data-testid="rules-sheet"
         className="relative w-full max-w-xl bg-white dark:bg-stone-950 text-stone-900 dark:text-stone-100 rounded-3xl shadow-2xl border border-stone-200/90 dark:border-stone-800/80 overflow-hidden flex flex-col max-h-[90dvh] animate-in zoom-in-95 duration-200"
@@ -556,5 +558,6 @@ export const RulesSheet: React.FC<RulesSheetProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

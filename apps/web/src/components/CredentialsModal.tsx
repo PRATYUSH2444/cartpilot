@@ -11,6 +11,8 @@ import {
   ArrowRight,
   ShieldCheck,
 } from 'lucide-react';
+import { ModalPortal } from './common/ModalPortal';
+import { useScrollLock } from '../hooks/useScrollLock';
 
 interface CredentialsModalProps {
   isOpen: boolean;
@@ -39,6 +41,8 @@ export const CredentialsModal: React.FC<CredentialsModalProps> = ({
   onSelectRole,
 }) => {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  useScrollLock(isOpen, { onEscape: onClose });
 
   if (!isOpen || !DEMO_CREDENTIALS) return null;
 
@@ -106,10 +110,11 @@ export const CredentialsModal: React.FC<CredentialsModalProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in"
-      onClick={onClose}
-    >
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200"
+        onClick={onClose}
+      >
       <div
         className="relative w-full max-w-2xl bg-card border border-brd rounded-2xl shadow-2xl p-6 overflow-hidden max-h-[90vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
@@ -266,6 +271,7 @@ export const CredentialsModal: React.FC<CredentialsModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+      </div>
+    </ModalPortal>
   );
 };

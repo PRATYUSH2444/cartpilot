@@ -15,8 +15,11 @@ import {
   Layers,
   ArrowRight,
   ShieldCheck,
+  X,
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
+import { ModalPortal } from '../common/ModalPortal';
+import { useScrollLock } from '../../hooks/useScrollLock';
 
 interface AdminFulfilmentViewsProps {
   token: string | null;
@@ -267,6 +270,10 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
   const [isAdvancing, setIsAdvancing] = useState(false);
 
+  useScrollLock(Boolean(selectedOrder), {
+    onEscape: () => setSelectedOrder(null),
+  });
+
   const fetchOrders = useCallback(async () => {
     if (!token) return;
     setIsLoading(true);
@@ -443,94 +450,109 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
 
       {/* Order Detail Modal */}
       {selectedOrder && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-xl rounded-3xl bg-card border border-brd shadow-2xl overflow-hidden p-6 sm:p-7 space-y-5 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-brd pb-3">
-              <div>
-                <span className="text-[10px] font-mono text-mut uppercase">Consolidated Dark-Store Order</span>
-                <h3 className="font-heading font-black text-lg text-ink">{selectedOrder.orderNumber}</h3>
+        <ModalPortal>
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setSelectedOrder(null);
+            }}
+          >
+            <div
+              className="w-full max-w-xl rounded-3xl bg-surface border border-line shadow-2xl overflow-hidden p-6 sm:p-7 space-y-5 animate-in zoom-in-95 duration-200"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between border-b border-line pb-3">
+                <div>
+                  <span className="text-[10px] font-mono text-mut uppercase">Consolidated Dark-Store Order</span>
+                  <h3 className="font-heading font-black text-lg text-ink">{selectedOrder.orderNumber}</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedOrder(null)}
+                  className="p-1.5 rounded-xl text-mut hover:text-ink hover:bg-surface-2 transition-colors cursor-pointer"
+                  title="Close modal"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
-              <button
-                onClick={() => setSelectedOrder(null)}
-                className="text-mut hover:text-ink text-sm font-bold cursor-pointer"
-              >
-                ✕ Close
-              </button>
-            </div>
 
-            {/* Recipient & Address */}
-            <div className="p-3.5 rounded-xl bg-paper border border-brd space-y-1">
-              <div className="text-xs font-bold text-ink">Delivery Destination:</div>
-              <div className="text-xs text-mut">
-                {selectedOrder.shippingAddressSnapshot?.name} • {selectedOrder.shippingAddressSnapshot?.phone}
+              {/* Recipient & Address */}
+              <div className="p-3.5 rounded-xl bg-surface-2 border border-line space-y-1">
+                <div className="text-xs font-bold text-ink">Delivery Destination:</div>
+                <div className="text-xs text-mut">
+                  {selectedOrder.shippingAddressSnapshot?.name} • {selectedOrder.shippingAddressSnapshot?.phone}
+                </div>
+                <div className="text-xs text-mut">
+                  {selectedOrder.shippingAddressSnapshot?.street}, {selectedOrder.shippingAddressSnapshot?.city},{' '}
+                  {selectedOrder.shippingAddressSnapshot?.state} - {selectedOrder.shippingAddressSnapshot?.postalCode}
+                </div>
               </div>
-              <div className="text-xs text-mut">
-                {selectedOrder.shippingAddressSnapshot?.street}, {selectedOrder.shippingAddressSnapshot?.city},{' '}
-                {selectedOrder.shippingAddressSnapshot?.state} - {selectedOrder.shippingAddressSnapshot?.postalCode}
-              </div>
-            </div>
 
-            {/* Item Breakdown */}
-            <div className="space-y-2">
-              <div className="text-xs font-bold text-ink">Packed Items:</div>
-              <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
-                {selectedOrder.items?.map((item: any, idx: number) => (
-                  <div
-                    key={idx}
-                    className="p-2.5 rounded-lg bg-paper border border-brd flex items-center justify-between text-xs"
-                  >
-                    <div>
-                      <span className="font-bold text-ink">{item.name}</span>
-                      <span className="text-mut text-[11px] ml-2">
-                        ({item.packageSize} {item.packageUnit}) x {item.quantity}
-                      </span>
+              {/* Item Breakdown */}
+              <div className="space-y-2">
+                <div className="text-xs font-bold text-ink">Packed Items:</div>
+                <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1 thin-scrollbar">
+                  {selectedOrder.items?.map((item: any, idx: number) => (
+                    <div
+                      key={idx}
+                      className="p-2.5 rounded-lg bg-surface-2 border border-line flex items-center justify-between text-xs"
+                    >
+                      <div>
+                        <span className="font-bold text-ink">{item.name}</span>
+                        <span className="text-mut text-[11px] ml-2">
+                          ({item.packageSize} {item.packageUnit}) x {item.quantity}
+                        </span>
+                      </div>
+                      <div className="font-mono font-bold text-ink">
+                        ₹{((item.subtotalPaise || 0) / 100).toFixed(2)}
+                      </div>
                     </div>
-                    <div className="font-mono font-bold text-ink">
-                      ₹{((item.subtotalPaise || 0) / 100).toFixed(2)}
-                    </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
-            </div>
 
-            {/* Action Bar */}
-            <div className="pt-2 border-t border-brd flex items-center justify-between gap-3">
-              <span className="font-heading font-bold text-sm text-ink">
-                Total: ₹{((selectedOrder.pricingSnapshot?.totalPaise || 0) / 100).toFixed(2)}
-              </span>
+              {/* Action Bar */}
+              <div className="pt-2 border-t border-line flex items-center justify-between gap-3">
+                <span className="font-heading font-bold text-sm text-ink">
+                  Total: ₹{((selectedOrder.pricingSnapshot?.totalPaise || 0) / 100).toFixed(2)}
+                </span>
 
-              <div className="flex items-center gap-2">
-                {selectedOrder.status === 'CONFIRMED' && (
-                  <button
-                    onClick={() => handleAdvanceStage(selectedOrder._id, 'PACKED')}
-                    disabled={isAdvancing}
-                    className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer"
-                  >
-                    Pack in Bin
-                  </button>
-                )}
-                {(selectedOrder.status === 'PACKED' || selectedOrder.status === 'PACKING') && (
-                  <button
-                    onClick={() => handleAdvanceStage(selectedOrder._id, 'OUT_FOR_DELIVERY')}
-                    disabled={isAdvancing}
-                    className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer"
-                  >
-                    Dispatch Driver
-                  </button>
-                )}
-                {selectedOrder.status === 'OUT_FOR_DELIVERY' && (
-                  <button
-                    onClick={() => handleAdvanceStage(selectedOrder._id, 'DELIVERED')}
-                    disabled={isAdvancing}
-                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
-                  >
-                    Mark Delivered
-                  </button>
-                )}
+                <div className="flex items-center gap-2">
+                  {selectedOrder.status === 'CONFIRMED' && (
+                    <button
+                      type="button"
+                      onClick={() => handleAdvanceStage(selectedOrder._id, 'PACKED')}
+                      disabled={isAdvancing}
+                      className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50 transition-colors"
+                    >
+                      Pack in Bin
+                    </button>
+                  )}
+                  {(selectedOrder.status === 'PACKED' || selectedOrder.status === 'PACKING') && (
+                    <button
+                      type="button"
+                      onClick={() => handleAdvanceStage(selectedOrder._id, 'OUT_FOR_DELIVERY')}
+                      disabled={isAdvancing}
+                      className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50 transition-colors"
+                    >
+                      Dispatch Driver
+                    </button>
+                  )}
+                  {selectedOrder.status === 'OUT_FOR_DELIVERY' && (
+                    <button
+                      type="button"
+                      onClick={() => handleAdvanceStage(selectedOrder._id, 'DELIVERED')}
+                      disabled={isAdvancing}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50 transition-colors"
+                    >
+                      Mark Delivered
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );

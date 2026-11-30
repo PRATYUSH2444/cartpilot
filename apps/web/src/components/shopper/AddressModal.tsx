@@ -23,6 +23,8 @@ import { UserAddress, ServiceabilityInfo, AddressType } from '../../types';
 import { API_BASE } from '../../config/api';
 import { useAuth } from '../../context/AuthContext';
 import { useLocation } from '../../context/LocationContext';
+import { ModalPortal } from '../common/ModalPortal';
+import { useScrollLock } from '../../hooks/useScrollLock';
 
 interface AddressModalProps {
   isOpen: boolean;
@@ -81,6 +83,7 @@ export const AddressModal: React.FC<AddressModalProps> = ({
   selectedAddressId,
   onSelectAddress,
 }) => {
+  useScrollLock(isOpen, { onEscape: onClose });
   const { authFetch, user } = useAuth();
   const {
     selectedAddress,
@@ -542,13 +545,20 @@ export const AddressModal: React.FC<AddressModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="address-modal-title"
-      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150"
-    >
-      <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-3xl w-full max-w-lg shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+    <ModalPortal>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="address-modal-title"
+        className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-150"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        <div
+          className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-3xl w-full max-w-lg shadow-2xl overflow-hidden max-h-[92vh] flex flex-col animate-in zoom-in-95 duration-200"
+          onClick={(e) => e.stopPropagation()}
+        >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-stone-100 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-850/70">
           <div className="flex items-center gap-2.5">
@@ -1143,5 +1153,6 @@ export const AddressModal: React.FC<AddressModalProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

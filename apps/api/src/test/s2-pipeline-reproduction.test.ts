@@ -41,6 +41,7 @@ describe('Task S2 Pipeline Reproduction & Bug Fix Verification', () => {
       passwordHash: 'hashed_pw_2026',
       role: 'CUSTOMER',
       isActive: true,
+      isEmailVerified: true,
       tokenVersion: 0,
     });
     customerToken = AuthService.generateAccessToken(customerUser);

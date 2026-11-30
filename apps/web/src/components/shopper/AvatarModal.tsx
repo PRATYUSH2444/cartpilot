@@ -10,6 +10,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { useScrollLock } from '../../hooks/useScrollLock';
+import { ModalPortal } from '../common/ModalPortal';
 
 interface AvatarModalProps {
   isOpen: boolean;
@@ -232,8 +233,20 @@ export const AvatarModal: React.FC<AvatarModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="w-full max-w-md bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-150"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            stopLiveCamera();
+            onClose();
+          }
+        }}
+      >
+        <div
+          className="w-full max-w-md bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200"
+          onClick={(e) => e.stopPropagation()}
+        >
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-stone-100 dark:border-stone-800 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -450,5 +463,6 @@ export const AvatarModal: React.FC<AvatarModalProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

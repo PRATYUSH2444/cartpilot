@@ -55,7 +55,7 @@ authRouter.post('/forgot-password', authRateLimiter, validate(forgotPasswordSche
 authRouter.post('/reset-password', authRateLimiter, validate(resetPasswordSchema), resetPassword);
 
 // Phone OTP Verification & Authentication Flow
-authRouter.post('/phone/send-otp', authRateLimiter, validate(phoneOtpSendSchema), sendPhoneOtp);
+authRouter.post('/phone/send-otp', authRateLimiter, authenticateOptional, validate(phoneOtpSendSchema), sendPhoneOtp);
 authRouter.post('/phone/verify-otp', authRateLimiter, authenticateOptional, verifyPhoneOtp);
 authRouter.post('/phone/login', authRateLimiter, validate(phoneOtpLoginSchema), loginWithPhoneOtp);
 

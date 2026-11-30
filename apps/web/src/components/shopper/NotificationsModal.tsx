@@ -13,6 +13,8 @@ import {
   Moon,
   Trash2,
 } from 'lucide-react';
+import { ModalPortal } from '../common/ModalPortal';
+import { useScrollLock } from '../../hooks/useScrollLock';
 
 export interface NotificationItem {
   id: string;
@@ -50,6 +52,8 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
 }) => {
   const [showHistory, setShowHistory] = useState(false);
 
+  useScrollLock(isOpen, { onEscape: onClose });
+
   if (!isOpen) return null;
 
   // Active unread alerts vs past/read updates
@@ -80,14 +84,15 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-md animate-in fade-in duration-200"
-      onClick={onClose}
-    >
+    <ModalPortal>
       <div
-        className="relative w-full max-w-md bg-white dark:bg-stone-900 rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 overflow-hidden text-stone-900 dark:text-stone-100 animate-in zoom-in-95 duration-200 flex flex-col max-h-[85vh]"
-        onClick={(e) => e.stopPropagation()}
+        className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200"
+        onClick={onClose}
       >
+        <div
+          className="relative w-full max-w-md bg-white dark:bg-stone-900 rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 overflow-hidden text-stone-900 dark:text-stone-100 animate-in zoom-in-95 duration-200 flex flex-col max-h-[85vh]"
+          onClick={(e) => e.stopPropagation()}
+        >
         {/* ── Top Header ──────────────────────────────────────────────────────── */}
         <div className="px-5 py-4 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between bg-stone-50/80 dark:bg-stone-900/60 backdrop-blur-xs flex-shrink-0">
           <div className="flex items-center gap-2.5">
@@ -281,6 +286,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
           )}
         </div>
       </div>
-    </div>
+      </div>
+    </ModalPortal>
   );
 };

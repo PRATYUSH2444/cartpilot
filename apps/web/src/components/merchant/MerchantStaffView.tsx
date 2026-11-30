@@ -4,8 +4,11 @@ import {
   Trash2,
   Copy,
   Check,
+  X,
 } from 'lucide-react';
 import { StaffMemberData } from './types';
+import { ModalPortal } from '../common/ModalPortal';
+import { useScrollLock } from '../../hooks/useScrollLock';
 
 interface StaffViewProps {
   staffList: StaffMemberData[];
@@ -27,6 +30,10 @@ export const MerchantStaffView: React.FC<StaffViewProps> = ({
   const [permissions, setPermissions] = useState<string[]>(['orders.update', 'products.edit']);
   const [inviteResult, setInviteResult] = useState<{ token: string; link: string; email: string } | null>(null);
   const [hasCopied, setHasCopied] = useState(false);
+
+  useScrollLock(isModalOpen, {
+    onEscape: () => setIsModalOpen(false),
+  });
 
   const availablePermissions = [
     { key: 'orders.read', label: 'View Customer Orders' },
@@ -179,15 +186,30 @@ export const MerchantStaffView: React.FC<StaffViewProps> = ({
 
       {/* Invite Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <ModalPortal>
           <div
-            className="fixed inset-0 bg-slate-900/50 backdrop-blur-2xs"
-            onClick={() => setIsModalOpen(false)}
-          />
-          <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 z-10 space-y-4">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-              Invite Team Member
-            </h3>
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setIsModalOpen(false);
+            }}
+          >
+            <div
+              className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4 animate-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Invite Team Member
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  className="p-1.5 rounded-xl text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  title="Close modal"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
 
             {!inviteResult ? (
               <form onSubmit={handleInviteSubmit} className="space-y-4 text-xs">
@@ -321,8 +343,9 @@ export const MerchantStaffView: React.FC<StaffViewProps> = ({
                 </button>
               </div>
             )}
+            </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );

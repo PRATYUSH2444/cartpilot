@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Sparkles, Truck, ArrowRight, ArrowLeft, X, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { ModalPortal } from '../common/ModalPortal';
+import { useScrollLock } from '../../hooks/useScrollLock';
 
 interface WelcomeSheetProps {
   isOpen: boolean;
@@ -54,6 +56,8 @@ const SLIDES: SlideItem[] = [
 export const WelcomeSheet: React.FC<WelcomeSheetProps> = ({ isOpen, onComplete, userId }) => {
   const [activeSlide, setActiveSlide] = useState(0);
   const touchStartXRef = useRef<number | null>(null);
+
+  useScrollLock(isOpen);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -119,13 +123,14 @@ export const WelcomeSheet: React.FC<WelcomeSheetProps> = ({ isOpen, onComplete, 
   const isLast = activeSlide === SLIDES.length - 1;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Welcome to CartPilot"
-      onClick={handleDismiss}
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-300 select-none"
-    >
+    <ModalPortal>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Welcome to CartPilot"
+        onClick={handleDismiss}
+        className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-300 select-none"
+      >
       <div
         onClick={(e) => e.stopPropagation()}
         onTouchStart={handleTouchStart}
@@ -212,5 +217,6 @@ export const WelcomeSheet: React.FC<WelcomeSheetProps> = ({ isOpen, onComplete, 
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

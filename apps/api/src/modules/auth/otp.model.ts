@@ -1,10 +1,11 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
-export type OtpPurpose = 'PHONE_VERIFICATION' | 'LOGIN_2FA' | 'PASSWORD_RESET' | 'PHONE_LOGIN' | 'ADMIN_MFA';
+export type OtpPurpose = 'PHONE_VERIFICATION' | 'LOGIN_2FA' | 'PASSWORD_RESET' | 'PHONE_LOGIN' | 'ADMIN_MFA' | 'PHONE_VERIFY';
 
 export interface IOtpVerification extends Document {
   phone: string;
   hashedOtp: string;
+  otpHash?: string;
   purpose: OtpPurpose;
   attempts: number;
   isVerified: boolean;
@@ -24,9 +25,13 @@ const OtpVerificationSchema = new Schema<IOtpVerification>(
       type: String,
       required: true,
     },
+    otpHash: {
+      type: String,
+      required: false,
+    },
     purpose: {
       type: String,
-      enum: ['PHONE_VERIFICATION', 'LOGIN_2FA', 'PASSWORD_RESET', 'PHONE_LOGIN', 'ADMIN_MFA'],
+      enum: ['PHONE_VERIFICATION', 'LOGIN_2FA', 'PASSWORD_RESET', 'PHONE_LOGIN', 'ADMIN_MFA', 'PHONE_VERIFY'],
       default: 'PHONE_VERIFICATION',
     },
     attempts: {

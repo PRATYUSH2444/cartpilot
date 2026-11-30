@@ -11,6 +11,15 @@ import {
   Copy,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { ModalPortal } from '../common/ModalPortal';
+import { useScrollLock } from '../../hooks/useScrollLock';
+
+const extractError = (err: any, fallback: string): string => {
+  if (!err) return fallback;
+  if (typeof err === 'string') return err;
+  if (typeof err.message === 'string') return err.message;
+  return fallback;
+};
 
 interface PhoneLoginModalProps {
   isOpen: boolean;
@@ -23,6 +32,7 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({
   onClose,
   onSuccess,
 }) => {
+  useScrollLock(isOpen, { onEscape: onClose });
   const { sendPhoneOtp, loginWithPhoneOtp } = useAuth();
 
   // Step 1: phone input, Step 2: otp verification
@@ -95,7 +105,7 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({
         digitRefs.current[0]?.focus();
       }, 100);
     } else {
-      setErrorMessage(result.error || 'Unable to send OTP. Please try again.');
+      setErrorMessage(extractError(result.error, 'Unable to send OTP. Please try again.'));
     }
   };
 
@@ -116,7 +126,7 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({
       setOtpDigits(['', '', '', '']);
       digitRefs.current[0]?.focus();
     } else {
-      setErrorMessage(result.error || 'Unable to resend OTP.');
+      setErrorMessage(extractError(result.error, 'Unable to resend OTP.'));
     }
   };
 
@@ -199,15 +209,24 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({
       onSuccess?.();
       onClose();
     } else {
-      setErrorMessage(result.error || 'Invalid OTP code. Please try again.');
+      setErrorMessage(extractError(result.error, 'Invalid OTP code. Please try again.'));
       setOtpDigits(['', '', '', '']);
       digitRefs.current[0]?.focus();
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="relative w-full max-w-sm bg-white dark:bg-stone-900 rounded-3xl shadow-2xl overflow-hidden border border-emerald-500/20 text-stone-800 dark:text-stone-100">
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        <div
+          className="relative w-full max-w-sm bg-white dark:bg-stone-900 rounded-3xl shadow-2xl overflow-hidden border border-emerald-500/20 text-stone-800 dark:text-stone-100 animate-in zoom-in-95 duration-200"
+          onClick={(e) => e.stopPropagation()}
+        >
         {/* Close Button */}
         <button
           onClick={onClose}
@@ -487,5 +506,6 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({
         )}
       </div>
     </div>
+    </ModalPortal>
   );
 };

@@ -13,6 +13,8 @@ import {
   Leaf,
   Zap,
 } from 'lucide-react';
+import { ModalPortal } from '../common/ModalPortal';
+import { useScrollLock } from '../../hooks/useScrollLock';
 
 interface ChatSessionItem {
   _id: string;
@@ -53,6 +55,7 @@ export const ConversationDrawer: React.FC<ConversationDrawerProps> = ({
   onOpenIntegrations,
   activeOrdersCount = 0,
 }) => {
+  useScrollLock(isOpen, { onEscape: onClose });
   const [searchQuery, setSearchQuery] = useState('');
 
   if (!isOpen) return null;
@@ -88,12 +91,13 @@ export const ConversationDrawer: React.FC<ConversationDrawerProps> = ({
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex">
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-black/50 backdrop-blur-xs transition-opacity"
-        onClick={onClose}
-      />
+    <ModalPortal>
+      <div className="fixed inset-0 z-[100] flex">
+        {/* Backdrop */}
+        <div
+          className="fixed inset-0 bg-black/75 backdrop-blur-md transition-opacity animate-in fade-in duration-200"
+          onClick={onClose}
+        />
 
       {/* Drawer content: 82-85% width */}
       <div className="relative w-[85%] max-w-[340px] h-full bg-[--surface] flex flex-col z-10 shadow-2xl animate-in slide-in-from-left duration-250">
@@ -333,5 +337,6 @@ export const ConversationDrawer: React.FC<ConversationDrawerProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { OtpVerificationModel, OtpPurpose } from './otp.model.js';
 import { UserModel } from '../users/user.model.js';
-import { BadRequestError, ForbiddenError } from '../../common/errors/app-error.js';
+import { BadRequestError, ForbiddenError, TooManyRequestsError } from '../../common/errors/app-error.js';
 import { logger } from '../../common/logging/logger.js';
 import type { AuthResult, ClientContext } from './auth.service.js';
 
@@ -30,7 +30,15 @@ export class OtpService {
   public static async sendOtp(
     phone: string,
     purpose: OtpPurpose = 'PHONE_LOGIN'
-  ): Promise<{ success: boolean; message: string; simulated?: boolean; simulatedCode?: string; expiresAt: Date }> {
+  ): Promise<{
+    success: boolean;
+    phone: string;
+    expiresInSeconds: number;
+    message: string;
+    simulated?: boolean;
+    simulatedCode?: string;
+    expiresAt: Date;
+  }> {
     const cleanPhone = this.normalizePhone(phone);
 
     // Rate-limit check: Prevent spamming OTP within 60 seconds
@@ -41,7 +49,7 @@ export class OtpService {
     });
 
     if (existing) {
-      throw new BadRequestError('Please wait 60 seconds before requesting a new OTP');
+      throw new TooManyRequestsError('Please wait 60 seconds before requesting a new OTP');
     }
 
     // Generate 4-digit code for phone login (matches reference UI), 6-digit for 2FA
@@ -59,6 +67,7 @@ export class OtpService {
     await OtpVerificationModel.create({
       phone: cleanPhone,
       hashedOtp,
+      otpHash: hashedOtp,
       purpose,
       attempts: 0,
       isVerified: false,
@@ -92,8 +101,12 @@ export class OtpService {
       );
     }
 
+    const expiresInSeconds = Math.max(1, Math.round((expiresAt.getTime() - Date.now()) / 1000));
+
     return {
       success: true,
+      phone: cleanPhone,
+      expiresInSeconds,
       message: dispatchedViaCarrier
         ? `Real verification code dispatched via Twilio SMS to ${cleanPhone}`
         : `OTP dispatched to ${cleanPhone}. (Dev fallback: ${rawOtp})`,

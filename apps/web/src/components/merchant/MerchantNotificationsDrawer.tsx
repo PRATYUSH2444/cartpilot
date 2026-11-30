@@ -158,10 +158,10 @@ export const MerchantNotificationsDrawer: React.FC<NotificationsDrawerProps> = (
 
   return (
     <ModalPortal>
-      <div className="fixed inset-0 z-50 flex justify-end">
+      <div className="fixed inset-0 z-[100] flex justify-end">
         {/* Backdrop */}
         <div
-          className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-200"
+          className="fixed inset-0 bg-black/75 backdrop-blur-md transition-opacity animate-in fade-in duration-200"
           onClick={onClose}
         />
 

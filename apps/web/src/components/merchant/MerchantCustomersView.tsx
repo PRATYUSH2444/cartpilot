@@ -8,10 +8,16 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { CustomerRecord } from './types';
+import { ModalPortal } from '../common/ModalPortal';
+import { useScrollLock } from '../../hooks/useScrollLock';
 
 export const MerchantCustomersView: React.FC = () => {
   const [search, setSearch] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerRecord | null>(null);
+
+  useScrollLock(Boolean(selectedCustomer), {
+    onEscape: () => setSelectedCustomer(null),
+  });
 
   // Seed customer records
   const customers: CustomerRecord[] = useMemo(
@@ -225,12 +231,13 @@ export const MerchantCustomersView: React.FC = () => {
 
       {/* Customer Detail Drawer */}
       {selectedCustomer && (
-        <div className="fixed inset-0 z-50 flex justify-end">
-          <div
-            className="fixed inset-0 bg-slate-900/40 backdrop-blur-2xs"
-            onClick={() => setSelectedCustomer(null)}
-          />
-          <div className="relative w-full max-w-md h-full bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 z-10 flex flex-col p-6 space-y-6 overflow-y-auto animate-in slide-in-from-right duration-200">
+        <ModalPortal>
+          <div className="fixed inset-0 z-[100] flex justify-end">
+            <div
+              className="fixed inset-0 bg-black/75 backdrop-blur-md transition-opacity animate-in fade-in duration-200"
+              onClick={() => setSelectedCustomer(null)}
+            />
+            <div className="relative w-full max-w-md h-full bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 z-10 flex flex-col p-6 space-y-6 overflow-y-auto animate-in slide-in-from-right duration-200">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-full bg-emerald-600 text-white font-bold text-sm flex items-center justify-center">
@@ -295,8 +302,9 @@ export const MerchantCustomersView: React.FC = () => {
                 <Mail className="w-3.5 h-3.5" /> Email
               </a>
             </div>
+            </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );

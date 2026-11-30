@@ -18,6 +18,8 @@ import {
   Clock,
 } from 'lucide-react';
 import { Product, CartData } from '../../types';
+import { ModalPortal } from '../common/ModalPortal';
+import { useScrollLock } from '../../hooks/useScrollLock';
 
 interface BrowseScreenProps {
   products: Product[];
@@ -326,6 +328,15 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
   const [isSortSheetOpen, setIsSortSheetOpen] = useState<boolean>(false);
   const [isPackSheetOpen, setIsPackSheetOpen] = useState<boolean>(false);
   const [packSheetProduct, setPackSheetProduct] = useState<Product | null>(null);
+
+  useScrollLock(Boolean(isFilterSheetOpen || isSortSheetOpen || isPackSheetOpen), {
+    onEscape: () => {
+      setIsFilterSheetOpen(false);
+      setIsSortSheetOpen(false);
+      setIsPackSheetOpen(false);
+      setPackSheetProduct(null);
+    },
+  });
 
   // Notified items local toggle map
   const [notifiedItems, setNotifiedItems] = useState<Record<string, boolean>>({});
@@ -1288,8 +1299,17 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
 
       {/* ── 5. Bottom Sheet: Comprehensive Filters Modal ── */}
       {isFilterSheetOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="w-full sm:max-w-md max-h-[85vh] rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#16181A] border border-stone-200 dark:border-[#2A2D31] flex flex-col shadow-2xl overflow-hidden animate-in slide-in-from-bottom duration-200">
+        <ModalPortal>
+          <div
+            className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-150"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setIsFilterSheetOpen(false);
+            }}
+          >
+            <div
+              className="w-full sm:max-w-md max-h-[85vh] rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#16181A] border border-stone-200 dark:border-[#2A2D31] flex flex-col shadow-2xl overflow-hidden animate-in slide-in-from-bottom duration-200"
+              onClick={(e) => e.stopPropagation()}
+            >
             {/* Modal Header */}
             <div className="p-4 border-b border-stone-200 dark:border-[#2A2D31] flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -1435,12 +1455,22 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* ── 6. Bottom Sheet: Quick Sort Modal ── */}
       {isSortSheetOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#16181A] border border-stone-200 dark:border-[#2A2D31] p-4 space-y-3 shadow-2xl animate-in slide-in-from-bottom duration-200">
+        <ModalPortal>
+          <div
+            className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-150"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setIsSortSheetOpen(false);
+            }}
+          >
+            <div
+              className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#16181A] border border-stone-200 dark:border-[#2A2D31] p-4 space-y-3 shadow-2xl animate-in slide-in-from-bottom duration-200"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="flex items-center justify-between pb-2 border-b border-stone-200 dark:border-[#2A2D31]">
               <h3 className="font-heading font-bold text-sm text-stone-900 dark:text-white">Sort By</h3>
               <button
@@ -1480,12 +1510,25 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* ── 7. Mini Sheet: Pack Size & Variants Modal ── */}
       {isPackSheetOpen && packSheetProduct && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#16181A] border border-stone-200 dark:border-[#2A2D31] p-4 space-y-4 shadow-2xl animate-in slide-in-from-bottom duration-200">
+        <ModalPortal>
+          <div
+            className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-150"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                setIsPackSheetOpen(false);
+                setPackSheetProduct(null);
+              }
+            }}
+          >
+            <div
+              className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#16181A] border border-stone-200 dark:border-[#2A2D31] p-4 space-y-4 shadow-2xl animate-in slide-in-from-bottom duration-200"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="flex items-center justify-between pb-2 border-b border-stone-200 dark:border-[#2A2D31]">
               <div className="min-w-0 pr-2">
                 <h3 className="font-heading font-bold text-sm text-stone-900 dark:text-white truncate">
@@ -1573,6 +1616,7 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
             </p>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

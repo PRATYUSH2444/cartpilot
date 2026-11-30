@@ -1,6 +1,8 @@
 import React from 'react';
 import { X, Heart, Plus, Trash2 } from 'lucide-react';
 import { Product } from '../../types';
+import { ModalPortal } from '../common/ModalPortal';
+import { useScrollLock } from '../../hooks/useScrollLock';
 
 interface WishlistModalProps {
   isOpen: boolean;
@@ -21,13 +23,24 @@ export const WishlistModal: React.FC<WishlistModalProps> = ({
   onAddToCart,
   onSelectProduct,
 }) => {
+  useScrollLock(isOpen, { onEscape: onClose });
+
   if (!isOpen) return null;
 
   const favoriteProducts = products.filter((p) => favoriteIds.includes(p._id));
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="relative w-full max-w-lg bg-white dark:bg-stone-900 rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 overflow-hidden flex flex-col max-h-[85vh] text-stone-900 dark:text-stone-100 animate-in zoom-in-95 duration-200">
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        <div
+          className="relative w-full max-w-lg bg-white dark:bg-stone-900 rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 overflow-hidden flex flex-col max-h-[85vh] text-stone-900 dark:text-stone-100 animate-in zoom-in-95 duration-200"
+          onClick={(e) => e.stopPropagation()}
+        >
         {/* Header */}
         <div className="px-6 py-4 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -139,5 +152,6 @@ export const WishlistModal: React.FC<WishlistModalProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

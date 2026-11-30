@@ -339,8 +339,9 @@ export async function sendPhoneOtp(
 ): Promise<void> {
   try {
     const { phone, purpose } = req.body;
+    const defaultPurpose = (req as AuthenticatedRequest).user ? 'PHONE_VERIFY' : 'PHONE_LOGIN';
     const { OtpService } = await import('./otp.service.js');
-    const result = await OtpService.sendOtp(phone, purpose);
+    const result = await OtpService.sendOtp(phone, purpose || defaultPurpose);
     res.status(200).json({
       success: true,
       data: result,

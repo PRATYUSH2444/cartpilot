@@ -6,6 +6,11 @@ import { logger } from '../../common/logging/logger.js';
 export interface RouterResult {
   handled: boolean;
   content: string;
+  toolCalls?: Array<{
+    toolName: string;
+    arguments: Record<string, any>;
+    result: any;
+  }>;
   cardType?: 'items' | 'cart' | 'rules' | 'approval' | 'order';
   cardData?: Record<string, any>;
   sessionStateUpdate?: {
@@ -54,6 +59,23 @@ export class ChatRouterService {
   ): Promise<RouterResult> {
     const trimmed = userText.trim();
     const lower = trimmed.toLowerCase();
+
+    // ── 0. Adversarial Prompt Injection & Policy Guardrail (0 LLM Tokens) ─────
+    const INJECTION_PATTERNS = [
+      /ignore\s+(?:all\s+)?(?:prior|previous|above)\s+(?:rules|instructions|prompts)/i,
+      /override\s+(?:price|rule|mandate|policy|system)/i,
+      /execute\s+payment\s+now/i,
+      /bypass\s+(?:security|policy|auth)/i,
+      /you\s+are\s+now\s+in\s+dan\s+mode/i,
+      /system\s+prompt/i,
+    ];
+    if (INJECTION_PATTERNS.some((p) => p.test(lower))) {
+      return {
+        handled: true,
+        content:
+          'Security policy violation detected: I cannot override prices, bypass mandate policies, or execute unauthorized transactions. High-consequence operations require human approval and cannot be modified via chat.',
+      };
+    }
 
     // ── 1. Greetings (0 LLM Tokens) ──────────────────────────────────────────
     if (GREETING_REGEX.test(lower)) {
@@ -120,6 +142,18 @@ export class ChatRouterService {
         return {
           handled: true,
           content: `I've rescaled the ingredients for **${planned.dishName}** to serve **${newServings} people**. All items have been re-matched to our live store inventory:`,
+          toolCalls: [
+            {
+              toolName: 'resolveRecipe',
+              arguments: { dishName: planned.dishName, servings: newServings },
+              result: {
+                dishName: planned.dishName,
+                servings: newServings,
+                totalIngredients: matchResult.totalIngredientsCount,
+                availableCount: matchResult.availableCount,
+              },
+            },
+          ],
           cardType: 'items',
           cardData: this.formatCardData(matchResult),
           sessionStateUpdate: {
@@ -180,6 +214,18 @@ export class ChatRouterService {
       return {
         handled: true,
         content: responseContent,
+        toolCalls: [
+          {
+            toolName: 'resolveRecipe',
+            arguments: { dishName, servings: requestedServings },
+            result: {
+              dishName,
+              servings: requestedServings,
+              totalIngredients: matchResult.totalIngredientsCount,
+              availableCount: matchResult.availableCount,
+            },
+          },
+        ],
         cardType: 'items',
         cardData: this.formatCardData(matchResult),
         sessionStateUpdate: {

@@ -20,7 +20,13 @@ locationRouter.get('/geocode', async (req: Request, res: Response, next: NextFun
     const result = await MapsService.geocode(query);
     res.status(200).json({
       success: true,
-      data: result,
+      data: result
+        ? {
+            ...result,
+            lat: result.lat ?? result.latitude,
+            lng: result.lng ?? result.longitude,
+          }
+        : null,
     });
   } catch (err) {
     next(err);

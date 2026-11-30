@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Search,
   X,
@@ -9,6 +9,8 @@ import {
   Package,
 } from 'lucide-react';
 import { Product, OrderData, CartData } from '../../types';
+import { ModalPortal } from '../common/ModalPortal';
+import { useScrollLock } from '../../hooks/useScrollLock';
 
 interface BrowseSheetProps {
   isOpen: boolean;
@@ -73,15 +75,7 @@ export const BrowseSheet: React.FC<BrowseSheetProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  useScrollLock(isOpen, { onEscape: onClose });
 
   // Extract "Buy Again" candidate products from completed past orders
   const buyAgainProducts = useMemo(() => {
@@ -165,15 +159,16 @@ export const BrowseSheet: React.FC<BrowseSheetProps> = ({
   const freeDeliveryPercent = Math.min(100, Math.round((subtotalPaise / freeDeliveryThresholdPaise) * 100));
 
   return (
-    <div
-      className={`fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex ${
-        isSlideOver ? 'justify-end' : 'items-end sm:items-center justify-center p-0 sm:p-4'
-      }`}
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="browse-sheet-title"
-    >
+    <ModalPortal>
+      <div
+        className={`fixed inset-0 z-[100] bg-black/75 backdrop-blur-md flex ${
+          isSlideOver ? 'justify-end' : 'items-end sm:items-center justify-center p-0 sm:p-4'
+        }`}
+        onClick={onClose}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="browse-sheet-title"
+      >
       <div
         data-testid="browse-sheet"
         className={`w-full ${
@@ -466,5 +461,6 @@ export const BrowseSheet: React.FC<BrowseSheetProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

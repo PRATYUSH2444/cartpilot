@@ -29,6 +29,8 @@ import {
   SlotId,
 } from '../../config/deliverySlots';
 import { PRICING_CONFIG, computePricing, CartItemData } from '../../config/pricingConfig';
+import { ModalPortal } from '../common/ModalPortal';
+import { useScrollLock } from '../../hooks/useScrollLock';
 
 interface CheckoutModalProps {
   isOpen: boolean;
@@ -92,6 +94,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       setDeliverySlot(initialDeliverySlot);
     }
   }, [initialDeliverySlot]);
+
+  useScrollLock(Boolean(isOpen && cart), {
+    onEscape: () => {
+      if (!isProcessing) onClose();
+    },
+  });
 
   if (!isOpen || !cart) return null;
 
@@ -317,8 +325,17 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200">
-      <div className="w-full max-w-lg bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-3xl shadow-2xl flex flex-col max-h-[88dvh] overflow-hidden text-stone-900 dark:text-stone-100 animate-in zoom-in-95 duration-200 relative">
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200"
+        onClick={(e) => {
+          if (e.target === e.currentTarget && !isProcessing) onClose();
+        }}
+      >
+        <div
+          className="w-full max-w-lg bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-3xl shadow-2xl flex flex-col max-h-[88dvh] overflow-hidden text-stone-900 dark:text-stone-100 animate-in zoom-in-95 duration-200 relative"
+          onClick={(e) => e.stopPropagation()}
+        >
         {/* ── Processing Payment Overlay (Spinning Golden Coin Animation) ──────── */}
         {processingStep !== 'idle' && (
           <div className="absolute inset-0 z-50 bg-white/95 dark:bg-stone-900/95 backdrop-blur-md rounded-3xl flex flex-col items-center justify-center p-6 text-center animate-in fade-in duration-200">
@@ -739,5 +756,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

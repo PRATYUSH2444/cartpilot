@@ -308,6 +308,7 @@ export class ChatService {
         userId: userObjectId,
         sender: 'AGENT',
         content: routerResult.content,
+        toolCalls: routerResult.toolCalls && routerResult.toolCalls.length > 0 ? routerResult.toolCalls : undefined,
         cardType: routerResult.cardType,
         cardData: routerResult.cardData,
       });

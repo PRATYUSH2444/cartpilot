@@ -22,6 +22,18 @@ import { UserProfile, UserGender, INotificationPreferences } from '../../types';
 import { API_BASE } from '../../config/api';
 import { useAuth, isPlaceholderEmail } from '../../context/AuthContext';
 import { AvatarModal } from './AvatarModal';
+import { ModalPortal } from '../common/ModalPortal';
+import { useScrollLock } from '../../hooks/useScrollLock';
+
+const safeErrorMessage = (data: any, fallback: string): string => {
+  if (!data) return fallback;
+  if (typeof data === 'string') return data;
+  if (typeof data.error?.message === 'string') return data.error.message;
+  if (typeof data.error === 'string') return data.error;
+  if (typeof data.message === 'string') return data.message;
+  if (typeof data.error?.details === 'string') return data.error.details;
+  return fallback;
+};
 
 interface ProfileModalProps {
   isOpen: boolean;
@@ -42,6 +54,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   onOpenRules,
   onLogout,
 }) => {
+  useScrollLock(isOpen, { onEscape: onClose });
   const { authFetch, setUserProfile } = useAuth();
   const [activeTab, setActiveTab] = useState<'PROFILE' | 'SECURITY' | 'PREFERENCES'>('PROFILE');
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -166,11 +179,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         setShowOtpInput(true);
         setOtpNotice({ type: 'success', text: '6-digit OTP dispatched to your mobile number' });
       } else {
-        const errMsg =
-          data.error?.message ||
-          (typeof data.error === 'string' ? data.error : null) ||
-          data.message ||
-          'Failed to send OTP';
+        const errMsg = safeErrorMessage(data, 'Failed to send verification code. Please try again.');
         setOtpNotice({ type: 'error', text: errMsg });
       }
     } catch {
@@ -207,11 +216,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           });
         }
       } else {
-        const errMsg =
-          data.error?.message ||
-          (typeof data.error === 'string' ? data.error : null) ||
-          data.message ||
-          'Invalid or expired OTP code';
+        const errMsg = safeErrorMessage(data, 'Invalid or expired OTP code. Please check and try again.');
         setOtpNotice({ type: 'error', text: errMsg });
       }
     } catch {
@@ -329,13 +334,20 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="profile-modal-title"
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150"
-    >
-      <div className="bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col text-stone-900 dark:text-zinc-100">
+    <ModalPortal>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="profile-modal-title"
+        className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-150"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        <div
+          className="bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 rounded-3xl w-full max-w-xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col text-stone-900 dark:text-zinc-100 animate-in zoom-in-95 duration-200"
+          onClick={(e) => e.stopPropagation()}
+        >
         {/* Modal Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-stone-200 dark:border-zinc-800 bg-stone-50/80 dark:bg-zinc-900/80">
           <div className="flex items-center gap-3">
@@ -852,6 +864,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           </div>
         </div>
       </div>
+      </div>
       {/* ── Avatar Modal ── */}
       <AvatarModal
         isOpen={isAvatarModalOpen}
@@ -861,6 +874,6 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         userInitial={name ? name.charAt(0).toUpperCase() : 'P'}
         onSaveAvatar={handleSaveAvatarFromModal}
       />
-    </div>
+    </ModalPortal>
   );
 };

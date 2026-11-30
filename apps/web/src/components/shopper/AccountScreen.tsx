@@ -36,6 +36,7 @@ import { OrderData, UserAddress } from '../../types';
 import { API_BASE } from '../../config/api';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { AvatarModal } from './AvatarModal';
+import { ModalPortal } from '../common/ModalPortal';
 
 interface AccountScreenProps {
   user: {
@@ -219,7 +220,15 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
     activeInfoModal ||
     isEmailModalOpen
   );
-  useScrollLock(isAnyAccountModalOpen);
+  useScrollLock(isAnyAccountModalOpen, {
+    onEscape: () => {
+      setIsHelpCenterOpen(false);
+      setSupportSubmitted(false);
+      setIsRatingModalOpen(false);
+      setActiveInfoModal(null);
+      setIsEmailModalOpen(false);
+    },
+  });
 
   useEffect(() => {
     let timer: NodeJS.Timeout;
@@ -245,7 +254,8 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
       if (res.simulatedCode) setSimulatedCode(res.simulatedCode);
       setResendTimer(60);
     } else {
-      setVerifyMessage(res.error || 'Failed to send verification code.');
+      const errMsg = typeof res.error === 'string' ? res.error : (res.error as any)?.message || 'Failed to send verification code.';
+      setVerifyMessage(errMsg);
     }
   };
 
@@ -263,7 +273,8 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
         setIsEmailModalOpen(false);
       }, 1200);
     } else {
-      setVerifyMessage(res.error || 'Invalid verification code. Please check and try again.');
+      const errMsg = typeof res.error === 'string' ? res.error : (res.error as any)?.message || 'Invalid verification code. Please check and try again.';
+      setVerifyMessage(errMsg);
     }
   };
 
@@ -904,8 +915,20 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
 
       {/* ── Help Center Modal ──────────────────────────────────────────────── */}
       {isHelpCenterOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="relative w-full max-w-lg bg-white dark:bg-stone-900 rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 p-6 sm:p-7 space-y-5 animate-in zoom-in-95 max-h-[92vh] overflow-y-auto">
+        <ModalPortal>
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                setIsHelpCenterOpen(false);
+                setSupportSubmitted(false);
+              }
+            }}
+          >
+            <div
+              className="relative w-full max-w-lg bg-white dark:bg-stone-900 rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 p-6 sm:p-7 space-y-5 animate-in zoom-in-95 max-h-[92vh] overflow-y-auto"
+              onClick={(e) => e.stopPropagation()}
+            >
             {/* Header */}
             <div className="flex items-center justify-between border-b border-stone-200 dark:border-stone-800 pb-4">
               <div className="flex items-center gap-3">
@@ -1095,12 +1118,22 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* ── Rate Experience Modal ──────────────────────────────────────────── */}
       {isRatingModalOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="relative w-full max-w-md bg-white dark:bg-stone-900 rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 p-7 text-center space-y-5 animate-in zoom-in-95">
+        <ModalPortal>
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setIsRatingModalOpen(false);
+            }}
+          >
+            <div
+              className="relative w-full max-w-md bg-white dark:bg-stone-900 rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 p-7 text-center space-y-5 animate-in zoom-in-95"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="w-16 h-16 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-500 mx-auto flex items-center justify-center">
               <Star className="w-8 h-8 fill-amber-500 text-amber-500" />
             </div>
@@ -1165,12 +1198,22 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
             )}
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* ── Info Sheet Modal ───────────────────────────────────────────────── */}
       {activeInfoModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="relative w-full max-w-xl bg-white dark:bg-stone-900 rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 p-7 space-y-5 animate-in zoom-in-95">
+        <ModalPortal>
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setActiveInfoModal(null);
+            }}
+          >
+            <div
+              className="relative w-full max-w-xl bg-white dark:bg-stone-900 rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 p-7 space-y-5 animate-in zoom-in-95"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="flex items-center justify-between border-b border-stone-200 dark:border-stone-800 pb-4">
               <h3 className="font-extrabold text-lg text-stone-900 dark:text-white">
                 {activeInfoModal.title}
@@ -1197,12 +1240,22 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
             </button>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* ── Email Verification Modal ─────────────────────────────────────── */}
       {isEmailModalOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="relative w-full max-w-md bg-white dark:bg-stone-900 rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 p-6 sm:p-7 space-y-5 animate-in zoom-in-95">
+        <ModalPortal>
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setIsEmailModalOpen(false);
+            }}
+          >
+            <div
+              className="relative w-full max-w-md bg-white dark:bg-stone-900 rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 p-6 sm:p-7 space-y-5 animate-in zoom-in-95"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="flex items-center justify-between border-b border-stone-100 dark:border-stone-800 pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-10 h-10 rounded-2xl bg-emerald-100 dark:bg-emerald-950 text-emerald-600 flex items-center justify-center">
@@ -1290,6 +1343,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
       {/* ── Avatar Upload & Photo Capture Modal ────────────────────────────── */}
       <AvatarModal

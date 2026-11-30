@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { X, Plus, Minus, Star, ShieldCheck, Sparkles, Heart } from 'lucide-react';
 import { Product, PopulatedCartItem } from '../../types';
+import { ModalPortal } from '../common/ModalPortal';
+import { useScrollLock } from '../../hooks/useScrollLock';
 
 interface ProductSheetProps {
   product: Product | null;
@@ -23,16 +25,7 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
 }) => {
   const [isWishlisted, setIsWishlisted] = useState(false);
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown, true);
-    return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [isOpen, onClose]);
+  useScrollLock(Boolean(isOpen && product), { onEscape: onClose });
 
   if (!isOpen || !product) return null;
 
@@ -43,13 +36,14 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
   const originalPriceRupees = ((product.pricePaise * 1.15) / 100).toFixed(2);
 
   return (
-    <div
-      className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-fade-in"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="product-sheet-title"
-    >
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-fade-in"
+        onClick={onClose}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="product-sheet-title"
+      >
       <div
         data-testid="product-sheet"
         className="w-full max-w-lg bg-surface border border-line rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[88dvh] animate-in zoom-in-95 duration-200"
@@ -226,5 +220,6 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

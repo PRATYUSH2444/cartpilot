@@ -24,8 +24,8 @@ export const refreshSchema = z.object({
 export const phoneOtpSendSchema = z.object({
   phone: z.string().min(10, 'Valid 10-digit mobile number is required').trim(),
   purpose: z
-    .enum(['PHONE_VERIFICATION', 'LOGIN_2FA', 'PASSWORD_RESET', 'PHONE_LOGIN'])
-    .default('PHONE_LOGIN'),
+    .enum(['PHONE_VERIFICATION', 'LOGIN_2FA', 'PASSWORD_RESET', 'PHONE_LOGIN', 'PHONE_VERIFY'])
+    .optional(),
 });
 
 export const phoneOtpLoginSchema = z.object({
