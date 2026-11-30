@@ -300,6 +300,23 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
             )}
           </button>
 
+          {/* Direct Notifications Bell Button on Desktop */}
+          <button
+            type="button"
+            onClick={onOpenNotifications}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 text-xs font-bold transition-colors cursor-pointer relative"
+            title="Notifications Center"
+            aria-label="Notifications"
+          >
+            <Bell className="w-4 h-4 text-stone-500 dark:text-stone-400" />
+            <span className="hidden xl:inline">Alerts</span>
+            {unreadNotificationsCount > 0 && (
+              <span className="w-4 h-4 rounded-full bg-emerald-500 text-white text-[10px] font-mono font-bold flex items-center justify-center animate-pulse">
+                {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
+              </span>
+            )}
+          </button>
+
           {/* Wallet Balance Chip */}
           <button
             type="button"

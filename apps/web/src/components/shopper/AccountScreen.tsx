@@ -4,6 +4,7 @@ import {
   ShoppingBag,
   MapPin,
   Heart,
+  Bell,
   Ticket,
   Headphones,
   FileText,
@@ -63,6 +64,8 @@ interface AccountScreenProps {
   onOpenProfileModal: () => void;
   onOpenWishlist?: () => void;
   onOpenWallet?: () => void;
+  onOpenNotifications?: () => void;
+  unreadNotificationsCount?: number;
   onOpenCoupons?: () => void;
   onOpenIntegrations?: () => void;
   onLogout: () => void;
@@ -83,6 +86,8 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
   onOpenProfileModal,
   onOpenWishlist,
   onOpenWallet,
+  onOpenNotifications,
+  unreadNotificationsCount = 0,
   onOpenCoupons,
   onLogout,
   isDark,
@@ -636,6 +641,42 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
                 </button>
               </div>
             </div>
+
+            {/* ── Notifications Center Card ── */}
+            {onOpenNotifications && (
+              <button
+                type="button"
+                onClick={onOpenNotifications}
+                className="w-full rounded-2xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 p-3.5 sm:p-4 shadow-xs flex items-center justify-between cursor-pointer hover:border-emerald-500/50 hover:shadow-xs transition-all group active:scale-98 text-left"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform shadow-2xs relative">
+                    <Bell className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                    {unreadNotificationsCount > 0 && (
+                      <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-stone-900 animate-pulse" />
+                    )}
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-bold text-xs sm:text-sm text-stone-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+                        Notifications Center
+                      </h3>
+                      {unreadNotificationsCount > 0 ? (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold">
+                          {unreadNotificationsCount} new
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-stone-400 font-medium">All caught up</span>
+                      )}
+                    </div>
+                    <p className="text-[10px] sm:text-xs text-stone-500 dark:text-stone-400 mt-0.5">
+                      Real-time delivery updates, order confirmations &amp; wallet notices (24h)
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-stone-700 dark:group-hover:text-stone-300 transition-colors flex-shrink-0" />
+              </button>
+            )}
 
             {/* ── 2-Column Compact Secondary Grid (Coupons & Offers + Help & Support) ─── */}
             <div className="grid grid-cols-2 gap-2.5 sm:gap-4">

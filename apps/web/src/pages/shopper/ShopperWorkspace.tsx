@@ -431,24 +431,35 @@ export const ShopperWorkspace: React.FC = () => {
 
   const dynamicNotifications = useMemo<NotificationItem[]>(() => {
     const list: NotificationItem[] = [];
+    const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
 
-    // Real order notification (only for active orders)
+    // Real order notification (only for recent active/placed orders within the last 24 hours)
     if (orders && orders.length > 0) {
-      const activeOrder = orders.find(
-        (o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED' && o.status !== 'FAILED'
-      ) || orders[0];
+      const recentOrders = orders.filter((o) => {
+        if (o.status === 'CANCELLED' || o.status === 'FAILED') return false;
+        const orderTime = o.createdAt ? new Date(o.createdAt).getTime() : 0;
+        // Vanish notifications older than 24 hours
+        return orderTime >= oneDayAgo;
+      });
 
-      const stableOrderId = `order_${activeOrder.orderNumber || activeOrder._id}`;
-      if (!dismissedNotificationIds.includes(stableOrderId)) {
-        list.push({
-          id: stableOrderId,
-          title: `Order #${activeOrder.orderNumber || String(activeOrder._id).slice(-4)} Confirmed`,
-          message: 'Morning delivery scheduled between 6:00 AM – 10:00 AM.',
-          time: activeOrder.status === 'CONFIRMED' ? 'Confirmed' : 'Active Order',
-          type: 'order',
-          read: readNotificationIds.includes(stableOrderId),
-        });
-      }
+      recentOrders.slice(0, 2).forEach((ord) => {
+        const stableOrderId = `order_${ord.orderNumber || ord._id}`;
+        if (!dismissedNotificationIds.includes(stableOrderId)) {
+          const isDelivered = ord.status === 'DELIVERED';
+          list.push({
+            id: stableOrderId,
+            title: isDelivered
+              ? `Order #${ord.orderNumber || String(ord._id).slice(-4)} Delivered`
+              : `Order #${ord.orderNumber || String(ord._id).slice(-4)} Confirmed`,
+            message: isDelivered
+              ? 'Delivered fresh to your doorstep. Hope you enjoy the harvest!'
+              : 'Morning delivery scheduled between 6:00 AM – 10:00 AM.',
+            time: ord.status === 'CONFIRMED' ? 'Confirmed' : isDelivered ? 'Delivered' : 'Active Order',
+            type: 'order',
+            read: readNotificationIds.includes(stableOrderId),
+          });
+        }
+      });
     }
 
     // Real contextual wallet notification (low balance alert only)
@@ -511,14 +522,12 @@ export const ShopperWorkspace: React.FC = () => {
     });
 
     // Persist to backend database so all devices (Laptop, Phone, etc.) sync in real time
-    if (token) {
-      authFetch(`${API_BASE}/users/notifications/read`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ readIds: allIds }),
-      }).catch(() => {});
-    }
-  }, [dynamicNotifications, userReadNotificationsKey, token, authFetch]);
+    authFetch(`${API_BASE}/users/notifications/read`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ readIds: allIds, notificationIds: allIds }),
+    }).catch(() => {});
+  }, [dynamicNotifications, userReadNotificationsKey, authFetch]);
 
   const handleDismissNotification = useCallback((id: string) => {
     setDismissedNotificationIds((prev) => {
@@ -538,14 +547,12 @@ export const ShopperWorkspace: React.FC = () => {
       return next;
     });
 
-    if (token) {
-      authFetch(`${API_BASE}/users/notifications/dismiss`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dismissedIds: [id] }),
-      }).catch(() => {});
-    }
-  }, [userDismissedNotificationsKey, userReadNotificationsKey, token, authFetch]);
+    authFetch(`${API_BASE}/users/notifications/dismiss`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dismissedIds: [id], notificationIds: [id] }),
+    }).catch(() => {});
+  }, [userDismissedNotificationsKey, userReadNotificationsKey, authFetch]);
 
   const handleClearAllNotifications = useCallback(() => {
     const allIds = dynamicNotifications.map((n) => n.id);
@@ -565,14 +572,12 @@ export const ShopperWorkspace: React.FC = () => {
       return next;
     });
 
-    if (token) {
-      authFetch(`${API_BASE}/users/notifications/dismiss`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dismissedIds: allIds }),
-      }).catch(() => {});
-    }
-  }, [dynamicNotifications, userDismissedNotificationsKey, userReadNotificationsKey, token, authFetch]);
+    authFetch(`${API_BASE}/users/notifications/dismiss`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dismissedIds: allIds, notificationIds: allIds }),
+    }).catch(() => {});
+  }, [dynamicNotifications, userDismissedNotificationsKey, userReadNotificationsKey, authFetch]);
 
   // Real-time humble bottom drawer toast popup for newly arriving notifications
   const [activeToastNotification, setActiveToastNotification] = useState<NotificationItem | null>(null);
@@ -2085,6 +2090,8 @@ export const ShopperWorkspace: React.FC = () => {
               onOpenProfileModal={() => setIsProfileModalOpen(true)}
               onOpenWishlist={() => setIsWishlistOpen(true)}
               onOpenWallet={() => setIsWalletOpen(true)}
+              onOpenNotifications={() => setIsNotificationsOpen(true)}
+              unreadNotificationsCount={unreadNotificationsCount}
               onOpenCoupons={() => handleOpenCoupons('view')}
               onOpenIntegrations={() => setIsIntegrationsModalOpen(true)}
               onLogout={() => logout()}
@@ -2133,6 +2140,7 @@ export const ShopperWorkspace: React.FC = () => {
           activeTab={activeMobileTab}
           onSelectTab={handleSelectTab}
           cart={cart}
+          hasUnreadNotifications={unreadNotificationsCount > 0}
         />
       </div>
 

@@ -8,12 +8,14 @@ interface BottomTabBarProps {
   activeTab: TabKey;
   onSelectTab: (tab: TabKey) => void;
   cart: CartData | null;
+  hasUnreadNotifications?: boolean;
 }
 
 export const BottomTabBar: React.FC<BottomTabBarProps> = ({
   activeTab,
   onSelectTab,
   cart,
+  hasUnreadNotifications = false,
 }) => {
   const cartCount = cart?.itemCount || 0;
 
@@ -179,20 +181,25 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
               : 'text-stone-400 dark:text-stone-500 hover:text-stone-700 dark:hover:text-stone-300 font-medium'
           }`}
         >
-          <div
-            className={`flex items-center justify-center px-3.5 py-0.5 rounded-full transition-all duration-200 ${
-              activeTab === 'account'
-                ? 'bg-emerald-100/70 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
-                : 'hover:bg-stone-100 dark:hover:bg-stone-800/50'
-            }`}
-          >
-            <User
-              className={`w-5.5 h-5.5 transition-transform duration-150 ${
+          <div className="relative">
+            <div
+              className={`flex items-center justify-center px-3.5 py-0.5 rounded-full transition-all duration-200 ${
                 activeTab === 'account'
-                  ? 'text-emerald-700 dark:text-emerald-400 stroke-[2.4px] scale-105'
-                  : 'stroke-[1.8px]'
+                  ? 'bg-emerald-100/70 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                  : 'hover:bg-stone-100 dark:hover:bg-stone-800/50'
               }`}
-            />
+            >
+              <User
+                className={`w-5.5 h-5.5 transition-transform duration-150 ${
+                  activeTab === 'account'
+                    ? 'text-emerald-700 dark:text-emerald-400 stroke-[2.4px] scale-105'
+                    : 'stroke-[1.8px]'
+                }`}
+              />
+            </div>
+            {hasUnreadNotifications && (
+              <span className="absolute top-0 right-1 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-stone-900 animate-pulse" />
+            )}
           </div>
           <span className="text-[11px] tracking-tight mt-0.5 font-medium">Account</span>
         </button>

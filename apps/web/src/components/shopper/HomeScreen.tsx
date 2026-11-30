@@ -12,6 +12,7 @@ import {
   Heart,
   ShieldCheck,
   Wallet,
+  Bell,
   Milk,
   Wheat,
   Flame,
@@ -136,9 +137,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   walletBalance = 0,
   onOpenWallet,
   onOpenWishlist,
-  onOpenNotifications: _onOpenNotifications,
+  onOpenNotifications,
   unreadNotificationsCount = 0,
-  primaryNotificationType = 'general',
+  primaryNotificationType: _primaryNotificationType = 'general',
   onOpenRules,
 }) => {
   const deliveryWindow = getDeliveryWindowInfo();
@@ -222,7 +223,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <button
                   type="button"
                   onClick={onOpenWishlist}
-                  className="w-8 h-8 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:text-rose-500 flex items-center justify-center transition-colors relative cursor-pointer"
+                  className="w-8 h-8 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:text-rose-500 flex items-center justify-center transition-colors relative cursor-pointer active:scale-95"
                   title="Wishlist"
                   aria-label="Wishlist"
                 >
@@ -235,38 +236,35 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 </button>
               )}
 
-              {/* Profile Avatar with Floating Category-Aware Notification Tag */}
+              {/* Dedicated Notifications Bell Button on Mobile */}
+              {onOpenNotifications && (
+                <button
+                  type="button"
+                  onClick={onOpenNotifications}
+                  className="w-8 h-8 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:text-emerald-600 dark:hover:text-emerald-400 flex items-center justify-center transition-colors relative cursor-pointer active:scale-95 shadow-2xs"
+                  title="Notifications Center"
+                  aria-label="Notifications"
+                >
+                  <Bell className="w-4 h-4" />
+                  {unreadNotificationsCount > 0 && (
+                    <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-stone-900 animate-pulse" />
+                  )}
+                </button>
+              )}
+
+              {/* Profile Avatar */}
               <button
                 type="button"
                 data-tour="account"
                 onClick={onOpenProfile}
-                className="relative w-8 h-8 rounded-full bg-emerald-700 text-white font-extrabold text-xs flex items-center justify-center shadow-xs cursor-pointer border border-emerald-600/40 active:scale-95 overflow-visible"
+                className="relative w-8 h-8 rounded-full bg-emerald-700 text-white font-extrabold text-xs flex items-center justify-center shadow-xs cursor-pointer border border-emerald-600/40 active:scale-95 overflow-hidden"
                 title="Profile & Settings"
                 aria-label="Account"
               >
-                <div className="w-full h-full rounded-full overflow-hidden flex items-center justify-center bg-emerald-700">
-                  {avatarUrl ? (
-                    <img src={avatarUrl} alt="Account" className="w-full h-full object-cover" />
-                  ) : (
-                    userInitial
-                  )}
-                </div>
-
-                {/* Floating Status Notification Indicator Dot (Category-aware, zero numbers) */}
-                {unreadNotificationsCount > 0 && (
-                  <span
-                    className={`absolute -top-1 -right-1 translate-x-1/4 -translate-y-1/4 z-30 w-3 h-3 rounded-full ring-2 ring-white dark:ring-stone-900 transition-all pointer-events-none ${
-                      primaryNotificationType === 'order'
-                        ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]'
-                        : primaryNotificationType === 'wallet'
-                        ? 'bg-sky-500 shadow-[0_0_8px_rgba(14,165,233,0.5)]'
-                        : primaryNotificationType === 'mandate'
-                        ? 'bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.5)]'
-                        : 'bg-purple-500 shadow-[0_0_8px_rgba(168,85,247,0.5)]'
-                    }`}
-                  >
-                    <span className="absolute inset-0 rounded-full bg-white animate-ping opacity-75" />
-                  </span>
+                {avatarUrl ? (
+                  <img src={avatarUrl} alt="Account" className="w-full h-full object-cover" />
+                ) : (
+                  userInitial
                 )}
               </button>
             </div>
