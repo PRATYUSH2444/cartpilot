@@ -409,6 +409,99 @@ export class HttpsEmailService {
       </html>
     `;
   }
+  /**
+   * Dispatches an official Admin Resolution / Reply email to the ticket sender.
+   */
+  async sendTicketResolutionEmail(params: {
+    ticketId: string;
+    name: string;
+    email: string;
+    topic: string;
+    status: string;
+    adminReply: string;
+  }): Promise<EmailDispatchResult> {
+    if (!params.email || !params.email.includes('@')) {
+      return { success: false, provider: 'failed', error: 'Invalid recipient email' };
+    }
+
+    const sanitizeStr = (s?: string) => (s ? s.replace(/^['"]|['"]$/g, '').trim() : '');
+    const resendApiKey = sanitizeStr(env.RESEND_API_KEY);
+    const fromEmail =
+      sanitizeStr(env.SUPPORT_FROM_EMAIL) ||
+      sanitizeStr(env.RESEND_FROM_EMAIL) ||
+      'CartPilot Support <onboarding@resend.dev>';
+    const subject = `[CartPilot Support] Update on Ticket #${params.ticketId} (${params.status})`;
+    const html = `
+      <!DOCTYPE html>
+      <html>
+      <body style="margin: 0; padding: 24px; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b;">
+        <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden;">
+          <div style="background: linear-gradient(135deg, #059669 0%, #047857 100%); padding: 24px; color: #ffffff;">
+            <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #a7f3d0;">CartPilot Support Desk</div>
+            <h1 style="margin: 6px 0 0 0; font-size: 20px; font-weight: 800;">Ticket #${params.ticketId} &bull; ${params.status}</h1>
+          </div>
+          <div style="padding: 24px 28px;">
+            <p style="font-size: 15px; margin-top: 0;">Hi <strong>${params.name}</strong>,</p>
+            <p style="font-size: 14px; color: #475569; line-height: 1.6;">
+              Our support team has reviewed your inquiry regarding <strong>${params.topic}</strong>:
+            </p>
+            <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-left: 4px solid #059669; border-radius: 8px; padding: 16px; margin: 20px 0; font-size: 14px; color: #064e3b; white-space: pre-wrap;">${params.adminReply}</div>
+            <p style="font-size: 13px; color: #64748b;">You can also view this response directly inside your CartPilot workspace.</p>
+          </div>
+          <div style="background: #f8fafc; padding: 14px; text-align: center; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0;">
+            CartPilot Agentic Commerce &bull; Dedicated Support Desk: support@cartpilot.app
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+
+    if (resendApiKey && resendApiKey.length > 0 && resendApiKey !== 'your_resend_api_key_here') {
+      try {
+        let res = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${resendApiKey}`,
+          },
+          body: JSON.stringify({
+            from: fromEmail,
+            to: [params.email],
+            subject,
+            html,
+          }),
+        });
+
+        if (!res.ok && !fromEmail.includes('@resend.dev')) {
+          res = await fetch('https://api.resend.com/emails', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${resendApiKey}`,
+            },
+            body: JSON.stringify({
+              from: 'CartPilot Support <onboarding@resend.dev>',
+              to: [params.email],
+              subject,
+              html,
+            }),
+          });
+        }
+
+        if (res.ok) {
+          const data = (await res.json()) as any;
+          logger.info({ messageId: data?.id, ticketId: params.ticketId }, '✅ Ticket resolution email sent');
+          return { success: true, provider: 'resend', messageId: data?.id };
+        }
+        const errorText = await res.text();
+        return { success: false, provider: 'resend', error: `Resend HTTP ${res.status}: ${errorText}` };
+      } catch (err: any) {
+        return { success: false, provider: 'failed', error: err?.message || 'Network error sending resolution email' };
+      }
+    }
+
+    return { success: false, provider: 'unconfigured', error: 'RESEND_API_KEY not configured' };
+  }
 }
 
 export const httpsEmailService = new HttpsEmailService();

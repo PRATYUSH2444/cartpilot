@@ -894,6 +894,11 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
                     <p className="text-[11px] text-slate-500 dark:text-zinc-400 line-clamp-2">
                       {t.message}
                     </p>
+                    {t.adminReply && (
+                      <div className="mt-1.5 p-2 rounded bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-700 dark:text-emerald-300">
+                        <span className="font-bold">Admin Reply:</span> {t.adminReply}
+                      </div>
+                    )}
                   </div>
                 ))
               )}

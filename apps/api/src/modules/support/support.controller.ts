@@ -8,16 +8,19 @@ export async function createSupportTicket(
   next: NextFunction
 ): Promise<void> {
   try {
-    const { topic, message, name, email, phone } = req.body;
+    const { topic, message, name, email, phone, priority } = req.body;
     const userId = req.user?.userId || req.user?.id;
     const userEmail = req.user?.email || email;
+    const senderRole = req.user?.role === 'MERCHANT' ? 'MERCHANT' : req.user?.role === 'ADMIN' ? 'ADMIN' : 'CUSTOMER';
 
     const result = await supportService.createTicket({
       userId,
+      senderRole,
       name: name || (req.user as any)?.name,
       email: userEmail,
       phone,
       topic,
+      priority,
       message,
     });
 
@@ -47,6 +50,86 @@ export async function getMySupportTickets(
     }
     const tickets = await supportService.getTicketsByUserId(userId);
     res.json({ success: true, data: tickets });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function adminListSupportTickets(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { status, topic, senderRole, priority, search, limit } = req.query;
+    const result = await supportService.listAllTickets({
+      status: status as string | undefined,
+      topic: topic as string | undefined,
+      senderRole: senderRole as string | undefined,
+      priority: priority as string | undefined,
+      search: search as string | undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
+    res.json({ success: true, data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function adminCreateSupportTicket(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { topic, message, name, email, phone, senderRole, priority } = req.body;
+    const result = await supportService.createTicket({
+      senderRole: senderRole || 'CUSTOMER',
+      name,
+      email,
+      phone,
+      topic,
+      priority,
+      message,
+    });
+    res.status(201).json({ success: true, data: result.ticket });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function adminUpdateSupportTicket(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const id = req.params.id as string;
+    const { status, priority, topic, adminReply, sendEmail } = req.body;
+    const result = await supportService.updateTicketByAdmin(id, {
+      status,
+      priority,
+      topic,
+      adminReply,
+      sendEmail: Boolean(sendEmail),
+      adminEmail: req.user?.email,
+      adminId: req.user?.userId || req.user?.id,
+    });
+    res.json({ success: true, data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function adminDeleteSupportTicket(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const id = req.params.id as string;
+    const result = await supportService.deleteTicketByAdmin(id, req.user?.userId || req.user?.id);
+    res.json({ success: true, data: result });
   } catch (error) {
     next(error);
   }

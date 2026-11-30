@@ -1,16 +1,26 @@
 import mongoose from 'mongoose';
-import { SupportTicketModel, SupportTopic, ISupportTicket } from './support-ticket.model.js';
+import {
+  SupportTicketModel,
+  SupportTopic,
+  SupportStatus,
+  SupportPriority,
+  SupportSenderRole,
+  ISupportTicket,
+} from './support-ticket.model.js';
 import { httpsEmailService } from './https-email.service.js';
-import { BadRequestError } from '../../common/errors/app-error.js';
+import { BadRequestError, NotFoundError } from '../../common/errors/app-error.js';
 import { logger } from '../../common/logging/logger.js';
 import { UserModel } from '../users/user.model.js';
+import { auditService } from '../audit/audit.service.js';
 
 export interface CreateTicketDTO {
   userId?: string;
+  senderRole?: SupportSenderRole;
   name?: string;
   email?: string;
   phone?: string;
   topic: string;
+  priority?: SupportPriority;
   message: string;
 }
 
@@ -84,11 +94,12 @@ export class SupportService {
 
     const sanitizedMessage = this.sanitizeMessage(rawMessage);
 
-    // 2. Resolve user contact details
+    // 2. Resolve user contact details & senderRole
     let resolvedName = (dto.name || '').trim();
     let resolvedEmail = (dto.email || '').trim().toLowerCase();
     let resolvedPhone = (dto.phone || '').trim();
     let resolvedUserId: mongoose.Types.ObjectId | undefined;
+    let resolvedRole: SupportSenderRole = dto.senderRole || 'CUSTOMER';
 
     if (dto.userId) {
       try {
@@ -99,11 +110,18 @@ export class SupportService {
             resolvedName = resolvedName || dbUser.name || 'Shopper';
             resolvedEmail = resolvedEmail || dbUser.email;
             resolvedPhone = resolvedPhone || dbUser.phone || '';
+            if (!dto.senderRole && (dbUser.role === 'MERCHANT' || dbUser.role === 'ADMIN')) {
+              resolvedRole = dbUser.role;
+            }
           }
         }
       } catch (err) {
         logger.warn({ err }, 'Could not resolve user details for support ticket');
       }
+    }
+
+    if (rawMessage.startsWith('[Merchant:')) {
+      resolvedRole = 'MERCHANT';
     }
 
     if (!resolvedEmail) {
@@ -113,15 +131,17 @@ export class SupportService {
       resolvedName = 'Valued Customer';
     }
 
-    // 3. SAVE FIRST in MongoDB (never lose a customer inquiry)
+    // 3. SAVE FIRST in MongoDB (never lose a customer/merchant inquiry)
     const ticketId = this.generateTicketId();
     const ticket = await SupportTicketModel.create({
       ticketId,
       userId: resolvedUserId,
+      senderRole: resolvedRole,
       name: resolvedName,
       email: resolvedEmail,
       phone: resolvedPhone,
       topic,
+      priority: dto.priority || 'MEDIUM',
       message: sanitizedMessage,
       status: 'OPEN',
       emailDelivered: false,
@@ -196,6 +216,201 @@ export class SupportService {
     return SupportTicketModel.find({ userId: new mongoose.Types.ObjectId(userId) })
       .sort({ createdAt: -1 })
       .limit(20);
+  }
+
+  /**
+   * Admin: List all support tickets with filtering and live category/status breakdown.
+   */
+  async listAllTickets(filters: {
+    status?: string;
+    topic?: string;
+    senderRole?: string;
+    priority?: string;
+    search?: string;
+    limit?: number;
+  } = {}): Promise<{
+    tickets: ISupportTicket[];
+    stats: {
+      total: number;
+      open: number;
+      inProgress: number;
+      resolved: number;
+      closed: number;
+      merchantCount: number;
+      customerCount: number;
+      byTopic: Record<string, number>;
+    };
+  }> {
+    const query: Record<string, any> = {};
+    if (filters.status && filters.status !== 'ALL') {
+      if (filters.status === 'OPEN_ANY') {
+        query.status = { $in: ['OPEN', 'EMAIL_SENT', 'EMAIL_FAILED'] };
+      } else {
+        query.status = filters.status;
+      }
+    }
+    if (filters.topic && filters.topic !== 'ALL') {
+      query.topic = filters.topic;
+    }
+    if (filters.senderRole && filters.senderRole !== 'ALL') {
+      query.senderRole = filters.senderRole;
+    }
+    if (filters.priority && filters.priority !== 'ALL') {
+      query.priority = filters.priority;
+    }
+    if (filters.search && filters.search.trim().length > 0) {
+      const regex = new RegExp(filters.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      query.$or = [{ ticketId: regex }, { name: regex }, { email: regex }, { message: regex }];
+    }
+
+    const [tickets, allForStats] = await Promise.all([
+      SupportTicketModel.find(query)
+        .sort({ createdAt: -1 })
+        .limit(Math.min(filters.limit || 100, 250)),
+      SupportTicketModel.find({}).select('status topic senderRole').lean(),
+    ]);
+
+    const byTopic: Record<string, number> = {};
+    let open = 0;
+    let inProgress = 0;
+    let resolved = 0;
+    let closed = 0;
+    let merchantCount = 0;
+    let customerCount = 0;
+
+    for (const t of allForStats) {
+      if (t.status === 'OPEN' || t.status === 'EMAIL_SENT' || t.status === 'EMAIL_FAILED') open++;
+      else if (t.status === 'IN_PROGRESS') inProgress++;
+      else if (t.status === 'RESOLVED') resolved++;
+      else if (t.status === 'CLOSED') closed++;
+
+      if (t.senderRole === 'MERCHANT') merchantCount++;
+      else customerCount++;
+
+      byTopic[t.topic] = (byTopic[t.topic] || 0) + 1;
+    }
+
+    return {
+      tickets,
+      stats: {
+        total: allForStats.length,
+        open,
+        inProgress,
+        resolved,
+        closed,
+        merchantCount,
+        customerCount,
+        byTopic,
+      },
+    };
+  }
+
+  /**
+   * Admin: Update ticket status, priority, category, or dispatch official reply email.
+   */
+  async updateTicketByAdmin(
+    idOrTicketId: string,
+    updates: {
+      status?: SupportStatus;
+      priority?: SupportPriority;
+      topic?: SupportTopic;
+      adminReply?: string;
+      sendEmail?: boolean;
+      adminEmail?: string;
+      adminId?: string;
+    }
+  ): Promise<{ ticket: ISupportTicket; replyEmailSent: boolean; replyEmailError?: string }> {
+    const filter = mongoose.Types.ObjectId.isValid(idOrTicketId)
+      ? { _id: new mongoose.Types.ObjectId(idOrTicketId) }
+      : { ticketId: idOrTicketId };
+
+    const ticket = await SupportTicketModel.findOne(filter);
+    if (!ticket) {
+      throw new NotFoundError('Support ticket not found');
+    }
+
+    if (updates.status) {
+      ticket.status = updates.status;
+      if (updates.status === 'RESOLVED' || updates.status === 'CLOSED') {
+        ticket.resolvedAt = new Date();
+        ticket.resolvedBy = updates.adminEmail || 'admin@cartpilot.com';
+      }
+    }
+    if (updates.priority) {
+      ticket.priority = updates.priority;
+    }
+    if (updates.topic) {
+      ticket.topic = this.normalizeTopic(updates.topic);
+    }
+    if (typeof updates.adminReply === 'string') {
+      ticket.adminReply = this.sanitizeMessage(updates.adminReply);
+    }
+
+    await ticket.save();
+
+    let replyEmailSent = false;
+    let replyEmailError: string | undefined;
+
+    if (updates.sendEmail && ticket.adminReply && ticket.adminReply.trim().length > 0) {
+      const emailRes = await httpsEmailService.sendTicketResolutionEmail({
+        ticketId: ticket.ticketId,
+        name: ticket.name,
+        email: ticket.email,
+        topic: ticket.topic,
+        status: ticket.status,
+        adminReply: ticket.adminReply,
+      });
+      replyEmailSent = emailRes.success;
+      replyEmailError = emailRes.error;
+    }
+
+    try {
+      await auditService.recordEvent({
+        eventType: 'SUPPORT_TICKET_UPDATED',
+        actorId: updates.adminId || 'ADMIN',
+        actorRole: 'ADMIN',
+        resourceType: 'SUPPORT_TICKET',
+        resourceId: ticket.ticketId,
+        payload: {
+          status: ticket.status,
+          priority: ticket.priority,
+          replyEmailSent,
+        },
+      });
+    } catch {
+      // Non-blocking audit log
+    }
+
+    return { ticket, replyEmailSent, replyEmailError };
+  }
+
+  /**
+   * Admin: Delete a support ticket permanently.
+   */
+  async deleteTicketByAdmin(idOrTicketId: string, adminId?: string): Promise<{ deleted: boolean; ticketId: string }> {
+    const filter = mongoose.Types.ObjectId.isValid(idOrTicketId)
+      ? { _id: new mongoose.Types.ObjectId(idOrTicketId) }
+      : { ticketId: idOrTicketId };
+
+    const deleted = await SupportTicketModel.findOneAndDelete(filter);
+    if (!deleted) {
+      throw new NotFoundError('Support ticket not found');
+    }
+
+    try {
+      await auditService.recordEvent({
+        eventType: 'SUPPORT_TICKET_DELETED',
+        actorId: adminId || 'ADMIN',
+        actorRole: 'ADMIN',
+        resourceType: 'SUPPORT_TICKET',
+        resourceId: deleted.ticketId,
+        payload: { email: deleted.email, topic: deleted.topic },
+      });
+    } catch {
+      // Non-blocking audit log
+    }
+
+    return { deleted: true, ticketId: deleted.ticketId };
   }
 }
 

@@ -46,6 +46,7 @@ import {
   FileJson,
   FileText,
   Copy,
+  Headphones,
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
 import {
@@ -54,6 +55,7 @@ import {
   AdminFulfilmentHubView,
 } from '../../components/admin/AdminFulfilmentViews';
 import { AdminServiceAreasView } from '../../components/admin/AdminServiceAreasView';
+import { AdminSupportTicketsView } from '../../components/admin/AdminSupportTicketsView';
 import { NotificationsModal, NotificationItem } from '../../components/shopper/NotificationsModal';
 
 interface PendingApprovalData {
@@ -94,6 +96,7 @@ type AdminTab =
   | 'merchants'
   | 'policy'
   | 'approvals'
+  | 'support'
   | 'audit'
   | 'integrations'
   | 'locations';
@@ -122,6 +125,11 @@ const TAB_META: Record<AdminTab, { title: string; subtitle: string; group: strin
   approvals: {
     title: 'Approvals Queue',
     subtitle: 'Human-in-the-loop review for high-value autonomous cart mandates',
+    group: 'Governance & Risk',
+  },
+  support: {
+    title: 'Support & Tickets',
+    subtitle: 'Full CRUD management, categorization & email resolution for Shopper and Merchant inquiries',
     group: 'Governance & Risk',
   },
   policy: {
@@ -204,6 +212,7 @@ export const AdminWorkspace: React.FC = () => {
   const [isVerifyingChain, setIsVerifyingChain] = useState<boolean>(false);
   const [pendingApprovals, setPendingApprovals] = useState<PendingApprovalData[]>([]);
   const [merchantsList, setMerchantsList] = useState<AdminMerchantData[]>([]);
+  const [openTicketsCount, setOpenTicketsCount] = useState<number>(0);
   const [systemHealth, setSystemHealth] = useState<{ status: string; uptime: number } | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<AdminTab>('today');
@@ -299,8 +308,19 @@ export const AdminWorkspace: React.FC = () => {
       });
     }
 
+    if (openTicketsCount > 0 && !dismissedAdminNotifs.has('admin_open_tickets')) {
+      list.push({
+        id: 'admin_open_tickets',
+        type: 'order',
+        title: `${openTicketsCount} Support Ticket(s) Open`,
+        message: 'Shopper or Merchant inquiries are awaiting resolution in Support & Tickets.',
+        time: 'Help Desk',
+        read: false,
+      });
+    }
+
     return list;
-  }, [pendingApprovals, merchantsList, systemHealth, dismissedAdminNotifs]);
+  }, [pendingApprovals, merchantsList, systemHealth, openTicketsCount, dismissedAdminNotifs]);
 
   const handleDismissAdminNotification = (id: string) => {
     setDismissedAdminNotifs((prev) => {
@@ -364,11 +384,12 @@ export const AdminWorkspace: React.FC = () => {
     if (!silent) setIsLoading(true);
 
     try {
-      const [auditRes, appRes, healthRes, merchRes] = await Promise.all([
+      const [auditRes, appRes, healthRes, merchRes, ticketsRes] = await Promise.all([
         authFetch(`${API_BASE}/audit/events?limit=25`),
         authFetch(`${API_BASE}/approvals/pending`),
         authFetch(`${API_BASE}/health`),
         authFetch(`${API_BASE}/merchants/admin/all`),
+        authFetch(`${API_BASE}/support/admin/tickets?limit=1`),
       ]);
 
       if (auditRes.ok) {
@@ -388,6 +409,11 @@ export const AdminWorkspace: React.FC = () => {
       if (merchRes.ok) {
         const mData = await merchRes.json();
         setMerchantsList(mData.data || []);
+      }
+      if (ticketsRes.ok) {
+        const tData = await ticketsRes.json();
+        const st = tData.data?.stats;
+        if (st) setOpenTicketsCount((st.open || 0) + (st.inProgress || 0));
       }
     } catch {
       if (!silent) {
@@ -828,6 +854,13 @@ export const AdminWorkspace: React.FC = () => {
           icon: <Lock className="w-4 h-4" />,
           badge: pendingApprovals.length,
           badgeTone: pendingApprovals.length > 0 ? 'amber' : 'neutral',
+        },
+        {
+          id: 'support',
+          label: 'Support & Tickets',
+          icon: <Headphones className="w-4 h-4" />,
+          badge: openTicketsCount,
+          badgeTone: openTicketsCount > 0 ? 'amber' : 'neutral',
         },
         { id: 'policy', label: 'Policy Engine', icon: <ShieldCheck className="w-4 h-4" /> },
         {
@@ -2160,6 +2193,16 @@ export const AdminWorkspace: React.FC = () => {
 
           {/* Service Areas & Demand Analytics */}
           {activeTab === 'locations' && <AdminServiceAreasView token={token} />}
+
+          {/* Support & Tickets CRUD Command Desk */}
+          {activeTab === 'support' && (
+            <AdminSupportTicketsView
+              token={token}
+              authFetch={authFetch}
+              showBanner={showBanner}
+              onTicketsCountChange={setOpenTicketsCount}
+            />
+          )}
           </main>
         </div>
       </div>

@@ -14,7 +14,8 @@ export type AuditResourceType =
   | 'MERCHANT'
   | 'SESSION'
   | 'STAFF'
-  | 'PRODUCT';
+  | 'PRODUCT'
+  | 'SUPPORT_TICKET';
 
 export type AuditEventType =
   | 'USER_REGISTERED'
@@ -60,7 +61,9 @@ export type AuditEventType =
   | 'PAYMENT_VERIFIED'
   | 'PAYMENT_FAILED'
   | 'ORDER_CONFIRMED'
-  | 'DELIVERY_STATUS_UPDATED';
+  | 'DELIVERY_STATUS_UPDATED'
+  | 'SUPPORT_TICKET_UPDATED'
+  | 'SUPPORT_TICKET_DELETED';
 
 export interface IAuditEvent {
   sequenceNumber: number;

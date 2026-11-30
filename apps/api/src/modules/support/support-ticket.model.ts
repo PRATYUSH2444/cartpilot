@@ -15,16 +15,24 @@ export type SupportStatus =
   | 'EMAIL_SENT'
   | 'EMAIL_FAILED';
 
+export type SupportPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+export type SupportSenderRole = 'CUSTOMER' | 'MERCHANT' | 'ADMIN' | 'GUEST';
+
 export interface ISupportTicket extends Document {
   _id: mongoose.Types.ObjectId;
   ticketId: string;
   userId?: mongoose.Types.ObjectId;
+  senderRole: SupportSenderRole;
   name: string;
   email: string;
   phone?: string;
   topic: SupportTopic;
+  priority: SupportPriority;
   message: string;
   status: SupportStatus;
+  adminReply?: string;
+  resolvedBy?: string;
+  resolvedAt?: Date;
   emailDelivered: boolean;
   emailProvider?: string;
   emailMessageId?: string;
@@ -47,6 +55,12 @@ const SupportTicketSchema = new Schema<ISupportTicket>(
       required: false,
       index: true,
     },
+    senderRole: {
+      type: String,
+      enum: ['CUSTOMER', 'MERCHANT', 'ADMIN', 'GUEST'],
+      default: 'CUSTOMER',
+      index: true,
+    },
     name: {
       type: String,
       required: true,
@@ -67,7 +81,13 @@ const SupportTicketSchema = new Schema<ISupportTicket>(
     topic: {
       type: String,
       required: true,
-      enum: ['Order & Delivery', 'Payment & Wallet', 'Item Quality', 'General Question'],
+      enum: ['Order & Delivery', 'Payment & Wallet', 'Item Quality', 'General Question', 'Rating & Feedback'],
+      index: true,
+    },
+    priority: {
+      type: String,
+      enum: ['LOW', 'MEDIUM', 'HIGH', 'URGENT'],
+      default: 'MEDIUM',
       index: true,
     },
     message: {
@@ -81,6 +101,19 @@ const SupportTicketSchema = new Schema<ISupportTicket>(
       enum: ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED', 'EMAIL_SENT', 'EMAIL_FAILED'],
       default: 'OPEN',
       index: true,
+    },
+    adminReply: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    resolvedBy: {
+      type: String,
+      default: null,
+    },
+    resolvedAt: {
+      type: Date,
+      default: null,
     },
     emailDelivered: {
       type: Boolean,
