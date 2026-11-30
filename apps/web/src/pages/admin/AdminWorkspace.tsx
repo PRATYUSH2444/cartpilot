@@ -1,7 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Header } from '../../components/Header';
-import { LivingBackground } from '../../components/LivingBackground';
 import { useAuth } from '../../context/AuthContext';
 import { AuditEvent, ChainVerification } from '../../types';
 import {
@@ -37,6 +35,17 @@ import {
   ShoppingBag,
   Truck,
   LayoutDashboard,
+  Search,
+  Bell,
+  Sun,
+  Moon,
+  LogOut,
+  Menu,
+  ChevronRight,
+  FileSpreadsheet,
+  FileJson,
+  FileText,
+  Copy,
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
 import {
@@ -78,6 +87,84 @@ interface AdminMerchantData {
   createdAt: string;
 }
 
+type AdminTab =
+  | 'today'
+  | 'orders'
+  | 'fulfilment'
+  | 'merchants'
+  | 'policy'
+  | 'approvals'
+  | 'audit'
+  | 'integrations'
+  | 'locations';
+
+const TAB_META: Record<AdminTab, { title: string; subtitle: string; group: string }> = {
+  today: {
+    title: 'Today Board',
+    subtitle: 'Live dark-store operations, cutoff routing & daily revenue pulse',
+    group: 'Operations',
+  },
+  orders: {
+    title: 'Consolidated Orders',
+    subtitle: 'End-to-end order ledger, item breakdown & customer fulfilment status',
+    group: 'Operations',
+  },
+  fulfilment: {
+    title: 'Fulfilment Hub',
+    subtitle: 'Merchant pickup lots, cross-dock packing bins & dispatch manifests',
+    group: 'Operations',
+  },
+  merchants: {
+    title: 'Merchants & Governance',
+    subtitle: 'Verify 100% vegetarian compliance, tenant access & admin provisioning',
+    group: 'Governance & Risk',
+  },
+  approvals: {
+    title: 'Approvals Queue',
+    subtitle: 'Human-in-the-loop review for high-value autonomous cart mandates',
+    group: 'Governance & Risk',
+  },
+  policy: {
+    title: 'Policy Engine',
+    subtitle: 'Deterministic spending ceilings, hold timers & AI execution boundaries',
+    group: 'Governance & Risk',
+  },
+  audit: {
+    title: 'Cryptographic Audit Ledger',
+    subtitle: 'Append-only SHA-256 hash-chained event stream & tamper verification',
+    group: 'Governance & Risk',
+  },
+  integrations: {
+    title: 'Integrations & Cloud AI',
+    subtitle: 'Managed cloud services, LLM key routing, Twilio SMS & Resend email diagnostics',
+    group: 'Platform & Growth',
+  },
+  locations: {
+    title: 'Service Areas & Demand',
+    subtitle: 'Active dark-store pincodes, enforcement policy & waitlist demand analytics',
+    group: 'Platform & Growth',
+  },
+};
+
+function triggerBlobDownload(blob: Blob, filename: string) {
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.URL.revokeObjectURL(url);
+}
+
+function escapeCsvCell(value: unknown): string {
+  const str = String(value ?? '');
+  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
 export const AdminWorkspace: React.FC = () => {
   const navigate = useNavigate();
   const { token, authFetch, logout } = useAuth();
@@ -86,7 +173,7 @@ export const AdminWorkspace: React.FC = () => {
       const saved = localStorage.getItem('cartpilot_theme');
       if (saved) return saved === 'dark';
     } catch {}
-    return false; // Default = Light per user specifications
+    return false;
   });
 
   useEffect(() => {
@@ -119,10 +206,17 @@ export const AdminWorkspace: React.FC = () => {
   const [merchantsList, setMerchantsList] = useState<AdminMerchantData[]>([]);
   const [systemHealth, setSystemHealth] = useState<{ status: string; uptime: number } | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [activeTab, setActiveTab] = useState<
-    'today' | 'orders' | 'fulfilment' | 'merchants' | 'policy' | 'approvals' | 'audit' | 'integrations' | 'locations'
-  >('today');
+  const [activeTab, setActiveTab] = useState<AdminTab>('today');
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  // Shell UX State
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
+  const [globalSearch, setGlobalSearch] = useState('');
+  const [merchantStatusFilter, setMerchantStatusFilter] = useState<
+    'ALL' | 'APPROVED' | 'PENDING' | 'SUSPENDED' | 'REJECTED'
+  >('ALL');
+  const [copiedHashId, setCopiedHashId] = useState<string | null>(null);
 
   // Integrations & Cloud Infrastructure State (Super Admin Only)
   const [integrationsList, setIntegrationsList] = useState<any[]>([]);
@@ -139,74 +233,10 @@ export const AdminWorkspace: React.FC = () => {
   const [isTestingSms, setIsTestingSms] = useState<boolean>(false);
   const [smsTestResult, setSmsTestResult] = useState<{ success: boolean; message: string; sid?: string } | null>(null);
 
-  const handleTestSms = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!token || !testSmsPhone.trim()) return;
-    setIsTestingSms(true);
-    setSmsTestResult(null);
-    try {
-      const res = await authFetch(`${API_BASE}/system/integrations/test-sms`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: testSmsPhone.trim() }),
-      });
-      const data = await res.json();
-      setSmsTestResult({
-        success: data.success,
-        message: data.data?.message || data.error || 'Failed to dispatch test SMS',
-        sid: data.data?.sid,
-      });
-      if (data.success) {
-        showBanner('success', 'Real test SMS dispatched via Twilio to carrier!');
-      } else {
-        showBanner('error', data.data?.message || data.error || 'SMS dispatch failed');
-      }
-    } catch {
-      setSmsTestResult({
-        success: false,
-        message: 'Network error connecting to SMS test endpoint',
-      });
-    } finally {
-      setIsTestingSms(false);
-    }
-  };
-
   // Resend Email Live Testing State
   const [testEmailAddress, setTestEmailAddress] = useState<string>('prakash.extra20@gmail.com');
   const [isTestingEmail, setIsTestingEmail] = useState<boolean>(false);
   const [emailTestResult, setEmailTestResult] = useState<{ success: boolean; message: string; messageId?: string } | null>(null);
-
-  const handleTestEmail = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!token || !testEmailAddress.trim()) return;
-    setIsTestingEmail(true);
-    setEmailTestResult(null);
-    try {
-      const res = await authFetch(`${API_BASE}/system/integrations/test-email`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ to: testEmailAddress.trim() }),
-      });
-      const data = await res.json();
-      setEmailTestResult({
-        success: data.success,
-        message: data.data?.error || data.error || (data.success ? 'Test email successfully dispatched via Resend!' : 'Failed to dispatch test email'),
-        messageId: data.data?.messageId,
-      });
-      if (data.success) {
-        showBanner('success', 'Real test email dispatched via Resend to ' + testEmailAddress.trim() + '!');
-      } else {
-        showBanner('error', data.data?.error || data.error || 'Email dispatch failed');
-      }
-    } catch {
-      setEmailTestResult({
-        success: false,
-        message: 'Network error connecting to Email test endpoint',
-      });
-    } finally {
-      setIsTestingEmail(false);
-    }
-  };
 
   // Admin Provisioning state
   const [adminName, setAdminName] = useState('');
@@ -227,10 +257,14 @@ export const AdminWorkspace: React.FC = () => {
     }
   });
 
-  const adminNotifications: NotificationItem[] = React.useMemo(() => {
+  const showBanner = useCallback((type: 'success' | 'error', message: string) => {
+    setBanner({ type, message });
+    setTimeout(() => setBanner(null), 4000);
+  }, []);
+
+  const adminNotifications: NotificationItem[] = useMemo(() => {
     const list: NotificationItem[] = [];
 
-    // Pending cart approvals
     if (pendingApprovals.length > 0 && !dismissedAdminNotifs.has('admin_pending_approvals')) {
       list.push({
         id: 'admin_pending_approvals',
@@ -242,7 +276,6 @@ export const AdminWorkspace: React.FC = () => {
       });
     }
 
-    // Pending merchant verifications
     const pendingMerchants = merchantsList.filter((m) => m.status === 'PENDING');
     if (pendingMerchants.length > 0 && !dismissedAdminNotifs.has('admin_pending_merchants')) {
       list.push({
@@ -255,7 +288,6 @@ export const AdminWorkspace: React.FC = () => {
       });
     }
 
-    // Degraded health alert
     if (systemHealth && systemHealth.status !== 'ok' && !dismissedAdminNotifs.has('admin_sys_health')) {
       list.push({
         id: 'admin_sys_health',
@@ -316,13 +348,8 @@ export const AdminWorkspace: React.FC = () => {
         }
       });
 
-      eventSource.onopen = () => {
-        setIsStreamConnected(true);
-      };
-
-      eventSource.onerror = () => {
-        setIsStreamConnected(false);
-      };
+      eventSource.onopen = () => setIsStreamConnected(true);
+      eventSource.onerror = () => setIsStreamConnected(false);
     } catch (err) {
       console.warn('Audit SSE connection error', err);
     }
@@ -332,61 +359,30 @@ export const AdminWorkspace: React.FC = () => {
     };
   }, [token]);
 
-  const handleExportLedger = async () => {
-    try {
-      const res = await authFetch(`${API_BASE}/audit/export`);
-      if (!res.ok) {
-        showBanner('error', 'Failed to export audit ledger');
-        return;
-      }
-      const blob = await res.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `cartpilot-audit-ledger-${Date.now()}.ndjson`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.URL.revokeObjectURL(url);
-      showBanner('success', 'Cryptographic audit ledger exported successfully');
-    } catch {
-      showBanner('error', 'Error exporting audit ledger');
-    }
-  };
-
-  const showBanner = (type: 'success' | 'error', message: string) => {
-    setBanner({ type, message });
-    setTimeout(() => setBanner(null), 4000);
-  };
-
   const fetchAdminData = useCallback(async () => {
     if (!token) return;
     setIsLoading(true);
 
     try {
-      // 1. Fetch audit events
-      const auditRes = await authFetch(`${API_BASE}/audit/events?limit=25`);
+      const [auditRes, appRes, healthRes, merchRes] = await Promise.all([
+        authFetch(`${API_BASE}/audit/events?limit=25`),
+        authFetch(`${API_BASE}/approvals/pending`),
+        authFetch(`${API_BASE}/health`),
+        authFetch(`${API_BASE}/merchants/admin/all`),
+      ]);
+
       if (auditRes.ok) {
         const aData = await auditRes.json();
         setAuditEvents(aData.data?.events || []);
       }
-
-      // 2. Fetch pending approvals
-      const appRes = await authFetch(`${API_BASE}/approvals/pending`);
       if (appRes.ok) {
         const apData = await appRes.json();
         setPendingApprovals(apData.data ? [apData.data] : []);
       }
-
-      // 3. System health check
-      const healthRes = await authFetch(`${API_BASE}/health`);
       if (healthRes.ok) {
         const hData = await healthRes.json();
         setSystemHealth(hData.data);
       }
-
-      // 4. Fetch merchants for governance
-      const merchRes = await authFetch(`${API_BASE}/merchants/admin/all`);
       if (merchRes.ok) {
         const mData = await merchRes.json();
         setMerchantsList(mData.data || []);
@@ -396,7 +392,11 @@ export const AdminWorkspace: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [token, authFetch]);
+  }, [token, authFetch, showBanner]);
+
+  useEffect(() => {
+    fetchAdminData();
+  }, [fetchAdminData]);
 
   const fetchIntegrations = useCallback(async () => {
     if (!token) return;
@@ -414,7 +414,151 @@ export const AdminWorkspace: React.FC = () => {
     } finally {
       setIsLoadingIntegrations(false);
     }
-  }, [token]);
+  }, [token, authFetch, showBanner]);
+
+  // Document & Data Export Handlers
+  const handleExportLedger = async () => {
+    setIsExportMenuOpen(false);
+    try {
+      const res = await authFetch(`${API_BASE}/audit/export`);
+      if (!res.ok) {
+        showBanner('error', 'Failed to export audit ledger');
+        return;
+      }
+      const blob = await res.blob();
+      triggerBlobDownload(blob, `cartpilot-audit-ledger-${Date.now()}.ndjson`);
+      showBanner('success', 'Cryptographic audit ledger exported (NDJSON)');
+    } catch {
+      showBanner('error', 'Error exporting audit ledger');
+    }
+  };
+
+  const handleExportMerchantsCsv = () => {
+    setIsExportMenuOpen(false);
+    const headers = ['ID', 'Business Name', 'Email', 'Phone', 'City', 'State', 'Postal Code', 'Status', 'Veg Certified', 'Created At'];
+    const rows = merchantsList.map((m) => [
+      m._id,
+      m.businessName,
+      m.email,
+      m.phone,
+      m.address?.city || '',
+      m.address?.state || '',
+      m.address?.postalCode || '',
+      m.status,
+      m.isVegetarianCertified === false ? 'No' : 'Yes',
+      m.createdAt,
+    ]);
+    const csv = [headers.map(escapeCsvCell).join(','), ...rows.map((r) => r.map(escapeCsvCell).join(','))].join('\n');
+    triggerBlobDownload(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `cartpilot-merchants-${Date.now()}.csv`);
+    showBanner('success', `Exported ${merchantsList.length} merchant records (CSV)`);
+  };
+
+  const handleExportAuditCsv = () => {
+    setIsExportMenuOpen(false);
+    const headers = ['Sequence', 'Event Type', 'Resource Type', 'Resource ID', 'Timestamp', 'SHA-256 Hash'];
+    const rows = auditEvents.map((e) => [
+      e.sequenceNumber,
+      e.eventType,
+      e.resourceType,
+      e.resourceId,
+      e.timestamp,
+      e.hash || e.currentHash || '',
+    ]);
+    const csv = [headers.map(escapeCsvCell).join(','), ...rows.map((r) => r.map(escapeCsvCell).join(','))].join('\n');
+    triggerBlobDownload(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `cartpilot-audit-events-${Date.now()}.csv`);
+    showBanner('success', `Exported ${auditEvents.length} audit events (CSV)`);
+  };
+
+  const handleExportGovernanceReport = () => {
+    setIsExportMenuOpen(false);
+    const report = {
+      generatedAt: new Date().toISOString(),
+      platformHealth: systemHealth,
+      chainVerification,
+      summary: {
+        totalMerchants: merchantsList.length,
+        approvedMerchants: merchantsList.filter((m) => m.status === 'APPROVED').length,
+        pendingMerchants: merchantsList.filter((m) => m.status === 'PENDING').length,
+        pendingApprovals: pendingApprovals.length,
+        auditBlocksLoaded: auditEvents.length,
+      },
+      merchants: merchantsList,
+      pendingApprovals,
+      recentAuditEvents: auditEvents,
+    };
+    triggerBlobDownload(
+      new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }),
+      `cartpilot-governance-snapshot-${Date.now()}.json`
+    );
+    showBanner('success', 'Full governance snapshot downloaded (JSON)');
+  };
+
+  const handleTestSms = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token || !testSmsPhone.trim()) return;
+    setIsTestingSms(true);
+    setSmsTestResult(null);
+    try {
+      const res = await authFetch(`${API_BASE}/system/integrations/test-sms`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: testSmsPhone.trim() }),
+      });
+      const data = await res.json();
+      setSmsTestResult({
+        success: data.success,
+        message: data.data?.message || data.error || 'Failed to dispatch test SMS',
+        sid: data.data?.sid,
+      });
+      if (data.success) {
+        showBanner('success', 'Real test SMS dispatched via Twilio to carrier!');
+      } else {
+        showBanner('error', data.data?.message || data.error || 'SMS dispatch failed');
+      }
+    } catch {
+      setSmsTestResult({
+        success: false,
+        message: 'Network error connecting to SMS test endpoint',
+      });
+    } finally {
+      setIsTestingSms(false);
+    }
+  };
+
+  const handleTestEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token || !testEmailAddress.trim()) return;
+    setIsTestingEmail(true);
+    setEmailTestResult(null);
+    try {
+      const res = await authFetch(`${API_BASE}/system/integrations/test-email`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ to: testEmailAddress.trim() }),
+      });
+      const data = await res.json();
+      setEmailTestResult({
+        success: data.success,
+        message:
+          data.data?.error ||
+          data.error ||
+          (data.success ? 'Test email successfully dispatched via Resend!' : 'Failed to dispatch test email'),
+        messageId: data.data?.messageId,
+      });
+      if (data.success) {
+        showBanner('success', 'Real test email dispatched via Resend to ' + testEmailAddress.trim() + '!');
+      } else {
+        showBanner('error', data.data?.error || data.error || 'Email dispatch failed');
+      }
+    } catch {
+      setEmailTestResult({
+        success: false,
+        message: 'Network error connecting to Email test endpoint',
+      });
+    } finally {
+      setIsTestingEmail(false);
+    }
+  };
 
   const handleTestKey = async () => {
     if (!token || !apiKeyInput.trim()) {
@@ -426,9 +570,7 @@ export const AdminWorkspace: React.FC = () => {
     try {
       const res = await authFetch(`${API_BASE}/system/integrations/test`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           provider: selectedProvider,
           apiKey: apiKeyInput.trim(),
@@ -460,9 +602,7 @@ export const AdminWorkspace: React.FC = () => {
     try {
       const res = await authFetch(`${API_BASE}/system/integrations/config`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           provider: selectedProvider,
           apiKey: apiKeyInput.trim(),
@@ -485,10 +625,6 @@ export const AdminWorkspace: React.FC = () => {
       setIsSavingKey(false);
     }
   };
-
-  useEffect(() => {
-    fetchAdminData();
-  }, [fetchAdminData]);
 
   const handleVerifyChain = async () => {
     if (!token) return;
@@ -543,16 +679,14 @@ export const AdminWorkspace: React.FC = () => {
 
     if (action === 'reject' || action === 'suspend') {
       const promptText = prompt(`Please specify the reason for ${action}ing this merchant:`);
-      if (promptText === null) return; // User cancelled
+      if (promptText === null) return;
       reason = promptText || undefined;
     }
 
     try {
       const res = await authFetch(`${API_BASE}/merchants/admin/${merchantId}/status/${action}`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reason }),
       });
 
@@ -576,9 +710,7 @@ export const AdminWorkspace: React.FC = () => {
     try {
       const res = await authFetch(`${API_BASE}/auth/admin/create-admin`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: adminName,
           email: adminEmail,
@@ -604,1081 +736,1417 @@ export const AdminWorkspace: React.FC = () => {
     }
   };
 
-  return (
-    <div className="relative min-h-screen flex flex-col font-sans selection:bg-acc selection:text-white bg-paper text-ink">
-      <LivingBackground />
+  const selectTab = (tab: AdminTab) => {
+    setActiveTab(tab);
+    setIsMobileSidebarOpen(false);
+    if (tab === 'integrations') {
+      fetchIntegrations();
+    }
+  };
 
-      {/* Admin Header with Real-Time Notification Center */}
-      <Header
-        isDark={isDark}
-        onToggleTheme={toggleTheme}
-        onLogout={handleAdminLogout}
-        unreadNotificationsCount={adminNotifications.filter((n) => !n.read).length}
-        onOpenNotifications={() => setIsNotificationsOpen(true)}
-      />
+  const filteredMerchants = useMemo(() => {
+    const q = globalSearch.trim().toLowerCase();
+    return merchantsList.filter((m) => {
+      if (merchantStatusFilter !== 'ALL' && m.status !== merchantStatusFilter) return false;
+      if (!q) return true;
+      return (
+        m.businessName.toLowerCase().includes(q) ||
+        m.email.toLowerCase().includes(q) ||
+        m.address?.city?.toLowerCase().includes(q) ||
+        m.address?.postalCode?.toLowerCase().includes(q)
+      );
+    });
+  }, [merchantsList, merchantStatusFilter, globalSearch]);
 
-      {/* Flash Banner */}
-      {banner && (
-        <div
-          className={`fixed top-20 right-4 z-50 px-4 py-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2 shadow-xl backdrop-blur-md transition-all ${
-            banner.type === 'success'
-              ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
-              : 'bg-rose-500/15 border-rose-500/30 text-rose-600 dark:text-rose-400'
-          }`}
+  const filteredAuditEvents = useMemo(() => {
+    const q = globalSearch.trim().toLowerCase();
+    if (!q) return auditEvents;
+    return auditEvents.filter(
+      (ev) =>
+        ev.eventType.toLowerCase().includes(q) ||
+        ev.resourceType.toLowerCase().includes(q) ||
+        ev.resourceId.toLowerCase().includes(q)
+    );
+  }, [auditEvents, globalSearch]);
+
+  const copyHash = (id: string, value: string) => {
+    navigator.clipboard.writeText(value);
+    setCopiedHashId(id);
+    setTimeout(() => setCopiedHashId(null), 1500);
+  };
+
+  const navGroups: Array<{
+    label: string;
+    items: Array<{
+      id: AdminTab;
+      label: string;
+      icon: React.ReactNode;
+      badge?: number | string;
+      badgeTone?: 'emerald' | 'amber' | 'neutral';
+    }>;
+  }> = [
+    {
+      label: 'Operations',
+      items: [
+        { id: 'today', label: 'Today Board', icon: <LayoutDashboard className="w-4 h-4" /> },
+        { id: 'orders', label: 'Consolidated Orders', icon: <ShoppingBag className="w-4 h-4" /> },
+        { id: 'fulfilment', label: 'Fulfilment Hub', icon: <Truck className="w-4 h-4" /> },
+      ],
+    },
+    {
+      label: 'Governance & Risk',
+      items: [
+        {
+          id: 'merchants',
+          label: 'Merchants',
+          icon: <Store className="w-4 h-4" />,
+          badge: merchantsList.length,
+          badgeTone: 'neutral',
+        },
+        {
+          id: 'approvals',
+          label: 'Approvals',
+          icon: <Lock className="w-4 h-4" />,
+          badge: pendingApprovals.length,
+          badgeTone: pendingApprovals.length > 0 ? 'amber' : 'neutral',
+        },
+        { id: 'policy', label: 'Policy Engine', icon: <ShieldCheck className="w-4 h-4" /> },
+        {
+          id: 'audit',
+          label: 'Audit Ledger',
+          icon: <Layers className="w-4 h-4" />,
+          badge: auditEvents.length,
+          badgeTone: isStreamConnected ? 'emerald' : 'neutral',
+        },
+      ],
+    },
+    {
+      label: 'Platform & Growth',
+      items: [
+        { id: 'integrations', label: 'Integrations & Cloud AI', icon: <Zap className="w-4 h-4" /> },
+        { id: 'locations', label: 'Service Areas & Demand', icon: <MapPin className="w-4 h-4" /> },
+      ],
+    },
+  ];
+
+  const renderSidebarContent = () => (
+    <div className="flex flex-col h-full bg-surface border-r border-line">
+      {/* Brand Header */}
+      <div className="h-16 px-5 border-b border-line flex items-center justify-between shrink-0">
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
+            <ShieldAlert className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="font-heading font-bold text-sm text-ink leading-none flex items-center gap-1.5">
+              CartPilot
+              <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                Admin
+              </span>
+            </div>
+            <div className="text-[11px] text-mut mt-0.5">Dark-Store #01 • GRC</div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setIsMobileSidebarOpen(false)}
+          className="lg:hidden p-1.5 rounded-lg text-mut hover:text-ink hover:bg-surface-2"
+          aria-label="Close sidebar"
         >
-          {banner.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4" />
-          ) : (
-            <AlertCircle className="w-4 h-4" />
-          )}
-          <span>{banner.message}</span>
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Navigation Groups */}
+      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+        {navGroups.map((group) => (
+          <div key={group.label}>
+            <div className="px-3 mb-1.5 text-[10px] font-mono font-semibold uppercase tracking-wider text-mut">
+              {group.label}
+            </div>
+            <div className="space-y-0.5">
+              {group.items.map((item) => {
+                const isActive = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => selectTab(item.id)}
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                      isActive
+                        ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 shadow-sm'
+                        : 'text-mut hover:text-ink hover:bg-surface-2'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 truncate">
+                      <span className={isActive ? 'text-emerald-400 dark:text-emerald-600' : ''}>
+                        {item.icon}
+                      </span>
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {item.badge !== undefined && (
+                      <span
+                        className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md ${
+                          isActive
+                            ? 'bg-white/15 text-white dark:bg-zinc-900/15 dark:text-zinc-950'
+                            : item.badgeTone === 'amber'
+                              ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                              : item.badgeTone === 'emerald'
+                                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                                : 'bg-surface-2 text-mut'
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </nav>
+
+      {/* Sidebar Footer: System Status & Profile */}
+      <div className="p-3 border-t border-line space-y-2.5 shrink-0">
+        <div className="px-3 py-2.5 rounded-xl bg-surface-2 border border-line flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="text-[11px] font-semibold text-ink">
+              {systemHealth?.status === 'ok' ? 'System Healthy' : 'Cluster Online'}
+            </span>
+          </div>
+          <span className="text-[10px] font-mono text-mut">Zero-Trust</span>
+        </div>
+
+        <div className="flex items-center justify-between px-2 py-1.5">
+          <div className="min-w-0">
+            <div className="text-xs font-bold text-ink truncate">System Administrator</div>
+            <div className="text-[11px] text-mut truncate">admin@cartpilot.com</div>
+          </div>
+          <button
+            type="button"
+            onClick={handleAdminLogout}
+            title="Sign Out"
+            className="p-2 rounded-xl text-mut hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen flex bg-bg text-ink font-sans selection:bg-emerald-600 selection:text-white">
+      {/* Desktop Fixed Sidebar */}
+      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen z-30">
+        {renderSidebarContent()}
+      </aside>
+
+      {/* Mobile Slide-over Sidebar */}
+      {isMobileSidebarOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+            onClick={() => setIsMobileSidebarOpen(false)}
+          />
+          <div className="relative w-72 max-w-[85vw] h-full z-10 shadow-2xl">
+            {renderSidebarContent()}
+          </div>
         </div>
       )}
 
-      {/* Main Content */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-6 relative z-10 space-y-6">
-        {/* Governance Command Center Hero Card */}
-        <div className="p-6 sm:p-7 rounded-3xl bg-card border border-brd shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-5 transition-all">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 flex items-center justify-center border border-zinc-800 dark:border-zinc-200 shadow-sm flex-shrink-0">
-              <ShieldAlert className="w-6 h-6 text-emerald-400 dark:text-emerald-600" />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-display font-black text-xl text-ink tracking-tight">
-                  Security & GRC Governance Hub
-                </h1>
-                <span className="text-[10px] font-mono uppercase bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-white font-bold px-2.5 py-0.5 rounded-full border border-zinc-300 dark:border-zinc-700">
-                  Zero-Trust
-                </span>
-                <span className="text-[10px] font-mono uppercase bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold px-2.5 py-0.5 rounded-full border border-emerald-500/20 flex items-center gap-1">
-                  <ShieldCheck className="w-3 h-3 text-emerald-500" />
-                  MFA Guard Enforced
-                </span>
+      {/* Main Content Shell */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Sticky Top Command Header */}
+        <header className="sticky top-0 z-20 h-16 bg-surface/90 backdrop-blur-md border-b border-line px-4 sm:px-6 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setIsMobileSidebarOpen(true)}
+              className="lg:hidden p-2 rounded-xl border border-line bg-surface-2 text-ink hover:bg-surface cursor-pointer"
+              aria-label="Open navigation"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-[11px] text-mut font-medium">
+                <span>{TAB_META[activeTab].group}</span>
+                <ChevronRight className="w-3 h-3" />
+                <span className="text-ink font-semibold truncate">{TAB_META[activeTab].title}</span>
               </div>
-              <p className="text-xs text-mut mt-1">
-                CartPilot Policy Enforcement, Cryptographic Ledger & Merchant Lifecycle Governance
+              <p className="hidden sm:block text-[11px] text-mut truncate">
+                {TAB_META[activeTab].subtitle}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          {/* Search & Quick Actions */}
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="hidden md:flex items-center relative w-60">
+              <Search className="w-3.5 h-3.5 text-mut absolute left-3 pointer-events-none" />
+              <input
+                type="text"
+                value={globalSearch}
+                onChange={(e) => setGlobalSearch(e.target.value)}
+                placeholder="Search merchants, events..."
+                className="w-full pl-8 pr-7 py-1.5 rounded-xl border border-line bg-surface-2 text-xs text-ink placeholder:text-mut focus:outline-none focus:border-emerald-500 transition-colors"
+              />
+              {globalSearch && (
+                <button
+                  type="button"
+                  onClick={() => setGlobalSearch('')}
+                  className="absolute right-2 text-mut hover:text-ink"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            {/* Export / Download Dropdown */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setIsExportMenuOpen((prev) => !prev)}
+                className="px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-100 text-white dark:text-zinc-950 text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-emerald-400 dark:text-emerald-600" />
+                <span className="hidden sm:inline">Export</span>
+              </button>
+
+              {isExportMenuOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-10"
+                    onClick={() => setIsExportMenuOpen(false)}
+                  />
+                  <div className="absolute right-0 mt-2 w-60 rounded-2xl bg-surface border border-line shadow-xl z-20 p-1.5 space-y-0.5">
+                    <div className="px-3 py-1.5 text-[10px] font-mono uppercase tracking-wider text-mut">
+                      Download Reports
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleExportGovernanceReport}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-ink hover:bg-surface-2 transition-colors text-left cursor-pointer"
+                    >
+                      <FileJson className="w-4 h-4 text-emerald-500 shrink-0" />
+                      <div>
+                        <div className="font-semibold">Governance Snapshot</div>
+                        <div className="text-[10px] text-mut">Full JSON summary</div>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportMerchantsCsv}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-ink hover:bg-surface-2 transition-colors text-left cursor-pointer"
+                    >
+                      <FileSpreadsheet className="w-4 h-4 text-blue-500 shrink-0" />
+                      <div>
+                        <div className="font-semibold">Merchants Directory</div>
+                        <div className="text-[10px] text-mut">Spreadsheet (.CSV)</div>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportAuditCsv}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-ink hover:bg-surface-2 transition-colors text-left cursor-pointer"
+                    >
+                      <FileText className="w-4 h-4 text-amber-500 shrink-0" />
+                      <div>
+                        <div className="font-semibold">Audit Events Table</div>
+                        <div className="text-[10px] text-mut">Spreadsheet (.CSV)</div>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportLedger}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-ink hover:bg-surface-2 transition-colors text-left cursor-pointer"
+                    >
+                      <Layers className="w-4 h-4 text-purple-500 shrink-0" />
+                      <div>
+                        <div className="font-semibold">Cryptographic Stream</div>
+                        <div className="text-[10px] text-mut">Raw Ledger (.NDJSON)</div>
+                      </div>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+
             <button
-              onClick={handleVerifyChain}
-              disabled={isVerifyingChain}
-              className="px-4 py-2 rounded-2xl bg-zinc-950 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-100 text-white dark:text-zinc-950 font-heading font-bold text-xs flex items-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-50"
-            >
-              <ShieldCheck className={`w-4 h-4 text-emerald-400 dark:text-emerald-600 ${isVerifyingChain ? 'animate-spin' : ''}`} />
-              <span>Verify Cryptographic Chain</span>
-            </button>
-            <button
+              type="button"
               onClick={fetchAdminData}
               disabled={isLoading}
-              className="p-2 rounded-2xl border border-brd bg-paper hover:bg-card text-ink transition-colors cursor-pointer"
-              title="Refresh governance data"
+              title="Refresh Governance Data"
+              className="p-2 rounded-xl border border-line bg-surface hover:bg-surface-2 text-ink transition-colors cursor-pointer"
             >
               <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
             </button>
-          </div>
-        </div>
 
-        {/* Chain Verification Result Card */}
-        {chainVerification && (
+            <button
+              type="button"
+              onClick={() => setIsNotificationsOpen(true)}
+              title="Notifications"
+              className="relative p-2 rounded-xl border border-line bg-surface hover:bg-surface-2 text-ink transition-colors cursor-pointer"
+            >
+              <Bell className="w-4 h-4" />
+              {adminNotifications.filter((n) => !n.read).length > 0 && (
+                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-emerald-600 text-white text-[9px] font-bold flex items-center justify-center">
+                  {adminNotifications.filter((n) => !n.read).length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              className="p-2 rounded-xl border border-line bg-surface hover:bg-surface-2 text-ink transition-colors cursor-pointer"
+            >
+              {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
+            </button>
+          </div>
+        </header>
+
+        {/* Flash Banner */}
+        {banner && (
           <div
-            className={`p-4 rounded-2xl border flex items-center justify-between gap-4 transition-all ${
-              chainVerification.valid
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
-                : 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400'
+            className={`fixed top-20 right-4 z-50 px-4 py-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2 shadow-xl backdrop-blur-md transition-all ${
+              banner.type === 'success'
+                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                : 'bg-rose-500/15 border-rose-500/30 text-rose-700 dark:text-rose-300'
             }`}
           >
-            <div className="flex items-center gap-3">
-              <ShieldCheck className="w-5 h-5 flex-shrink-0" />
-              <div>
-                <span className="font-bold text-xs block">
-                  {chainVerification.valid
-                    ? 'Cryptographic Hash Chain: VERIFIED & UNBROKEN'
-                    : 'Cryptographic Hash Chain: TAMPERING DETECTED'}
-                </span>
-                <span className="text-[11px] opacity-90">
-                  {chainVerification.message} • Checked across {chainVerification.totalEvents}{' '}
-                  blocks
-                </span>
-              </div>
-            </div>
-            <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-full bg-card border border-current">
-              Status: {chainVerification.valid ? 'VALID' : 'INVALID'}
-            </span>
+            {banner.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 shrink-0" />
+            )}
+            <span>{banner.message}</span>
           </div>
         )}
 
-        {/* Governance Metrics Grid */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-          <div className="p-4 sm:p-5 rounded-2xl bg-card border border-brd shadow-xs hover:border-zinc-400 dark:hover:border-zinc-700 transition-all flex flex-col justify-between">
-            <div className="flex items-center justify-between text-mut text-xs mb-1">
-              <span className="font-mono text-[11px] uppercase tracking-wider">Audit Ledger Blocks</span>
-              <Layers className="w-4 h-4 text-emerald-500" />
-            </div>
-            <div className="font-display font-black text-2xl text-ink my-1">{auditEvents.length}</div>
-            <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">SHA-256 Linked</span>
-          </div>
-
-          <div className="p-4 sm:p-5 rounded-2xl bg-card border border-brd shadow-xs hover:border-zinc-400 dark:hover:border-zinc-700 transition-all flex flex-col justify-between">
-            <div className="flex items-center justify-between text-mut text-xs mb-1">
-              <span className="font-mono text-[11px] uppercase tracking-wider">Pending Approvals</span>
-              <Lock className="w-4 h-4 text-amber-500" />
-            </div>
-            <div className="font-display font-black text-2xl text-ink my-1">
-              {pendingApprovals.length}
-            </div>
-            <span className="text-[11px] text-mut font-medium">Human-in-the-loop review</span>
-          </div>
-
-          <div className="p-4 sm:p-5 rounded-2xl bg-card border border-brd shadow-xs hover:border-zinc-400 dark:hover:border-zinc-700 transition-all flex flex-col justify-between">
-            <div className="flex items-center justify-between text-mut text-xs mb-1">
-              <span className="font-mono text-[11px] uppercase tracking-wider">Merchants Governed</span>
-              <Store className="w-4 h-4 text-zinc-900 dark:text-zinc-100" />
-            </div>
-            <div className="font-display font-black text-2xl text-ink my-1">{merchantsList.length}</div>
-            <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
-              {merchantsList.filter((m) => m.status === 'PENDING').length} Pending Review
-            </span>
-          </div>
-
-          <div className="p-4 sm:p-5 rounded-2xl bg-card border border-brd shadow-xs hover:border-zinc-400 dark:hover:border-zinc-700 transition-all flex flex-col justify-between">
-            <div className="flex items-center justify-between text-mut text-xs mb-1">
-              <span className="font-mono text-[11px] uppercase tracking-wider">Platform Health</span>
-              <Activity className="w-4 h-4 text-emerald-500" />
-            </div>
-            <div className="font-display font-black text-2xl text-ink my-1">
-              {systemHealth?.status === 'ok' ? 'HEALTHY' : 'ONLINE'}
-            </div>
-            <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">Database Synced</span>
-          </div>
-        </div>
-
-        {/* Tab Selector: Premium Segmented Control */}
-        <div className="p-1.5 rounded-2xl bg-surface-2 border border-brd flex items-center gap-1.5 overflow-x-auto shadow-2xs">
-          <button
-            onClick={() => setActiveTab('today')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-              activeTab === 'today'
-                ? 'bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 shadow-sm'
-                : 'text-mut hover:text-ink hover:bg-card/60'
-            }`}
-          >
-            <LayoutDashboard className="w-4 h-4" />
-            <span>Today Board</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('orders')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-              activeTab === 'orders'
-                ? 'bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 shadow-sm'
-                : 'text-mut hover:text-ink hover:bg-card/60'
-            }`}
-          >
-            <ShoppingBag className="w-4 h-4" />
-            <span>Consolidated Orders</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('fulfilment')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-              activeTab === 'fulfilment'
-                ? 'bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 shadow-sm'
-                : 'text-mut hover:text-ink hover:bg-card/60'
-            }`}
-          >
-            <Truck className="w-4 h-4" />
-            <span>Fulfilment Hub</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('merchants')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-              activeTab === 'merchants'
-                ? 'bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 shadow-sm'
-                : 'text-mut hover:text-ink hover:bg-card/60'
-            }`}
-          >
-            <Store className="w-4 h-4" />
-            <span>Merchants ({merchantsList.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('audit')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-              activeTab === 'audit'
-                ? 'bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 shadow-sm'
-                : 'text-mut hover:text-ink hover:bg-card/60'
-            }`}
-          >
-            <Layers className="w-4 h-4" />
-            <span>Audit Ledger ({auditEvents.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('policy')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-              activeTab === 'policy'
-                ? 'bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 shadow-sm'
-                : 'text-mut hover:text-ink hover:bg-card/60'
-            }`}
-          >
-            <ShieldCheck className="w-4 h-4" />
-            <span>Policy Engine</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('approvals')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-              activeTab === 'approvals'
-                ? 'bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 shadow-sm'
-                : 'text-mut hover:text-ink hover:bg-card/60'
-            }`}
-          >
-            <Lock className="w-4 h-4" />
-            <span>Approvals ({pendingApprovals.length})</span>
-          </button>
-
-          <button
-            onClick={() => {
-              setActiveTab('integrations');
-              fetchIntegrations();
-            }}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-              activeTab === 'integrations'
-                ? 'bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 shadow-sm'
-                : 'text-mut hover:text-ink hover:bg-card/60'
-            }`}
-          >
-            <Zap className="w-4 h-4 text-emerald-500" />
-            <span>Integrations & Cloud AI</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('locations')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-              activeTab === 'locations'
-                ? 'bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 shadow-sm'
-                : 'text-mut hover:text-ink hover:bg-card/60'
-            }`}
-          >
-            <MapPin className="w-4 h-4 text-emerald-500" />
-            <span>Service Areas & Demand</span>
-          </button>
-        </div>
-
-        {/* Tab: Today Board */}
-        {activeTab === 'today' && (
-          <AdminTodayBoardView
-            token={token}
-            authFetch={authFetch}
-            showBanner={showBanner}
-            onNavigateTab={setActiveTab}
-          />
-        )}
-
-        {/* Tab: Consolidated Orders */}
-        {activeTab === 'orders' && (
-          <AdminOrdersView
-            token={token}
-            authFetch={authFetch}
-            showBanner={showBanner}
-          />
-        )}
-
-        {/* Tab: Dark-Store Fulfilment Hub */}
-        {activeTab === 'fulfilment' && (
-          <AdminFulfilmentHubView
-            token={token}
-            authFetch={authFetch}
-            showBanner={showBanner}
-          />
-        )}
-
-        {/* Tab 1: Audit Ledger */}
-        {activeTab === 'audit' && (
-          <div className="bg-card border border-brd rounded-2xl overflow-hidden shadow-sm">
-            <div className="p-4 border-b border-brd flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="font-bold text-sm text-ink">SHA-256 Chained Event Stream</h3>
-                  {isStreamConnected ? (
-                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold">
-                      <span className="relative flex h-2 w-2">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                        <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                      </span>
-                      LIVE STREAM ACTIVE
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-stone-500/10 border border-stone-500/30 text-stone-500 text-[10px] font-bold">
-                      STREAM IDLE
-                    </span>
-                  )}
+        {/* Workspace Canvas */}
+        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+          {/* Governance Command Strip + KPI Grid */}
+          <section className="space-y-4">
+            <div className="p-5 sm:p-6 rounded-2xl bg-surface border border-line shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-2xl bg-emerald-600/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-6 h-6" />
                 </div>
-                <p className="text-xs text-mut mt-0.5">
-                  Append-only immutable record verifying state transitions and zero-trust policy decisions
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleExportLedger}
-                  className="px-3 py-1.5 rounded-xl border border-brd bg-paper hover:bg-card text-xs font-semibold text-ink flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
-                  title="Export cryptographic ledger as NDJSON"
-                >
-                  <Download className="w-3.5 h-3.5 text-mut" />
-                  <span>Export Stream (NDJSON)</span>
-                </button>
-                <span className="font-mono text-xs px-2.5 py-1 rounded-md bg-paper border border-brd text-ink">
-                  Ledger Height: #{auditEvents[0]?.sequenceNumber || auditEvents.length}
-                </span>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-brd bg-paper/50 text-mut uppercase font-mono text-[10px]">
-                    <th className="py-2.5 px-4">Event Type</th>
-                    <th className="py-2.5 px-4">Resource</th>
-                    <th className="py-2.5 px-4">Timestamp</th>
-                    <th className="py-2.5 px-4">SHA-256 Hash Block</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-brd font-mono">
-                  {auditEvents.map((event) => (
-                    <tr key={event._id || event.sequenceNumber} className="hover:bg-paper/30 transition-colors">
-                      <td className="py-2.5 px-4">
-                        <span className="font-semibold text-ink">{event.eventType}</span>
-                      </td>
-                      <td className="py-2.5 px-4 text-mut">
-                        {event.resourceType}:{event.resourceId.substring(0, 8)}
-                      </td>
-                      <td className="py-2.5 px-4 text-mut text-[11px]">
-                        {new Date(event.timestamp).toLocaleTimeString()}
-                      </td>
-                      <td className="py-2.5 px-4">
-                        <div className="flex items-center gap-2">
-                          <span className="text-[11px] text-acc truncate max-w-[180px]">
-                            {event.hash || event.currentHash}
-                          </span>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* Tab 2: Merchants & Governance */}
-        {activeTab === 'merchants' && (
-          <div className="space-y-6">
-            {/* Merchant Stores Table */}
-            <div className="bg-card border border-brd rounded-2xl overflow-hidden shadow-sm">
-              <div className="p-4 border-b border-brd flex items-center justify-between">
                 <div>
-                  <h3 className="font-bold text-sm text-ink">Merchant Application & Store Governance</h3>
-                  <p className="text-xs text-mut">
-                    Verify vegetarian compliance, manage approvals, and enforce tenant access
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="font-heading font-bold text-lg text-ink tracking-tight">
+                      Security & GRC Governance Hub
+                    </h1>
+                    <span className="text-[10px] font-mono uppercase bg-surface-2 text-ink font-bold px-2 py-0.5 rounded-full border border-line">
+                      Zero-Trust
+                    </span>
+                    <span className="text-[10px] font-mono uppercase bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold px-2 py-0.5 rounded-full border border-emerald-500/20 flex items-center gap-1">
+                      <Lock className="w-3 h-3" />
+                      MFA Enforced
+                    </span>
+                  </div>
+                  <p className="text-xs text-mut mt-0.5">
+                    Real-time policy enforcement, SHA-256 audit verification & dark-store orchestration
                   </p>
                 </div>
-                <span className="font-mono text-xs px-2.5 py-1 rounded-md bg-paper border border-brd text-ink">
-                  {merchantsList.length} Stores Registered
-                </span>
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-brd bg-paper/50 text-mut uppercase font-mono text-[10px]">
-                      <th className="py-2.5 px-4">Store Name</th>
-                      <th className="py-2.5 px-4">Contact</th>
-                      <th className="py-2.5 px-4">Location</th>
-                      <th className="py-2.5 px-4">Vegetarian Certified</th>
-                      <th className="py-2.5 px-4">Status</th>
-                      <th className="py-2.5 px-4 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-brd">
-                    {merchantsList.map((m) => (
-                      <tr key={m._id} className="hover:bg-paper/30 transition-colors">
-                        <td className="py-3 px-4">
-                          <span className="font-semibold text-ink block">{m.businessName}</span>
-                          <span className="text-[10px] text-mut font-mono">ID: {m._id.substring(0, 8)}</span>
-                        </td>
-                        <td className="py-3 px-4">
-                          <span className="text-ink block">{m.email}</span>
-                          <span className="text-[10px] text-mut">{m.phone}</span>
-                        </td>
-                        <td className="py-3 px-4">
-                          <span className="text-ink block">{m.address.city}, {m.address.state}</span>
-                          <span className="text-[10px] text-mut font-mono">PIN: {m.address.postalCode}</span>
-                        </td>
-                        <td className="py-3 px-4">
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                            100% Certified
-                          </span>
-                        </td>
-                        <td className="py-3 px-4">
-                          <span
-                            className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${
-                              m.status === 'APPROVED'
-                                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-500'
-                                : m.status === 'PENDING'
-                                  ? 'bg-amber-500/15 border-amber-500/30 text-amber-500'
-                                  : 'bg-rose-500/15 border-rose-500/30 text-rose-500'
-                            }`}
-                          >
-                            {m.status}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            {m.status === 'PENDING' && (
-                              <>
-                                <button
-                                  onClick={() => handleMerchantAction(m._id, 'approve')}
-                                  className="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold flex items-center gap-1 transition-colors"
-                                  title="Approve Store Application"
-                                >
-                                  <UserCheck className="w-3 h-3" />
-                                  <span>Approve</span>
-                                </button>
-                                <button
-                                  onClick={() => handleMerchantAction(m._id, 'reject')}
-                                  className="px-2 py-1 rounded border border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-[11px] font-semibold flex items-center gap-1 transition-colors"
-                                  title="Reject Store Application"
-                                >
-                                  <UserX className="w-3 h-3" />
-                                  <span>Reject</span>
-                                </button>
-                              </>
-                            )}
-
-                            {m.status === 'APPROVED' && (
-                              <button
-                                onClick={() => handleMerchantAction(m._id, 'suspend')}
-                                className="px-2 py-1 rounded border border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 text-[11px] font-semibold flex items-center gap-1 transition-colors"
-                                title="Suspend Store Access"
-                              >
-                                <PauseCircle className="w-3 h-3" />
-                                <span>Suspend</span>
-                              </button>
-                            )}
-
-                            {m.status === 'SUSPENDED' && (
-                              <button
-                                onClick={() => handleMerchantAction(m._id, 'restore')}
-                                className="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold flex items-center gap-1 transition-colors"
-                                title="Restore Store Access"
-                              >
-                                <PlayCircle className="w-3 h-3" />
-                                <span>Restore</span>
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <button
+                type="button"
+                onClick={handleVerifyChain}
+                disabled={isVerifyingChain}
+                className="px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-100 text-white dark:text-zinc-950 font-heading font-bold text-xs flex items-center gap-2 shadow-xs transition-all cursor-pointer disabled:opacity-50 shrink-0"
+              >
+                <ShieldCheck
+                  className={`w-4 h-4 text-emerald-400 dark:text-emerald-600 ${isVerifyingChain ? 'animate-spin' : ''}`}
+                />
+                <span>{isVerifyingChain ? 'Verifying Chain...' : 'Verify Cryptographic Chain'}</span>
+              </button>
             </div>
 
-            {/* Admin Provisioning Section (Requires Re-Authentication) */}
-            <div className="bg-card border border-brd rounded-2xl p-6 shadow-sm">
-              <div className="flex items-center gap-2 mb-2">
-                <UserPlus className="w-5 h-5 text-purple-500" />
-                <h3 className="font-bold text-sm text-ink">Provision New Administrator</h3>
-              </div>
-              <p className="text-xs text-mut mb-4">
-                Administrators possess full platform governance. Creating a new administrator
-                requires re-authenticating your current administrator credentials.
-              </p>
-
-              <form onSubmit={handleCreateAdmin} className="space-y-4 max-w-xl">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Chain Verification Result Banner */}
+            {chainVerification && (
+              <div
+                className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                  chainVerification.valid
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <ShieldCheck className="w-5 h-5 shrink-0" />
                   <div>
-                    <label className="block text-xs font-semibold text-ink mb-1">Full Name</label>
-                    <input
-                      type="text"
-                      value={adminName}
-                      onChange={(e) => setAdminName(e.target.value)}
-                      placeholder="Vikram Rao"
-                      required
-                      className="w-full px-3 py-2 rounded-xl border border-brd bg-paper/60 text-xs text-ink placeholder:text-mut focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-ink mb-1">Email Address</label>
-                    <input
-                      type="email"
-                      value={adminEmail}
-                      onChange={(e) => setAdminEmail(e.target.value)}
-                      placeholder="vikram@cartpilot.in"
-                      required
-                      className="w-full px-3 py-2 rounded-xl border border-brd bg-paper/60 text-xs text-ink placeholder:text-mut focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-ink mb-1">Temporary Password</label>
-                  <input
-                    type="password"
-                    value={adminPassword}
-                    onChange={(e) => setAdminPassword(e.target.value)}
-                    placeholder="Min 8 chars, 1 uppercase, 1 digit"
-                    required
-                    className="w-full px-3 py-2 rounded-xl border border-brd bg-paper/60 text-xs text-ink placeholder:text-mut focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
-                  />
-                  <span className="text-[10px] text-mut mt-0.5 block">
-                    The user will be required to change this password on their first login.
-                  </span>
-                </div>
-
-                <div className="pt-2 border-t border-brd">
-                  <label className="block text-xs font-semibold text-ink mb-1">
-                    Confirm YOUR Current Administrator Password (Re-authentication)
-                  </label>
-                  <div className="relative">
-                    <KeyRound className="w-4 h-4 text-purple-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="password"
-                      value={currentAdminPassword}
-                      onChange={(e) => setCurrentAdminPassword(e.target.value)}
-                      placeholder="Your current admin password"
-                      required
-                      className="w-full pl-9 pr-3 py-2 rounded-xl border border-purple-500/40 bg-purple-500/5 text-xs text-ink placeholder:text-mut focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
-                    />
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={isCreatingAdmin}
-                  className="px-4 py-2.5 rounded-xl bg-purple-600 text-white font-semibold text-xs hover:bg-purple-700 transition-all flex items-center gap-2 disabled:opacity-50"
-                >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  <span>{isCreatingAdmin ? 'Verifying & Provisioning...' : 'Provision Administrator'}</span>
-                </button>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {/* Tab 3: Policy Engine Specification */}
-        {activeTab === 'policy' && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="p-5 rounded-2xl bg-card border border-brd space-y-3">
-              <h3 className="font-bold text-sm text-ink flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-acc" />
-                <span>Deterministic Spending Limits</span>
-              </h3>
-              <p className="text-xs text-mut">
-                Rules enforced strictly by the deterministic backend engine before order
-                reservation.
-              </p>
-              <div className="space-y-2 pt-2 border-t border-brd text-xs">
-                <div className="flex items-center justify-between p-2 rounded-lg bg-paper">
-                  <span className="text-ink font-medium">Single-Order Threshold:</span>
-                  <span className="font-mono font-bold text-emerald-500">₹500.00</span>
-                </div>
-                <div className="flex items-center justify-between p-2 rounded-lg bg-paper">
-                  <span className="text-ink font-medium">Daily Cumulative Cap:</span>
-                  <span className="font-mono font-bold text-emerald-500">₹1,500.00</span>
-                </div>
-                <div className="flex items-center justify-between p-2 rounded-lg bg-paper">
-                  <span className="text-ink font-medium">Monthly Spending Ceiling:</span>
-                  <span className="font-mono font-bold text-emerald-500">₹15,000.00</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-5 rounded-2xl bg-card border border-brd space-y-3">
-              <h3 className="font-bold text-sm text-ink flex items-center gap-2">
-                <Database className="w-4 h-4 text-emerald-500" />
-                <span>Catalog & Guardrails</span>
-              </h3>
-              <p className="text-xs text-mut">
-                Mandatory non-functional security constraints verified during recipe-to-SKU
-                resolution.
-              </p>
-              <div className="space-y-2 pt-2 border-t border-brd text-xs">
-                <div className="flex items-center justify-between p-2 rounded-lg bg-paper">
-                  <span className="text-ink font-medium">Pure Vegetarian Constraint:</span>
-                  <span className="font-mono font-bold text-emerald-500">100% STRICT</span>
-                </div>
-                <div className="flex items-center justify-between p-2 rounded-lg bg-paper">
-                  <span className="text-ink font-medium">Reservation Hold Duration:</span>
-                  <span className="font-mono font-bold text-acc">15 Minutes (Atomic)</span>
-                </div>
-                <div className="flex items-center justify-between p-2 rounded-lg bg-paper">
-                  <span className="text-ink font-medium">AI Execution Boundary:</span>
-                  <span className="font-mono font-bold text-purple-500">PROPOSE ONLY</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Tab 4: Pending Approvals Queue */}
-        {activeTab === 'approvals' && (
-          <div className="space-y-4">
-            {pendingApprovals.length === 0 ? (
-              <div className="text-center py-12 bg-card border border-brd rounded-2xl">
-                <ShieldCheck className="w-10 h-10 text-emerald-500 mx-auto mb-2 opacity-60" />
-                <h4 className="font-bold text-sm text-ink">No Pending Approvals</h4>
-                <p className="text-xs text-mut max-w-sm mx-auto mt-1">
-                  All active carts are currently within autonomous spending limits (&le; ₹500.00).
-                  High-value checkouts will appear here.
-                </p>
-              </div>
-            ) : (
-              pendingApprovals.map((app) => (
-                <div
-                  key={app._id}
-                  className="p-5 rounded-2xl bg-card border border-amber-500/30 shadow-sm space-y-3"
-                >
-                  <div className="flex items-center justify-between pb-2 border-b border-brd">
-                    <div>
-                      <span className="font-mono font-bold text-sm text-ink">
-                        Approval Request #{app._id.substring(0, 8)}
-                      </span>
-                      <p className="text-xs text-amber-500 font-medium">{app.reason}</p>
-                    </div>
-                    <span className="font-mono font-bold text-lg text-ink">
-                      ₹{(app.totalPaise / 100).toFixed(2)}
+                    <span className="font-bold text-xs block">
+                      {chainVerification.valid
+                        ? 'Cryptographic Hash Chain: VERIFIED & UNBROKEN'
+                        : 'Cryptographic Hash Chain: TAMPERING DETECTED'}
+                    </span>
+                    <span className="text-[11px] opacity-90">
+                      {chainVerification.message} • Checked across {chainVerification.totalEvents} blocks
                     </span>
                   </div>
-
-                  <div className="flex items-center justify-end gap-2 pt-2">
-                    <button
-                      onClick={() => handleDecision(app._id, 'reject')}
-                      className="px-3.5 py-1.5 rounded-xl border border-rose-500/30 text-rose-500 hover:bg-rose-500/10 text-xs font-semibold flex items-center gap-1.5 transition-colors"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                      <span>Reject</span>
-                    </button>
-                    <button
-                      onClick={() => handleDecision(app._id, 'approve')}
-                      className="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-sm"
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Grant Human Approval</span>
-                    </button>
-                  </div>
                 </div>
-              ))
+                <span className="text-xs font-mono font-bold px-3 py-1 rounded-full bg-surface border border-current self-start sm:self-auto">
+                  Status: {chainVerification.valid ? 'VALID' : 'INVALID'}
+                </span>
+              </div>
             )}
-          </div>
-        )}
-        {/* Tab 5: Central Integrations & Cloud Infrastructure (Super Admin Only) */}
-        {activeTab === 'integrations' && (
-          <div className="space-y-6">
-            <div className="p-6 bg-card border border-brd rounded-2xl shadow-sm space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-brd">
-                <div className="flex items-center gap-3">
-                  <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 rounded-2xl">
-                    <Zap className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-base text-ink flex items-center gap-2">
-                      Central Integrations & Cloud Infrastructure
-                    </h3>
-                    <p className="text-xs text-mut">
-                      Super Admin control center for Managed Cloud services (MongoDB Atlas, Render API, Gemini/OpenAI, Resend, Twilio, Razorpay)
-                    </p>
-                  </div>
+
+            {/* 4-Card KPI Strip */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+              <button
+                type="button"
+                onClick={() => selectTab('audit')}
+                className="text-left p-4 sm:p-5 rounded-2xl bg-surface border border-line hover:border-emerald-500/40 transition-all shadow-2xs cursor-pointer"
+              >
+                <div className="flex items-center justify-between text-mut text-xs mb-1.5">
+                  <span className="font-mono text-[11px] uppercase tracking-wider">Audit Blocks</span>
+                  <Layers className="w-4 h-4 text-emerald-500" />
                 </div>
-                <button
-                  type="button"
-                  onClick={fetchIntegrations}
-                  disabled={isLoadingIntegrations}
-                  className="px-3.5 py-2 rounded-xl border border-brd hover:bg-paper text-xs font-semibold text-ink flex items-center gap-1.5 transition-colors self-start sm:self-auto"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isLoadingIntegrations ? 'animate-spin' : ''}`} />
-                  <span>Refresh Status</span>
-                </button>
+                <div className="font-heading font-bold text-2xl text-ink">{auditEvents.length}</div>
+                <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium mt-1">
+                  SHA-256 Linked
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => selectTab('approvals')}
+                className="text-left p-4 sm:p-5 rounded-2xl bg-surface border border-line hover:border-amber-500/40 transition-all shadow-2xs cursor-pointer"
+              >
+                <div className="flex items-center justify-between text-mut text-xs mb-1.5">
+                  <span className="font-mono text-[11px] uppercase tracking-wider">Pending Approvals</span>
+                  <Lock className="w-4 h-4 text-amber-500" />
+                </div>
+                <div className="font-heading font-bold text-2xl text-ink">{pendingApprovals.length}</div>
+                <div className="text-[11px] text-mut font-medium mt-1">Human-in-the-loop review</div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => selectTab('merchants')}
+                className="text-left p-4 sm:p-5 rounded-2xl bg-surface border border-line hover:border-emerald-500/40 transition-all shadow-2xs cursor-pointer"
+              >
+                <div className="flex items-center justify-between text-mut text-xs mb-1.5">
+                  <span className="font-mono text-[11px] uppercase tracking-wider">Merchants Governed</span>
+                  <Store className="w-4 h-4 text-blue-500" />
+                </div>
+                <div className="font-heading font-bold text-2xl text-ink">{merchantsList.length}</div>
+                <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium mt-1">
+                  {merchantsList.filter((m) => m.status === 'PENDING').length} Pending Review
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => selectTab('integrations')}
+                className="text-left p-4 sm:p-5 rounded-2xl bg-surface border border-line hover:border-emerald-500/40 transition-all shadow-2xs cursor-pointer"
+              >
+                <div className="flex items-center justify-between text-mut text-xs mb-1.5">
+                  <span className="font-mono text-[11px] uppercase tracking-wider">Platform Health</span>
+                  <Activity className="w-4 h-4 text-emerald-500" />
+                </div>
+                <div className="font-heading font-bold text-2xl text-ink">
+                  {systemHealth?.status === 'ok' ? 'HEALTHY' : 'ONLINE'}
+                </div>
+                <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium mt-1">
+                  Database & APIs Synced
+                </div>
+              </button>
+            </div>
+          </section>
+
+          {/* Tab Views */}
+          {activeTab === 'today' && (
+            <AdminTodayBoardView
+              token={token}
+              authFetch={authFetch}
+              showBanner={showBanner}
+              onNavigateTab={selectTab}
+            />
+          )}
+
+          {activeTab === 'orders' && (
+            <AdminOrdersView
+              token={token}
+              authFetch={authFetch}
+              showBanner={showBanner}
+            />
+          )}
+
+          {activeTab === 'fulfilment' && (
+            <AdminFulfilmentHubView
+              token={token}
+              authFetch={authFetch}
+              showBanner={showBanner}
+            />
+          )}
+
+          {/* Audit Ledger */}
+          {activeTab === 'audit' && (
+            <div className="bg-surface border border-line rounded-2xl overflow-hidden shadow-xs">
+              <div className="p-5 border-b border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-heading font-bold text-sm text-ink">
+                      SHA-256 Chained Event Stream
+                    </h3>
+                    {isStreamConnected ? (
+                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold">
+                        <span className="relative flex h-2 w-2">
+                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                          <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                        </span>
+                        LIVE STREAM ACTIVE
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-surface-2 border border-line text-mut text-[10px] font-bold">
+                        STREAM IDLE
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-mut mt-0.5">
+                    Append-only immutable record verifying state transitions and zero-trust policy decisions
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleExportAuditCsv}
+                    className="px-3 py-1.5 rounded-xl border border-line bg-surface-2 hover:bg-surface text-xs font-semibold text-ink flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-blue-500" />
+                    <span>Export CSV</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportLedger}
+                    className="px-3 py-1.5 rounded-xl border border-line bg-surface-2 hover:bg-surface text-xs font-semibold text-ink flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>Export NDJSON</span>
+                  </button>
+                  <span className="font-mono text-xs px-2.5 py-1 rounded-lg bg-surface-2 border border-line text-ink">
+                    Height: #{auditEvents[0]?.sequenceNumber || auditEvents.length}
+                  </span>
+                </div>
               </div>
 
-              {/* Service Cards Grid */}
-              <div>
-                <h4 className="text-xs font-semibold text-mut uppercase tracking-wider mb-3">
-                  Live Managed Cloud Ecosystem ({integrationsList.length} services)
-                </h4>
-                {isLoadingIntegrations && integrationsList.length === 0 ? (
-                  <div className="py-12 flex flex-col items-center justify-center gap-2 text-mut">
-                    <RefreshCw className="w-5 h-5 animate-spin text-acc" />
-                    <span className="text-xs">Querying platform services...</span>
+              {filteredAuditEvents.length === 0 ? (
+                <div className="py-14 text-center text-xs text-mut">
+                  No audit events match your current filter.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-line bg-surface-2/60 text-mut uppercase font-mono text-[10px]">
+                        <th className="py-3 px-4">Seq</th>
+                        <th className="py-3 px-4">Event Type</th>
+                        <th className="py-3 px-4">Resource</th>
+                        <th className="py-3 px-4">Timestamp</th>
+                        <th className="py-3 px-4">SHA-256 Hash Block</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line font-mono">
+                      {filteredAuditEvents.map((event) => {
+                        const rowKey = String(event._id || event.sequenceNumber);
+                        const hashVal = event.hash || event.currentHash || '';
+                        return (
+                          <tr key={rowKey} className="hover:bg-surface-2/40 transition-colors">
+                            <td className="py-3 px-4 text-mut">#{event.sequenceNumber}</td>
+                            <td className="py-3 px-4">
+                              <span className="font-semibold text-ink">{event.eventType}</span>
+                            </td>
+                            <td className="py-3 px-4 text-mut">
+                              {event.resourceType}:{event.resourceId.substring(0, 8)}
+                            </td>
+                            <td className="py-3 px-4 text-mut text-[11px]">
+                              {new Date(event.timestamp).toLocaleString()}
+                            </td>
+                            <td className="py-3 px-4">
+                              <div className="flex items-center gap-2">
+                                <span className="text-[11px] text-emerald-600 dark:text-emerald-400 truncate max-w-[200px]">
+                                  {hashVal}
+                                </span>
+                                {hashVal && (
+                                  <button
+                                    type="button"
+                                    onClick={() => copyHash(rowKey, hashVal)}
+                                    className="p-1 rounded hover:bg-surface-2 text-mut hover:text-ink cursor-pointer"
+                                    title="Copy hash"
+                                  >
+                                    {copiedHashId === rowKey ? (
+                                      <Check className="w-3 h-3 text-emerald-500" />
+                                    ) : (
+                                      <Copy className="w-3 h-3" />
+                                    )}
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Merchants & Governance */}
+          {activeTab === 'merchants' && (
+            <div className="space-y-6">
+              <div className="bg-surface border border-line rounded-2xl overflow-hidden shadow-xs">
+                <div className="p-5 border-b border-line flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  <div>
+                    <h3 className="font-heading font-bold text-sm text-ink">
+                      Merchant Application & Store Governance
+                    </h3>
+                    <p className="text-xs text-mut mt-0.5">
+                      Verify vegetarian compliance, manage approvals, and enforce tenant access
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(['ALL', 'APPROVED', 'PENDING', 'SUSPENDED', 'REJECTED'] as const).map((status) => (
+                      <button
+                        key={status}
+                        type="button"
+                        onClick={() => setMerchantStatusFilter(status)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                          merchantStatusFilter === status
+                            ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-950'
+                            : 'bg-surface-2 text-mut hover:text-ink'
+                        }`}
+                      >
+                        {status}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={handleExportMerchantsCsv}
+                      className="px-3 py-1 rounded-lg border border-line bg-surface-2 hover:bg-surface text-[11px] font-semibold text-ink flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Download className="w-3 h-3 text-emerald-500" />
+                      <span>Export CSV</span>
+                    </button>
+                  </div>
+                </div>
+
+                {filteredMerchants.length === 0 ? (
+                  <div className="py-14 text-center text-xs text-mut">
+                    No merchants match your search or status filter.
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {integrationsList.map((item, idx) => (
-                      <div
-                        key={idx}
-                        className="p-4 rounded-xl border border-brd bg-paper/50 flex flex-col justify-between"
-                      >
-                        <div>
-                          <div className="flex items-start justify-between mb-2">
-                            <div className="flex items-center gap-2.5">
-                              <div className="p-2 bg-card rounded-lg border border-brd shadow-xs">
-                                {item.category === 'DATABASE' && <Database className="w-4 h-4 text-indigo-500" />}
-                                {item.category === 'AI' && <Cpu className="w-4 h-4 text-emerald-500" />}
-                                {item.category === 'PAYMENTS' && <CreditCard className="w-4 h-4 text-blue-500" />}
-                                {item.category === 'EMAIL' && <Mail className="w-4 h-4 text-amber-500" />}
-                                {item.category === 'SMS' && <MessageSquare className="w-4 h-4 text-teal-500" />}
-                                {item.category === 'MAPS' && <MapPin className="w-4 h-4 text-rose-500" />}
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-line bg-surface-2/60 text-mut uppercase font-mono text-[10px]">
+                          <th className="py-3 px-4">Store Name</th>
+                          <th className="py-3 px-4">Contact</th>
+                          <th className="py-3 px-4">Location</th>
+                          <th className="py-3 px-4">Vegetarian Certified</th>
+                          <th className="py-3 px-4">Status</th>
+                          <th className="py-3 px-4 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-line">
+                        {filteredMerchants.map((m) => (
+                          <tr key={m._id} className="hover:bg-surface-2/40 transition-colors">
+                            <td className="py-3.5 px-4">
+                              <div className="flex items-center gap-2.5">
+                                <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold text-xs flex items-center justify-center shrink-0">
+                                  {m.businessName.substring(0, 2).toUpperCase()}
+                                </div>
+                                <div>
+                                  <span className="font-semibold text-ink block">{m.businessName}</span>
+                                  <span className="text-[10px] text-mut font-mono">
+                                    ID: {m._id.substring(0, 8)}
+                                  </span>
+                                </div>
                               </div>
-                              <div>
-                                <div className="font-semibold text-ink text-xs">{item.service}</div>
-                                <div className="text-[11px] text-mut">{item.provider}</div>
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <span className="text-ink block">{m.email}</span>
+                              <span className="text-[10px] text-mut">{m.phone}</span>
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <span className="text-ink block">
+                                {m.address.city}, {m.address.state}
+                              </span>
+                              <span className="text-[10px] text-mut font-mono">
+                                PIN: {m.address.postalCode}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                100% Certified
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <span
+                                className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full border ${
+                                  m.status === 'APPROVED'
+                                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
+                                    : m.status === 'PENDING'
+                                      ? 'bg-amber-500/15 border-amber-500/30 text-amber-600 dark:text-amber-400'
+                                      : 'bg-rose-500/15 border-rose-500/30 text-rose-600 dark:text-rose-400'
+                                }`}
+                              >
+                                {m.status}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-4 text-right">
+                              <div className="flex items-center justify-end gap-1.5">
+                                {m.status === 'PENDING' && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleMerchantAction(m._id, 'approve')}
+                                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                                    >
+                                      <UserCheck className="w-3 h-3" />
+                                      <span>Approve</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleMerchantAction(m._id, 'reject')}
+                                      className="px-2.5 py-1 rounded-lg border border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                                    >
+                                      <UserX className="w-3 h-3" />
+                                      <span>Reject</span>
+                                    </button>
+                                  </>
+                                )}
+
+                                {m.status === 'APPROVED' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleMerchantAction(m._id, 'suspend')}
+                                    className="px-2.5 py-1 rounded-lg border border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                                  >
+                                    <PauseCircle className="w-3 h-3" />
+                                    <span>Suspend</span>
+                                  </button>
+                                )}
+
+                                {m.status === 'SUSPENDED' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleMerchantAction(m._id, 'restore')}
+                                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                                  >
+                                    <PlayCircle className="w-3 h-3" />
+                                    <span>Restore</span>
+                                  </button>
+                                )}
                               </div>
-                            </div>
-                            <span
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                item.status === 'CONNECTED'
-                                  ? 'bg-emerald-500/15 text-emerald-600 border border-emerald-500/20'
-                                  : item.status === 'CONFIGURED'
-                                  ? 'bg-blue-500/15 text-blue-600 border border-blue-500/20'
-                                  : 'bg-amber-500/15 text-amber-600 border border-amber-500/20'
-                              }`}
-                            >
-                              {item.status === 'CONNECTED' ? (
-                                <CheckCircle2 className="w-3 h-3" />
-                              ) : (
-                                <AlertTriangle className="w-3 h-3" />
-                              )}
-                              {item.status === 'CONNECTED' ? 'Live' : item.status === 'CONFIGURED' ? 'Configured' : 'Setup Required'}
-                            </span>
-                          </div>
-                          <p className="text-xs text-mut mt-2">{item.details}</p>
-                        </div>
-                        <div className="mt-3 pt-2.5 border-t border-brd/60 text-[10px] text-mut font-medium flex items-center justify-between">
-                          <span>Security Boundary:</span>
-                          <span className="font-mono text-emerald-600 dark:text-emerald-400">Server-Side Secret</span>
-                        </div>
-                      </div>
-                    ))}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 )}
               </div>
 
-              {/* Generative AI Provider Configuration */}
-              <div className="pt-6 border-t border-brd space-y-4">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="w-5 h-5 text-emerald-500" />
-                  <div>
-                    <h4 className="font-bold text-sm text-ink">Super Admin Generative AI Control</h4>
-                    <p className="text-xs text-mut">
-                      Select provider and activate live LLM keys with runtime reloading (no server restart required)
-                    </p>
+              {/* Admin Provisioning Section */}
+              <div className="bg-surface border border-line rounded-2xl p-6 shadow-xs">
+                <div className="flex items-center gap-2.5 mb-1.5">
+                  <div className="p-2 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400">
+                    <UserPlus className="w-4 h-4" />
                   </div>
+                  <h3 className="font-heading font-bold text-sm text-ink">
+                    Provision New Administrator
+                  </h3>
                 </div>
+                <p className="text-xs text-mut mb-5">
+                  Administrators possess full platform governance. Creating a new administrator requires re-authenticating your current password.
+                </p>
 
-                <form onSubmit={handleSaveKey} className="space-y-4 max-w-2xl">
+                <form onSubmit={handleCreateAdmin} className="space-y-4 max-w-xl">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedProvider('gemini')}
-                      className={`p-3.5 rounded-xl border text-left flex items-center gap-3 transition-all ${
-                        selectedProvider === 'gemini'
-                          ? 'border-emerald-500 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200 ring-2 ring-emerald-500/20'
-                          : 'border-brd hover:bg-paper text-mut'
-                      }`}
-                    >
-                      <div className="w-3.5 h-3.5 rounded-full border-2 border-emerald-500 flex items-center justify-center">
-                        {selectedProvider === 'gemini' && (
-                          <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                        )}
-                      </div>
-                      <div>
-                        <div className="text-xs font-bold text-ink">Google Gemini</div>
-                        <div className="text-[11px] text-mut">gemini-3.5-flash-lite / Native Function Calling</div>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setSelectedProvider('openai')}
-                      className={`p-3.5 rounded-xl border text-left flex items-center gap-3 transition-all ${
-                        selectedProvider === 'openai'
-                          ? 'border-emerald-500 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200 ring-2 ring-emerald-500/20'
-                          : 'border-brd hover:bg-paper text-mut'
-                      }`}
-                    >
-                      <div className="w-3.5 h-3.5 rounded-full border-2 border-emerald-500 flex items-center justify-center">
-                        {selectedProvider === 'openai' && (
-                          <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                        )}
-                      </div>
-                      <div>
-                        <div className="text-xs font-bold text-ink">OpenAI Platform</div>
-                        <div className="text-[11px] text-mut">gpt-4o-mini / Function Calling</div>
-                      </div>
-                    </button>
+                    <div>
+                      <label className="block text-xs font-semibold text-ink mb-1">Full Name</label>
+                      <input
+                        type="text"
+                        value={adminName}
+                        onChange={(e) => setAdminName(e.target.value)}
+                        placeholder="Vikram Rao"
+                        required
+                        className="w-full px-3.5 py-2 rounded-xl border border-line bg-surface-2 text-xs text-ink placeholder:text-mut focus:outline-none focus:border-purple-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-ink mb-1">Email Address</label>
+                      <input
+                        type="email"
+                        value={adminEmail}
+                        onChange={(e) => setAdminEmail(e.target.value)}
+                        placeholder="vikram@cartpilot.in"
+                        required
+                        className="w-full px-3.5 py-2 rounded-xl border border-line bg-surface-2 text-xs text-ink placeholder:text-mut focus:outline-none focus:border-purple-500"
+                      />
+                    </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-ink mb-1.5">
-                      {selectedProvider === 'gemini'
-                        ? 'Google AI Studio Secret Key'
-                        : 'OpenAI Platform Secret Key'}
+                    <label className="block text-xs font-semibold text-ink mb-1">Temporary Password</label>
+                    <input
+                      type="password"
+                      value={adminPassword}
+                      onChange={(e) => setAdminPassword(e.target.value)}
+                      placeholder="Min 8 chars, 1 uppercase, 1 digit"
+                      required
+                      className="w-full px-3.5 py-2 rounded-xl border border-line bg-surface-2 text-xs text-ink placeholder:text-mut focus:outline-none focus:border-purple-500"
+                    />
+                    <span className="text-[10px] text-mut mt-1 block">
+                      The user will be required to change this password on their first login.
+                    </span>
+                  </div>
+
+                  <div className="pt-3 border-t border-line">
+                    <label className="block text-xs font-semibold text-ink mb-1">
+                      Confirm YOUR Current Administrator Password (Re-authentication)
                     </label>
                     <div className="relative">
+                      <KeyRound className="w-4 h-4 text-purple-500 absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
-                        type={showKeyInput ? 'text' : 'password'}
-                        value={apiKeyInput}
-                        onChange={(e) => setApiKeyInput(e.target.value)}
-                        placeholder={
-                          selectedProvider === 'gemini'
-                            ? 'Paste AIzaSy... key from Google AI Studio'
-                            : 'Paste sk-proj-... key from OpenAI Platform'
-                        }
-                        className="w-full pl-3.5 pr-24 py-2.5 text-xs bg-paper border border-brd rounded-xl font-mono text-ink placeholder:text-mut focus:outline-hidden focus:border-acc"
+                        type="password"
+                        value={currentAdminPassword}
+                        onChange={(e) => setCurrentAdminPassword(e.target.value)}
+                        placeholder="Your current admin password"
+                        required
+                        className="w-full pl-9 pr-3.5 py-2 rounded-xl border border-purple-500/40 bg-purple-500/5 text-xs text-ink placeholder:text-mut focus:outline-none focus:border-purple-500"
                       />
-                      <div className="absolute inset-y-0 right-0 flex items-center pr-2 gap-1">
-                        <button
-                          type="button"
-                          onClick={() => setShowKeyInput(!showKeyInput)}
-                          className="p-1.5 text-mut hover:text-ink rounded"
-                        >
-                          {showKeyInput ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                        </button>
-                      </div>
                     </div>
                   </div>
 
-                  {testResult && (
-                    <div
-                      className={`p-3 rounded-xl border text-xs flex items-start gap-2.5 ${
-                        testResult.success
-                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-200'
-                          : 'bg-rose-500/10 border-rose-500/30 text-rose-800 dark:text-rose-200'
-                      }`}
-                    >
-                      {testResult.success ? (
-                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-500" />
-                      ) : (
-                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
-                      )}
-                      <div>
-                        <div className="font-semibold">
-                          {testResult.success
-                            ? `Live Connectivity Verified (${testResult.latencyMs}ms)`
-                            : 'Connectivity Test Failed'}
-                        </div>
-                        <div className="mt-0.5 opacity-90">{testResult.message}</div>
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="flex items-center gap-3 pt-2">
-                    <button
-                      type="button"
-                      onClick={handleTestKey}
-                      disabled={isTestingKey || !apiKeyInput.trim()}
-                      className="px-4 py-2 text-xs font-semibold rounded-xl border border-brd hover:bg-paper text-ink disabled:opacity-50 transition-colors flex items-center gap-1.5"
-                    >
-                      {isTestingKey ? (
-                        <>
-                          <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Testing...
-                        </>
-                      ) : (
-                        <>
-                          <Zap className="w-3.5 h-3.5 text-emerald-500" /> Test Live Connectivity
-                        </>
-                      )}
-                    </button>
-
-                    <button
-                      type="submit"
-                      disabled={isSavingKey || !apiKeyInput.trim()}
-                      className="px-5 py-2 text-xs font-semibold rounded-xl bg-acc hover:opacity-90 text-white disabled:opacity-50 transition-colors flex items-center gap-1.5 shadow-sm"
-                    >
-                      {isSavingKey ? (
-                        <>
-                          <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Applying...
-                        </>
-                      ) : (
-                        <>
-                          <Check className="w-3.5 h-3.5" /> Save & Activate Provider
-                        </>
-                      )}
-                    </button>
-                  </div>
+                  <button
+                    type="submit"
+                    disabled={isCreatingAdmin}
+                    className="px-4 py-2.5 rounded-xl bg-purple-600 text-white font-semibold text-xs hover:bg-purple-700 transition-all flex items-center gap-2 disabled:opacity-50 cursor-pointer"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>{isCreatingAdmin ? 'Verifying & Provisioning...' : 'Provision Administrator'}</span>
+                  </button>
                 </form>
               </div>
+            </div>
+          )}
 
-              {/* Twilio SMS Carrier Live Testing Station */}
-              <div className="pt-6 border-t border-brd space-y-4">
-                <div className="flex items-center gap-2">
-                  <MessageSquare className="w-5 h-5 text-teal-500" />
-                  <div>
-                    <h4 className="font-bold text-sm text-ink">Twilio SMS & OTP Carrier Live Station</h4>
-                    <p className="text-xs text-mut">
-                      Dispatch an authentic live SMS to verify your Twilio credentials (Account SID, Auth Token & Sender Number)
-                    </p>
+          {/* Policy Engine Specification */}
+          {activeTab === 'policy' && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="p-6 rounded-2xl bg-surface border border-line shadow-xs space-y-4">
+                <h3 className="font-heading font-bold text-sm text-ink flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-emerald-500" />
+                  <span>Deterministic Spending Limits</span>
+                </h3>
+                <p className="text-xs text-mut">
+                  Rules enforced strictly by the deterministic backend engine before order reservation.
+                </p>
+                <div className="space-y-2.5 pt-3 border-t border-line text-xs">
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-surface-2">
+                    <span className="text-ink font-medium">Single-Order Threshold</span>
+                    <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">₹500.00</span>
+                  </div>
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-surface-2">
+                    <span className="text-ink font-medium">Daily Cumulative Cap</span>
+                    <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">₹1,500.00</span>
+                  </div>
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-surface-2">
+                    <span className="text-ink font-medium">Monthly Spending Ceiling</span>
+                    <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">₹15,000.00</span>
                   </div>
                 </div>
-
-                <form onSubmit={handleTestSms} className="space-y-3 max-w-xl">
-                  <div className="flex gap-2.5">
-                    <input
-                      type="tel"
-                      value={testSmsPhone}
-                      onChange={(e) => setTestSmsPhone(e.target.value)}
-                      placeholder="Enter mobile with country code (e.g. +919876543210)"
-                      className="flex-1 px-3.5 py-2.5 text-xs bg-paper border border-brd rounded-xl font-mono text-ink placeholder:text-mut focus:outline-none focus:border-emerald-500"
-                    />
-                    <button
-                      type="submit"
-                      disabled={isTestingSms || !testSmsPhone.trim()}
-                      className="px-4 py-2.5 text-xs font-bold rounded-xl bg-zinc-950 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-100 text-white dark:text-zinc-950 disabled:opacity-50 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
-                    >
-                      {isTestingSms ? (
-                        <>
-                          <RefreshCw className="w-3.5 h-3.5 animate-spin text-emerald-400" /> Dispatching...
-                        </>
-                      ) : (
-                        <>
-                          <MessageSquare className="w-3.5 h-3.5 text-emerald-400 dark:text-emerald-600" /> Send Live Test SMS
-                        </>
-                      )}
-                    </button>
-                  </div>
-
-                  {smsTestResult && (
-                    <div
-                      className={`p-3.5 rounded-2xl border text-xs flex items-start gap-2.5 ${
-                        smsTestResult.success
-                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
-                          : 'bg-rose-500/10 border-rose-500/30 text-rose-800 dark:text-rose-300'
-                      }`}
-                    >
-                      {smsTestResult.success ? (
-                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-500" />
-                      ) : (
-                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
-                      )}
-                      <div>
-                        <div className="font-bold">
-                          {smsTestResult.success ? 'Twilio Carrier SMS Dispatched Successfully' : 'Twilio SMS Dispatch Failed'}
-                        </div>
-                        <div className="mt-0.5 opacity-90">{smsTestResult.message}</div>
-                        {smsTestResult.sid && (
-                          <div className="mt-1 font-mono text-[10px] text-mut">Message SID: {smsTestResult.sid}</div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </form>
               </div>
 
-              {/* Resend Live Email Verification Box */}
-              <div className="p-4 sm:p-5 rounded-2xl bg-paper border border-brd space-y-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center shrink-0">
-                    <Mail className="w-5 h-5" />
+              <div className="p-6 rounded-2xl bg-surface border border-line shadow-xs space-y-4">
+                <h3 className="font-heading font-bold text-sm text-ink flex items-center gap-2">
+                  <Database className="w-4 h-4 text-emerald-500" />
+                  <span>Catalog & Guardrails</span>
+                </h3>
+                <p className="text-xs text-mut">
+                  Mandatory non-functional security constraints verified during recipe-to-SKU resolution.
+                </p>
+                <div className="space-y-2.5 pt-3 border-t border-line text-xs">
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-surface-2">
+                    <span className="text-ink font-medium">Pure Vegetarian Constraint</span>
+                    <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">100% STRICT</span>
                   </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-ink flex items-center gap-2">
-                      Live Transactional Email Verification (Resend)
-                      <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400">
-                        HTTPS API
-                      </span>
-                    </h4>
-                    <p className="text-[11px] text-mut mt-0.5">
-                      Dispatch an authentic live test email to verify your Resend API configuration and ensure inbox delivery
-                    </p>
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-surface-2">
+                    <span className="text-ink font-medium">Reservation Hold Duration</span>
+                    <span className="font-mono font-bold text-blue-600 dark:text-blue-400">15 Minutes (Atomic)</span>
                   </div>
-                </div>
-
-                <form onSubmit={handleTestEmail} className="space-y-3 max-w-xl">
-                  <div className="flex gap-2.5">
-                    <input
-                      type="email"
-                      value={testEmailAddress}
-                      onChange={(e) => setTestEmailAddress(e.target.value)}
-                      placeholder="prakash.extra20@gmail.com"
-                      className="flex-1 px-3.5 py-2.5 text-xs bg-paper border border-brd rounded-xl font-mono text-ink placeholder:text-mut focus:outline-none focus:border-blue-500"
-                    />
-                    <button
-                      type="submit"
-                      disabled={isTestingEmail || !testEmailAddress.trim()}
-                      className="px-4 py-2.5 text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
-                    >
-                      {isTestingEmail ? (
-                        <>
-                          <RefreshCw className="w-3.5 h-3.5 animate-spin text-white" /> Dispatching...
-                        </>
-                      ) : (
-                        <>
-                          <Mail className="w-3.5 h-3.5 text-white" /> Send Live Test Email
-                        </>
-                      )}
-                    </button>
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-surface-2">
+                    <span className="text-ink font-medium">AI Execution Boundary</span>
+                    <span className="font-mono font-bold text-purple-600 dark:text-purple-400">PROPOSE ONLY</span>
                   </div>
-
-                  {emailTestResult && (
-                    <div
-                      className={`p-3.5 rounded-2xl border text-xs flex items-start gap-2.5 ${
-                        emailTestResult.success
-                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
-                          : 'bg-rose-500/10 border-rose-500/30 text-rose-800 dark:text-rose-300'
-                      }`}
-                    >
-                      {emailTestResult.success ? (
-                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-500" />
-                      ) : (
-                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
-                      )}
-                      <div>
-                        <div className="font-bold">
-                          {emailTestResult.success ? 'Resend Email Dispatched Successfully' : 'Resend Email Dispatch Failed'}
-                        </div>
-                        <div className="mt-0.5 opacity-90">{emailTestResult.message}</div>
-                        {emailTestResult.messageId && (
-                          <div className="mt-1 font-mono text-[10px] text-mut">Resend ID: {emailTestResult.messageId}</div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </form>
-              </div>
-
-              {/* Security Boundary Notice */}
-              <div className="p-4 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-900 dark:text-purple-200 text-xs flex items-start gap-3">
-                <Lock className="w-4 h-4 text-purple-500 shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-semibold">Enterprise Security & Role Isolation Guarantee:</span>
-                  <p className="mt-0.5 opacity-90">
-                    Integration settings, API credentials, and database addresses are strictly restricted to Super Admin role tokens. Customers and Merchants are physically isolated from these endpoints and will receive 403 Forbidden upon any attempt.
-                  </p>
                 </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* Tab 6: Service Areas & Demand Analytics Hub */}
-        {activeTab === 'locations' && (
-          <AdminServiceAreasView token={token} />
-        )}
-      </main>
+          {/* Pending Approvals Queue */}
+          {activeTab === 'approvals' && (
+            <div className="space-y-4">
+              {pendingApprovals.length === 0 ? (
+                <div className="text-center py-14 bg-surface border border-line rounded-2xl shadow-xs">
+                  <ShieldCheck className="w-10 h-10 text-emerald-500 mx-auto mb-2.5 opacity-70" />
+                  <h4 className="font-heading font-bold text-sm text-ink">No Pending Approvals</h4>
+                  <p className="text-xs text-mut max-w-sm mx-auto mt-1">
+                    All active carts are currently within autonomous spending limits (&le; ₹500.00). High-value checkouts will appear here.
+                  </p>
+                </div>
+              ) : (
+                pendingApprovals.map((app) => (
+                  <div
+                    key={app._id}
+                    className="p-5 rounded-2xl bg-surface border border-amber-500/30 shadow-xs space-y-3"
+                  >
+                    <div className="flex items-center justify-between pb-3 border-b border-line">
+                      <div>
+                        <span className="font-mono font-bold text-sm text-ink">
+                          Approval Request #{app._id.substring(0, 8)}
+                        </span>
+                        <p className="text-xs text-amber-600 dark:text-amber-400 font-medium mt-0.5">
+                          {app.reason}
+                        </p>
+                      </div>
+                      <span className="font-mono font-bold text-lg text-ink">
+                        ₹{(app.totalPaise / 100).toFixed(2)}
+                      </span>
+                    </div>
 
-      {/* Admin Notifications Modal with Vanishing Lifecycle */}
+                    <div className="flex items-center justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => handleDecision(app._id, 'reject')}
+                        className="px-3.5 py-1.5 rounded-xl border border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        <span>Reject</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDecision(app._id, 'approve')}
+                        className="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Grant Human Approval</span>
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {/* Central Integrations & Cloud Infrastructure */}
+          {activeTab === 'integrations' && (
+            <div className="space-y-6">
+              <div className="p-6 bg-surface border border-line rounded-2xl shadow-xs space-y-6">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-line">
+                  <div className="flex items-center gap-3">
+                    <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 rounded-2xl">
+                      <Zap className="w-6 h-6" />
+                    </div>
+                    <div>
+                      <h3 className="font-heading font-bold text-base text-ink">
+                        Central Integrations & Cloud Infrastructure
+                      </h3>
+                      <p className="text-xs text-mut">
+                        Super Admin control center for Managed Cloud services (MongoDB Atlas, Render API, Gemini/OpenAI, Resend, Twilio, Razorpay)
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={fetchIntegrations}
+                    disabled={isLoadingIntegrations}
+                    className="px-3.5 py-2 rounded-xl border border-line bg-surface-2 hover:bg-surface text-xs font-semibold text-ink flex items-center gap-1.5 transition-colors self-start sm:self-auto cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isLoadingIntegrations ? 'animate-spin' : ''}`} />
+                    <span>Refresh Status</span>
+                  </button>
+                </div>
+
+                {/* Service Cards Grid */}
+                <div>
+                  <h4 className="text-xs font-semibold text-mut uppercase tracking-wider mb-3">
+                    Live Managed Cloud Ecosystem ({integrationsList.length} services)
+                  </h4>
+                  {isLoadingIntegrations && integrationsList.length === 0 ? (
+                    <div className="py-12 flex flex-col items-center justify-center gap-2 text-mut">
+                      <RefreshCw className="w-5 h-5 animate-spin text-emerald-500" />
+                      <span className="text-xs">Querying platform services...</span>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {integrationsList.map((item, idx) => (
+                        <div
+                          key={idx}
+                          className="p-4 rounded-xl border border-line bg-surface-2/50 flex flex-col justify-between"
+                        >
+                          <div>
+                            <div className="flex items-start justify-between mb-2">
+                              <div className="flex items-center gap-2.5">
+                                <div className="p-2 bg-surface rounded-lg border border-line shadow-2xs">
+                                  {item.category === 'DATABASE' && <Database className="w-4 h-4 text-indigo-500" />}
+                                  {item.category === 'AI' && <Cpu className="w-4 h-4 text-emerald-500" />}
+                                  {item.category === 'PAYMENTS' && <CreditCard className="w-4 h-4 text-blue-500" />}
+                                  {item.category === 'EMAIL' && <Mail className="w-4 h-4 text-amber-500" />}
+                                  {item.category === 'SMS' && <MessageSquare className="w-4 h-4 text-teal-500" />}
+                                  {item.category === 'MAPS' && <MapPin className="w-4 h-4 text-rose-500" />}
+                                </div>
+                                <div>
+                                  <h5 className="font-bold text-xs text-ink">{item.service}</h5>
+                                  <span className="text-[11px] font-medium text-mut">{item.provider}</span>
+                                </div>
+                              </div>
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 ${
+                                  item.status === 'CONNECTED'
+                                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+                                    : item.status === 'CONFIGURED'
+                                      ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/20'
+                                      : 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20'
+                                }`}
+                              >
+                                {item.status === 'CONNECTED' ? (
+                                  <CheckCircle2 className="w-3 h-3" />
+                                ) : (
+                                  <AlertTriangle className="w-3 h-3" />
+                                )}
+                                {item.status === 'CONNECTED'
+                                  ? 'Live'
+                                  : item.status === 'CONFIGURED'
+                                    ? 'Configured'
+                                    : 'Setup Required'}
+                              </span>
+                            </div>
+                            <p className="text-xs text-mut mt-2">{item.details}</p>
+                          </div>
+                          <div className="mt-3 pt-2.5 border-t border-line text-[10px] text-mut font-medium flex items-center justify-between">
+                            <span>Security Boundary:</span>
+                            <span className="font-mono text-emerald-600 dark:text-emerald-400">Server-Side Secret</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Generative AI Provider Configuration */}
+                <div className="pt-6 border-t border-line space-y-4">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-5 h-5 text-emerald-500" />
+                    <div>
+                      <h4 className="font-heading font-bold text-sm text-ink">
+                        Super Admin Generative AI Control
+                      </h4>
+                      <p className="text-xs text-mut">
+                        Select provider and activate live LLM keys with runtime reloading (no server restart required)
+                      </p>
+                    </div>
+                  </div>
+
+                  <form onSubmit={handleSaveKey} className="space-y-4 max-w-2xl">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedProvider('gemini')}
+                        className={`p-3.5 rounded-xl border text-left flex items-center gap-3 transition-all cursor-pointer ${
+                          selectedProvider === 'gemini'
+                            ? 'border-emerald-500 bg-emerald-500/10 text-ink ring-2 ring-emerald-500/20'
+                            : 'border-line hover:bg-surface-2 text-mut'
+                        }`}
+                      >
+                        <div className="w-3.5 h-3.5 rounded-full border-2 border-emerald-500 flex items-center justify-center shrink-0">
+                          {selectedProvider === 'gemini' && (
+                            <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                          )}
+                        </div>
+                        <div>
+                          <div className="text-xs font-bold text-ink">Google Gemini</div>
+                          <div className="text-[11px] text-mut">gemini-3.5-flash-lite / Native Function Calling</div>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedProvider('openai')}
+                        className={`p-3.5 rounded-xl border text-left flex items-center gap-3 transition-all cursor-pointer ${
+                          selectedProvider === 'openai'
+                            ? 'border-emerald-500 bg-emerald-500/10 text-ink ring-2 ring-emerald-500/20'
+                            : 'border-line hover:bg-surface-2 text-mut'
+                        }`}
+                      >
+                        <div className="w-3.5 h-3.5 rounded-full border-2 border-emerald-500 flex items-center justify-center shrink-0">
+                          {selectedProvider === 'openai' && (
+                            <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                          )}
+                        </div>
+                        <div>
+                          <div className="text-xs font-bold text-ink">OpenAI Platform</div>
+                          <div className="text-[11px] text-mut">gpt-4o-mini / JSON Structured Tools</div>
+                        </div>
+                      </button>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-ink mb-1.5">
+                        {selectedProvider === 'gemini' ? 'Google Gemini API Key' : 'OpenAI API Secret Key'}
+                      </label>
+                      <div className="relative flex items-center">
+                        <KeyRound className="w-4 h-4 text-mut absolute left-3.5 pointer-events-none" />
+                        <input
+                          type={showKeyInput ? 'text' : 'password'}
+                          value={apiKeyInput}
+                          onChange={(e) => setApiKeyInput(e.target.value)}
+                          placeholder={selectedProvider === 'gemini' ? 'AIzaSy...' : 'sk-proj-...'}
+                          className="w-full pl-10 pr-24 py-2.5 text-xs bg-surface-2 border border-line rounded-xl font-mono text-ink placeholder:text-mut focus:outline-none focus:border-emerald-500"
+                        />
+                        <div className="absolute right-2 flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setShowKeyInput(!showKeyInput)}
+                            className="p-1.5 text-mut hover:text-ink rounded cursor-pointer"
+                          >
+                            {showKeyInput ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {testResult && (
+                      <div
+                        className={`p-3 rounded-xl border text-xs flex items-start gap-2.5 ${
+                          testResult.success
+                            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+                        }`}
+                      >
+                        {testResult.success ? (
+                          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-500" />
+                        ) : (
+                          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
+                        )}
+                        <div>
+                          <div className="font-semibold">
+                            {testResult.success
+                              ? `Live Connectivity Verified (${testResult.latencyMs}ms)`
+                              : 'Connectivity Test Failed'}
+                          </div>
+                          <div className="mt-0.5 opacity-90">{testResult.message}</div>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-3 pt-1">
+                      <button
+                        type="button"
+                        onClick={handleTestKey}
+                        disabled={isTestingKey || !apiKeyInput.trim()}
+                        className="px-4 py-2 text-xs font-semibold rounded-xl border border-line bg-surface-2 hover:bg-surface text-ink disabled:opacity-50 transition-colors flex items-center gap-1.5 cursor-pointer"
+                      >
+                        {isTestingKey ? (
+                          <>
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Testing...
+                          </>
+                        ) : (
+                          <>
+                            <Zap className="w-3.5 h-3.5 text-emerald-500" /> Test Live Connectivity
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="submit"
+                        disabled={isSavingKey || !apiKeyInput.trim()}
+                        className="px-5 py-2 text-xs font-semibold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50 transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer"
+                      >
+                        {isSavingKey ? (
+                          <>
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Applying...
+                          </>
+                        ) : (
+                          <>
+                            <Check className="w-3.5 h-3.5" /> Save & Activate Provider
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+
+                {/* Twilio SMS Carrier Live Testing Station */}
+                <div className="pt-6 border-t border-line space-y-4">
+                  <div className="flex items-center gap-2">
+                    <MessageSquare className="w-5 h-5 text-teal-500" />
+                    <div>
+                      <h4 className="font-heading font-bold text-sm text-ink">
+                        Twilio SMS & OTP Carrier Live Station
+                      </h4>
+                      <p className="text-xs text-mut">
+                        Dispatch an authentic live SMS to verify your Twilio credentials (Account SID, Auth Token & Sender Number)
+                      </p>
+                    </div>
+                  </div>
+
+                  <form onSubmit={handleTestSms} className="space-y-3 max-w-xl">
+                    <div className="flex flex-col sm:flex-row gap-2.5">
+                      <input
+                        type="tel"
+                        value={testSmsPhone}
+                        onChange={(e) => setTestSmsPhone(e.target.value)}
+                        placeholder="Enter mobile with country code (e.g. +919876543210)"
+                        className="flex-1 px-3.5 py-2.5 text-xs bg-surface-2 border border-line rounded-xl font-mono text-ink placeholder:text-mut focus:outline-none focus:border-emerald-500"
+                      />
+                      <button
+                        type="submit"
+                        disabled={isTestingSms || !testSmsPhone.trim()}
+                        className="px-4 py-2.5 text-xs font-bold rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-100 text-white dark:text-zinc-950 disabled:opacity-50 transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                      >
+                        {isTestingSms ? (
+                          <>
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin text-emerald-400" /> Dispatching...
+                          </>
+                        ) : (
+                          <>
+                            <MessageSquare className="w-3.5 h-3.5 text-emerald-400 dark:text-emerald-600" /> Send Live Test SMS
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    {smsTestResult && (
+                      <div
+                        className={`p-3.5 rounded-2xl border text-xs flex items-start gap-2.5 ${
+                          smsTestResult.success
+                            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+                        }`}
+                      >
+                        {smsTestResult.success ? (
+                          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-500" />
+                        ) : (
+                          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
+                        )}
+                        <div>
+                          <div className="font-bold">
+                            {smsTestResult.success
+                              ? 'Twilio Carrier SMS Dispatched Successfully'
+                              : 'Twilio SMS Dispatch Failed'}
+                          </div>
+                          <div className="mt-0.5 opacity-90">{smsTestResult.message}</div>
+                          {smsTestResult.sid && (
+                            <div className="mt-1 font-mono text-[10px] text-mut">Message SID: {smsTestResult.sid}</div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </form>
+                </div>
+
+                {/* Resend Live Email Verification Box */}
+                <div className="p-5 rounded-2xl bg-surface-2/60 border border-line space-y-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center shrink-0">
+                      <Mail className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h4 className="text-xs font-bold text-ink flex items-center gap-2">
+                        Live Transactional Email Verification (Resend)
+                        <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                          HTTPS API
+                        </span>
+                      </h4>
+                      <p className="text-[11px] text-mut mt-0.5">
+                        Dispatch an authentic live test email to verify your Resend API configuration and ensure inbox delivery
+                      </p>
+                    </div>
+                  </div>
+
+                  <form onSubmit={handleTestEmail} className="space-y-3 max-w-xl">
+                    <div className="flex flex-col sm:flex-row gap-2.5">
+                      <input
+                        type="email"
+                        value={testEmailAddress}
+                        onChange={(e) => setTestEmailAddress(e.target.value)}
+                        placeholder="prakash.extra20@gmail.com"
+                        className="flex-1 px-3.5 py-2.5 text-xs bg-surface border border-line rounded-xl font-mono text-ink placeholder:text-mut focus:outline-none focus:border-emerald-500"
+                      />
+                      <button
+                        type="submit"
+                        disabled={isTestingEmail || !testEmailAddress.trim()}
+                        className="px-4 py-2.5 text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50 transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                      >
+                        {isTestingEmail ? (
+                          <>
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Sending...
+                          </>
+                        ) : (
+                          <>
+                            <Mail className="w-3.5 h-3.5" /> Send Live Test Email
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    {emailTestResult && (
+                      <div
+                        className={`p-3.5 rounded-2xl border text-xs flex items-start gap-2.5 ${
+                          emailTestResult.success
+                            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+                        }`}
+                      >
+                        {emailTestResult.success ? (
+                          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-500" />
+                        ) : (
+                          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
+                        )}
+                        <div>
+                          <div className="font-bold">
+                            {emailTestResult.success
+                              ? 'Resend Transactional Email Dispatched Successfully'
+                              : 'Resend Email Dispatch Failed'}
+                          </div>
+                          <div className="mt-0.5 opacity-90">{emailTestResult.message}</div>
+                          {emailTestResult.messageId && (
+                            <div className="mt-1 font-mono text-[10px] text-mut">
+                              Resend Message ID: {emailTestResult.messageId}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </form>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Service Areas & Demand Analytics */}
+          {activeTab === 'locations' && <AdminServiceAreasView token={token} />}
+        </main>
+      </div>
+
+      {/* Admin Real-Time Notification Center Modal */}
       <NotificationsModal
         isOpen={isNotificationsOpen}
         onClose={() => setIsNotificationsOpen(false)}
         notifications={adminNotifications}
+        onMarkAllRead={handleClearAllAdminNotifications}
         onDismissItem={handleDismissAdminNotification}
         onClearAll={handleClearAllAdminNotifications}
         isDark={isDark}
