@@ -16,10 +16,12 @@ import {
   ArrowRight,
   ShieldCheck,
   X,
+  Receipt,
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
+import { InvoiceModal } from '../shopper/InvoiceModal';
 
 interface AdminFulfilmentViewsProps {
   token: string | null;
@@ -268,11 +270,40 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
+  const [invoiceOrder, setInvoiceOrder] = useState<any | null>(null);
   const [isAdvancing, setIsAdvancing] = useState(false);
+  const [isVerifyingProof, setIsVerifyingProof] = useState(false);
+  const [proofResult, setProofResult] = useState<any | null>(null);
 
   useScrollLock(Boolean(selectedOrder), {
-    onEscape: () => setSelectedOrder(null),
+    onEscape: () => {
+      if (invoiceOrder) setInvoiceOrder(null);
+      else {
+        setSelectedOrder(null);
+        setProofResult(null);
+      }
+    },
   });
+
+  const handleVerifyProof = async (orderId: string) => {
+    setIsVerifyingProof(true);
+    try {
+      const res = await authFetch(`${API_BASE}/orders/${orderId}/proof/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (res.ok) {
+        const d = await res.json();
+        setProofResult(d.data);
+      } else {
+        showBanner('error', 'Failed to verify order integrity chain');
+      }
+    } catch {
+      showBanner('error', 'Network error verifying ledger proof');
+    } finally {
+      setIsVerifyingProof(false);
+    }
+  };
 
   const fetchOrders = useCallback(async () => {
     if (!token) return;
@@ -433,12 +464,25 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-right">
-                      <button
-                        onClick={() => setSelectedOrder(o)}
-                        className="px-3 py-1 rounded-xl bg-paper hover:bg-card border border-brd font-bold text-xs text-ink transition-colors cursor-pointer shadow-2xs"
-                      >
-                        Manage
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          onClick={() => setInvoiceOrder(o)}
+                          className="px-2.5 py-1 rounded-xl bg-emerald-600/10 hover:bg-emerald-600/20 border border-emerald-500/20 font-bold text-xs text-emerald-700 dark:text-emerald-300 transition-colors cursor-pointer inline-flex items-center gap-1"
+                          title="View White-Labeled Tax Invoice"
+                        >
+                          <Receipt className="w-3.5 h-3.5" />
+                          <span>Bill</span>
+                        </button>
+                        <button
+                          onClick={() => {
+                            setProofResult(null);
+                            setSelectedOrder(o);
+                          }}
+                          className="px-3 py-1 rounded-xl bg-paper hover:bg-card border border-brd font-bold text-xs text-ink transition-colors cursor-pointer shadow-2xs"
+                        >
+                          Manage
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -511,13 +555,43 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
                 </div>
               </div>
 
+              {/* Ledger Audit Proof (Admin Only Governance) */}
+              {proofResult && (
+                <div className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 text-xs font-mono space-y-1">
+                  <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300 font-bold">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Ledger Integrity Verified ({proofResult.totalAuditEventsVerified} events)</span>
+                  </div>
+                  <div className="text-[10px] text-mut truncate">
+                    Snapshot Hash: {proofResult.canonicalSnapshotHash}
+                  </div>
+                </div>
+              )}
+
               {/* Action Bar */}
-              <div className="pt-2 border-t border-line flex items-center justify-between gap-3">
+              <div className="pt-2 border-t border-line flex flex-wrap items-center justify-between gap-3">
                 <span className="font-heading font-bold text-sm text-ink">
                   Total: ₹{((selectedOrder.pricingSnapshot?.totalPaise || 0) / 100).toFixed(2)}
                 </span>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setInvoiceOrder(selectedOrder)}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-600/10 hover:bg-emerald-600/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <Receipt className="w-3.5 h-3.5" />
+                    <span>View / Print Bill</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleVerifyProof(selectedOrder._id)}
+                    disabled={isVerifyingProof}
+                    className="px-3 py-1.5 rounded-xl bg-surface-2 hover:bg-paper border border-line text-ink text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 text-purple-500" />
+                    <span>{isVerifyingProof ? 'Auditing...' : 'Audit Chain'}</span>
+                  </button>
                   {selectedOrder.status === 'CONFIRMED' && (
                     <button
                       type="button"
@@ -554,6 +628,13 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
           </div>
         </ModalPortal>
       )}
+
+      <InvoiceModal
+        isOpen={Boolean(invoiceOrder)}
+        onClose={() => setInvoiceOrder(null)}
+        order={invoiceOrder}
+        viewerRole="ADMIN"
+      />
     </div>
   );
 };

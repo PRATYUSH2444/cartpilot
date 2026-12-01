@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
 import {
   ArrowLeft,
-  Printer,
   Phone,
   Mail,
   MapPin,
   CheckCircle2,
+  Receipt,
 } from 'lucide-react';
 import { OrderData } from './types';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
+import { InvoiceModal } from '../shopper/InvoiceModal';
 
 interface OrderDetailDrawerProps {
   orderId: string | null;
@@ -32,6 +33,7 @@ export const MerchantOrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
 }) => {
   useScrollLock(Boolean(orderId), { onEscape: onClose });
   const [internalNotes, setInternalNotes] = useState('');
+  const [isInvoiceOpen, setIsInvoiceOpen] = useState(false);
 
   if (!orderId) return null;
 
@@ -84,7 +86,42 @@ export const MerchantOrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
   const subtotalPaise = order.pricingSnapshot?.subtotalPaise || 0;
   const deliveryPaise = order.pricingSnapshot?.deliveryFeePaise || 0;
   const platformPaise = order.pricingSnapshot?.platformFeePaise || 0;
+  const taxPaise = order.pricingSnapshot?.taxPaise || 0;
+  const discountPaise = order.pricingSnapshot?.discountPaise || 0;
   const totalPaise = order.pricingSnapshot?.totalPaise || 0;
+
+  const placedTimestamp = (order.placedAt || order.createdAt)
+    ? new Date(order.placedAt || order.createdAt!).toLocaleString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      })
+    : 'Recent Order';
+
+  const resolvedPayMethod =
+    (order as any).paymentMethod ||
+    order.paymentDetails?.method ||
+    ((order as any).walletAmountPaidPaise > 0 ? 'WALLET' : 'RAZORPAY');
+  const paymentModeText =
+    resolvedPayMethod === 'WALLET'
+      ? 'CartPilot Instant Wallet'
+      : resolvedPayMethod === 'COD'
+        ? 'Cash / UPI on Delivery'
+        : 'Prepaid (Razorpay / UPI / Card)';
+  const transactionRef =
+    (order.paymentDetails as any)?.gatewayPaymentId ||
+    order.paymentDetails?.razorpayPaymentId ||
+    order.paymentDetails?.razorpayOrderId ||
+    (order.paymentId ? String(order.paymentId) : `TXN-${orderNum}`);
+  const paymentStatusText =
+    order.status === 'PENDING_PAYMENT'
+      ? 'Awaiting Payment'
+      : resolvedPayMethod === 'COD' && order.status !== 'DELIVERED'
+        ? 'Collect on Delivery'
+        : 'Captured & Settled';
 
   const addr: any = order.shippingAddressSnapshot || {};
   const customerName = addr.name || order.deliveryNote?.replace(/^Merchant direct order:? */, '') || 'Verified Customer';
@@ -124,18 +161,19 @@ export const MerchantOrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
                   </span>
                 </div>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Placed on Today, 10:24 AM • Verified Vegetarian
+                  Placed on {placedTimestamp} • Verified Vegetarian
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2.5">
               <button
-                onClick={() => window.print()}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer"
+                type="button"
+                onClick={() => setIsInvoiceOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
               >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Print</span>
+                <Receipt className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>View / Print Bill</span>
               </button>
 
               {onRejectOrder && (order.status === 'CONFIRMED' || order.status === 'PENDING_PAYMENT') && (
@@ -304,23 +342,23 @@ export const MerchantOrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
               <div className="flex justify-between py-1">
                 <span className="text-slate-400">Payment Method:</span>
                 <span className="font-semibold text-slate-700 dark:text-slate-200">
-                  UPI (Razorpay Gateway)
+                  {paymentModeText}
                 </span>
               </div>
-              <div className="flex justify-between py-1">
+              <div className="flex justify-between py-1 gap-2">
                 <span className="text-slate-400">Transaction ID:</span>
-                <span className="font-mono font-medium text-slate-700 dark:text-slate-200">
-                  pay_3H2dK89sL912
+                <span className="font-mono font-medium text-slate-700 dark:text-slate-200 truncate">
+                  {transactionRef}
                 </span>
               </div>
               <div className="flex justify-between py-1">
                 <span className="text-slate-400">Payment Status:</span>
-                <span className="font-semibold text-emerald-600">Captured & Settled</span>
+                <span className="font-semibold text-emerald-600">{paymentStatusText}</span>
               </div>
               <div className="flex justify-between py-1">
                 <span className="text-slate-400">Paid Timestamp:</span>
                 <span className="font-mono text-slate-700 dark:text-slate-200">
-                  Today, 10:24 AM
+                  {placedTimestamp}
                 </span>
               </div>
             </div>
@@ -342,12 +380,28 @@ export const MerchantOrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
                   {deliveryPaise === 0 ? 'FREE' : `₹${(deliveryPaise / 100).toFixed(2)}`}
                 </span>
               </div>
-              <div className="flex justify-between py-1">
-                <span className="text-slate-500">Platform Convenience:</span>
-                <span className="font-mono text-slate-700 dark:text-slate-200">
-                  ₹{(platformPaise / 100).toFixed(2)}
-                </span>
-              </div>
+              {platformPaise > 0 && (
+                <div className="flex justify-between py-1">
+                  <span className="text-slate-500">Platform Convenience:</span>
+                  <span className="font-mono text-slate-700 dark:text-slate-200">
+                    ₹{(platformPaise / 100).toFixed(2)}
+                  </span>
+                </div>
+              )}
+              {taxPaise > 0 && (
+                <div className="flex justify-between py-1">
+                  <span className="text-slate-500">Taxes (GST):</span>
+                  <span className="font-mono text-slate-700 dark:text-slate-200">
+                    ₹{(taxPaise / 100).toFixed(2)}
+                  </span>
+                </div>
+              )}
+              {discountPaise > 0 && (
+                <div className="flex justify-between py-1 text-emerald-600">
+                  <span>Discount:</span>
+                  <span className="font-mono">-₹{(discountPaise / 100).toFixed(2)}</span>
+                </div>
+              )}
               <div className="flex justify-between py-2 border-t border-slate-100 dark:border-slate-800 font-bold text-sm">
                 <span className="text-slate-900 dark:text-white">Grand Total:</span>
                 <span className="font-mono text-emerald-600 dark:text-emerald-400 text-base">
@@ -373,6 +427,12 @@ export const MerchantOrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
         </div>
       </div>
     </div>
+    <InvoiceModal
+      isOpen={isInvoiceOpen}
+      onClose={() => setIsInvoiceOpen(false)}
+      order={order}
+      viewerRole="MERCHANT"
+    />
   </ModalPortal>
   );
 };

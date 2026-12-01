@@ -45,6 +45,7 @@ export interface IPricingSnapshot {
 export interface IShippingAddressSnapshot {
   name?: string;
   phone?: string;
+  email?: string;
   street: string;
   city: string;
   state: string;
@@ -59,6 +60,7 @@ export interface IApprovalSnapshot {
 export interface IOrder extends Document {
   _id: mongoose.Types.ObjectId;
   orderNumber: string;
+  invoiceNumber?: string;
   userId: mongoose.Types.ObjectId;
   merchantId: mongoose.Types.ObjectId;
   status: OrderStatus;
@@ -69,6 +71,7 @@ export interface IOrder extends Document {
   approvalSnapshot?: IApprovalSnapshot;
   reservationId?: mongoose.Types.ObjectId;
   paymentId?: mongoose.Types.ObjectId;
+  paymentMethod?: string;
   walletAmountPaidPaise?: number;
   targetDeliveryDate?: Date;
   deliverySlot?: 'MORNING' | 'EVENING';
@@ -206,6 +209,7 @@ const ShippingAddressSnapshotSchema = new Schema<IShippingAddressSnapshot>(
   {
     name: { type: String, required: false },
     phone: { type: String, required: false },
+    email: { type: String, required: false },
     street: { type: String, required: true },
     city: { type: String, required: true },
     state: { type: String, required: true },
@@ -220,6 +224,12 @@ const OrderSchema = new Schema<IOrder>(
       type: String,
       required: true,
       unique: true,
+      trim: true,
+      index: true,
+    },
+    invoiceNumber: {
+      type: String,
+      required: false,
       trim: true,
       index: true,
     },
@@ -297,6 +307,10 @@ const OrderSchema = new Schema<IOrder>(
     paymentId: {
       type: Schema.Types.ObjectId,
       ref: 'Payment',
+    },
+    paymentMethod: {
+      type: String,
+      trim: true,
     },
     walletAmountPaidPaise: {
       type: Number,

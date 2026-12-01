@@ -41,6 +41,12 @@ orderRouter.get('/', OrderController.listOrders);
 // GET /api/v1/orders/:id
 orderRouter.get('/:id', OrderController.getOrderById);
 
+// GET /api/v1/orders/:id/invoice (Official Retail Tax Invoice)
+orderRouter.get('/:id/invoice', OrderController.getOrderInvoice);
+
+// POST /api/v1/orders/:id/invoice/email (Email Official Tax Invoice)
+orderRouter.post('/:id/invoice/email', OrderController.emailOrderInvoice);
+
 // GET /api/v1/orders/:id/proof (Cryptographic Proof Bundle)
 orderRouter.get('/:id/proof', OrderController.getOrderProof);
 

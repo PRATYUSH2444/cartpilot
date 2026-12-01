@@ -5,18 +5,14 @@ import {
   Truck,
   Home,
   ArrowRight,
-  ShieldCheck,
-  RefreshCw,
-  Hash,
+  Receipt,
   FileText,
   MapPin,
   Copy,
   Check,
-  AlertCircle,
 } from 'lucide-react';
-import { OrderData, ProofVerificationResult } from '../../types';
-import { API_BASE } from '../../config/api';
-import { useAuth } from '../../context/AuthContext';
+import { OrderData } from '../../types';
+import { InvoiceModal } from '../shopper/InvoiceModal';
 
 interface OrderCardProps {
   order: OrderData;
@@ -29,7 +25,6 @@ export const OrderCard: React.FC<OrderCardProps> = ({
   onAdvanceFulfillment,
   isLoading = false,
 }) => {
-  const { authFetch } = useAuth();
   // Defensive fallbacks for all order fields to prevent runtime errors
   const orderId = order?._id || (order as any)?.orderId || '';
   const orderNumber = order?.orderNumber || (orderId ? `ORD-${String(orderId).slice(-6).toUpperCase()}` : 'ORD-PENDING');
@@ -71,46 +66,15 @@ export const OrderCard: React.FC<OrderCardProps> = ({
     ? `${shippingAddress.street}, ${shippingAddress.city}, ${shippingAddress.state} — ${shippingAddress.postalCode}`
     : 'Boring Road, Patna, Bihar — 800001';
 
-  // Novelty N6: Cryptographic Proof Verification State
-  const [isVerifying, setIsVerifying] = useState(false);
-  const [proofResult, setProofResult] = useState<ProofVerificationResult | null>(null);
+  // Official Tax Invoice Modal State
+  const [isInvoiceOpen, setIsInvoiceOpen] = useState(false);
   const [copiedNumber, setCopiedNumber] = useState(false);
-  const [verifyError, setVerifyError] = useState<string | null>(null);
 
   const handleCopyOrderNumber = () => {
     if (!orderNumber) return;
     navigator.clipboard.writeText(orderNumber);
     setCopiedNumber(true);
     setTimeout(() => setCopiedNumber(false), 2000);
-  };
-
-  const handleVerifyProof = async () => {
-    if (!orderId) {
-      setVerifyError('Order ID missing for proof verification');
-      return;
-    }
-    setIsVerifying(true);
-    setVerifyError(null);
-    try {
-      const res = await authFetch(`${API_BASE}/orders/${orderId}/proof/verify`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
-      if (res.ok) {
-        const body = await res.json();
-        setProofResult(body.data);
-      } else {
-        const errJson = await res.json().catch(() => null);
-        setVerifyError(errJson?.error?.message || 'Proof verification failed on server');
-      }
-    } catch (err) {
-      console.error('Proof verification failed', err);
-      setVerifyError('Could not reach verification service');
-    } finally {
-      setIsVerifying(false);
-    }
   };
 
   // 4-stage Fulfillment Timeline
@@ -375,90 +339,27 @@ export const OrderCard: React.FC<OrderCardProps> = ({
         </p>
       </div>
 
-      {/* 6. Novelty N6: Tamper-Evident Integrity Receipt */}
-      <div className="p-3.5 rounded-xl border border-purple-500/20 bg-purple-500/5 mb-4">
-        <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
+      {/* 6. Official White-Labeled Retail Tax Invoice */}
+      <div className="p-3.5 rounded-xl border border-emerald-500/20 bg-emerald-500/5 mb-4 flex items-center justify-between gap-3 flex-wrap">
+        <div className="space-y-0.5">
           <div className="flex items-center gap-1.5 text-xs font-bold text-ink font-display">
-            <ShieldCheck className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-            <span>Tamper-Evident Integrity Receipt (N6)</span>
+            <Receipt className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <span>Official Tax Invoice &amp; Bill</span>
           </div>
-          <button
-            onClick={handleVerifyProof}
-            disabled={isVerifying || !orderId}
-            className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm shadow-purple-600/20 cursor-pointer disabled:opacity-50 min-h-[36px]"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isVerifying ? 'animate-spin' : ''}`} />
-            {isVerifying ? 'Auditing Ledger...' : 'Verify Integrity Receipt'}
-          </button>
+          <p className="text-[11px] text-mut">
+            Download, print, or email your white-labeled GST retail invoice ({(order as any).invoiceNumber || `INV-${orderNumber.replace(/^CP-/, '')}`}).
+          </p>
         </div>
 
-        {verifyError && (
-          <div className="p-2 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-600 text-xs flex items-center gap-1.5 mb-2">
-            <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
-            <span>{verifyError}</span>
-          </div>
-        )}
-
-        {proofResult ? (
-          <div className="mt-2.5 pt-2.5 border-t border-purple-500/20 space-y-2 text-xs">
-            <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-bold">
-              <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
-              <span>{proofResult.message || 'Order record integrity verified: snapshot and audit chain have not been altered'}</span>
-            </div>
-
-            <div className="space-y-1.5 font-mono text-[11px]">
-              <div className="flex items-center justify-between p-2 rounded-lg bg-card/60 border border-brd/60">
-                <span className="text-mut">{proofResult.checks?.orderContentsMatch?.label || 'Order Contents Digest'}:</span>
-                <span
-                  className={
-                    proofResult.checks?.orderContentsMatch?.passed
-                      ? 'text-emerald-600 dark:text-emerald-400 font-bold'
-                      : 'text-rose-600 font-bold'
-                  }
-                >
-                  {proofResult.checks?.orderContentsMatch?.passed ? 'MATCHED' : 'FAILED'}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between p-2 rounded-lg bg-card/60 border border-brd/60">
-                <span className="text-mut">{proofResult.checks?.approvalBinding?.label || 'Approval HMAC Binding'}:</span>
-                <span
-                  className={
-                    proofResult.checks?.approvalBinding?.passed
-                      ? 'text-emerald-600 dark:text-emerald-400 font-bold'
-                      : 'text-rose-600 font-bold'
-                  }
-                >
-                  {proofResult.checks?.approvalBinding?.passed ? 'VERIFIED' : 'FAILED'}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between p-2 rounded-lg bg-card/60 border border-brd/60">
-                <span className="text-mut">{proofResult.checks?.auditChainIntact?.label || 'Audit Ledger Chain'}:</span>
-                <span
-                  className={
-                    proofResult.checks?.auditChainIntact?.passed
-                      ? 'text-emerald-600 dark:text-emerald-400 font-bold'
-                      : 'text-rose-600 font-bold'
-                  }
-                >
-                  {proofResult.checks?.auditChainIntact?.passed ? 'INTACT' : 'TAMPERED'}
-                </span>
-              </div>
-            </div>
-
-            {proofResult.canonicalSnapshotHash && (
-              <div className="flex items-center gap-1 text-[10px] text-mut font-mono truncate pt-1">
-                <Hash className="w-3 h-3 flex-shrink-0" />
-                <span className="truncate">Snapshot: {proofResult.canonicalSnapshotHash}</span>
-              </div>
-            )}
-          </div>
-        ) : (
-          <p className="text-[11px] text-mut leading-relaxed">
-            Verify order integrity receipt: checks that the order record, line items, and audit ledger have not been altered since placement (internal server integrity verification, not independent third-party proof).
-          </p>
-        )}
+        <button
+          type="button"
+          onClick={() => setIsInvoiceOpen(true)}
+          disabled={!orderId}
+          className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer disabled:opacity-50 min-h-[38px]"
+        >
+          <Receipt className="w-3.5 h-3.5" />
+          <span>View / Print Bill</span>
+        </button>
       </div>
 
       {/* 7. Fulfillment Step Advancement CTA */}
@@ -472,6 +373,13 @@ export const OrderCard: React.FC<OrderCardProps> = ({
           <ArrowRight className="w-4 h-4" />
         </button>
       )}
+
+      <InvoiceModal
+        isOpen={isInvoiceOpen}
+        onClose={() => setIsInvoiceOpen(false)}
+        order={order}
+        viewerRole="CUSTOMER"
+      />
     </div>
   );
 };

@@ -167,6 +167,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         },
         body: JSON.stringify({
           shippingAddress: {
+            name: selectedAddress.fullName || user?.name || undefined,
+            phone: selectedAddress.phone || user?.phone || undefined,
             street: selectedAddress.areaLocality || selectedAddress.apartmentStreet || selectedAddress.houseFlat || 'Address',
             city: selectedAddress.city || '',
             state: selectedAddress.state || '',

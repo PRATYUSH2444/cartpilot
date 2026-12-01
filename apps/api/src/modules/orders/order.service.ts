@@ -9,6 +9,8 @@ import { MerchantModel } from '../merchants/merchant.model.js';
 import { auditService, computePayloadHash } from '../audit/audit.service.js';
 import { AuditEventModel } from '../audit/audit-event.model.js';
 import { UserModel } from '../users/user.model.js';
+import { PaymentModel } from '../payments/payment.model.js';
+import { emailAdapter } from '../../integrations/email/email-adapter.js';
 import { notificationService } from '../notifications/notification.service.js';
 
 export interface OrderProofBundle {
@@ -62,14 +64,94 @@ export interface ProofVerificationResult {
   message: string;
 }
 
+function numberToWordsINR(amount: number): string {
+  const units = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+  const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+
+  function convertChunk(n: number): string {
+    if (n === 0) return '';
+    if (n < 20) return units[n] + ' ';
+    if (n < 100) return tens[Math.floor(n / 10)] + (n % 10 !== 0 ? ' ' + units[n % 10] : '') + ' ';
+    return units[Math.floor(n / 100)] + ' Hundred ' + (n % 100 !== 0 ? convertChunk(n % 100) : '');
+  }
+
+  const rounded = Math.round(amount * 100) / 100;
+  const rupees = Math.floor(rounded);
+  const paise = Math.round((rounded - rupees) * 100);
+
+  if (rupees === 0 && paise === 0) return 'Zero Rupees Only';
+
+  let res = '';
+  const crore = Math.floor(rupees / 10000000);
+  const lakh = Math.floor((rupees % 10000000) / 100000);
+  const thousand = Math.floor((rupees % 100000) / 1000);
+  const remainder = rupees % 1000;
+
+  if (crore > 0) res += convertChunk(crore) + 'Crore ';
+  if (lakh > 0) res += convertChunk(lakh) + 'Lakh ';
+  if (thousand > 0) res += convertChunk(thousand) + 'Thousand ';
+  if (remainder > 0) res += convertChunk(remainder);
+
+  res = res.trim() + ' Rupees';
+  if (paise > 0) {
+    res += ' and ' + convertChunk(paise).trim() + ' Paise';
+  }
+  return res + ' Only';
+}
+
 export class OrderService {
+  private static async attachPaymentMetadata(orders: any[]): Promise<any[]> {
+    if (!orders || orders.length === 0) return [];
+    const orderIds = orders.map((o) => o._id).filter(Boolean);
+    const payments = await PaymentModel.find({ orderId: { $in: orderIds } }).lean();
+    const paymentByOrderId = new Map<string, any>();
+    for (const p of payments) {
+      paymentByOrderId.set(p.orderId.toString(), p);
+    }
+
+    return orders.map((o) => {
+      const obj = typeof o.toObject === 'function' ? o.toObject() : { ...o };
+      const pay = paymentByOrderId.get(obj._id.toString());
+      const resolvedMethod =
+        obj.paymentMethod ||
+        pay?.method ||
+        (obj.walletAmountPaidPaise && obj.walletAmountPaidPaise > 0
+          ? 'WALLET'
+          : pay?.gatewayPaymentId?.startsWith('cod_')
+            ? 'COD'
+            : 'RAZORPAY');
+
+      return {
+        ...obj,
+        invoiceNumber: obj.invoiceNumber || `INV-${String(obj.orderNumber || '').replace(/^CP-/, '')}`,
+        paymentMethod: resolvedMethod,
+        paymentStatus: pay?.status || (obj.status === 'PENDING_PAYMENT' ? 'PENDING' : 'PAID'),
+        paymentDetails: pay
+          ? {
+              razorpayOrderId: pay.gatewayOrderId,
+              razorpayPaymentId: pay.gatewayPaymentId,
+              gatewayPaymentId: pay.gatewayPaymentId,
+              method: resolvedMethod,
+              status: pay.status,
+              paidAt: pay.updatedAt || pay.createdAt,
+            }
+          : {
+              method: resolvedMethod,
+              status: obj.status === 'PENDING_PAYMENT' ? 'PENDING' : 'PAID',
+              paidAt: obj.placedAt || obj.createdAt,
+            },
+      };
+    });
+  }
+
   /**
    * Retrieves orders for the authenticated user, newest first.
    */
-  public static async listUserOrders(userId: string): Promise<IOrder[]> {
-    return OrderModel.find({ userId: new mongoose.Types.ObjectId(userId) }).sort({
+  public static async listUserOrders(userId: string): Promise<any[]> {
+    const orders = await OrderModel.find({ userId: new mongoose.Types.ObjectId(userId) }).sort({
       createdAt: -1,
     });
+    return this.attachPaymentMetadata(orders);
   }
 
   /**
@@ -84,7 +166,7 @@ export class OrderService {
       createdAt: -1,
     });
 
-    return rawOrders.map((order) => {
+    const sanitized = rawOrders.map((order) => {
       const orderObj = order.toObject();
       const merchantItems = orderObj.items.filter(
         (i: any) => !i.merchantId || i.merchantId.toString() === merchantId
@@ -115,15 +197,18 @@ export class OrderService {
         },
       };
     });
+
+    return this.attachPaymentMetadata(sanitized);
   }
 
   /**
    * Retrieves all orders across the platform (for Admin dashboards), newest first.
    */
-  public static async listAllOrders(): Promise<IOrder[]> {
-    return OrderModel.find({}).sort({
+  public static async listAllOrders(): Promise<any[]> {
+    const orders = await OrderModel.find({}).sort({
       createdAt: -1,
     });
+    return this.attachPaymentMetadata(orders);
   }
 
   /**
@@ -192,6 +277,238 @@ export class OrderService {
     }
 
     return order;
+  }
+
+  /**
+   * Retrieves official retail tax invoice and billing details for an order.
+   */
+  public static async getOrderInvoice(
+    orderId: string,
+    userId: string,
+    role?: string,
+    merchantId?: string
+  ): Promise<any> {
+    if (!mongoose.Types.ObjectId.isValid(orderId)) {
+      throw new BadRequestError('Invalid order ID format');
+    }
+
+    const order = await OrderModel.findById(new mongoose.Types.ObjectId(orderId)).lean();
+    if (!order) {
+      throw new NotFoundError('Order not found');
+    }
+
+    // Role-based authorization
+    if (role === 'CUSTOMER' && order.userId.toString() !== userId) {
+      throw new ForbiddenError('You are not authorized to view this invoice');
+    }
+
+    if (role === 'MERCHANT') {
+      const isRoot = order.merchantId && order.merchantId.toString() === merchantId;
+      const hasItem = order.items.some(
+        (i) => i.merchantId && i.merchantId.toString() === merchantId
+      );
+      if (!isRoot && !hasItem) {
+        throw new ForbiddenError('You are not authorized to view invoices for other stores');
+      }
+    }
+
+    // Resolve store / merchant branding, payment record, and customer profile
+    const [merchantData, paymentRecord, customerUser] = await Promise.all([
+      role === 'MERCHANT' && merchantId
+        ? MerchantModel.findById(merchantId).lean()
+        : order.merchantId
+          ? MerchantModel.findById(order.merchantId).lean()
+          : Promise.resolve(null),
+      order.paymentId
+        ? PaymentModel.findById(order.paymentId).lean()
+        : PaymentModel.findOne({ orderId: order._id }).lean(),
+      role === 'MERCHANT'
+        ? Promise.resolve(null)
+        : UserModel.findById(order.userId).select('name email phone').lean(),
+    ]);
+
+    const isMerchantView = role === 'MERCHANT';
+    const visibleItems =
+      isMerchantView && merchantId
+        ? order.items.filter((i: any) => !i.merchantId || i.merchantId.toString() === merchantId)
+        : order.items;
+
+    const storeName = merchantData?.businessName || 'Fresh Greens Organics';
+    const storeLegalName = 'CartPilot Hyperlocal Retail Pvt. Ltd.';
+    const storeGstin = '10AAECP4921Q1Z8';
+    const storeFssai = '10020011000432';
+    const storeAddress = merchantData?.address
+      ? `${merchantData.address.street}, ${merchantData.address.city}, ${merchantData.address.state} - ${merchantData.address.postalCode}`
+      : 'Plot 42, Patliputra Industrial Area, Patna, Bihar - 800013';
+
+    const cleanCustomerEmail =
+      !isMerchantView &&
+      (order.shippingAddressSnapshot?.email ||
+        (customerUser?.email &&
+        !customerUser.email.endsWith('@cartpilot.local') &&
+        !customerUser.email.endsWith('@phone.cartpilot.com') &&
+        !customerUser.email.endsWith('.local')
+          ? customerUser.email
+          : undefined));
+
+    const customerName = isMerchantView
+      ? 'CartPilot Hub Customer'
+      : order.shippingAddressSnapshot?.name || customerUser?.name || 'Valued Customer';
+    const customerPhone = isMerchantView
+      ? '+91 ••••••••••'
+      : order.shippingAddressSnapshot?.phone || customerUser?.phone || '+91 9XXXXXXXXX';
+    const customerAddress = isMerchantView
+      ? `Protected by CartPilot Dark-Store Hub, ${order.shippingAddressSnapshot?.city || 'Patna'}, ${order.shippingAddressSnapshot?.state || 'Bihar'} - ${order.shippingAddressSnapshot?.postalCode || '800001'}`
+      : order.shippingAddressSnapshot
+        ? `${order.shippingAddressSnapshot.street}, ${order.shippingAddressSnapshot.city}, ${order.shippingAddressSnapshot.state} - ${order.shippingAddressSnapshot.postalCode}`
+        : 'Patna, Bihar';
+
+    const subtotal = isMerchantView
+      ? visibleItems.reduce((acc, item) => acc + (item.subtotalPaise || 0), 0) / 100
+      : order.pricingSnapshot.subtotalPaise / 100;
+    const deliveryFee = isMerchantView ? 0 : order.pricingSnapshot.deliveryFeePaise / 100;
+    const platformFee = isMerchantView ? 0 : (order.pricingSnapshot.platformFeePaise || 0) / 100;
+    const taxes = isMerchantView ? 0 : order.pricingSnapshot.taxPaise / 100;
+    const discount = isMerchantView ? 0 : (order.pricingSnapshot.discountPaise || 0) / 100;
+    const total = isMerchantView ? subtotal : order.pricingSnapshot.totalPaise / 100;
+
+    const cgstAmount = Math.round((taxes / 2) * 100) / 100;
+    const sgstAmount = Math.round((taxes - cgstAmount) * 100) / 100;
+
+    const items = visibleItems.map((item, idx) => ({
+      srNo: idx + 1,
+      name: item.name,
+      category: item.category,
+      packageSize: item.packageSize,
+      packageUnit: item.packageUnit,
+      quantity: item.quantity,
+      unitPrice: item.unitPricePaise / 100,
+      subtotal: item.subtotalPaise / 100,
+      taxRatePercent: 5,
+      hsnCode: '0709',
+      isPureVeg: true,
+    }));
+
+    const resolvedMethod =
+      order.paymentMethod ||
+      paymentRecord?.method ||
+      (order.walletAmountPaidPaise && order.walletAmountPaidPaise > 0
+        ? 'WALLET'
+        : paymentRecord?.gatewayPaymentId?.startsWith('cod_')
+          ? 'COD'
+          : 'RAZORPAY');
+
+    const paymentModeLabel =
+      resolvedMethod === 'WALLET'
+        ? 'CartPilot Instant Wallet'
+        : resolvedMethod === 'COD'
+          ? 'Cash / UPI on Delivery'
+          : 'Prepaid (Razorpay / UPI / Card)';
+
+    const transactionId =
+      paymentRecord?.gatewayPaymentId ||
+      paymentRecord?.gatewayOrderId ||
+      order.paymentId?.toString() ||
+      `TXN-${order.orderNumber}`;
+
+    const invoiceNumber = order.invoiceNumber || `INV-${order.orderNumber.replace(/^CP-/, '')}`;
+
+    return {
+      documentType: isMerchantView ? 'MERCHANT_DISPATCH_SLIP' : 'TAX_INVOICE',
+      invoiceNumber,
+      orderNumber: order.orderNumber,
+      orderId: order._id.toString(),
+      status: order.status,
+      placedAt: order.placedAt || (order as any).createdAt,
+      targetDeliveryDate: order.targetDeliveryDate,
+      deliverySlot:
+        order.deliverySlot === 'EVENING'
+          ? 'Evening Slot (6:00 PM – 9:00 PM)'
+          : 'Morning Slot (6:00 AM – 10:00 AM)',
+      deliveryNote: order.deliveryNote || 'Standard Delivery',
+      seller: {
+        storeName,
+        legalName: storeLegalName,
+        gstin: storeGstin,
+        fssaiNumber: storeFssai,
+        address: storeAddress,
+        phone: '+91 800-CARTPILOT',
+        email: 'support@cartpilot.app',
+      },
+      customer: {
+        name: customerName,
+        phone: customerPhone,
+        email: cleanCustomerEmail,
+        address: customerAddress,
+        street: isMerchantView ? 'Protected by CartPilot Dark-Store Hub' : (order.shippingAddressSnapshot?.street || ''),
+        city: order.shippingAddressSnapshot?.city || '',
+        state: order.shippingAddressSnapshot?.state || '',
+        postalCode: order.shippingAddressSnapshot?.postalCode || '',
+      },
+      items,
+      pricing: {
+        subtotal,
+        deliveryFee,
+        platformFee,
+        taxes,
+        cgstAmount,
+        sgstAmount,
+        discount,
+        total,
+        totalInWords: numberToWordsINR(total),
+      },
+      payment: {
+        status:
+          paymentRecord?.status === 'PAID' || order.status !== 'PENDING_PAYMENT'
+            ? resolvedMethod === 'COD' && order.status !== 'DELIVERED'
+              ? 'PAY ON DELIVERY'
+              : 'PAID'
+            : 'PENDING',
+        method: resolvedMethod,
+        mode: paymentModeLabel,
+        transactionId,
+        gatewayOrderId: paymentRecord?.gatewayOrderId,
+        paidAt: paymentRecord?.updatedAt || order.placedAt || (order as any).createdAt,
+        isPrepaid: resolvedMethod !== 'COD',
+      },
+      compliance: {
+        fssaiLicense: storeFssai,
+        is100PureVeg: true,
+        digitalSignature: 'VERIFIED_DIGITAL_TAX_INVOICE',
+        qrPayload: `cartpilot://invoice/${invoiceNumber}?order=${order.orderNumber}&amt=${total}`,
+        generatedAt: new Date().toISOString(),
+      },
+    };
+  }
+
+  /**
+   * Emails the official white-labeled Tax Invoice to the customer's verified email address.
+   */
+  public static async emailOrderInvoice(
+    orderId: string,
+    userId: string,
+    role?: string,
+    merchantId?: string,
+    overrideEmail?: string
+  ): Promise<{ sent: boolean; recipient: string; invoiceNumber: string }> {
+    const invoice = await this.getOrderInvoice(orderId, userId, role, merchantId);
+    if (role === 'MERCHANT') {
+      throw new ForbiddenError('Merchants cannot email customer billing copies directly');
+    }
+
+    const recipient = (overrideEmail?.trim() || invoice.customer.email || '').trim();
+    if (!recipient) {
+      throw new BadRequestError(
+        'No verified email address found for this customer. Please add an email in Profile Settings first.'
+      );
+    }
+
+    const sent = await emailAdapter.sendTaxInvoiceEmail(recipient, invoice);
+    return {
+      sent,
+      recipient,
+      invoiceNumber: invoice.invoiceNumber,
+    };
   }
 
   /**

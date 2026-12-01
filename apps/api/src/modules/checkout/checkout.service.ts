@@ -187,26 +187,48 @@ export class CheckoutService {
     const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     const randomSuffix = Math.floor(1000 + Math.random() * 9000);
     const orderNumber = `CP-${dateStr}-${randomSuffix}`;
+    const invoiceNumber = `INV-${orderNumber.replace(/^CP-/, '')}`;
 
-    let shippingAddressSnapshot = input?.shippingAddress;
-    if (!shippingAddressSnapshot) {
-      const defaultAddr =
-        (await AddressModel.findOne({ userId: userObjectId, isDefault: true })) ||
-        (await AddressModel.findOne({ userId: userObjectId }));
-      if (defaultAddr) {
-        shippingAddressSnapshot = {
-          street: `${defaultAddr.houseFlat ? defaultAddr.houseFlat + ', ' : ''}${
-            defaultAddr.apartmentStreet || defaultAddr.areaLocality
-          }`,
-          city: defaultAddr.city || '',
-          state: defaultAddr.state || '',
-          postalCode: defaultAddr.pincode || '',
-        };
-      }
+    const defaultAddr =
+      (await AddressModel.findOne({ userId: userObjectId, isDefault: true })) ||
+      (await AddressModel.findOne({ userId: userObjectId }));
+
+    let shippingAddressSnapshot = input?.shippingAddress
+      ? { ...input.shippingAddress }
+      : undefined;
+
+    if (!shippingAddressSnapshot && defaultAddr) {
+      shippingAddressSnapshot = {
+        name: defaultAddr.fullName || user.name || undefined,
+        phone: defaultAddr.phone || user.phone || undefined,
+        street: `${defaultAddr.houseFlat ? defaultAddr.houseFlat + ', ' : ''}${
+          defaultAddr.apartmentStreet || defaultAddr.areaLocality
+        }`,
+        city: defaultAddr.city || '',
+        state: defaultAddr.state || '',
+        postalCode: defaultAddr.pincode || '',
+      };
+    }
+
+    if (shippingAddressSnapshot) {
+      const cleanUserEmail =
+        user.email &&
+        !user.email.endsWith('@cartpilot.local') &&
+        !user.email.endsWith('@phone.cartpilot.com') &&
+        !user.email.endsWith('.local')
+          ? user.email
+          : undefined;
+      shippingAddressSnapshot.name =
+        shippingAddressSnapshot.name || defaultAddr?.fullName || user.name || undefined;
+      shippingAddressSnapshot.phone =
+        shippingAddressSnapshot.phone || defaultAddr?.phone || user.phone || undefined;
+      shippingAddressSnapshot.email = shippingAddressSnapshot.email || cleanUserEmail;
     }
 
     if (!shippingAddressSnapshot && (env.NODE_ENV === 'test' || process.env.NODE_ENV === 'test')) {
       shippingAddressSnapshot = {
+        name: user.name || 'Test Shopper',
+        phone: user.phone || '+919999999999',
         street: 'Flat 101, Test Street, Sector 62',
         city: 'Noida',
         state: 'Uttar Pradesh',
@@ -250,9 +272,12 @@ export class CheckoutService {
     }
     targetDeliveryDate.setHours(0, 0, 0, 0);
 
+    const resolvedMethod = (input?.paymentMethod || 'RAZORPAY').toUpperCase();
+
     // 6. Create Order with immutable snapshots and PENDING_PAYMENT status
     const order = new OrderModel({
       orderNumber,
+      invoiceNumber,
       userId: userObjectId,
       merchantId: primaryMerchantId,
       status: 'PENDING_PAYMENT',
@@ -269,6 +294,7 @@ export class CheckoutService {
       deliveryNote: input?.deliveryNote || input?.notes || cart.deliveryNote,
       approvalSnapshot,
       reservationId: reservation._id,
+      paymentMethod: resolvedMethod,
       targetDeliveryDate,
       deliverySlot,
       fulfilmentStatus: 'ROUTED',
@@ -290,6 +316,7 @@ export class CheckoutService {
       amountPaise: pricing.totalPaise,
       currency: 'INR',
       gateway: 'RAZORPAY',
+      method: resolvedMethod,
       gatewayOrderId: gatewayOrder.id,
       status: 'CREATED',
     });

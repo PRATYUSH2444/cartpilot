@@ -9,6 +9,7 @@ export interface IPayment extends Document {
   amountPaise: number;
   currency: 'INR';
   gateway: 'RAZORPAY';
+  method?: string;
   gatewayOrderId: string;
   gatewayPaymentId?: string;
   gatewaySignature?: string;
@@ -50,6 +51,10 @@ const PaymentSchema = new Schema<IPayment>(
       type: String,
       default: 'RAZORPAY',
       required: true,
+    },
+    method: {
+      type: String,
+      trim: true,
     },
     gatewayOrderId: {
       type: String,

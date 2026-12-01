@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   X,
   RefreshCw,
@@ -8,10 +8,12 @@ import {
   Store,
   Home,
   Check,
+  Receipt,
 } from 'lucide-react';
 import { OrderData } from '../../types';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
+import { InvoiceModal } from './InvoiceModal';
 
 interface LiveTrackingModalProps {
   order: OrderData | null;
@@ -26,7 +28,13 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
   onClose,
   onRefresh,
 }) => {
-  useScrollLock(Boolean(isOpen && order), { onEscape: onClose });
+  const [isInvoiceOpen, setIsInvoiceOpen] = useState(false);
+  useScrollLock(Boolean(isOpen && order), {
+    onEscape: () => {
+      if (isInvoiceOpen) setIsInvoiceOpen(false);
+      else onClose();
+    },
+  });
 
   if (!isOpen || !order) return null;
 
@@ -231,22 +239,38 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
           </div>
 
           {/* ── Items Summary Card ────────────────────────────────────────── */}
-          <div className="p-3.5 rounded-2xl bg-[--surface-2] border border-[--line] flex items-center justify-between">
+          <div className="p-3.5 rounded-2xl bg-[--surface-2] border border-[--line] flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold text-[--ink]">
-                {itemsCount} items · ₹{totalRupees}
+                {itemsCount} {itemsCount === 1 ? 'item' : 'items'} · ₹{totalRupees}
               </span>
             </div>
-            <button
-              onClick={onClose}
-              className="text-xs font-bold text-[--brand] hover:underline cursor-pointer"
-            >
-              Done
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setIsInvoiceOpen(true)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 text-xs font-bold hover:bg-emerald-600/20 transition-colors cursor-pointer"
+              >
+                <Receipt className="w-3.5 h-3.5" />
+                <span>View Bill</span>
+              </button>
+              <button
+                onClick={onClose}
+                className="text-xs font-bold text-[--brand] hover:underline cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
           </div>
         </div>
       </div>
     </div>
+    <InvoiceModal
+      isOpen={isInvoiceOpen}
+      onClose={() => setIsInvoiceOpen(false)}
+      order={resolvedOrder}
+      viewerRole="CUSTOMER"
+    />
     </ModalPortal>
   );
 };

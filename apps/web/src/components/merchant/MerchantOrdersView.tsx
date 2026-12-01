@@ -4,10 +4,12 @@ import {
   Download,
   Plus,
   Eye,
+  Receipt,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
 import { OrderData } from './types';
+import { InvoiceModal } from '../shopper/InvoiceModal';
 
 interface OrdersViewProps {
   orders: OrderData[];
@@ -37,6 +39,7 @@ export const MerchantOrdersView: React.FC<OrdersViewProps> = ({
   const [activeTab, setActiveTab] = useState<OrderTabFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedOrders, setSelectedOrders] = useState<Set<string>>(new Set());
+  const [invoiceOrders, setInvoiceOrders] = useState<OrderData[]>([]);
 
   // Directly bind to real database orders
   const fullOrderList = orders;
@@ -248,10 +251,43 @@ export const MerchantOrdersView: React.FC<OrdersViewProps> = ({
         {selectedOrders.size > 0 && (
           <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 font-medium">
             <span>{selectedOrders.size} selected</span>
-            <button className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50">
+            <button
+              type="button"
+              onClick={() => {
+                const chosen = filteredOrders.filter((o) => selectedOrders.has(o._id));
+                if (chosen.length > 0) setInvoiceOrders(chosen);
+              }}
+              className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+            >
               Print Invoices
             </button>
-            <button className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50">
+            <button
+              type="button"
+              onClick={() => {
+                const chosen = filteredOrders.filter((o) => selectedOrders.has(o._id));
+                if (chosen.length === 0) return;
+                const csvContent =
+                  'data:text/csv;charset=utf-8,' +
+                  ['Order ID,Customer,Amount,Status'].join(',') +
+                  '\n' +
+                  chosen
+                    .map(
+                      (o) =>
+                        `#${o.orderNumber || o._id},${(o.shippingAddressSnapshot as any)?.name || 'Hub Customer'},₹${(
+                          (o.pricingSnapshot?.totalPaise || 0) / 100
+                        ).toFixed(2)},${o.status}`
+                    )
+                    .join('\n');
+                const encodedUri = encodeURI(csvContent);
+                const link = document.createElement('a');
+                link.setAttribute('href', encodedUri);
+                link.setAttribute('download', `selected-orders-${Date.now()}.csv`);
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+              }}
+              className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+            >
               Export Selected
             </button>
           </div>
@@ -395,6 +431,14 @@ export const MerchantOrdersView: React.FC<OrdersViewProps> = ({
                             </button>
                           )}
                           <button
+                            type="button"
+                            onClick={() => setInvoiceOrders([o])}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                            title="View / Print Bill"
+                          >
+                            <Receipt className="w-4 h-4" />
+                          </button>
+                          <button
                             onClick={() => onSelectOrder(o._id)}
                             className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                             title="View order"
@@ -435,6 +479,14 @@ export const MerchantOrdersView: React.FC<OrdersViewProps> = ({
           </div>
         </div>
       </div>
+
+      <InvoiceModal
+        isOpen={invoiceOrders.length > 0}
+        onClose={() => setInvoiceOrders([])}
+        order={invoiceOrders[0] || null}
+        orders={invoiceOrders}
+        viewerRole="MERCHANT"
+      />
     </div>
   );
 };

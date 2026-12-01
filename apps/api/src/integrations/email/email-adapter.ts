@@ -3,12 +3,22 @@ import { env } from '../../config/env.config.js';
 
 export interface OrderEmailDetails {
   orderNumber: string;
+  invoiceNumber?: string;
   totalPaise: number;
   formattedTotal: string;
   itemsCount: number;
   deliveryStreet: string;
   deliveryCity: string;
   deliveryPincode: string;
+  paymentMode?: string;
+  transactionId?: string;
+  items?: Array<{
+    name: string;
+    quantity: number;
+    packageSize?: number;
+    packageUnit?: string;
+    subtotalRupees: string;
+  }>;
 }
 
 export interface SystemAlertDetails {
@@ -21,12 +31,55 @@ export interface SystemAlertDetails {
 
 export interface InvoiceEmailDetails {
   orderNumber: string;
+  invoiceNumber?: string;
   itemsCount: number;
   formattedTotal: string;
   deliveryStreet: string;
   deliveryCity: string;
   deliveryPincode: string;
   deliveredAt?: string;
+  paymentMode?: string;
+  transactionId?: string;
+}
+
+export interface TaxInvoiceEmailPayload {
+  invoiceNumber: string;
+  orderNumber: string;
+  placedAt: string | Date;
+  seller: {
+    storeName: string;
+    gstin: string;
+    fssaiNumber: string;
+    address: string;
+  };
+  customer: {
+    name: string;
+    address: string;
+    phone?: string;
+  };
+  items: Array<{
+    srNo: number;
+    name: string;
+    packageSize?: number;
+    packageUnit?: string;
+    quantity: number;
+    unitPrice: number;
+    subtotal: number;
+  }>;
+  pricing: {
+    subtotal: number;
+    deliveryFee: number;
+    platformFee?: number;
+    taxes: number;
+    discount: number;
+    total: number;
+    totalInWords?: string;
+  };
+  payment: {
+    mode: string;
+    transactionId: string;
+    status: string;
+  };
 }
 
 export interface PaymentFailureDetails {
@@ -77,6 +130,7 @@ export interface IEmailAdapter {
   sendWelcomeEmail(email: string, name: string): Promise<boolean>;
   sendOrderConfirmationEmail(email: string, details: OrderEmailDetails): Promise<boolean>;
   sendOrderDeliveredInvoiceEmail(email: string, details: InvoiceEmailDetails): Promise<boolean>;
+  sendTaxInvoiceEmail(email: string, invoice: TaxInvoiceEmailPayload): Promise<boolean>;
   sendPaymentFailureEmail(email: string, details: PaymentFailureDetails): Promise<boolean>;
   sendLowBalanceAlertEmail(email: string, balanceRupees: number): Promise<boolean>;
   sendRefundConfirmationEmail(email: string, orderNumber: string, refundRupees: number): Promise<boolean>;
@@ -445,10 +499,110 @@ export class ResendEmailAdapter implements IEmailAdapter {
           <a href="${ordersUrl}" style="background-color: #059669; color: white; padding: 10px 20px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 13px; display: inline-block;">View Order in CartPilot</a>
         </p>
         <hr style="border: 0; border-top: 1px solid #e5e7eb; margin: 24px 0 12px 0;" />
-        <p style="font-size: 11px; color: #9ca3af;">Official Delivery Confirmation & Invoice Receipt. Questions? support@cartpilot.app</p>
+        <p style="font-size: 11px; color: #9ca3af;">Official Delivery Confirmation &amp; Tax Invoice Summary (${details.invoiceNumber || `INV-${details.orderNumber.replace(/^CP-/, '')}`}). Questions? support@cartpilot.app</p>
       </div>
     `;
-    return this.dispatchEmail(email, `Delivered: Your CartPilot Order #${details.orderNumber} Receipt`, html);
+    return this.dispatchEmail(email, `Delivered: Your CartPilot Order #${details.orderNumber} Bill`, html);
+  }
+
+  async sendTaxInvoiceEmail(email: string, invoice: TaxInvoiceEmailPayload): Promise<boolean> {
+    const placedStr = new Date(invoice.placedAt).toLocaleString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    });
+    const rowsHtml = invoice.items
+      .map(
+        (it) => `
+          <tr>
+            <td style="padding: 8px 10px; border-bottom: 1px solid #f1f5f9; font-size: 12px; color: #64748b;">${it.srNo}</td>
+            <td style="padding: 8px 10px; border-bottom: 1px solid #f1f5f9; font-size: 13px; color: #0f172a; font-weight: 600;">
+              ${it.name}${it.packageSize && it.packageUnit ? ` <span style="color:#64748b;font-weight:400;font-size:11px;">(${it.packageSize} ${it.packageUnit})</span>` : ''}
+            </td>
+            <td style="padding: 8px 10px; border-bottom: 1px solid #f1f5f9; font-size: 12px; text-align: center; color: #0f172a;">${it.quantity}</td>
+            <td style="padding: 8px 10px; border-bottom: 1px solid #f1f5f9; font-size: 12px; text-align: right; font-family: monospace; color: #475569;">₹${it.unitPrice.toFixed(2)}</td>
+            <td style="padding: 8px 10px; border-bottom: 1px solid #f1f5f9; font-size: 12px; text-align: right; font-family: monospace; font-weight: 700; color: #0f172a;">₹${it.subtotal.toFixed(2)}</td>
+          </tr>`
+      )
+      .join('');
+
+    const html = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 640px; margin: 0 auto; padding: 28px; border: 1px solid #e2e8f0; border-radius: 14px; background-color: #ffffff; color: #0f172a;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e2e8f0; padding-bottom: 16px; margin-bottom: 18px;">
+          <div>
+            <h1 style="margin: 0; font-size: 20px; font-weight: 800; color: #047857;">${invoice.seller.storeName}</h1>
+            <p style="margin: 4px 0 0 0; font-size: 12px; color: #64748b;">${invoice.seller.address}</p>
+            <p style="margin: 4px 0 0 0; font-size: 11px; color: #475569; font-family: monospace;">
+              GSTIN: <strong>${invoice.seller.gstin}</strong> &bull; FSSAI: <strong>${invoice.seller.fssaiNumber}</strong>
+            </p>
+          </div>
+          <div style="text-align: right;">
+            <span style="display: inline-block; padding: 4px 10px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 11px; font-weight: 700; font-family: monospace;">TAX INVOICE</span>
+            <p style="margin: 6px 0 0 0; font-size: 11px; color: #047857; font-weight: 700;">100% Pure Veg</p>
+          </div>
+        </div>
+
+        <table style="width: 100%; border-collapse: collapse; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 18px;">
+          <tr>
+            <td style="padding: 10px 12px; font-size: 11px; color: #64748b;">Invoice No<br/><strong style="color:#0f172a;font-family:monospace;">${invoice.invoiceNumber}</strong></td>
+            <td style="padding: 10px 12px; font-size: 11px; color: #64748b;">Order ID<br/><strong style="color:#0f172a;font-family:monospace;">${invoice.orderNumber}</strong></td>
+            <td style="padding: 10px 12px; font-size: 11px; color: #64748b;">Date<br/><strong style="color:#0f172a;">${placedStr}</strong></td>
+            <td style="padding: 10px 12px; font-size: 11px; color: #64748b;">Payment<br/><strong style="color:#047857;">${invoice.payment.status}</strong></td>
+          </tr>
+        </table>
+
+        <div style="margin-bottom: 18px; font-size: 12px; color: #475569;">
+          <strong style="text-transform: uppercase; font-size: 10px; color: #94a3b8; letter-spacing: 0.5px;">Billed &amp; Delivered To</strong>
+          <div style="font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px;">${invoice.customer.name}</div>
+          <div>${invoice.customer.address}</div>
+          ${invoice.customer.phone ? `<div style="font-family: monospace; font-size: 11px; color: #64748b;">${invoice.customer.phone}</div>` : ''}
+        </div>
+
+        <table style="width: 100%; border-collapse: collapse; border: 1px solid #e2e8f0; margin-bottom: 18px;">
+          <thead>
+            <tr style="background: #f1f5f9; text-align: left; font-size: 10px; text-transform: uppercase; color: #475569; font-family: monospace;">
+              <th style="padding: 8px 10px;">#</th>
+              <th style="padding: 8px 10px;">Item</th>
+              <th style="padding: 8px 10px; text-align: center;">Qty</th>
+              <th style="padding: 8px 10px; text-align: right;">Rate</th>
+              <th style="padding: 8px 10px; text-align: right;">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+          </tbody>
+        </table>
+
+        <div style="border-top: 1px solid #e2e8f0; padding-top: 12px; font-size: 12px;">
+          <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+            <span style="color: #64748b;">Subtotal</span>
+            <span style="font-family: monospace;">₹${invoice.pricing.subtotal.toFixed(2)}</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+            <span style="color: #64748b;">Delivery Fee</span>
+            <span style="font-family: monospace;">${invoice.pricing.deliveryFee === 0 ? 'FREE' : `₹${invoice.pricing.deliveryFee.toFixed(2)}`}</span>
+          </div>
+          ${invoice.pricing.platformFee ? `<div style="display: flex; justify-content: space-between; margin-bottom: 4px;"><span style="color: #64748b;">Platform Fee</span><span style="font-family: monospace;">₹${invoice.pricing.platformFee.toFixed(2)}</span></div>` : ''}
+          ${invoice.pricing.taxes > 0 ? `<div style="display: flex; justify-content: space-between; margin-bottom: 4px;"><span style="color: #64748b;">GST Taxes</span><span style="font-family: monospace;">₹${invoice.pricing.taxes.toFixed(2)}</span></div>` : ''}
+          ${invoice.pricing.discount > 0 ? `<div style="display: flex; justify-content: space-between; margin-bottom: 4px; color: #047857;"><span>Discount</span><span style="font-family: monospace;">-₹${invoice.pricing.discount.toFixed(2)}</span></div>` : ''}
+          <div style="display: flex; justify-content: space-between; border-top: 1px solid #cbd5e1; margin-top: 8px; padding-top: 8px; font-size: 15px; font-weight: 800;">
+            <span>Total Paid</span>
+            <span style="font-family: monospace; color: #047857;">₹${invoice.pricing.total.toFixed(2)}</span>
+          </div>
+        </div>
+
+        <p style="margin-top: 14px; font-size: 11px; color: #64748b;">
+          Payment Mode: <strong>${invoice.payment.mode}</strong> &bull; Ref: <span style="font-family: monospace;">${invoice.payment.transactionId}</span>
+        </p>
+        ${invoice.pricing.totalInWords ? `<p style="font-size: 11px; color: #64748b; font-style: italic;">Amount in words: ${invoice.pricing.totalInWords}</p>` : ''}
+        <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 18px 0 10px 0;" />
+        <p style="font-size: 10px; color: #94a3b8; text-align: center; margin: 0;">Computer Generated Tax Invoice &bull; CartPilot Autonomous Commerce</p>
+      </div>
+    `;
+    return this.dispatchEmail(email, `Tax Invoice ${invoice.invoiceNumber} — Order #${invoice.orderNumber}`, html);
   }
 
   async sendPaymentFailureEmail(email: string, details: PaymentFailureDetails): Promise<boolean> {
@@ -635,6 +789,14 @@ export class ConsoleEmailAdapter implements IEmailAdapter {
     return true;
   }
 
+  async sendTaxInvoiceEmail(email: string, invoice: TaxInvoiceEmailPayload): Promise<boolean> {
+    logger.info(
+      { to: email, invoiceNumber: invoice.invoiceNumber, orderNumber: invoice.orderNumber, total: invoice.pricing.total },
+      '📧 [Console Email] Official Tax Invoice dispatch'
+    );
+    return true;
+  }
+
   async sendPaymentFailureEmail(email: string, details: PaymentFailureDetails): Promise<boolean> {
     logger.info({ to: email, details }, '📧 [Console Email] Payment failure alert dispatch');
     return true;
@@ -703,6 +865,7 @@ export const emailAdapter: IEmailAdapter = {
   sendWelcomeEmail: (email, name) => EmailService.getAdapter().sendWelcomeEmail(email, name),
   sendOrderConfirmationEmail: (email, details) => EmailService.getAdapter().sendOrderConfirmationEmail(email, details),
   sendOrderDeliveredInvoiceEmail: (email, details) => EmailService.getAdapter().sendOrderDeliveredInvoiceEmail(email, details),
+  sendTaxInvoiceEmail: (email, invoice) => EmailService.getAdapter().sendTaxInvoiceEmail(email, invoice),
   sendPaymentFailureEmail: (email, details) => EmailService.getAdapter().sendPaymentFailureEmail(email, details),
   sendLowBalanceAlertEmail: (email, balanceRupees) => EmailService.getAdapter().sendLowBalanceAlertEmail(email, balanceRupees),
   sendRefundConfirmationEmail: (email, orderNumber, refundRupees) => EmailService.getAdapter().sendRefundConfirmationEmail(email, orderNumber, refundRupees),

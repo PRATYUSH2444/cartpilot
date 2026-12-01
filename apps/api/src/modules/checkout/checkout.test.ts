@@ -222,6 +222,33 @@ describe('Phase 03 — Checkout & Order Orchestration Integration Tests', () => 
     expect(res.body.data.message).toContain('Tamper-evident verification passed');
   });
 
+  it('GET /api/v1/orders/:id/invoice & POST /invoice/email — should generate white-labeled tax invoice and dispatch email', async () => {
+    const invRes = await request(app)
+      .get(`/api/v1/orders/${createdOrderId}/invoice`)
+      .set('Authorization', `Bearer ${customerToken}`);
+
+    expect(invRes.status).toBe(200);
+    expect(invRes.body.success).toBe(true);
+    expect(invRes.body.data.documentType).toBe('TAX_INVOICE');
+    expect(invRes.body.data.invoiceNumber).toMatch(/^INV-/);
+    expect(invRes.body.data.seller.gstin).toBeDefined();
+    expect(invRes.body.data.seller.fssaiNumber).toBeDefined();
+    expect(invRes.body.data.items.length).toBeGreaterThan(0);
+    expect(invRes.body.data.pricing.total).toBeGreaterThan(0);
+    expect(invRes.body.data.pricing.totalInWords).toContain('Only');
+    expect(invRes.body.data.payment.transactionId).toBeDefined();
+
+    const emailRes = await request(app)
+      .post(`/api/v1/orders/${createdOrderId}/invoice/email`)
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({ email: 'buyer@cartpilot.test' });
+
+    expect(emailRes.status).toBe(200);
+    expect(emailRes.body.success).toBe(true);
+    expect(emailRes.body.data.invoiceNumber).toBe(invRes.body.data.invoiceNumber);
+    expect(emailRes.body.data.recipient).toBe('buyer@cartpilot.test');
+  });
+
   afterAll(async () => {
     await teardownTestDatabase();
   });

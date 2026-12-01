@@ -218,9 +218,16 @@ export class PaymentService {
       );
     }
 
+    const resolvedMethod = razorpayPaymentId.startsWith('wallet_')
+      ? 'WALLET'
+      : razorpayPaymentId.startsWith('cod_')
+        ? 'COD'
+        : payment.method || order.paymentMethod || 'RAZORPAY';
+
     // 2. Mark Payment as PAID
     payment.gatewayPaymentId = razorpayPaymentId;
     payment.gatewaySignature = razorpaySignature;
+    payment.method = resolvedMethod;
     payment.status = 'PAID';
     await payment.save();
 
@@ -264,6 +271,10 @@ export class PaymentService {
     // 3. Mark Order as PAID & auto-confirm to CONFIRMED
     order.status = 'CONFIRMED';
     order.paymentId = payment._id;
+    order.paymentMethod = resolvedMethod;
+    if (!order.invoiceNumber) {
+      order.invoiceNumber = `INV-${order.orderNumber.replace(/^CP-/, '')}`;
+    }
     await order.save();
 
     // 4. Consume reserved inventory permanently

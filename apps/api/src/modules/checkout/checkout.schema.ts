@@ -3,6 +3,9 @@ import { z } from 'zod';
 export const InitiateCheckoutSchema = z.object({
   shippingAddress: z
     .object({
+      name: z.string().max(120).optional(),
+      phone: z.string().max(30).optional(),
+      email: z.string().email().optional(),
       street: z.string().min(3, 'Street must be at least 3 characters'),
       city: z.string().min(2, 'City is required'),
       state: z.string().min(2, 'State is required'),

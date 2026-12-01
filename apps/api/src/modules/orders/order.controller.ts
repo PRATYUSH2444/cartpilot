@@ -53,6 +53,52 @@ export class OrderController {
     }
   }
 
+  public static async getOrderInvoice(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const userId = req.user!.userId;
+      const role = req.user!.role;
+      const merchantId = req.user!.merchantId;
+      const id = req.params.id as string;
+
+      const invoice = await OrderService.getOrderInvoice(id, userId, role, merchantId);
+
+      res.status(200).json({
+        success: true,
+        data: invoice,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  public static async emailOrderInvoice(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const userId = req.user!.userId;
+      const role = req.user!.role;
+      const merchantId = req.user!.merchantId;
+      const id = req.params.id as string;
+      const overrideEmail = typeof req.body?.email === 'string' ? req.body.email : undefined;
+
+      const result = await OrderService.emailOrderInvoice(id, userId, role, merchantId, overrideEmail);
+
+      res.status(200).json({
+        success: true,
+        message: `Tax Invoice ${result.invoiceNumber} dispatched to ${result.recipient}`,
+        data: result,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   public static async acceptOrder(
     req: AuthenticatedRequest,
     res: Response,
