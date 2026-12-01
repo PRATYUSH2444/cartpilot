@@ -35,6 +35,9 @@ const envSchema = z
     RESEND_API_KEY: z.string().optional(),
     RESEND_FROM_EMAIL: z.string().default('CartPilot <onboarding@resend.dev>'),
     BREVO_API_KEY: z.string().optional(),
+    BREVO_FROM_EMAIL: z.string().optional(),
+    EMAIL_WEBHOOK_URL: z.string().optional(),
+    EMAIL_WEBHOOK_SECRET: z.string().optional(),
     SUPPORT_TO_EMAIL: z.string().email().default('prakash.extra20@gmail.com'),
     SUPPORT_FROM_EMAIL: z.string().default('CartPilot Support <onboarding@resend.dev>'),
 

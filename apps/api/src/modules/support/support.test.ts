@@ -149,5 +149,69 @@ describe('SupportService & HttpsEmailService', () => {
         (env as any).RESEND_API_KEY = originalKey;
       }
     });
+
+    it('NEVER rewrites recipient to owner email on Resend 403 sandbox block and falls back to Brevo', async () => {
+      const { dispatchViaHttpsCarriers } = await import('../../integrations/email/email-adapter.js');
+      const originalResend = env.RESEND_API_KEY;
+      const originalBrevo = env.BREVO_API_KEY;
+      const originalFrom = env.RESEND_FROM_EMAIL;
+
+      try {
+        // Case 1: Only Resend sandbox configured -> fails honestly with sandboxBlocked, never rewrites `to`
+        (env as any).RESEND_API_KEY = 're_test_mock_key';
+        (env as any).BREVO_API_KEY = '';
+        (env as any).RESEND_FROM_EMAIL = 'CartPilot <onboarding@resend.dev>';
+
+        const mockResend403 = vi.fn().mockResolvedValue({
+          ok: false,
+          status: 403,
+          text: async () =>
+            'You can only send testing emails to your own email address (prakash.pratyush20@gmail.com).',
+        });
+        global.fetch = mockResend403;
+
+        const sandboxRes = await dispatchViaHttpsCarriers({
+          to: 'prakash.pratyushx24@gmail.com',
+          subject: 'Tax Invoice Test',
+          html: '<p>Invoice</p>',
+        });
+
+        expect(sandboxRes.success).toBe(false);
+        expect(sandboxRes.recipient).toBe('prakash.pratyushx24@gmail.com');
+        expect(sandboxRes.sandboxBlocked).toBe(true);
+        // Ensure Resend was only called ONCE and strictly with customer email, NEVER rewritten
+        expect(mockResend403).toHaveBeenCalledTimes(1);
+        expect(mockResend403.mock.calls[0][1].body).toContain('"to":["prakash.pratyushx24@gmail.com"]');
+        expect(mockResend403.mock.calls[0][1].body).not.toContain('prakash.pratyush20@gmail.com');
+
+        // Case 2: Brevo configured alongside Resend sandbox -> routes directly to Brevo for external recipients
+        (env as any).BREVO_API_KEY = 'xkeysib_test_mock';
+        const mockBrevoOk = vi.fn().mockResolvedValue({
+          ok: true,
+          json: async () => ({ messageId: 'brevo_msg_007' }),
+        });
+        global.fetch = mockBrevoOk;
+
+        const brevoRes = await dispatchViaHttpsCarriers({
+          to: 'prakash.pratyushx24@gmail.com',
+          subject: 'Tax Invoice Test',
+          html: '<p>Invoice</p>',
+        });
+
+        expect(brevoRes.success).toBe(true);
+        expect(brevoRes.provider).toBe('brevo');
+        expect(brevoRes.recipient).toBe('prakash.pratyushx24@gmail.com');
+        expect(mockBrevoOk).toHaveBeenCalledWith(
+          'https://api.brevo.com/v3/smtp/email',
+          expect.objectContaining({
+            body: expect.stringContaining('"email":"prakash.pratyushx24@gmail.com"'),
+          })
+        );
+      } finally {
+        (env as any).RESEND_API_KEY = originalResend;
+        (env as any).BREVO_API_KEY = originalBrevo;
+        (env as any).RESEND_FROM_EMAIL = originalFrom;
+      }
+    });
   });
 });

@@ -62,24 +62,32 @@ export async function testSmsIntegration(req: Request, res: Response, next: Next
 
 export async function testEmailIntegration(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const { to } = req.body;
-    const recipient = to || 'prakash.extra20@gmail.com';
-    const { httpsEmailService } = await import('../support/https-email.service.js');
-    const result = await httpsEmailService.sendSupportNotification({
-      ticketId: 'TEST-' + Date.now().toString(36).toUpperCase(),
-      name: 'Integration Diagnostics',
-      email: recipient,
-      topic: 'General Question',
-      message: 'This is a test notification from the CartPilot email integration diagnostics system.',
-      createdAt: new Date(),
+    const { to } = req.body || {};
+    const { env } = await import('../../config/env.config.js');
+    const recipient = (typeof to === 'string' && to.trim()) || env.SUPPORT_TO_EMAIL || 'prakash.extra20@gmail.com';
+    const { dispatchViaHttpsCarriers } = await import('../../integrations/email/email-adapter.js');
+    const result = await dispatchViaHttpsCarriers({
+      to: recipient,
+      subject: `[CartPilot Diagnostics] Live Email Test (${new Date().toLocaleTimeString('en-IN')})`,
+      senderName: 'CartPilot Support Desk',
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background: #ffffff;">
+          <h2 style="color: #059669; margin: 0 0 12px 0;">CartPilot Live Email Verified</h2>
+          <p style="font-size: 14px; color: #334155; line-height: 1.5;">
+            This diagnostic message confirms that real-time email delivery to <strong>${recipient}</strong> is working directly without sandbox forwarding.
+          </p>
+          <p style="font-size: 11px; color: #64748b; margin-top: 16px;">Timestamp: ${new Date().toISOString()}</p>
+        </div>
+      `,
     });
 
-    res.status(result.success ? 200 : 400).json({
+    res.status(result.success ? 200 : 422).json({
       success: result.success,
       data: {
         provider: result.provider,
         messageId: result.messageId,
-        recipient,
+        recipient: result.recipient,
+        sandboxBlocked: result.sandboxBlocked,
         error: result.error,
       },
     });
@@ -90,31 +98,68 @@ export async function testEmailIntegration(req: Request, res: Response, next: Ne
 
 export async function updateConfig(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const { provider, apiKey } = req.body;
-    if (!provider || !apiKey) {
+    const { provider, apiKey, fromEmail, supportToEmail, webhookUrl, webhookSecret } = req.body || {};
+    if (!provider) {
       res.status(400).json({
         success: false,
-        error: 'Both provider and apiKey are required in the request body',
+        error: 'provider is required in the request body',
       });
       return;
     }
 
-    if (provider !== 'gemini' && provider !== 'openai') {
-      res.status(400).json({
-        success: false,
-        error: 'Provider must be either "gemini" or "openai"',
+    if (provider === 'gemini' || provider === 'openai') {
+      if (!apiKey) {
+        res.status(400).json({
+          success: false,
+          error: 'Both provider and apiKey are required in the request body',
+        });
+        return;
+      }
+
+      SystemService.setRuntimeKey(provider, apiKey);
+
+      res.status(200).json({
+        success: true,
+        data: {
+          message: `Successfully updated runtime key for provider: ${provider}`,
+          provider,
+        },
       });
       return;
     }
 
-    SystemService.setRuntimeKey(provider, apiKey);
+    if (provider === 'brevo' || provider === 'resend' || provider === 'webhook' || provider === 'support') {
+      if (provider === 'brevo' && !apiKey && !fromEmail && !supportToEmail) {
+        res.status(400).json({ success: false, error: 'Brevo API key or sender email is required' });
+        return;
+      }
+      if (provider === 'webhook' && !webhookUrl && !supportToEmail) {
+        res.status(400).json({ success: false, error: 'Webhook URL is required' });
+        return;
+      }
 
-    res.status(200).json({
-      success: true,
-      data: {
-        message: `Successfully updated runtime key for provider: ${provider}`,
+      const result = await SystemService.setEmailConfig({
         provider,
-      },
+        apiKey,
+        fromEmail,
+        supportToEmail,
+        webhookUrl,
+        webhookSecret,
+      });
+
+      res.status(200).json({
+        success: true,
+        data: {
+          message: result.message,
+          provider,
+        },
+      });
+      return;
+    }
+
+    res.status(400).json({
+      success: false,
+      error: 'Provider must be "gemini", "openai", "brevo", "resend", "webhook", or "support"',
     });
   } catch (error) {
     next(error);

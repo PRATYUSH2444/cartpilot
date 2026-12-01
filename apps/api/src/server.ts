@@ -55,6 +55,10 @@ async function bootstrap(): Promise<void> {
     // Addendum 4: Execute startup check & migration for legacy mandates
     const { MandateService } = await import('./modules/mandates/mandate.service.js');
     await MandateService.migrateLegacyMandates();
+
+    // Load persisted Admin runtime integration keys (Email carriers, LLM keys)
+    const { SystemService } = await import('./modules/system/system.service.js');
+    await SystemService.loadPersistedConfig();
   } catch (error) {
     logger.warn(
       { error },

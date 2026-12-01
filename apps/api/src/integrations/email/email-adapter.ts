@@ -112,6 +112,284 @@ export interface MerchantAlertDetails {
   city: string;
 }
 
+export interface CarrierDispatchResult {
+  success: boolean;
+  provider: 'brevo' | 'resend' | 'webhook' | 'unconfigured' | 'failed';
+  messageId?: string;
+  recipient: string;
+  error?: string;
+  sandboxBlocked?: boolean;
+}
+
+export interface HttpsDispatchParams {
+  to: string;
+  subject: string;
+  html: string;
+  replyTo?: string;
+  senderName?: string;
+  fromEmailOverride?: string;
+  resendApiKeyOverride?: string;
+}
+
+const cleanEnvStr = (val?: string): string =>
+  val ? val.trim().replace(/^['"]|['"]$/g, '').trim() : '';
+
+const extractEmailAddress = (raw?: string): string => {
+  const cleaned = cleanEnvStr(raw);
+  const match = cleaned.match(/<([^>]+)>/);
+  return match && match[1] ? match[1].trim() : cleaned;
+};
+
+const extractSenderName = (raw?: string, fallback = 'CartPilot'): string => {
+  const cleaned = cleanEnvStr(raw);
+  const match = cleaned.match(/^([^<]+)</);
+  return match && match[1] ? match[1].trim() : fallback;
+};
+
+const isRealKey = (val?: string, placeholder?: string): boolean => {
+  const cleaned = cleanEnvStr(val);
+  return Boolean(cleaned && cleaned.length > 0 && cleaned !== placeholder);
+};
+
+export const hasVerifiedCustomDomain = (fromEmail?: string): boolean => {
+  const addr = extractEmailAddress(fromEmail).toLowerCase();
+  if (!addr || !addr.includes('@')) return false;
+  return !addr.endsWith('@resend.dev');
+};
+
+/**
+ * Dispatches an email strictly to `params.to` via HTTPS (Port 443) carriers.
+ * NEVER rewrites `to` to a fallback owner email. Tries Brevo / Webhook / Resend cleanly.
+ */
+export async function dispatchViaHttpsCarriers(
+  params: HttpsDispatchParams
+): Promise<CarrierDispatchResult> {
+  const recipient = cleanEnvStr(params.to);
+  if (!recipient || !recipient.includes('@')) {
+    return {
+      success: false,
+      provider: 'failed',
+      recipient,
+      error: 'Valid recipient email address is required.',
+    };
+  }
+
+  const resendKey = cleanEnvStr(params.resendApiKeyOverride) || cleanEnvStr(env.RESEND_API_KEY);
+  const brevoKey = cleanEnvStr(env.BREVO_API_KEY);
+  const webhookUrl = cleanEnvStr(env.EMAIL_WEBHOOK_URL);
+  const webhookSecret = cleanEnvStr(env.EMAIL_WEBHOOK_SECRET);
+
+  const hasResend = isRealKey(resendKey, 'your_resend_api_key_here');
+  const hasBrevo = isRealKey(brevoKey, 'your_brevo_api_key_here');
+  const hasWebhook = Boolean(webhookUrl && /^https?:\/\//i.test(webhookUrl));
+
+  if (!hasResend && !hasBrevo && !hasWebhook) {
+    logger.info({ to: recipient, subject: params.subject }, '📧 [Email Adapter - Unconfigured] No email carrier configured');
+    return {
+      success: false,
+      provider: 'unconfigured',
+      recipient,
+      error: 'No live email provider configured (set BREVO_API_KEY, RESEND_API_KEY with verified domain, or EMAIL_WEBHOOK_URL).',
+    };
+  }
+
+  const resendFrom =
+    cleanEnvStr(params.fromEmailOverride) ||
+    cleanEnvStr(env.RESEND_FROM_EMAIL) ||
+    'CartPilot <onboarding@resend.dev>';
+
+  const senderName = params.senderName || extractSenderName(resendFrom, 'CartPilot');
+  const customResendDomain = hasResend && hasVerifiedCustomDomain(resendFrom);
+
+  // Carrier order:
+  // - If Resend has a verified custom domain (not @resend.dev), prefer Resend -> Brevo -> Webhook
+  // - Otherwise (Resend sandbox onboarding@resend.dev), prefer Brevo -> Webhook -> Resend
+  const carriers: Array<'brevo' | 'webhook' | 'resend'> = customResendDomain
+    ? (['resend', 'brevo', 'webhook'] as const).filter((c) =>
+        c === 'resend' ? hasResend : c === 'brevo' ? hasBrevo : hasWebhook
+      )
+    : (['brevo', 'webhook', 'resend'] as const).filter((c) =>
+        c === 'brevo' ? hasBrevo : c === 'webhook' ? hasWebhook : hasResend
+      );
+
+  const errors: string[] = [];
+  let lastProvider: CarrierDispatchResult['provider'] = 'failed';
+  let sandboxBlocked = false;
+
+  for (const carrier of carriers) {
+    if (carrier === 'brevo') {
+      try {
+        const brevoSenderAddr =
+          extractEmailAddress(env.BREVO_FROM_EMAIL) ||
+          (hasVerifiedCustomDomain(resendFrom) ? extractEmailAddress(resendFrom) : '') ||
+          extractEmailAddress(env.SUPPORT_TO_EMAIL) ||
+          'support@cartpilot.app';
+
+        const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'api-key': brevoKey,
+          },
+          body: JSON.stringify({
+            sender: { name: senderName, email: brevoSenderAddr },
+            to: [{ email: recipient }],
+            ...(params.replyTo ? { replyTo: { email: params.replyTo } } : {}),
+            subject: params.subject,
+            htmlContent: params.html,
+          }),
+        });
+
+        if (res.ok) {
+          const data = (await res.json().catch(() => ({}))) as any;
+          logger.info({ messageId: data?.messageId, to: recipient, subject: params.subject }, '✅ Brevo HTTPS email dispatched strictly to recipient');
+          return {
+            success: true,
+            provider: 'brevo',
+            messageId: data?.messageId,
+            recipient,
+          };
+        }
+
+        const errText = await res.text();
+        lastProvider = 'brevo';
+        errors.push(`Brevo (${res.status}): ${errText}`);
+        logger.warn({ status: res.status, errText, to: recipient }, 'Brevo email dispatch failed');
+      } catch (err: any) {
+        lastProvider = 'brevo';
+        errors.push(`Brevo network error: ${err?.message || 'Unknown error'}`);
+        logger.warn({ err: err?.message, to: recipient }, 'Error connecting to Brevo API');
+      }
+    }
+
+    if (carrier === 'webhook') {
+      try {
+        const res = await fetch(webhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            to: recipient,
+            subject: params.subject,
+            html: params.html,
+            replyTo: params.replyTo,
+            senderName,
+            ...(webhookSecret ? { secret: webhookSecret } : {}),
+          }),
+        });
+
+        const rawText = await res.text();
+        let parsed: any = null;
+        try {
+          parsed = JSON.parse(rawText);
+        } catch {}
+
+        if (res.ok && (!parsed || parsed.success !== false)) {
+          logger.info({ to: recipient, subject: params.subject }, '✅ HTTPS Mail Relay webhook dispatched strictly to recipient');
+          return {
+            success: true,
+            provider: 'webhook',
+            messageId: parsed?.messageId || `relay_${Date.now()}`,
+            recipient,
+          };
+        }
+
+        lastProvider = 'webhook';
+        errors.push(`Mail Relay (${res.status}): ${parsed?.error || rawText || 'Failed'}`);
+        logger.warn({ status: res.status, rawText, to: recipient }, 'Mail Relay webhook failed');
+      } catch (err: any) {
+        lastProvider = 'webhook';
+        errors.push(`Mail Relay network error: ${err?.message || 'Unknown error'}`);
+        logger.warn({ err: err?.message, to: recipient }, 'Error calling Mail Relay webhook');
+      }
+    }
+
+    if (carrier === 'resend') {
+      try {
+        let activeFrom = resendFrom;
+        let res = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${resendKey}`,
+          },
+          body: JSON.stringify({
+            from: activeFrom,
+            to: [recipient],
+            ...(params.replyTo ? { reply_to: params.replyTo } : {}),
+            subject: params.subject,
+            html: params.html,
+          }),
+        });
+
+        if (!res.ok) {
+          let errorText = await res.text();
+          // Only retry sender switch if domain is unverified; NEVER rewrite `to` recipient
+          if (!activeFrom.includes('@resend.dev') && (errorText.includes('domain') || errorText.includes('verify') || res.status === 403)) {
+            activeFrom = `${senderName} <onboarding@resend.dev>`;
+            res = await fetch('https://api.resend.com/emails', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${resendKey}`,
+              },
+              body: JSON.stringify({
+                from: activeFrom,
+                to: [recipient],
+                ...(params.replyTo ? { reply_to: params.replyTo } : {}),
+                subject: params.subject,
+                html: params.html,
+              }),
+            });
+            if (!res.ok) {
+              errorText = await res.text();
+            }
+          }
+
+          if (!res.ok) {
+            lastProvider = 'resend';
+            const isSandboxRestriction =
+              res.status === 403 &&
+              (errorText.includes('your own email address') || errorText.includes('verify a domain'));
+
+            if (isSandboxRestriction) {
+              sandboxBlocked = true;
+              errors.push(
+                `Resend sandbox (onboarding@resend.dev) cannot deliver to "${recipient}". Configure Brevo (free Gmail sender verification) or Gmail Relay in Admin Integrations, or verify a custom domain at resend.com/domains.`
+              );
+            } else {
+              errors.push(`Resend (${res.status}): ${errorText}`);
+            }
+
+            logger.warn({ status: res.status, errorText, to: recipient }, 'Resend API rejected strict recipient delivery');
+            continue;
+          }
+        }
+
+        const data = (await res.json()) as any;
+        logger.info({ id: data?.id, to: recipient, subject: params.subject }, '✅ Resend API email dispatched strictly to recipient');
+        return {
+          success: true,
+          provider: 'resend',
+          messageId: data?.id,
+          recipient,
+        };
+      } catch (err: any) {
+        lastProvider = 'resend';
+        errors.push(`Resend network error: ${err?.message || 'Unknown error'}`);
+        logger.error({ err: err?.message, to: recipient }, 'Error connecting to Resend API');
+      }
+    }
+  }
+
+  return {
+    success: false,
+    provider: lastProvider,
+    recipient,
+    sandboxBlocked,
+    error: errors.join(' | ') || 'Email delivery failed',
+  };
+}
+
 export interface IEmailAdapter {
   sendPasswordResetEmail(email: string, resetToken: string): Promise<boolean>;
   sendStaffInvitationEmail(
@@ -131,6 +409,7 @@ export interface IEmailAdapter {
   sendOrderConfirmationEmail(email: string, details: OrderEmailDetails): Promise<boolean>;
   sendOrderDeliveredInvoiceEmail(email: string, details: InvoiceEmailDetails): Promise<boolean>;
   sendTaxInvoiceEmail(email: string, invoice: TaxInvoiceEmailPayload): Promise<boolean>;
+  sendTaxInvoiceEmailWithDetails(email: string, invoice: TaxInvoiceEmailPayload): Promise<CarrierDispatchResult>;
   sendPaymentFailureEmail(email: string, details: PaymentFailureDetails): Promise<boolean>;
   sendLowBalanceAlertEmail(email: string, balanceRupees: number): Promise<boolean>;
   sendRefundConfirmationEmail(email: string, orderNumber: string, refundRupees: number): Promise<boolean>;
@@ -150,87 +429,19 @@ export class ResendEmailAdapter implements IEmailAdapter {
     this.fromEmail = fromEmail || env.RESEND_FROM_EMAIL || 'CartPilot <onboarding@resend.dev>';
   }
 
+  private async dispatchEmailWithDetails(to: string, subject: string, html: string): Promise<CarrierDispatchResult> {
+    return dispatchViaHttpsCarriers({
+      to,
+      subject,
+      html,
+      fromEmailOverride: this.fromEmail,
+      resendApiKeyOverride: this.apiKey,
+    });
+  }
+
   private async dispatchEmail(to: string, subject: string, html: string): Promise<boolean> {
-    if (!this.apiKey || this.apiKey.trim().length === 0 || this.apiKey === 'your_resend_api_key_here') {
-      logger.info({ to, subject }, '📧 [Email Adapter - Unconfigured] Real email dispatch skipped (No RESEND_API_KEY)');
-      return false;
-    }
-
-    try {
-      const from = this.fromEmail;
-      let res = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${this.apiKey}`,
-        },
-        body: JSON.stringify({
-          from,
-          to: [to],
-          subject,
-          html,
-        }),
-      });
-
-      if (!res.ok) {
-        let errorText = await res.text();
-        // If sender domain is unverified in Resend, automatically fallback to onboarding@resend.dev
-        if (!from.includes('@resend.dev') && (errorText.includes('domain') || errorText.includes('verify') || res.status === 403)) {
-          logger.warn({ from, errorText }, 'Resend sender domain unverified; retrying with onboarding@resend.dev');
-          res = await fetch('https://api.resend.com/emails', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${this.apiKey}`,
-            },
-            body: JSON.stringify({
-              from: 'CartPilot <onboarding@resend.dev>',
-              to: [to],
-              subject,
-              html,
-            }),
-          });
-          if (!res.ok) {
-            errorText = await res.text();
-          }
-        }
-
-        // If Resend test domain restricts delivery to the account owner's email, automatically forward to that owner email
-        if (!res.ok && res.status === 403 && errorText.includes('your own email address')) {
-          const ownEmailMatch = errorText.match(/your own email address \(([^)]+)\)/i);
-          if (ownEmailMatch && ownEmailMatch[1]) {
-            const fallbackOwnerEmail = ownEmailMatch[1].trim();
-            logger.info({ to, fallbackOwnerEmail }, 'Retrying Resend dispatch to verified account owner email');
-            res = await fetch('https://api.resend.com/emails', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${this.apiKey}`,
-              },
-              body: JSON.stringify({
-                from: 'CartPilot <onboarding@resend.dev>',
-                to: [fallbackOwnerEmail],
-                subject: `[FORWARDED TO OWNER] ${subject}`,
-                html,
-              }),
-            });
-          }
-        }
-
-        if (!res.ok) {
-          const finalError = await res.text();
-          logger.error({ status: res.status, finalError, to, subject }, 'Resend API email dispatch failed');
-          return false;
-        }
-      }
-
-      const data = await res.json();
-      logger.info({ id: (data as any)?.id, to, subject }, '✅ Resend API email dispatched successfully');
-      return true;
-    } catch (err) {
-      logger.error({ err, to, subject }, 'Error connecting to Resend API');
-      return false;
-    }
+    const result = await this.dispatchEmailWithDetails(to, subject, html);
+    return result.success;
   }
 
   async sendPasswordResetEmail(email: string, resetToken: string): Promise<boolean> {
@@ -505,7 +716,17 @@ export class ResendEmailAdapter implements IEmailAdapter {
     return this.dispatchEmail(email, `Delivered: Your CartPilot Order #${details.orderNumber} Bill`, html);
   }
 
+  async sendTaxInvoiceEmailWithDetails(email: string, invoice: TaxInvoiceEmailPayload): Promise<CarrierDispatchResult> {
+    const html = this.buildTaxInvoiceHtml(invoice);
+    return this.dispatchEmailWithDetails(email, `Tax Invoice ${invoice.invoiceNumber} — Order #${invoice.orderNumber}`, html);
+  }
+
   async sendTaxInvoiceEmail(email: string, invoice: TaxInvoiceEmailPayload): Promise<boolean> {
+    const result = await this.sendTaxInvoiceEmailWithDetails(email, invoice);
+    return result.success;
+  }
+
+  private buildTaxInvoiceHtml(invoice: TaxInvoiceEmailPayload): string {
     const placedStr = new Date(invoice.placedAt).toLocaleString('en-IN', {
       day: '2-digit',
       month: 'short',
@@ -529,7 +750,7 @@ export class ResendEmailAdapter implements IEmailAdapter {
       )
       .join('');
 
-    const html = `
+    return `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 640px; margin: 0 auto; padding: 28px; border: 1px solid #e2e8f0; border-radius: 14px; background-color: #ffffff; color: #0f172a;">
         <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e2e8f0; padding-bottom: 16px; margin-bottom: 18px;">
           <div>
@@ -602,7 +823,6 @@ export class ResendEmailAdapter implements IEmailAdapter {
         <p style="font-size: 10px; color: #94a3b8; text-align: center; margin: 0;">Computer Generated Tax Invoice &bull; CartPilot Autonomous Commerce</p>
       </div>
     `;
-    return this.dispatchEmail(email, `Tax Invoice ${invoice.invoiceNumber} — Order #${invoice.orderNumber}`, html);
   }
 
   async sendPaymentFailureEmail(email: string, details: PaymentFailureDetails): Promise<boolean> {
@@ -789,12 +1009,17 @@ export class ConsoleEmailAdapter implements IEmailAdapter {
     return true;
   }
 
-  async sendTaxInvoiceEmail(email: string, invoice: TaxInvoiceEmailPayload): Promise<boolean> {
+  async sendTaxInvoiceEmailWithDetails(email: string, invoice: TaxInvoiceEmailPayload): Promise<CarrierDispatchResult> {
     logger.info(
       { to: email, invoiceNumber: invoice.invoiceNumber, orderNumber: invoice.orderNumber, total: invoice.pricing.total },
       '📧 [Console Email] Official Tax Invoice dispatch'
     );
-    return true;
+    return { success: true, provider: 'unconfigured', recipient: email, messageId: `console_${Date.now()}` };
+  }
+
+  async sendTaxInvoiceEmail(email: string, invoice: TaxInvoiceEmailPayload): Promise<boolean> {
+    const res = await this.sendTaxInvoiceEmailWithDetails(email, invoice);
+    return res.success;
   }
 
   async sendPaymentFailureEmail(email: string, details: PaymentFailureDetails): Promise<boolean> {
@@ -839,11 +1064,15 @@ export class EmailService {
 
   public static getAdapter(): IEmailAdapter {
     if (!this.instance) {
-      if (env.RESEND_API_KEY && env.RESEND_API_KEY !== 'your_resend_api_key_here') {
-        logger.info('Initializing Real Resend Email Service');
+      const hasResend = isRealKey(env.RESEND_API_KEY, 'your_resend_api_key_here');
+      const hasBrevo = isRealKey(env.BREVO_API_KEY, 'your_brevo_api_key_here');
+      const hasWebhook = Boolean(cleanEnvStr(env.EMAIL_WEBHOOK_URL) && /^https?:\/\//i.test(cleanEnvStr(env.EMAIL_WEBHOOK_URL)));
+
+      if (hasResend || hasBrevo || hasWebhook) {
+        logger.info({ hasResend, hasBrevo, hasWebhook }, 'Initializing Real Multi-Carrier HTTPS Email Service');
         this.instance = new ResendEmailAdapter(env.RESEND_API_KEY, env.RESEND_FROM_EMAIL);
       } else {
-        logger.info('Initializing Console Email Service (RESEND_API_KEY unconfigured)');
+        logger.info('Initializing Console Email Service (No live email carrier key configured)');
         this.instance = new ConsoleEmailAdapter();
       }
     }
@@ -852,6 +1081,10 @@ export class EmailService {
 
   public static setAdapter(adapter: IEmailAdapter): void {
     this.instance = adapter;
+  }
+
+  public static resetAdapter(): void {
+    this.instance = null;
   }
 }
 
@@ -866,6 +1099,7 @@ export const emailAdapter: IEmailAdapter = {
   sendOrderConfirmationEmail: (email, details) => EmailService.getAdapter().sendOrderConfirmationEmail(email, details),
   sendOrderDeliveredInvoiceEmail: (email, details) => EmailService.getAdapter().sendOrderDeliveredInvoiceEmail(email, details),
   sendTaxInvoiceEmail: (email, invoice) => EmailService.getAdapter().sendTaxInvoiceEmail(email, invoice),
+  sendTaxInvoiceEmailWithDetails: (email, invoice) => EmailService.getAdapter().sendTaxInvoiceEmailWithDetails(email, invoice),
   sendPaymentFailureEmail: (email, details) => EmailService.getAdapter().sendPaymentFailureEmail(email, details),
   sendLowBalanceAlertEmail: (email, balanceRupees) => EmailService.getAdapter().sendLowBalanceAlertEmail(email, balanceRupees),
   sendRefundConfirmationEmail: (email, orderNumber, refundRupees) => EmailService.getAdapter().sendRefundConfirmationEmail(email, orderNumber, refundRupees),

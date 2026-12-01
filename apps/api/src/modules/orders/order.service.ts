@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { OrderModel, IOrder, OrderStatus } from './order.model.js';
-import { NotFoundError, ForbiddenError, BadRequestError } from '../../common/errors/app-error.js';
+import { AppError, NotFoundError, ForbiddenError, BadRequestError } from '../../common/errors/app-error.js';
 import { logger } from '../../common/logging/logger.js';
 import crypto from 'crypto';
 import { MerchantLotModel } from './merchant-lot.model.js';
@@ -503,9 +503,22 @@ export class OrderService {
       );
     }
 
-    const sent = await emailAdapter.sendTaxInvoiceEmail(recipient, invoice);
+    const deliveryResult = await emailAdapter.sendTaxInvoiceEmailWithDetails(recipient, invoice);
+    if (!deliveryResult.success) {
+      throw new AppError(
+        'EMAIL_DELIVERY_FAILED',
+        deliveryResult.error || `Failed to deliver invoice email to ${recipient}`,
+        422,
+        {
+          recipient,
+          provider: deliveryResult.provider,
+          sandboxBlocked: deliveryResult.sandboxBlocked,
+        }
+      );
+    }
+
     return {
-      sent,
+      sent: true,
       recipient,
       invoiceNumber: invoice.invoiceNumber,
     };

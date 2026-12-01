@@ -667,6 +667,16 @@ export const AdminSupportTicketsView: React.FC<AdminSupportTicketsViewProps> = (
                   </div>
                 </div>
 
+                {selectedTicket.emailError && (
+                  <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="font-bold">Carrier Delivery Diagnostic ({selectedTicket.emailProvider || 'email'}):</div>
+                      <div className="text-[11px] mt-0.5 leading-relaxed">{selectedTicket.emailError}</div>
+                    </div>
+                  </div>
+                )}
+
                 {/* CRUD Controls */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
@@ -729,7 +739,7 @@ export const AdminSupportTicketsView: React.FC<AdminSupportTicketsViewProps> = (
                       onChange={(e) => setSendReplyEmail(e.target.checked)}
                       className="accent-emerald-600 rounded"
                     />
-                    <span>Dispatch this reply to <strong>{selectedTicket.email}</strong> via Resend Email</span>
+                    <span>Dispatch this reply to <strong>{selectedTicket.email}</strong> via Email</span>
                   </label>
                 </div>
 

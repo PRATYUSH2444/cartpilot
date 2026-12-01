@@ -1,6 +1,8 @@
-import mongoose from 'mongoose';
+import mongoose, { Schema, Model } from 'mongoose';
 import { env } from '../../config/env.config.js';
 import { LLMFactory } from '../../integrations/llm/llm-factory.js';
+import { EmailService, hasVerifiedCustomDomain } from '../../integrations/email/email-adapter.js';
+import { logger } from '../../common/logging/logger.js';
 
 export interface IntegrationStatus {
   service: string;
@@ -10,9 +12,80 @@ export interface IntegrationStatus {
   details: string;
   isLive: boolean;
   isConfigured: boolean;
+  maskedKey?: string;
 }
 
+interface ISystemSetting {
+  key: string;
+  brevoApiKey?: string;
+  brevoFromEmail?: string;
+  resendApiKey?: string;
+  resendFromEmail?: string;
+  supportToEmail?: string;
+  emailWebhookUrl?: string;
+  emailWebhookSecret?: string;
+  geminiApiKey?: string;
+  openaiApiKey?: string;
+  aiProvider?: 'gemini' | 'openai';
+  updatedAt: Date;
+}
+
+const SystemSettingSchema = new Schema<ISystemSetting>(
+  {
+    key: { type: String, required: true, unique: true },
+    brevoApiKey: { type: String },
+    brevoFromEmail: { type: String },
+    resendApiKey: { type: String },
+    resendFromEmail: { type: String },
+    supportToEmail: { type: String },
+    emailWebhookUrl: { type: String },
+    emailWebhookSecret: { type: String },
+    geminiApiKey: { type: String },
+    openaiApiKey: { type: String },
+    aiProvider: { type: String, enum: ['gemini', 'openai'] },
+  },
+  { timestamps: true, versionKey: false }
+);
+
+const SystemSettingModel: Model<ISystemSetting> =
+  mongoose.models.SystemSetting || mongoose.model<ISystemSetting>('SystemSetting', SystemSettingSchema);
+
+const maskSecret = (val?: string): string | undefined => {
+  if (!val || val.trim().length < 8) return undefined;
+  const trimmed = val.trim();
+  return `${trimmed.slice(0, 6)}••••${trimmed.slice(-4)}`;
+};
+
 export class SystemService {
+  /**
+   * Loads persisted runtime integration keys/settings from MongoDB on server startup.
+   */
+  public static async loadPersistedConfig(): Promise<void> {
+    if (mongoose.connection.readyState !== 1) return;
+    try {
+      const doc = await SystemSettingModel.findOne({ key: 'runtime_integrations' }).lean();
+      if (!doc) return;
+
+      if (doc.brevoApiKey) (env as any).BREVO_API_KEY = doc.brevoApiKey;
+      if (doc.brevoFromEmail) (env as any).BREVO_FROM_EMAIL = doc.brevoFromEmail;
+      if (doc.resendApiKey) (env as any).RESEND_API_KEY = doc.resendApiKey;
+      if (doc.resendFromEmail) {
+        (env as any).RESEND_FROM_EMAIL = doc.resendFromEmail;
+        (env as any).SUPPORT_FROM_EMAIL = doc.resendFromEmail;
+      }
+      if (doc.supportToEmail) (env as any).SUPPORT_TO_EMAIL = doc.supportToEmail;
+      if (doc.emailWebhookUrl) (env as any).EMAIL_WEBHOOK_URL = doc.emailWebhookUrl;
+      if (doc.emailWebhookSecret) (env as any).EMAIL_WEBHOOK_SECRET = doc.emailWebhookSecret;
+      if (doc.geminiApiKey) LLMFactory.setRuntimeKey('gemini', doc.geminiApiKey);
+      if (doc.openaiApiKey) LLMFactory.setRuntimeKey('openai', doc.openaiApiKey);
+
+      EmailService.resetAdapter();
+      logger.info('Loaded persisted runtime integration configuration from MongoDB');
+    } catch (err) {
+      logger.warn({ err }, 'Could not load persisted runtime integrations');
+    }
+  }
+
   public static async getIntegrationsStatus(): Promise<IntegrationStatus[]> {
     const dbState = mongoose.connection.readyState;
     const isDbConnected = dbState === 1;
@@ -46,6 +119,7 @@ export class SystemService {
         details: 'Live inference active with native function calling and tool execution',
         isLive: true,
         isConfigured: true,
+        maskedKey: maskSecret(geminiKey),
       };
     } else if (env.AI_PROVIDER === 'openai' && hasOpenAI) {
       aiStatus = {
@@ -56,6 +130,7 @@ export class SystemService {
         details: 'Live inference active with native function calling and tool execution',
         isLive: true,
         isConfigured: true,
+        maskedKey: maskSecret(openaiKey),
       };
     } else {
       aiStatus = {
@@ -88,21 +163,67 @@ export class SystemService {
     };
 
     // 4. Email
-    const hasResend =
-      Boolean(env.RESEND_API_KEY) &&
-      env.RESEND_API_KEY !== 'your_resend_api_key_here';
+    const hasBrevo = Boolean(env.BREVO_API_KEY && env.BREVO_API_KEY.trim() && env.BREVO_API_KEY !== 'your_brevo_api_key_here');
+    const hasWebhook = Boolean(env.EMAIL_WEBHOOK_URL && /^https?:\/\//i.test(env.EMAIL_WEBHOOK_URL.trim()));
+    const hasResend = Boolean(env.RESEND_API_KEY && env.RESEND_API_KEY.trim() && env.RESEND_API_KEY !== 'your_resend_api_key_here');
+    const resendHasCustomDomain = hasResend && hasVerifiedCustomDomain(env.RESEND_FROM_EMAIL);
 
-    const emailStatus: IntegrationStatus = {
-      service: 'Transactional Email',
-      category: 'EMAIL',
-      status: hasResend ? 'CONFIGURED' : 'UNCONFIGURED',
-      provider: 'Resend',
-      details: hasResend
-        ? 'Transactional email delivery active via Resend provider'
-        : 'Console delivery fallback active. Configure RESEND_API_KEY for carrier dispatch.',
-      isLive: hasResend,
-      isConfigured: hasResend,
-    };
+    let emailStatus: IntegrationStatus;
+    if (hasBrevo) {
+      const sender = env.BREVO_FROM_EMAIL || env.SUPPORT_TO_EMAIL;
+      emailStatus = {
+        service: 'Transactional Email',
+        category: 'EMAIL',
+        status: 'CONNECTED',
+        provider: 'Brevo HTTPS API',
+        details: `Live delivery to ALL customer & support recipients enabled (Sender: ${sender} | Support To: ${env.SUPPORT_TO_EMAIL})`,
+        isLive: true,
+        isConfigured: true,
+        maskedKey: maskSecret(env.BREVO_API_KEY),
+      };
+    } else if (hasWebhook) {
+      emailStatus = {
+        service: 'Transactional Email',
+        category: 'EMAIL',
+        status: 'CONNECTED',
+        provider: 'HTTPS Mail Relay (Gmail / Apps Script)',
+        details: `Live delivery to ALL recipients active via HTTPS Webhook (Support To: ${env.SUPPORT_TO_EMAIL})`,
+        isLive: true,
+        isConfigured: true,
+      };
+    } else if (resendHasCustomDomain) {
+      emailStatus = {
+        service: 'Transactional Email',
+        category: 'EMAIL',
+        status: 'CONNECTED',
+        provider: 'Resend (Verified Domain)',
+        details: `Live delivery active from ${env.RESEND_FROM_EMAIL} (Support To: ${env.SUPPORT_TO_EMAIL})`,
+        isLive: true,
+        isConfigured: true,
+        maskedKey: maskSecret(env.RESEND_API_KEY),
+      };
+    } else if (hasResend) {
+      emailStatus = {
+        service: 'Transactional Email',
+        category: 'EMAIL',
+        status: 'CONFIGURED',
+        provider: 'Resend Sandbox (Owner-Only Mode)',
+        details: `onboarding@resend.dev blocks external recipients (customers & ${env.SUPPORT_TO_EMAIL}). Add Brevo Key, Gmail Relay URL, or a verified Resend domain below.`,
+        isLive: false,
+        isConfigured: true,
+        maskedKey: maskSecret(env.RESEND_API_KEY),
+      };
+    } else {
+      emailStatus = {
+        service: 'Transactional Email',
+        category: 'EMAIL',
+        status: 'UNCONFIGURED',
+        provider: 'Console Fallback',
+        details: 'No email carrier configured. Configure Brevo, Resend (custom domain), or HTTPS Mail Relay below.',
+        isLive: false,
+        isConfigured: false,
+      };
+    }
 
     // 5. SMS / OTP
     const hasTwilio = Boolean(
@@ -148,5 +269,74 @@ export class SystemService {
 
   public static setRuntimeKey(provider: 'gemini' | 'openai', apiKey: string): void {
     LLMFactory.setRuntimeKey(provider, apiKey);
+    if (mongoose.connection.readyState === 1) {
+      const updateField = provider === 'gemini' ? { geminiApiKey: apiKey, aiProvider: 'gemini' } : { openaiApiKey: apiKey, aiProvider: 'openai' };
+      void SystemSettingModel.findOneAndUpdate(
+        { key: 'runtime_integrations' },
+        { $set: updateField },
+        { upsert: true }
+      ).catch(() => {});
+    }
+  }
+
+  public static async setEmailConfig(params: {
+    provider: 'brevo' | 'resend' | 'webhook' | 'support';
+    apiKey?: string;
+    fromEmail?: string;
+    supportToEmail?: string;
+    webhookUrl?: string;
+    webhookSecret?: string;
+  }): Promise<{ message: string; activeCarrier: string }> {
+    const updates: Partial<ISystemSetting> = {};
+
+    if (params.supportToEmail?.trim()) {
+      (env as any).SUPPORT_TO_EMAIL = params.supportToEmail.trim();
+      updates.supportToEmail = params.supportToEmail.trim();
+    }
+
+    if (params.provider === 'brevo') {
+      if (params.apiKey?.trim()) {
+        (env as any).BREVO_API_KEY = params.apiKey.trim();
+        updates.brevoApiKey = params.apiKey.trim();
+      }
+      if (params.fromEmail?.trim()) {
+        (env as any).BREVO_FROM_EMAIL = params.fromEmail.trim();
+        updates.brevoFromEmail = params.fromEmail.trim();
+      }
+    } else if (params.provider === 'resend') {
+      if (params.apiKey?.trim()) {
+        (env as any).RESEND_API_KEY = params.apiKey.trim();
+        updates.resendApiKey = params.apiKey.trim();
+      }
+      if (params.fromEmail?.trim()) {
+        (env as any).RESEND_FROM_EMAIL = params.fromEmail.trim();
+        (env as any).SUPPORT_FROM_EMAIL = params.fromEmail.trim();
+        updates.resendFromEmail = params.fromEmail.trim();
+      }
+    } else if (params.provider === 'webhook') {
+      if (params.webhookUrl?.trim()) {
+        (env as any).EMAIL_WEBHOOK_URL = params.webhookUrl.trim();
+        updates.emailWebhookUrl = params.webhookUrl.trim();
+      }
+      if (typeof params.webhookSecret === 'string') {
+        (env as any).EMAIL_WEBHOOK_SECRET = params.webhookSecret.trim();
+        updates.emailWebhookSecret = params.webhookSecret.trim();
+      }
+    }
+
+    EmailService.resetAdapter();
+
+    if (mongoose.connection.readyState === 1 && Object.keys(updates).length > 0) {
+      await SystemSettingModel.findOneAndUpdate(
+        { key: 'runtime_integrations' },
+        { $set: updates },
+        { upsert: true }
+      );
+    }
+
+    return {
+      message: `Email carrier settings updated for ${params.provider.toUpperCase()}`,
+      activeCarrier: params.provider,
+    };
   }
 }

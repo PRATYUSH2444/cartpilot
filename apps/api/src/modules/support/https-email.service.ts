@@ -1,5 +1,6 @@
 import { logger } from '../../common/logging/logger.js';
 import { env } from '../../config/env.config.js';
+import { dispatchViaHttpsCarriers } from '../../integrations/email/email-adapter.js';
 
 export interface SendSupportEmailParams {
   ticketId: string;
@@ -13,203 +14,48 @@ export interface SendSupportEmailParams {
 
 export interface EmailDispatchResult {
   success: boolean;
-  provider: 'brevo' | 'resend' | 'unconfigured' | 'failed';
+  provider: 'brevo' | 'resend' | 'webhook' | 'unconfigured' | 'failed';
   messageId?: string;
   error?: string;
 }
 
 export class HttpsEmailService {
   /**
-   * Dispatches support notification email to the admin using HTTPS API.
-   * Completely avoids SMTP (Render free tier blocks ports 25, 465, 587).
+   * Dispatches support notification email to the configured admin email strictly via HTTPS carriers.
+   * Never redirects to a different address and never uses blocked SMTP ports.
    */
   async sendSupportNotification(params: SendSupportEmailParams): Promise<EmailDispatchResult> {
     const sanitizeStr = (s?: string) => (s ? s.replace(/^['"]|['"]$/g, '').trim() : '');
     const adminToEmail = sanitizeStr(env.SUPPORT_TO_EMAIL) || 'prakash.extra20@gmail.com';
-    const fromEmail = sanitizeStr(env.SUPPORT_FROM_EMAIL) || sanitizeStr(env.RESEND_FROM_EMAIL) || 'CartPilot Support <onboarding@resend.dev>';
-    const resendApiKey = sanitizeStr(env.RESEND_API_KEY);
+    const fromEmail =
+      sanitizeStr(env.SUPPORT_FROM_EMAIL) ||
+      sanitizeStr(env.RESEND_FROM_EMAIL) ||
+      'CartPilot Support <onboarding@resend.dev>';
     const subject = `[CartPilot Support: ${params.topic}] Ticket #${params.ticketId} from ${params.name}`;
-
     const html = this.buildSupportEmailHtml(params);
 
-    // 1. Try Resend HTTPS API if key is present (Primary provider for CartPilot)
-    if (resendApiKey && resendApiKey.length > 0 && resendApiKey !== 'your_resend_api_key_here') {
-      try {
-        let from = fromEmail;
-        let res = await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${resendApiKey}`,
-          },
-          body: JSON.stringify({
-            from,
-            to: [adminToEmail],
-            reply_to: params.email,
-            subject,
-            html,
-          }),
-        });
+    const res = await dispatchViaHttpsCarriers({
+      to: adminToEmail,
+      replyTo: params.email,
+      subject,
+      html,
+      senderName: 'CartPilot Support Desk',
+      fromEmailOverride: fromEmail,
+    });
 
-        if (!res.ok) {
-          let errorText = await res.text();
-          logger.warn({ status: res.status, errorText, ticketId: params.ticketId, from }, 'Resend HTTPS dispatch attempt failed');
-
-          // If sender domain is unverified, automatically fallback to onboarding@resend.dev
-          if (!from.includes('@resend.dev') && (errorText.includes('domain') || errorText.includes('verify') || res.status === 403)) {
-            logger.info({ ticketId: params.ticketId }, 'Retrying Resend dispatch with verified onboarding@resend.dev sender');
-            from = 'CartPilot Support <onboarding@resend.dev>';
-            res = await fetch('https://api.resend.com/emails', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${resendApiKey}`,
-              },
-              body: JSON.stringify({
-                from,
-                to: [adminToEmail],
-                reply_to: params.email,
-                subject,
-                html,
-              }),
-            });
-            if (!res.ok) {
-              errorText = await res.text();
-            }
-          }
-
-          // If Resend test domain restricts delivery to the account owner's email, automatically forward to that owner email
-          if (!res.ok && res.status === 403 && errorText.includes('your own email address')) {
-            const ownEmailMatch = errorText.match(/your own email address \(([^)]+)\)/i);
-            if (ownEmailMatch && ownEmailMatch[1]) {
-              const fallbackOwnerEmail = ownEmailMatch[1].trim();
-              logger.info({ ticketId: params.ticketId, fallbackOwnerEmail }, 'Retrying Resend dispatch to verified account owner email');
-              res = await fetch('https://api.resend.com/emails', {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  Authorization: `Bearer ${resendApiKey}`,
-                },
-                body: JSON.stringify({
-                  from: 'CartPilot Support <onboarding@resend.dev>',
-                  to: [fallbackOwnerEmail],
-                  reply_to: params.email,
-                  subject: `[FORWARDED TO OWNER] ${subject}`,
-                  html: `
-                    <div style="background: #fef3c7; border: 1px solid #f59e0b; padding: 12px 16px; border-radius: 8px; margin-bottom: 20px; font-family: sans-serif; font-size: 13px; color: #92400e;">
-                      <strong>⚠️ Resend Test Tier Notice:</strong> This inquiry was intended for <code>${adminToEmail}</code>, but delivered to your registered Resend account (<code>${fallbackOwnerEmail}</code>) because the test domain only delivers to the account owner until a custom domain is verified at <a href="https://resend.com/domains" style="color: #b45309; font-weight: bold;">resend.com/domains</a>.
-                    </div>
-                    ${html}
-                  `,
-                }),
-              });
-            }
-          }
-        }
-
-        if (!res.ok) {
-          const errorText = await res.text();
-          logger.error({ status: res.status, errorText, ticketId: params.ticketId }, 'Resend HTTPS email dispatch failed');
-          if (!env.BREVO_API_KEY || env.BREVO_API_KEY.trim().length === 0) {
-            return {
-              success: false,
-              provider: 'resend',
-              error: `Resend API HTTP ${res.status}: ${errorText}`,
-            };
-          }
-        } else {
-          const data = (await res.json()) as any;
-          logger.info({ messageId: data?.id, ticketId: params.ticketId }, '✅ Resend HTTPS email sent successfully');
-          return {
-            success: true,
-            provider: 'resend',
-            messageId: data?.id,
-          };
-        }
-      } catch (err: any) {
-        logger.error({ err: err?.message, ticketId: params.ticketId }, 'Error connecting to Resend HTTPS API');
-        if (!env.BREVO_API_KEY || env.BREVO_API_KEY.trim().length === 0) {
-          return {
-            success: false,
-            provider: 'resend',
-            error: err?.message || 'Network error connecting to Resend',
-          };
-        }
-      }
+    if (!res.success) {
+      logger.warn(
+        { ticketId: params.ticketId, intendedTo: adminToEmail, provider: res.provider, error: res.error },
+        'Support notification could not be delivered to exact admin email'
+      );
     }
 
-    // 2. Try Brevo HTTPS API as fallback if key is present
-    if (env.BREVO_API_KEY && env.BREVO_API_KEY.trim().length > 0) {
-      try {
-        const cleanFromEmail = this.extractEmailAddress(fromEmail);
-        const res = await fetch('https://api.brevo.com/v3/smtp/email', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'api-key': env.BREVO_API_KEY.trim(),
-          },
-          body: JSON.stringify({
-            sender: {
-              name: 'CartPilot Support Desk',
-              email: cleanFromEmail || 'support@cartpilot.app',
-            },
-            to: [
-              {
-                email: adminToEmail,
-                name: 'CartPilot Admin',
-              },
-            ],
-            replyTo: {
-              email: params.email,
-              name: params.name,
-            },
-            subject,
-            htmlContent: html,
-          }),
-        });
-
-        if (!res.ok) {
-          const errorText = await res.text();
-          logger.error({ status: res.status, errorText, ticketId: params.ticketId }, 'Brevo HTTPS email dispatch failed');
-          return {
-            success: false,
-            provider: 'brevo',
-            error: `Brevo API HTTP ${res.status}: ${errorText}`,
-          };
-        }
-
-        const data = (await res.json()) as any;
-        logger.info({ messageId: data?.messageId, ticketId: params.ticketId }, '✅ Brevo HTTPS email sent successfully');
-        return {
-          success: true,
-          provider: 'brevo',
-          messageId: data?.messageId,
-        };
-      } catch (err: any) {
-        logger.error({ err: err?.message, ticketId: params.ticketId }, 'Error connecting to Brevo HTTPS API');
-        return {
-          success: false,
-          provider: 'brevo',
-          error: err?.message || 'Network error connecting to Brevo',
-        };
-      }
-    }
-
-    // 3. Fallback when neither key is provided (e.g. local dev / test)
-    logger.info(
-      { ticketId: params.ticketId, to: adminToEmail, subject },
-      '📧 [Email Adapter - Unconfigured] Real HTTPS email dispatch skipped (Neither BREVO_API_KEY nor RESEND_API_KEY set)'
-    );
     return {
-      success: false,
-      provider: 'unconfigured',
-      error: 'No email service provider configured (BREVO_API_KEY or RESEND_API_KEY required)',
+      success: res.success,
+      provider: res.provider,
+      messageId: res.messageId,
+      error: res.error,
     };
-  }
-
-  private extractEmailAddress(formatted: string): string {
-    const match = formatted.match(/<([^>]+)>/);
-    return match && match[1] ? match[1].trim() : formatted.trim();
   }
 
   private buildSupportEmailHtml(params: SendSupportEmailParams): string {
@@ -318,52 +164,20 @@ export class HttpsEmailService {
     const subject = `[CartPilot] Ticket #${params.ticketId} Received: ${params.topic}`;
     const html = this.buildCustomerConfirmationHtml(params);
 
-    if (env.RESEND_API_KEY && env.RESEND_API_KEY.trim().length > 0 && env.RESEND_API_KEY !== 'your_resend_api_key_here') {
-      try {
-        let from = fromEmail;
-        let res = await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${env.RESEND_API_KEY.trim()}`,
-          },
-          body: JSON.stringify({
-            from,
-            to: [params.email],
-            subject,
-            html,
-          }),
-        });
+    const res = await dispatchViaHttpsCarriers({
+      to: params.email,
+      subject,
+      html,
+      senderName: 'CartPilot Support Desk',
+      fromEmailOverride: fromEmail,
+    });
 
-        if (!res.ok) {
-          const errorText = await res.text();
-          if (!from.includes('@resend.dev') && (errorText.includes('domain') || errorText.includes('verify') || res.status === 403)) {
-            res = await fetch('https://api.resend.com/emails', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${env.RESEND_API_KEY.trim()}`,
-              },
-              body: JSON.stringify({
-                from: 'CartPilot Support <onboarding@resend.dev>',
-                to: [params.email],
-                subject,
-                html,
-              }),
-            });
-          }
-        }
-
-        if (res.ok) {
-          const data = (await res.json()) as any;
-          logger.info({ messageId: data?.id, ticketId: params.ticketId, to: params.email }, '✅ Customer ticket confirmation sent');
-          return { success: true, provider: 'resend', messageId: data?.id };
-        }
-      } catch (err: any) {
-        logger.warn({ err: err?.message, ticketId: params.ticketId }, 'Customer ticket confirmation email not dispatched via Resend');
-      }
-    }
-    return { success: false, provider: 'unconfigured' };
+    return {
+      success: res.success,
+      provider: res.provider,
+      messageId: res.messageId,
+      error: res.error,
+    };
   }
 
   private buildCustomerConfirmationHtml(params: SendSupportEmailParams): string {
@@ -425,7 +239,6 @@ export class HttpsEmailService {
     }
 
     const sanitizeStr = (s?: string) => (s ? s.replace(/^['"]|['"]$/g, '').trim() : '');
-    const resendApiKey = sanitizeStr(env.RESEND_API_KEY);
     const fromEmail =
       sanitizeStr(env.SUPPORT_FROM_EMAIL) ||
       sanitizeStr(env.RESEND_FROM_EMAIL) ||
@@ -456,51 +269,20 @@ export class HttpsEmailService {
       </html>
     `;
 
-    if (resendApiKey && resendApiKey.length > 0 && resendApiKey !== 'your_resend_api_key_here') {
-      try {
-        let res = await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${resendApiKey}`,
-          },
-          body: JSON.stringify({
-            from: fromEmail,
-            to: [params.email],
-            subject,
-            html,
-          }),
-        });
+    const res = await dispatchViaHttpsCarriers({
+      to: params.email,
+      subject,
+      html,
+      senderName: 'CartPilot Support Desk',
+      fromEmailOverride: fromEmail,
+    });
 
-        if (!res.ok && !fromEmail.includes('@resend.dev')) {
-          res = await fetch('https://api.resend.com/emails', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${resendApiKey}`,
-            },
-            body: JSON.stringify({
-              from: 'CartPilot Support <onboarding@resend.dev>',
-              to: [params.email],
-              subject,
-              html,
-            }),
-          });
-        }
-
-        if (res.ok) {
-          const data = (await res.json()) as any;
-          logger.info({ messageId: data?.id, ticketId: params.ticketId }, '✅ Ticket resolution email sent');
-          return { success: true, provider: 'resend', messageId: data?.id };
-        }
-        const errorText = await res.text();
-        return { success: false, provider: 'resend', error: `Resend HTTP ${res.status}: ${errorText}` };
-      } catch (err: any) {
-        return { success: false, provider: 'failed', error: err?.message || 'Network error sending resolution email' };
-      }
-    }
-
-    return { success: false, provider: 'unconfigured', error: 'RESEND_API_KEY not configured' };
+    return {
+      success: res.success,
+      provider: res.provider,
+      messageId: res.messageId,
+      error: res.error,
+    };
   }
 }
 
