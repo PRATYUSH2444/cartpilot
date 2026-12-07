@@ -110,9 +110,13 @@ export async function logout(
   next: NextFunction
 ): Promise<void> {
   try {
-    const rawToken = req.cookies && (req.cookies[REFRESH_COOKIE_NAME] as string);
-    if (req.user) {
-      await AuthService.logoutUser(req.user.id, rawToken);
+    const rawToken =
+      (req.cookies && (req.cookies[REFRESH_COOKIE_NAME] as string)) ||
+      (typeof req.body?.refreshToken === 'string' && req.body.refreshToken.trim()) ||
+      (typeof req.headers['x-refresh-token'] === 'string' && req.headers['x-refresh-token'].trim()) ||
+      undefined;
+    if (req.user || rawToken) {
+      await AuthService.logoutUser(req.user?.id, rawToken);
     }
     clearRefreshCookie(res);
 
@@ -463,6 +467,7 @@ export async function syncClerkUser(
         data: {
           user,
           accessToken: tokens.accessToken,
+          refreshToken: tokens.refreshToken,
         },
       });
       return;

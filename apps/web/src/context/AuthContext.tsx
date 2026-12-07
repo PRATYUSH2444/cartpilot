@@ -219,6 +219,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             localStorage.setItem('cartpilot_has_session', 'true');
             localStorage.setItem('cartpilot_user_role', profile.role);
             localStorage.setItem('cartpilot_auth_provider', 'clerk');
+            if (d.data.refreshToken) {
+              localStorage.setItem('cartpilot_refresh_token', d.data.refreshToken);
+            }
           } catch {}
           return;
         }
@@ -246,6 +249,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         localStorage.removeItem('cartpilot_has_session');
         localStorage.removeItem('cartpilot_user_role');
         localStorage.removeItem('cartpilot_auth_provider');
+        localStorage.removeItem('cartpilot_refresh_token');
       } catch {}
     }
   }, []);
@@ -291,6 +295,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               if (res.ok) {
                 const d = await res.json();
                 const resolvedToken = d.data?.accessToken || freshClerkToken;
+                if (d.data?.refreshToken) {
+                  try {
+                    localStorage.setItem('cartpilot_refresh_token', d.data.refreshToken);
+                  } catch {}
+                }
                 latestTokenRef.current = resolvedToken;
                 setToken(resolvedToken);
                 setAuthStatus('AUTHENTICATED');
@@ -306,7 +315,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             console.warn('Clerk session re-sync error:', err);
           }
         }
-        return false;
+        // Fallback to native refresh token if stored alongside Clerk sync
+        const fallbackRefreshToken =
+          typeof window !== 'undefined' ? localStorage.getItem('cartpilot_refresh_token') : null;
+        if (!fallbackRefreshToken) {
+          return false;
+        }
       }
 
       // Cooldown guard: prevent concurrent 401 bursts from spamming /auth/refresh after a failure
@@ -317,8 +331,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const storedRefreshToken =
         typeof window !== 'undefined' ? localStorage.getItem('cartpilot_refresh_token') : null;
 
-      try {
-        const res = await fetch(`${API_BASE}/auth/refresh`, {
+      const performRefreshRequest = () =>
+        fetch(`${API_BASE}/auth/refresh`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -326,9 +340,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           },
           credentials: 'include',
           body: JSON.stringify({
-            refreshToken: storedRefreshToken || undefined,
+            ...(storedRefreshToken ? { refreshToken: storedRefreshToken } : {}),
           }),
         });
+
+      try {
+        let res = await performRefreshRequest();
+        // Single fast retry for transient cold-start 502/503/504 responses
+        if (!res.ok && res.status >= 500) {
+          await new Promise((resolve) => setTimeout(resolve, 400));
+          res = await performRefreshRequest();
+        }
 
         if (res.ok) {
           lastRefreshFailureAtRef.current = 0;
@@ -374,7 +396,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return true;
         } else {
           lastRefreshFailureAtRef.current = Date.now();
-          if (authProvider === 'native' || localStorage.getItem('cartpilot_user_role') === 'ADMIN') {
+          const isAuthRejection = res.status === 401 || res.status === 403;
+          if (isAuthRejection && (authProvider === 'native' || localStorage.getItem('cartpilot_user_role') === 'ADMIN')) {
             latestTokenRef.current = null;
             setToken(null);
             setUser(null);
@@ -391,18 +414,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return false;
         }
       } catch {
+        // Network/CORS/transient failure: record failure cooldown WITHOUT wiping persisted refresh token
         lastRefreshFailureAtRef.current = Date.now();
-        if (authProvider === 'native' || localStorage.getItem('cartpilot_user_role') === 'ADMIN') {
-          latestTokenRef.current = null;
-          setToken(null);
-          setUser(null);
-          setAuthStatus('UNAUTHENTICATED');
-          try {
-            localStorage.removeItem('cartpilot_refresh_token');
-            sessionStorage.removeItem('cartpilot_admin_token');
-            sessionStorage.removeItem('cartpilot_admin_user');
-          } catch {}
-        }
         return false;
       } finally {
         activeRefreshPromiseRef.current = null;
@@ -431,9 +444,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           try {
             localStorage.removeItem('cartpilot_has_session');
             localStorage.removeItem('cartpilot_user_role');
+            localStorage.removeItem('cartpilot_auth_provider');
+            localStorage.removeItem('cartpilot_refresh_token');
           } catch {}
         } else if (type === 'AUTH_LOGIN') {
-          refreshSession();
+          if (event.data.accessToken && event.data.user) {
+            lastRefreshFailureAtRef.current = 0;
+            latestTokenRef.current = event.data.accessToken;
+            setToken(event.data.accessToken);
+            setUser(event.data.user);
+            setAuthStatus('AUTHENTICATED');
+            setIsSessionExpired(false);
+            setIsLoading(false);
+          } else {
+            refreshSession();
+          }
         } else if (type === 'AUTH_REFRESH') {
           if (event.data.accessToken && event.data.user) {
             latestTokenRef.current = event.data.accessToken;
@@ -669,6 +694,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           authChannelRef.current?.postMessage({
             type: 'AUTH_LOGIN',
             role: profile.role,
+            accessToken,
+            refreshToken: data.data.refreshToken,
             user: profile,
           });
         } catch {}
@@ -763,9 +790,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           localStorage.setItem('cartpilot_has_session', 'true');
           localStorage.setItem('cartpilot_user_role', profile.role);
           localStorage.setItem('cartpilot_auth_provider', 'native');
+          if (data.data.refreshToken) {
+            localStorage.setItem('cartpilot_refresh_token', data.data.refreshToken);
+          }
           authChannelRef.current?.postMessage({
             type: 'AUTH_LOGIN',
             role: profile.role,
+            accessToken,
+            refreshToken: data.data.refreshToken,
             user: profile,
           });
         } catch {}
@@ -818,9 +850,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           localStorage.setItem('cartpilot_has_session', 'true');
           localStorage.setItem('cartpilot_user_role', profile.role);
           localStorage.setItem('cartpilot_auth_provider', 'native');
+          if (data.data.refreshToken) {
+            localStorage.setItem('cartpilot_refresh_token', data.data.refreshToken);
+          }
           authChannelRef.current?.postMessage({
             type: 'AUTH_LOGIN',
             role: profile.role,
+            accessToken,
+            refreshToken: data.data.refreshToken,
             user: profile,
           });
         } catch {}
@@ -893,17 +930,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async () => {
+    const storedRefreshToken =
+      typeof window !== 'undefined' ? localStorage.getItem('cartpilot_refresh_token') : null;
     try {
       if (clerkSignOutRef.current) {
         try {
           await clerkSignOutRef.current();
         } catch {}
       }
-      if (latestTokenRef.current) {
+      if (latestTokenRef.current || storedRefreshToken) {
         await fetch(`${API_BASE}/auth/logout`, {
           method: 'POST',
-          headers: { Authorization: `Bearer ${latestTokenRef.current}` },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(latestTokenRef.current ? { Authorization: `Bearer ${latestTokenRef.current}` } : {}),
+            ...(storedRefreshToken ? { 'x-refresh-token': storedRefreshToken } : {}),
+          },
           credentials: 'include',
+          body: JSON.stringify({
+            ...(storedRefreshToken ? { refreshToken: storedRefreshToken } : {}),
+          }),
         });
       }
     } catch {
@@ -985,6 +1031,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sessionStorage.setItem('cartpilot_admin_token', accessToken);
         sessionStorage.setItem('cartpilot_admin_user', JSON.stringify(userProfile));
       }
+      authChannelRef.current?.postMessage({
+        type: 'AUTH_LOGIN',
+        role: userProfile.role,
+        accessToken,
+        refreshToken,
+        user: userProfile,
+      });
     } catch {}
   };
 

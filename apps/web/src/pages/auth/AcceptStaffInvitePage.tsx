@@ -63,15 +63,19 @@ export const AcceptStaffInvitePage: React.FC = () => {
         throw new Error(data.error?.message || 'Failed to accept staff invitation.');
       }
 
-      setSession(data.data.accessToken, {
-        id: data.data.user.id || data.data.user.userId,
-        email: data.data.user.email,
-        name: data.data.user.name,
-        role: data.data.user.role,
-        merchantId: data.data.merchant._id || data.data.user.merchantId,
-        isStaff: data.data.user.isStaff,
-        staffPermissions: data.data.user.staffPermissions,
-      });
+      setSession(
+        data.data.accessToken,
+        {
+          id: data.data.user.id || data.data.user.userId,
+          email: data.data.user.email,
+          name: data.data.user.name,
+          role: data.data.user.role,
+          merchantId: data.data.merchant._id || data.data.user.merchantId,
+          isStaff: data.data.user.isStaff,
+          staffPermissions: data.data.user.staffPermissions,
+        },
+        data.data.refreshToken
+      );
 
       navigate('/merchant', { replace: true });
     } catch (err: unknown) {

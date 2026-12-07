@@ -595,4 +595,72 @@ describe('Phase 02 — Authentication, Accounts, Token Rotation & Role Behavior'
       expect(updatedAdmin?.mustChangePassword).toBe(false);
     });
   });
+
+  // ==========================================
+  // 9. CROSS-ORIGIN REFRESH & CORS PREFLIGHT
+  // ==========================================
+  describe('9. Cross-Origin Refresh, CORS Preflight & Token Header Fallback', () => {
+    it('Permits x-refresh-token in CORS preflight for Vercel production origin', async () => {
+      const preflightRes = await request(app)
+        .options('/api/v1/auth/refresh')
+        .set('Origin', 'https://cartpilot-nine.vercel.app')
+        .set('Access-Control-Request-Method', 'POST')
+        .set('Access-Control-Request-Headers', 'content-type, x-refresh-token');
+
+      expect(preflightRes.status).toBe(204);
+      expect(preflightRes.headers['access-control-allow-origin']).toBe('https://cartpilot-nine.vercel.app');
+      expect(preflightRes.headers['access-control-allow-credentials']).toBe('true');
+      const allowed = String(preflightRes.headers['access-control-allow-headers'] || '').toLowerCase();
+      expect(allowed).toContain('x-refresh-token');
+      expect(allowed).toContain('authorization');
+      expect(allowed).toContain('content-type');
+    });
+
+    it('Refreshes and logs out cross-origin via x-refresh-token header when cookies are blocked', async () => {
+      const loginRes = await request(app)
+        .post('/api/v1/auth/login')
+        .set('Origin', 'https://cartpilot-nine.vercel.app')
+        .send({
+          email: 'merchant@freshgrocers.com',
+          password: 'Merchant1234!',
+        });
+
+      expect(loginRes.status).toBe(200);
+      const refreshToken = loginRes.body.data.refreshToken;
+      expect(typeof refreshToken).toBe('string');
+
+      // Cross-origin refresh using only x-refresh-token header (no Cookie)
+      const refreshRes = await request(app)
+        .post('/api/v1/auth/refresh')
+        .set('Origin', 'https://cartpilot-nine.vercel.app')
+        .set('x-refresh-token', refreshToken)
+        .send({});
+
+      expect(refreshRes.status).toBe(200);
+      expect(refreshRes.body.success).toBe(true);
+      expect(refreshRes.body.data.accessToken).toBeDefined();
+      expect(refreshRes.body.data.refreshToken).toBeDefined();
+      expect(refreshRes.body.data.refreshToken).not.toBe(refreshToken);
+
+      const rotatedToken = refreshRes.body.data.refreshToken;
+
+      // Cross-origin logout revokes rotated token sent via x-refresh-token header
+      const logoutRes = await request(app)
+        .post('/api/v1/auth/logout')
+        .set('Origin', 'https://cartpilot-nine.vercel.app')
+        .set('x-refresh-token', rotatedToken)
+        .send({});
+
+      expect(logoutRes.status).toBe(200);
+
+      // Using the revoked rotated token after logout must fail with 401
+      const postLogoutRefresh = await request(app)
+        .post('/api/v1/auth/refresh')
+        .set('Origin', 'https://cartpilot-nine.vercel.app')
+        .set('x-refresh-token', rotatedToken)
+        .send({});
+
+      expect(postLogoutRefresh.status).toBe(401);
+    });
+  });
 });

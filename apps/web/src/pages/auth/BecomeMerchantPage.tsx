@@ -132,13 +132,17 @@ export const BecomeMerchantPage: React.FC = () => {
       }
 
       // Establish session with token and navigate to Merchant Workspace (which displays pending status)
-      setSession(data.data.accessToken, {
-        id: data.data.user.id || data.data.user.userId,
-        email: data.data.user.email,
-        name: data.data.user.name,
-        role: data.data.user.role,
-        merchantId: data.data.merchant._id || data.data.user.merchantId,
-      });
+      setSession(
+        data.data.accessToken,
+        {
+          id: data.data.user.id || data.data.user.userId,
+          email: data.data.user.email,
+          name: data.data.user.name,
+          role: data.data.user.role,
+          merchantId: data.data.merchant._id || data.data.user.merchantId,
+        },
+        data.data.refreshToken
+      );
 
       navigate('/merchant', { replace: true });
     } catch (err: unknown) {

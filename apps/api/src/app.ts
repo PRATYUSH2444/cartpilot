@@ -31,6 +31,9 @@ import { couponRouter } from './modules/coupons/coupon.routes.js';
 export function createApp(): Express {
   const app = express();
 
+  // Trust first reverse-proxy hop (Render / Vercel / load balancers) for secure cookies & client IP
+  app.set('trust proxy', 1);
+
   // Security Headers
   app.use(helmet());
 
@@ -47,7 +50,18 @@ export function createApp(): Express {
       },
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'x-request-id', 'idempotency-key'],
+      allowedHeaders: [
+        'Content-Type',
+        'Authorization',
+        'x-request-id',
+        'idempotency-key',
+        'x-refresh-token',
+        'x-session-id',
+        'x-csrf-token',
+        'x-location-session',
+        'X-Requested-With',
+      ],
+      exposedHeaders: ['x-request-id', 'X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset'],
     })
   );
 

@@ -534,28 +534,43 @@ export class AuthService {
   }
 
   /**
-   * Log out of current session.
+   * Log out of current session. Works with either an authenticated userId or a standalone refresh token
+   * (e.g. when the short-lived access token has already expired).
    */
-  public static async logoutUser(userId: string, rawRefreshToken?: string): Promise<void> {
+  public static async logoutUser(userId?: string, rawRefreshToken?: string): Promise<void> {
+    let resolvedUserId = userId;
+
     if (rawRefreshToken) {
       try {
         const decoded = jwt.verify(rawRefreshToken, env.JWT_REFRESH_SECRET) as RefreshTokenPayload;
         await SessionModel.updateOne({ _id: decoded.sessionId }, { isRevoked: true });
+        if (!resolvedUserId && decoded.userId) {
+          resolvedUserId = decoded.userId;
+        }
       } catch {
         // Fallback: search by hash
         const tokenHash = crypto.createHash('sha256').update(rawRefreshToken).digest('hex');
-        await SessionModel.updateOne({ refreshTokenHash: tokenHash }, { isRevoked: true });
+        const revokedSession = await SessionModel.findOneAndUpdate(
+          { refreshTokenHash: tokenHash },
+          { isRevoked: true },
+          { new: true }
+        );
+        if (!resolvedUserId && revokedSession?.userId) {
+          resolvedUserId = revokedSession.userId.toString();
+        }
       }
     }
 
-    await auditService.recordEvent({
-      eventType: 'AUTH_SESSION_REVOKED',
-      actorId: userId,
-      actorRole: 'CUSTOMER',
-      resourceId: userId,
-      resourceType: 'SESSION',
-      payload: { action: 'LOGOUT' },
-    });
+    if (resolvedUserId) {
+      await auditService.recordEvent({
+        eventType: 'AUTH_SESSION_REVOKED',
+        actorId: resolvedUserId,
+        actorRole: 'CUSTOMER',
+        resourceId: resolvedUserId,
+        resourceType: 'SESSION',
+        payload: { action: 'LOGOUT' },
+      });
+    }
   }
 
   /**
