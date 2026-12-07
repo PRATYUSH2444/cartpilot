@@ -73,7 +73,7 @@ describe('Live Geolocation, Dynamic Serviceability & Coming Soon Waitlist', () =
 
     // Clean waitlist for fresh test run
     await AreaWaitlistModel.deleteMany({ pincode: '500001' });
-  });
+  }, 30000);
 
   afterAll(async () => {
     await disconnectDatabase();

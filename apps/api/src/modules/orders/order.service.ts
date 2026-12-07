@@ -12,6 +12,10 @@ import { UserModel } from '../users/user.model.js';
 import { PaymentModel } from '../payments/payment.model.js';
 import { emailAdapter } from '../../integrations/email/email-adapter.js';
 import { notificationService } from '../notifications/notification.service.js';
+import { realtimeService } from '../realtime/websocket.service.js';
+import { paymentGateway } from '../payments/razorpay.gateway.js';
+import { CouponService } from '../coupons/coupon.service.js';
+import { ProductModel } from '../catalog/product.model.js';
 
 export interface OrderProofBundle {
   orderId: string;
@@ -454,6 +458,7 @@ export class OrderService {
         cgstAmount,
         sgstAmount,
         discount,
+        couponCode: order.couponCode || undefined,
         total,
         totalInWords: numberToWordsINR(total),
       },
@@ -547,6 +552,228 @@ export class OrderService {
   /**
    * Merchant explicitly accepts an order to start fulfillment.
    */
+  private static async handleCancellationEffects(order: IOrder, reason?: string): Promise<void> {
+    if (order.reservationId) {
+      try {
+        await InventoryService.releaseReservation(order.reservationId);
+      } catch (invErr) {
+        logger.warn({ invErr, orderId: order._id }, 'Inventory release skipped or already released');
+      }
+    }
+
+    if (order.couponCode && (order.pricingSnapshot?.discountPaise || 0) > 0) {
+      try {
+        await CouponService.reverseRedemption(
+          order.couponCode,
+          order.pricingSnapshot.discountPaise,
+          order.pricingSnapshot.totalPaise
+        );
+      } catch (couponErr) {
+        logger.warn({ couponErr, orderId: order._id }, 'Failed to reverse coupon stats on cancellation');
+      }
+    }
+
+    let totalRefundedPaise = 0;
+    let gatewayRefundedPaise = 0;
+    let lastRefundId: string | undefined;
+
+    if (order.walletAmountPaidPaise && order.walletAmountPaidPaise > 0 && order.refundStatus !== 'PROCESSED') {
+      try {
+        const { WalletService } = await import('../wallet/wallet.service.js');
+        await WalletService.refundToWallet(order.userId.toString(), order.walletAmountPaidPaise, order._id.toString());
+        totalRefundedPaise += order.walletAmountPaidPaise;
+      } catch (refundErr) {
+        logger.error({ refundErr, orderId: order._id }, 'Failed to refund to wallet on cancellation');
+      }
+    }
+
+    try {
+      const payment = await PaymentModel.findOne({ orderId: order._id });
+      if (
+        payment &&
+        payment.status === 'PAID' &&
+        payment.gatewayPaymentId &&
+        !payment.gatewayPaymentId.startsWith('cod_') &&
+        !payment.gatewayPaymentId.startsWith('wallet_') &&
+        payment.method !== 'WALLET'
+      ) {
+        const gatewayRefund = await paymentGateway.initiateRefund(payment.gatewayPaymentId, payment.amountPaise, {
+          orderId: order._id.toString(),
+          orderNumber: order.orderNumber,
+          reason: reason || 'Order cancelled',
+        });
+        payment.status = 'REFUNDED';
+        await payment.save();
+        lastRefundId = gatewayRefund.id;
+        gatewayRefundedPaise += gatewayRefund.amountPaise || payment.amountPaise;
+        totalRefundedPaise += gatewayRefund.amountPaise || payment.amountPaise;
+      }
+    } catch (gwErr) {
+      logger.error({ gwErr, orderId: order._id }, 'Razorpay refund initiation error during cancellation');
+    }
+
+    order.cancelledAt = order.cancelledAt || new Date();
+    if (reason) order.cancellationReason = reason.trim().slice(0, 500);
+    if (totalRefundedPaise > 0) {
+      order.refundStatus = 'PROCESSED';
+      order.refundedAmountPaise = totalRefundedPaise;
+      if (lastRefundId) order.refundId = lastRefundId;
+
+      if (gatewayRefundedPaise > 0) {
+        void (async () => {
+          try {
+            const user = await UserModel.findById(order.userId);
+            const cleanEmail =
+              user?.email &&
+              !user.email.endsWith('@cartpilot.local') &&
+              !user.email.endsWith('@phone.cartpilot.com') &&
+              !user.email.endsWith('.local')
+                ? user.email
+                : undefined;
+            await notificationService.dispatchRefundCompleted({
+              orderNumber: order.orderNumber,
+              userId: order.userId.toString(),
+              email: cleanEmail,
+              refundRupees: gatewayRefundedPaise / 100,
+            });
+          } catch (notifErr) {
+            logger.warn({ notifErr, orderId: order._id }, 'Refund notification dispatch skipped');
+          }
+        })();
+      }
+    }
+  }
+
+  public static async cancelOrder(
+    orderId: string,
+    userId: string,
+    role?: string,
+    reason?: string
+  ): Promise<IOrder> {
+    const order = await this.getOrderById(orderId, userId, role);
+    if (role !== 'ADMIN' && order.userId.toString() !== userId) {
+      throw new ForbiddenError('You can only cancel your own orders');
+    }
+
+    const cancellableStatuses = new Set(['PENDING_PAYMENT', 'PAID', 'CONFIRMED', 'ACCEPTED', 'PREPARING', 'PACKING']);
+    if (!cancellableStatuses.has(order.status)) {
+      throw new BadRequestError(
+        `Order cannot be cancelled once it reaches "${order.status}". Please contact support for assistance.`
+      );
+    }
+
+    order.status = 'CANCELLED';
+    await this.handleCancellationEffects(order, reason || 'Cancelled by customer');
+
+    if (typeof (order as any).save === 'function') {
+      await (order as any).save();
+    } else {
+      await OrderModel.findByIdAndUpdate(order._id, {
+        status: order.status,
+        cancelledAt: order.cancelledAt,
+        cancellationReason: order.cancellationReason,
+        refundStatus: order.refundStatus,
+        refundedAmountPaise: order.refundedAmountPaise,
+        refundId: order.refundId,
+      });
+    }
+
+    await auditService.recordEvent({
+      eventType: 'ORDER_CANCELLED',
+      actorId: userId,
+      actorRole: (role as any) || 'CUSTOMER',
+      resourceId: order._id.toString(),
+      resourceType: 'ORDER',
+      payload: {
+        orderNumber: order.orderNumber,
+        reason: order.cancellationReason,
+        refundedAmountPaise: order.refundedAmountPaise || 0,
+      },
+    });
+
+    realtimeService.emitOrderUpdated(order.userId.toString(), order);
+    return order;
+  }
+
+  public static async updateInternalNotes(
+    orderId: string,
+    userId: string,
+    role: string | undefined,
+    merchantId: string | undefined,
+    internalNotes: string
+  ): Promise<IOrder> {
+    const order = await this.getOrderById(orderId, userId, role, merchantId);
+    const cleaned = (internalNotes || '').trim().slice(0, 1000);
+    await OrderModel.findByIdAndUpdate(order._id, { internalNotes: cleaned });
+    (order as any).internalNotes = cleaned;
+    realtimeService.emitOrderUpdated(order.userId.toString(), order);
+    return order;
+  }
+
+  public static async submitOrderReview(
+    orderId: string,
+    userId: string,
+    rating: number,
+    comment?: string
+  ): Promise<IOrder> {
+    const order = await this.getOrderById(orderId, userId, 'CUSTOMER');
+    if (order.userId.toString() !== userId) {
+      throw new ForbiddenError('You can only review your own orders');
+    }
+    if (order.status !== 'DELIVERED') {
+      throw new BadRequestError('You can only rate orders after delivery is completed');
+    }
+    const cleanRating = Math.max(1, Math.min(5, Math.round(Number(rating || 5))));
+    const cleanComment = comment?.trim().slice(0, 500) || undefined;
+    const reviewedAt = new Date();
+
+    const updated = await OrderModel.findByIdAndUpdate(
+      order._id,
+      {
+        review: {
+          rating: cleanRating,
+          comment: cleanComment,
+          reviewedAt,
+        },
+      },
+      { new: true }
+    );
+
+    for (const item of order.items) {
+      const prod = await ProductModel.findById(item.productId);
+      if (prod) {
+        const count = prod.reviewCount || 0;
+        const currentRating = prod.rating || 5.0;
+        const nextCount = count + 1;
+        const nextRating = Number((((currentRating * count) + cleanRating) / nextCount).toFixed(2));
+        prod.reviewCount = nextCount;
+        prod.rating = nextRating;
+        await prod.save();
+      }
+    }
+
+    if (order.merchantId) {
+      const reviewedOrders = await OrderModel.find({
+        merchantId: order.merchantId,
+        'review.rating': { $gte: 1 },
+      }).select('review.rating').lean();
+      if (reviewedOrders.length > 0) {
+        const avg =
+          reviewedOrders.reduce((acc, o: any) => acc + Number(o.review?.rating || 5), 0) /
+          reviewedOrders.length;
+        await MerchantModel.findByIdAndUpdate(order.merchantId, {
+          rating: Number(avg.toFixed(2)),
+        });
+      }
+    }
+
+    if (updated) {
+      realtimeService.emitOrderUpdated(order.userId.toString(), updated);
+      return updated;
+    }
+    return order;
+  }
+
   public static async acceptOrder(
     orderId: string,
     userId: string,
@@ -568,6 +795,7 @@ export class OrderService {
       });
     }
     logger.info({ orderId: order._id, merchantId }, 'Merchant accepted order');
+    realtimeService.emitOrderUpdated(order.userId.toString(), order);
     return order;
   }
 
@@ -586,9 +814,7 @@ export class OrderService {
       throw new BadRequestError(`Cannot reject order with current status "${order.status}"`);
     }
     order.status = 'CANCELLED';
-    if (order.reservationId) {
-      await InventoryService.releaseReservation(order.reservationId);
-    }
+    await this.handleCancellationEffects(order, reason || 'Rejected by store');
     if (typeof (order as any).save === 'function') {
       await (order as any).save();
     } else {
@@ -598,6 +824,7 @@ export class OrderService {
       });
     }
     logger.info({ orderId: order._id, reason }, 'Merchant rejected order and released stock reservation');
+    realtimeService.emitOrderUpdated(order.userId.toString(), order);
     return order;
   }
 
@@ -613,7 +840,16 @@ export class OrderService {
     reason?: string
   ): Promise<IOrder> {
     const order = await this.getOrderById(orderId, userId, role, merchantId);
+    if (targetStatus === 'PACKED') {
+      order.packedAt = order.packedAt || new Date();
+      order.fulfilmentStatus = 'PACKED';
+    }
+    if (targetStatus === 'DISPATCHED' || targetStatus === 'OUT_FOR_DELIVERY') {
+      order.dispatchedAt = order.dispatchedAt || new Date();
+      order.fulfilmentStatus = 'OUT_FOR_DELIVERY';
+    }
     if (targetStatus === 'DELIVERED') {
+      order.fulfilmentStatus = 'DELIVERED';
       order.deliveredAt = new Date();
       void (async () => {
         try {
@@ -641,24 +877,8 @@ export class OrderService {
         }
       })();
     }
-    if ((targetStatus === 'CANCELLED' || targetStatus === 'REJECTED') && order.reservationId) {
-      await InventoryService.releaseReservation(order.reservationId);
-    }
-    if (targetStatus === 'DELIVERED') {
-      try {
-        const { WalletService } = await import('../wallet/wallet.service.js');
-        await WalletService.evaluateAndCreditCashback(order.userId.toString(), order.pricingSnapshot.totalPaise, order._id.toString());
-      } catch (cashbackErr) {
-        logger.error({ cashbackErr, orderId: order._id }, 'Failed to evaluate cashback on delivery');
-      }
-    }
-    if ((targetStatus === 'CANCELLED' || targetStatus === 'REJECTED') && order.walletAmountPaidPaise && order.walletAmountPaidPaise > 0) {
-      try {
-        const { WalletService } = await import('../wallet/wallet.service.js');
-        await WalletService.refundToWallet(order.userId.toString(), order.walletAmountPaidPaise, order._id.toString());
-      } catch (refundErr) {
-        logger.error({ refundErr, orderId: order._id }, 'Failed to refund to wallet on cancellation');
-      }
+    if (targetStatus === 'CANCELLED' || targetStatus === 'REJECTED') {
+      await this.handleCancellationEffects(order, reason);
     }
     order.status = targetStatus;
     if (typeof (order as any).save === 'function') {
@@ -666,10 +886,17 @@ export class OrderService {
     } else {
       await OrderModel.findByIdAndUpdate(order._id, {
         status: order.status,
+        ...(order.packedAt ? { packedAt: order.packedAt } : {}),
+        ...(order.dispatchedAt ? { dispatchedAt: order.dispatchedAt } : {}),
         ...(order.deliveredAt ? { deliveredAt: order.deliveredAt } : {}),
+        ...(order.cancelledAt ? { cancelledAt: order.cancelledAt } : {}),
+        ...(order.cancellationReason ? { cancellationReason: order.cancellationReason } : {}),
+        ...(order.refundStatus ? { refundStatus: order.refundStatus } : {}),
+        ...(order.refundedAmountPaise ? { refundedAmountPaise: order.refundedAmountPaise } : {}),
       });
     }
     logger.info({ orderId: order._id, targetStatus, reason }, 'Order status updated');
+    realtimeService.emitOrderUpdated(order.userId.toString(), order);
     return order;
   }
 
@@ -701,7 +928,14 @@ export class OrderService {
     }
 
     order.status = nextStatus;
-    if (nextStatus === 'DELIVERED') {
+    if (nextStatus === 'PACKED') {
+      order.packedAt = order.packedAt || new Date();
+      order.fulfilmentStatus = 'PACKED';
+    } else if (nextStatus === 'DISPATCHED' || nextStatus === 'OUT_FOR_DELIVERY') {
+      order.dispatchedAt = order.dispatchedAt || new Date();
+      order.fulfilmentStatus = 'OUT_FOR_DELIVERY';
+    } else if (nextStatus === 'DELIVERED') {
+      order.fulfilmentStatus = 'DELIVERED';
       order.deliveredAt = new Date();
       void (async () => {
         try {
@@ -745,6 +979,7 @@ export class OrderService {
       });
     }
     logger.info({ orderId: order._id, newStatus: nextStatus }, 'Advanced order fulfillment step');
+    realtimeService.emitOrderUpdated(order.userId.toString(), order);
 
     return order;
   }
@@ -1185,6 +1420,7 @@ export class OrderService {
       },
     });
 
+    realtimeService.emitOrderUpdated(order.userId.toString(), order);
     return order;
   }
 

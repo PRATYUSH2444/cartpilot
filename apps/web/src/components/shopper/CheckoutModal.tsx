@@ -178,6 +178,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           deliverySlot: fullSlotString,
           notes: selectedMethod === 'WALLET' ? 'Paid via CartPilot Wallet' : `Paid via ${selectedMethod}`,
           paymentMethod: selectedMethod,
+          couponCode: appliedCoupon?.code || undefined,
           idempotencyKey,
         }),
       });

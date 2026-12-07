@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ClerkProvider } from '@clerk/clerk-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -15,10 +15,19 @@ import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
 import { BecomeMerchantPage } from './pages/auth/BecomeMerchantPage';
 import { AcceptStaffInvitePage } from './pages/auth/AcceptStaffInvitePage';
 import { AccountSecurityPage } from './pages/auth/AccountSecurityPage';
-import { ShopperWorkspace } from './pages/shopper/ShopperWorkspace';
-import { MerchantWorkspace } from './pages/merchant/MerchantWorkspace';
-import { AdminWorkspace } from './pages/admin/AdminWorkspace';
-import { FieldRunnerPage } from './pages/field/FieldRunnerPage';
+
+const ShopperWorkspace = React.lazy(() =>
+  import('./pages/shopper/ShopperWorkspace').then((m) => ({ default: m.ShopperWorkspace }))
+);
+const MerchantWorkspace = React.lazy(() =>
+  import('./pages/merchant/MerchantWorkspace').then((m) => ({ default: m.MerchantWorkspace }))
+);
+const AdminWorkspace = React.lazy(() =>
+  import('./pages/admin/AdminWorkspace').then((m) => ({ default: m.AdminWorkspace }))
+);
+const FieldRunnerPage = React.lazy(() =>
+  import('./pages/field/FieldRunnerPage').then((m) => ({ default: m.FieldRunnerPage }))
+);
 
 // Root smart redirect based on session status and server-assigned role
 const RootRedirect: React.FC = () => {
@@ -54,7 +63,14 @@ export function App() {
             {/* Session expiry re-auth dialog */}
             <SessionEndedModal />
 
-            <Routes>
+            <Suspense
+              fallback={
+                <div className="min-h-screen flex items-center justify-center bg-stone-50 dark:bg-zinc-950 text-xs font-mono text-stone-500">
+                  Loading CartPilot...
+                </div>
+              }
+            >
+              <Routes>
             {/* Public Authentication Routes (Guarded: authenticated users cannot navigate back into them) */}
             <Route
               path="/login"
@@ -158,6 +174,7 @@ export function App() {
             <Route path="/" element={<RootRedirect />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+            </Suspense>
         </BrowserRouter>
         </LocationProvider>
       </AuthProvider>

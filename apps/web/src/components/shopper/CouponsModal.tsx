@@ -1,8 +1,25 @@
-import React, { useState } from 'react';
-import { X, Ticket, Check, Copy, Sparkles, AlertCircle } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, Ticket, Check, Copy, Sparkles, AlertCircle, Loader2 } from 'lucide-react';
 import { OFFICIAL_COUPONS, validateAndComputeCoupon } from '../../config/couponConfig';
+import { API_BASE } from '../../config/api';
+import { useAuth } from '../../context/AuthContext';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
+
+interface LiveCouponItem {
+  id?: string;
+  code: string;
+  title?: string;
+  description: string;
+  discountType: 'FLAT' | 'PERCENT';
+  discountValue: number;
+  minOrderPaise: number;
+  maxDiscountPaise: number;
+  firstOrderOnly: boolean;
+  badge?: string;
+  isEligible: boolean;
+  reason?: string;
+}
 
 interface CouponsModalProps {
   isOpen: boolean;
@@ -21,9 +38,80 @@ export const CouponsModal: React.FC<CouponsModalProps> = ({
   itemsTotalRupees = 0,
   isFirstOrder = true,
 }) => {
+  const { token, authFetch } = useAuth();
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [coupons, setCoupons] = useState<LiveCouponItem[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
 
   useScrollLock(isOpen, { onEscape: onClose });
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+
+    const buildFallbackList = (): LiveCouponItem[] =>
+      OFFICIAL_COUPONS.map((c) => {
+        const validation = validateAndComputeCoupon(c.code, itemsTotalRupees, isFirstOrder);
+        return {
+          code: c.code,
+          title: c.title,
+          description: c.description,
+          discountType: c.discountType,
+          discountValue: c.discountAmount,
+          minOrderPaise: c.minCartValue * 100,
+          maxDiscountPaise: c.discountAmount * 100,
+          firstOrderOnly: c.firstOrderOnly,
+          badge: c.badge,
+          isEligible: validation.isValid,
+          reason: validation.reason,
+        };
+      });
+
+    const loadCoupons = async () => {
+      if (!token) {
+        if (active) setCoupons(buildFallbackList());
+        return;
+      }
+      setIsLoading(true);
+      try {
+        const totalPaise = Math.round(itemsTotalRupees * 100);
+        const res = await authFetch(`${API_BASE}/coupons?itemsTotalPaise=${totalPaise}`);
+        if (res.ok) {
+          const data = await res.json();
+          const list = data?.data?.coupons;
+          if (active && Array.isArray(list)) {
+            setCoupons(
+              list.map((c: any) => ({
+                id: c.id,
+                code: c.code,
+                title: c.title,
+                description: c.description,
+                discountType: c.discountType || 'FLAT',
+                discountValue: Number(c.discountValue ?? c.discountAmount ?? 0),
+                minOrderPaise: Number(c.minOrderPaise || 0),
+                maxDiscountPaise: Number(c.maxDiscountPaise || 0),
+                firstOrderOnly: Boolean(c.firstOrderOnly),
+                badge: c.badge,
+                isEligible: c.isEligible !== false,
+                reason: c.reason,
+              }))
+            );
+            return;
+          }
+        }
+        if (active) setCoupons(buildFallbackList());
+      } catch {
+        if (active) setCoupons(buildFallbackList());
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+
+    loadCoupons();
+    return () => {
+      active = false;
+    };
+  }, [isOpen, token, authFetch, itemsTotalRupees, isFirstOrder]);
 
   if (!isOpen) return null;
 
@@ -89,17 +177,27 @@ export const CouponsModal: React.FC<CouponsModalProps> = ({
 
         {/* Coupons List */}
         <div className="p-4 space-y-3 overflow-y-auto">
-          {OFFICIAL_COUPONS.map((coupon) => {
-            const validation = validateAndComputeCoupon(
-              coupon.code,
-              itemsTotalRupees,
-              isFirstOrder
-            );
-            const isEligible = validation.isValid;
+          {isLoading ? (
+            <div className="py-10 flex flex-col items-center justify-center gap-2 text-xs text-stone-400">
+              <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
+              <span>Checking active offers for your basket...</span>
+            </div>
+          ) : coupons.length === 0 ? (
+            <div className="py-10 text-center text-xs text-stone-400">
+              No active promotions available right now.
+            </div>
+          ) : (
+          coupons.map((coupon) => {
+            const isEligible = coupon.isEligible;
+            const minCartRupees = Math.round((coupon.minOrderPaise || 0) / 100);
+            const discountBadgeLabel =
+              coupon.discountType === 'PERCENT'
+                ? `${coupon.discountValue}% OFF${coupon.maxDiscountPaise ? ` (up to ₹${Math.round(coupon.maxDiscountPaise / 100)})` : ''}`
+                : `FLAT ₹${coupon.discountValue} OFF`;
 
             return (
               <div
-                key={coupon.code}
+                key={coupon.id || coupon.code}
                 className={`rounded-2xl border p-3.5 relative overflow-hidden flex flex-col justify-between space-y-2.5 transition-colors ${
                   isEligible
                     ? 'border-stone-300 dark:border-zinc-700 bg-stone-50/70 dark:bg-zinc-900 shadow-2xs hover:border-emerald-500/50'
@@ -113,7 +211,7 @@ export const CouponsModal: React.FC<CouponsModalProps> = ({
                         {coupon.code}
                       </span>
                       <span className="font-bold text-xs text-stone-900 dark:text-white">
-                        FLAT ₹{coupon.discountAmount} OFF
+                        {discountBadgeLabel}
                       </span>
                       {coupon.badge && (
                         <span className="text-[9px] font-black uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 px-1.5 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800 flex items-center gap-0.5">
@@ -175,21 +273,22 @@ export const CouponsModal: React.FC<CouponsModalProps> = ({
                 </div>
 
                 {/* Eligibility note / shortfall or Terms */}
-                {!isEligible && validation.reason && (
+                {!isEligible && coupon.reason && (
                   <div className="flex items-center gap-1.5 text-[11px] text-amber-600 dark:text-amber-400 font-medium pt-0.5">
                     <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
-                    <span>{validation.reason}</span>
+                    <span>{coupon.reason}</span>
                   </div>
                 )}
 
                 {/* Footer terms */}
                 <div className="flex items-center justify-between text-[10px] text-stone-500 dark:text-zinc-400 font-medium pt-1.5 border-t border-stone-200/60 dark:border-zinc-800">
-                  <span>Min order: ₹{coupon.minCartValue}</span>
+                  <span>Min order: ₹{minCartRupees}</span>
                   <span>{coupon.firstOrderOnly ? 'First order only' : 'Valid on all orders'}</span>
                 </div>
               </div>
             );
-          })}
+          })
+          )}
         </div>
       </div>
     </div>

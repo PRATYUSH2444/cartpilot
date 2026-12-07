@@ -140,4 +140,45 @@ export class UserController {
       next(err);
     }
   }
+
+  public static async getWishlist(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const wishlistProductIds = await UserService.getWishlist(req.user!.userId);
+      res.status(200).json({ success: true, data: { wishlistProductIds } });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  public static async toggleWishlist(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const productId = String(req.body?.productId || '');
+      const result = await UserService.toggleWishlistProduct(req.user!.userId, productId);
+      res.status(200).json({ success: true, data: result });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  public static async syncWishlist(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const ids = Array.isArray(req.body?.productIds) ? req.body.productIds : [];
+      const wishlistProductIds = await UserService.syncWishlist(req.user!.userId, ids);
+      res.status(200).json({ success: true, data: { wishlistProductIds } });
+    } catch (err) {
+      next(err);
+    }
+  }
 }

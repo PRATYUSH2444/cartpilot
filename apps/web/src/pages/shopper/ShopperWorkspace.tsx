@@ -333,6 +333,15 @@ export const ShopperWorkspace: React.FC = () => {
             });
           } else if (msg.event === 'notification:new' && msg.data?.notification && isMounted) {
             setActiveToastNotification(msg.data.notification);
+          } else if (msg.event === 'order:updated' && msg.data?.order && isMounted) {
+            const incomingOrder: OrderData = msg.data.order;
+            setOrders((prev) => {
+              const exists = prev.some((o) => o._id === incomingOrder._id);
+              return exists
+                ? prev.map((o) => (o._id === incomingOrder._id ? incomingOrder : o))
+                : [incomingOrder, ...prev];
+            });
+            setTrackedOrder((prev) => (prev && prev._id === incomingOrder._id ? incomingOrder : prev));
           }
         } catch {}
       };
@@ -613,40 +622,101 @@ export const ShopperWorkspace: React.FC = () => {
   );
 
   const handleApplyCoupon = useCallback(
-    (code: string): boolean => {
-      const itemsTotal = (cart?.items || []).reduce(
+    async (code: string): Promise<{ ok: boolean; error?: string }> => {
+      const cleanCode = code.trim().toUpperCase();
+      const itemsTotalPaise = (cart?.items || []).reduce(
         (sum, i) => sum + (i.pricePaise || 0) * i.quantity,
         0
-      ) / 100;
-      const isFirstOrder = orders.length === 0;
-      const res = validateAndComputeCoupon(code, itemsTotal, isFirstOrder);
+      );
+
+      if (token) {
+        try {
+          const res = await authFetch(`${API_BASE}/coupons/validate`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code: cleanCode, itemsTotalPaise }),
+          });
+          const json = await res.json();
+          if (res.ok && json?.success && json?.data?.isValid) {
+            const discountPaise = Number(json.data.discountPaise || 0);
+            setAppliedCoupon({
+              code: json.data.coupon?.code || cleanCode,
+              discountPaise,
+            });
+            showBanner('success', `Coupon '${json.data.coupon?.code || cleanCode}' applied! Saved ₹${Math.round(discountPaise / 100)}`);
+            return { ok: true };
+          }
+          const reason = json?.data?.reason || json?.error?.message || 'Invalid or ineligible coupon';
+          showBanner('error', reason);
+          return { ok: false, error: reason };
+        } catch {
+          // fallback below if network temporarily offline
+        }
+      }
+
+      const itemsTotal = itemsTotalPaise / 100;
+      const isFirstOrder = orders.filter((o) => !['CANCELLED', 'REJECTED', 'FAILED'].includes(o.status)).length === 0;
+      const res = validateAndComputeCoupon(cleanCode, itemsTotal, isFirstOrder);
       if (res.isValid) {
         setAppliedCoupon({
-          code: res.coupon?.code || code.trim().toUpperCase(),
+          code: res.coupon?.code || cleanCode,
           discountPaise: Math.round(res.discountAmount * 100),
         });
         showBanner('success', `Coupon '${res.coupon?.code}' applied! Saved ₹${res.discountAmount}`);
-        return true;
+        return { ok: true };
       }
       showBanner('error', res.reason || 'Invalid coupon');
-      return false;
+      return { ok: false, error: res.reason || 'Invalid coupon' };
     },
-    [cart, orders.length]
+    [cart, orders, token, authFetch]
   );
 
   const handleRemoveCoupon = useCallback(() => {
     setAppliedCoupon(null);
   }, []);
 
-  // Sync discount dynamically if cart items change
+  // Re-validate applied coupon whenever cart subtotal changes
   useEffect(() => {
-    if (appliedCoupon && cart) {
+    if (!appliedCoupon || !cart) return;
+    let cancelled = false;
+    const itemsTotalPaise = (cart.items || []).reduce(
+      (sum, i) => sum + (i.pricePaise || 0) * i.quantity,
+      0
+    );
+    if (itemsTotalPaise <= 0) {
+      setAppliedCoupon(null);
+      return;
+    }
+
+    if (token) {
+      authFetch(`${API_BASE}/coupons/validate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: appliedCoupon.code, itemsTotalPaise }),
+      })
+        .then((r) => r.json())
+        .then((json) => {
+          if (cancelled) return;
+          if (json?.success && json?.data?.isValid) {
+            const nextPaise = Number(json.data.discountPaise || 0);
+            if (nextPaise !== appliedCoupon.discountPaise) {
+              setAppliedCoupon((prev) => (prev ? { ...prev, discountPaise: nextPaise } : null));
+            }
+          } else {
+            setAppliedCoupon(null);
+          }
+        })
+        .catch(() => {});
+    } else {
       const updatedDiscount = calculateCouponDiscount(appliedCoupon.code, cart);
       if (updatedDiscount !== appliedCoupon.discountPaise) {
         setAppliedCoupon((prev) => (prev ? { ...prev, discountPaise: updatedDiscount } : null));
       }
     }
-  }, [cart, calculateCouponDiscount, appliedCoupon]);
+    return () => {
+      cancelled = true;
+    };
+  }, [cart, calculateCouponDiscount, appliedCoupon, token, authFetch]);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isOrdersSheetOpen, setIsOrdersSheetOpen] = useState(false);
   const [isRulesSheetOpen, setIsRulesSheetOpen] = useState(false);
@@ -831,6 +901,34 @@ export const ShopperWorkspace: React.FC = () => {
         } catch (e) {
           console.warn('Wallet fetch failed:', e);
         }
+
+        // Sync persisted wishlist from MongoDB
+        try {
+          const wishRes = await authFetch(`${API_BASE}/users/wishlist`);
+          if (wishRes.ok) {
+            const wJson = await wishRes.json();
+            const serverIds: string[] = Array.isArray(wJson?.data?.wishlistProductIds)
+              ? wJson.data.wishlistProductIds
+              : [];
+            let localIds: string[] = [];
+            try {
+              const saved = localStorage.getItem(userFavoritesKey);
+              localIds = saved ? JSON.parse(saved) : [];
+            } catch {}
+            const merged = serverIds.length > 0 ? Array.from(new Set([...serverIds, ...localIds])) : localIds;
+            if (merged.length > serverIds.length) {
+              await authFetch(`${API_BASE}/users/wishlist`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ productIds: merged }),
+              });
+            }
+            setFavorites(merged);
+            try {
+              localStorage.setItem(userFavoritesKey, JSON.stringify(merged));
+            } catch {}
+          }
+        } catch {}
 
         // Fetch Chat sessions
         const sessionRes = await authFetch(`${API_BASE}/chat/sessions`);
@@ -1516,6 +1614,7 @@ export const ShopperWorkspace: React.FC = () => {
     if (!rawOrder) return;
 
     setOrders((prev) => [rawOrder, ...prev.filter((o) => o?._id !== rawOrder._id)]);
+    setAppliedCoupon(null);
     setTrackedOrder(rawOrder);
     setIsLiveTrackingOpen(true);
     const orderNum =
@@ -1541,7 +1640,7 @@ export const ShopperWorkspace: React.FC = () => {
     showBanner('success', `Added ${toAdd.length} items from #${pastOrder.orderNumber} to cart`);
   };
 
-  const handleToggleFavorite = (productId: string) => {
+  const handleToggleFavorite = async (productId: string) => {
     setFavorites((prev) => {
       const next = prev.includes(productId)
         ? prev.filter((id) => id !== productId)
@@ -1552,7 +1651,113 @@ export const ShopperWorkspace: React.FC = () => {
       showBanner('success', next.includes(productId) ? 'Saved to Wishlist' : 'Removed from Wishlist');
       return next;
     });
+
+    if (token) {
+      try {
+        const res = await authFetch(`${API_BASE}/users/wishlist/toggle`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ productId }),
+        });
+        if (res.ok) {
+          const json = await res.json();
+          if (Array.isArray(json?.data?.wishlistProductIds)) {
+            setFavorites(json.data.wishlistProductIds);
+            try {
+              localStorage.setItem(userFavoritesKey, JSON.stringify(json.data.wishlistProductIds));
+            } catch {}
+          }
+        }
+      } catch {}
+    }
   };
+
+  const handleCancelOrder = async (orderId: string, reason?: string) => {
+    if (!token) return;
+    try {
+      const res = await authFetch(`${API_BASE}/orders/${orderId}/cancel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        showBanner('error', json?.error?.message || 'Unable to cancel this order');
+        return;
+      }
+      const updatedOrder: OrderData = json.data;
+      setOrders((prev) => prev.map((o) => (o._id === orderId ? updatedOrder : o)));
+      setTrackedOrder((prev) => (prev && prev._id === orderId ? updatedOrder : prev));
+
+      const refundMsg =
+        updatedOrder.refundStatus === 'PROCESSED' && (updatedOrder.refundedAmountPaise || 0) > 0
+          ? ` Refund of ₹${((updatedOrder.refundedAmountPaise || 0) / 100).toFixed(2)} processed.`
+          : '';
+      showBanner('success', `Order #${updatedOrder.orderNumber} cancelled.${refundMsg}`);
+
+      // Refresh wallet balance after refund
+      authFetch(`${API_BASE}/wallet`)
+        .then((r) => r.json())
+        .then((wData) => {
+          const bal =
+            wData.data?.wallet?.balancePaise !== undefined
+              ? wData.data.wallet.balancePaise / 100
+              : wData.data?.balanceRupees;
+          if (bal !== undefined) {
+            setWalletBalance(bal);
+            try {
+              localStorage.setItem('cartpilot_wallet_balance', bal.toString());
+            } catch {}
+          }
+        })
+        .catch(() => {});
+    } catch {
+      showBanner('error', 'Network error cancelling order');
+    }
+  };
+
+  const handleSubmitOrderReview = async (orderId: string, rating: number, comment?: string) => {
+    if (!token) return;
+    try {
+      const res = await authFetch(`${API_BASE}/orders/${orderId}/review`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rating, comment }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        showBanner('error', json?.error?.message || 'Could not submit rating');
+        return;
+      }
+      const updatedOrder: OrderData = json.data;
+      setOrders((prev) => prev.map((o) => (o._id === orderId ? updatedOrder : o)));
+      setTrackedOrder((prev) => (prev && prev._id === orderId ? updatedOrder : prev));
+      showBanner('success', 'Thank you for rating your delivery!');
+      authFetch(`${API_BASE}/catalog?limit=100`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (Array.isArray(d.data)) setProducts(d.data);
+        })
+        .catch(() => {});
+    } catch {
+      showBanner('error', 'Network error saving rating');
+    }
+  };
+
+  useEffect(() => {
+    const onTrack = (evt: Event) => {
+      const detail = (evt as CustomEvent).detail;
+      if (!detail) return;
+      const targetOrder =
+        orders.find((o) => o._id === detail.orderId) || detail.order;
+      if (targetOrder) {
+        setTrackedOrder(targetOrder);
+        setIsLiveTrackingOpen(true);
+      }
+    };
+    window.addEventListener('cartpilot:track-order', onTrack);
+    return () => window.removeEventListener('cartpilot:track-order', onTrack);
+  }, [orders]);
 
   const handleAddWalletFunds = (amount: number) => {
     setWalletBalance((prev) => {
@@ -2211,9 +2416,9 @@ export const ShopperWorkspace: React.FC = () => {
         itemsTotalRupees={
           ((cart?.items || []).reduce((sum, i) => sum + (i.pricePaise || 0) * i.quantity, 0)) / 100
         }
-        isFirstOrder={orders.length === 0}
+        isFirstOrder={orders.filter((o) => !['CANCELLED', 'REJECTED', 'FAILED'].includes(o.status)).length === 0}
         onApplyCoupon={(code) => {
-          handleApplyCoupon(code);
+          void handleApplyCoupon(code);
           setActiveMobileTab('cart');
         }}
       />
@@ -2252,6 +2457,8 @@ export const ShopperWorkspace: React.FC = () => {
         isOpen={isLiveTrackingOpen}
         onClose={() => setIsLiveTrackingOpen(false)}
         order={trackedOrder}
+        onCancelOrder={handleCancelOrder}
+        onSubmitReview={handleSubmitOrderReview}
         onRefresh={() => {
           if (!token) return;
           authFetch(`${API_BASE}/orders`)
@@ -2333,6 +2540,12 @@ export const ShopperWorkspace: React.FC = () => {
         onClose={() => setIsOrdersSheetOpen(false)}
         orders={orders}
         onReorder={handleReorder}
+        onTrackOrder={(ord) => {
+          setTrackedOrder(ord);
+          setIsLiveTrackingOpen(true);
+        }}
+        onCancelOrder={handleCancelOrder}
+        onRateOrder={handleSubmitOrderReview}
         isSlideOver={typeof window !== 'undefined' && window.innerWidth >= 641}
       />
 

@@ -67,6 +67,7 @@ export class UserService {
       experienceRating: user.experienceRating ?? null,
       readNotificationIds: user.readNotificationIds || [],
       dismissedNotificationIds: user.dismissedNotificationIds || [],
+      wishlistProductIds: (user.wishlistProductIds || []).map((id) => id.toString()),
       defaultAddress,
       createdAt: user.createdAt,
     };
@@ -253,5 +254,37 @@ export class UserService {
     await user.save();
 
     return user.dismissedNotificationIds;
+  }
+
+  public static async getWishlist(userId: string): Promise<string[]> {
+    const user = await UserModel.findById(new mongoose.Types.ObjectId(userId)).select('wishlistProductIds').lean();
+    if (!user) throw new NotFoundError('User not found');
+    return (user.wishlistProductIds || []).map((id) => id.toString());
+  }
+
+  public static async toggleWishlistProduct(userId: string, productId: string): Promise<{ wishlistProductIds: string[]; added: boolean }> {
+    if (!mongoose.Types.ObjectId.isValid(productId)) {
+      throw new BadRequestError('Invalid product ID format');
+    }
+    const user = await UserModel.findById(new mongoose.Types.ObjectId(userId));
+    if (!user) throw new NotFoundError('User not found');
+
+    const current = (user.wishlistProductIds || []).map((id) => id.toString());
+    const exists = current.includes(productId);
+    const nextIds = exists ? current.filter((id) => id !== productId) : [...current, productId];
+    user.wishlistProductIds = nextIds.map((id) => new mongoose.Types.ObjectId(id));
+    await user.save();
+    return { wishlistProductIds: nextIds, added: !exists };
+  }
+
+  public static async syncWishlist(userId: string, productIds: string[]): Promise<string[]> {
+    const user = await UserModel.findById(new mongoose.Types.ObjectId(userId));
+    if (!user) throw new NotFoundError('User not found');
+    const uniqueValid = Array.from(
+      new Set((productIds || []).filter((id) => typeof id === 'string' && mongoose.Types.ObjectId.isValid(id)))
+    );
+    user.wishlistProductIds = uniqueValid.map((id) => new mongoose.Types.ObjectId(id));
+    await user.save();
+    return uniqueValid;
   }
 }

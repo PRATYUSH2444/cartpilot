@@ -48,6 +48,7 @@ export interface IUser extends Document {
   experienceRating?: number;
   readNotificationIds?: string[];
   dismissedNotificationIds?: string[];
+  wishlistProductIds?: mongoose.Types.ObjectId[];
   lastNotificationReadAt?: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -220,6 +221,10 @@ const UserSchema = new Schema<IUser>(
     },
     dismissedNotificationIds: {
       type: [String],
+      default: [],
+    },
+    wishlistProductIds: {
+      type: [{ type: Schema.Types.ObjectId, ref: 'Product' }],
       default: [],
     },
     lastNotificationReadAt: {

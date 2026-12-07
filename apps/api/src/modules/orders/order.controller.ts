@@ -99,6 +99,76 @@ export class OrderController {
     }
   }
 
+  public static async cancelOrder(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const userId = req.user!.userId;
+      const role = req.user!.role;
+      const id = req.params.id as string;
+      const reason = typeof req.body?.reason === 'string' ? req.body.reason : undefined;
+
+      const order = await OrderService.cancelOrder(id, userId, role, reason);
+
+      res.status(200).json({
+        success: true,
+        message: 'Order cancelled and refund processed',
+        data: order,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  public static async updateInternalNotes(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const userId = req.user!.userId;
+      const role = req.user!.role;
+      const merchantId = req.user!.merchantId;
+      const id = req.params.id as string;
+      const internalNotes = String(req.body?.internalNotes ?? req.body?.notes ?? '');
+
+      const order = await OrderService.updateInternalNotes(id, userId, role, merchantId, internalNotes);
+
+      res.status(200).json({
+        success: true,
+        message: 'Internal notes saved',
+        data: order,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  public static async submitReview(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const userId = req.user!.userId;
+      const id = req.params.id as string;
+      const rating = Number(req.body?.rating || 5);
+      const comment = typeof req.body?.comment === 'string' ? req.body.comment : undefined;
+
+      const order = await OrderService.submitOrderReview(id, userId, rating, comment);
+
+      res.status(200).json({
+        success: true,
+        message: 'Thank you for rating your order!',
+        data: order,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   public static async acceptOrder(
     req: AuthenticatedRequest,
     res: Response,

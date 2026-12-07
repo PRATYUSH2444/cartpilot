@@ -11,7 +11,13 @@ export class CheckoutController {
   ): Promise<void> {
     try {
       const userId = req.user!.userId;
-      const quote = await CheckoutService.getQuote(userId);
+      const couponCode =
+        typeof req.body?.couponCode === 'string'
+          ? req.body.couponCode
+          : typeof req.query?.couponCode === 'string'
+            ? req.query.couponCode
+            : undefined;
+      const quote = await CheckoutService.getQuote(userId, couponCode);
       res.status(200).json({
         success: true,
         data: quote,

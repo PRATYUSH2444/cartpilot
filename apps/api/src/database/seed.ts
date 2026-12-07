@@ -9,11 +9,8 @@ import { OrderModel } from '../modules/orders/order.model.js';
 import { RecipePlanModel } from '../modules/recipe/recipe-plan.model.js';
 import { ServiceAreaModel, StoreModel, ServiceabilitySettingsModel } from '../modules/location/models.js';
 import { SEED_RECIPES } from '../modules/recipe/recipe-seed.data.js';
-import {
-  SEED_MERCHANTS,
-  SEED_PRODUCTS_FRESH_GREENS,
-  SEED_PRODUCTS_DESI_KIRANA,
-} from './seed-data.js';
+import { SEED_MERCHANTS, SEED_PRODUCTS_FRESH_GREENS, SEED_PRODUCTS_DESI_KIRANA } from './seed-data.js';
+import { CouponService } from '../modules/coupons/coupon.service.js';
 import { logger } from '../common/logging/logger.js';
 
 function inferIngredientKeys(name: string, aliases: string[] = []): string[] {
@@ -572,6 +569,9 @@ export async function runSeed(dropExisting = false): Promise<void> {
   }
 
   logger.info({ areaCount: SEED_SERVICE_AREAS.length, storeCount: SEED_STORES.length }, '✅ Seeded Active Service Areas and Dark Stores');
+
+  await CouponService.ensureDefaultCoupons();
+  logger.info('✅ Seeded Default Promotional Coupons (WELCOME, FRESH50)');
 
   logger.info('🎉 Database seeding completed cleanly!');
 }

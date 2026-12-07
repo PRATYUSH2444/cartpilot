@@ -286,14 +286,69 @@ export const MerchantWorkspace: React.FC = () => {
     fetchMerchantData();
   }, [fetchMerchantData]);
 
-  // Proactive live synchronization polling (every 10s)
+  // Proactive live synchronization polling + real-time WebSocket updates
   useEffect(() => {
     if (!token || (user && user.role !== 'MERCHANT' && user.role !== 'ADMIN')) return;
     const pollInterval = setInterval(() => {
       fetchMerchantData(true);
-    }, 10000);
-    return () => clearInterval(pollInterval);
+    }, 15000);
+
+    let ws: WebSocket | null = null;
+    try {
+      let wsHost = window.location.host;
+      let wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const explicitWsUrl = import.meta.env.VITE_WS_URL as string | undefined;
+      if (explicitWsUrl && explicitWsUrl.trim()) {
+        const url = new URL(explicitWsUrl.trim());
+        wsHost = url.host;
+        wsProtocol = url.protocol;
+      } else if (API_BASE && API_BASE.startsWith('http')) {
+        const url = new URL(API_BASE);
+        wsHost = url.host;
+        wsProtocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+      }
+      ws = new WebSocket(`${wsProtocol}//${wsHost}/ws?token=${encodeURIComponent(token)}`);
+      ws.onmessage = (evt) => {
+        try {
+          const msg = JSON.parse(evt.data);
+          if (msg.event === 'order:updated') {
+            fetchMerchantData(true);
+          }
+        } catch {}
+      };
+    } catch {}
+
+    return () => {
+      clearInterval(pollInterval);
+      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+        try {
+          ws.close();
+        } catch {}
+      }
+    };
   }, [token, user, fetchMerchantData]);
+
+  const handleSaveOrderNotes = async (orderId: string, internalNotes: string) => {
+    if (!token) return;
+    try {
+      const res = await authFetch(`${API_BASE}/orders/${orderId}/notes`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ internalNotes }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const updated = data.data;
+        setOrders((prev) => prev.map((o) => (o._id === orderId ? { ...o, internalNotes: updated?.internalNotes ?? internalNotes } : o)));
+        showBanner('success', 'Internal order notes saved');
+      } else {
+        const err = await res.json().catch(() => null);
+        showBanner('error', err?.error?.message || 'Failed to save order notes');
+      }
+    } catch {
+      showBanner('error', 'Network error saving order notes');
+    }
+  };
 
   // Handle Explicit Order Acceptance
   const handleAcceptOrder = async (orderId: string) => {
@@ -825,6 +880,7 @@ export const MerchantWorkspace: React.FC = () => {
         onAdvanceStatus={handleAdvanceStatus}
         onAcceptOrder={handleAcceptOrder}
         onRejectOrder={handleRejectOrder}
+        onSaveNotes={handleSaveOrderNotes}
         isAdvancing={isAdvancingOrder}
       />
 

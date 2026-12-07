@@ -201,6 +201,37 @@ export class RealtimeService {
     });
   }
 
+  public emitToAll(event: string, payload: any): void {
+    if (!this.wss || this.wss.clients.size === 0) return;
+    const message = JSON.stringify({ event, data: payload, timestamp: Date.now() });
+    this.wss.clients.forEach((ws) => {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(message);
+      }
+    });
+  }
+
+  public emitOrderUpdated(userId: string, order: any): void {
+    const payload = {
+      type: 'ORDER_UPDATED',
+      orderId: order?._id?.toString?.() || order?.id,
+      orderNumber: order?.orderNumber,
+      status: order?.status,
+      fulfilmentStatus: order?.fulfilmentStatus,
+      order,
+    };
+    this.emitToUser(userId, 'order:updated', payload);
+    this.emitToAdmins('order:updated', payload);
+    const msg = JSON.stringify({ event: 'order:updated', data: payload, timestamp: Date.now() });
+    this.merchantClients.forEach((set) => {
+      set.forEach((ws) => {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(msg);
+        }
+      });
+    });
+  }
+
   public emitNewNotification(userId: string, notification: any): void {
     this.emitToUser(userId, 'notification:new', {
       type: 'NEW_NOTIFICATION',

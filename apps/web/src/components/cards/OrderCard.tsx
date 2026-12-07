@@ -4,25 +4,26 @@ import {
   Package,
   Truck,
   Home,
-  ArrowRight,
   Receipt,
   FileText,
   MapPin,
   Copy,
   Check,
+  Navigation,
 } from 'lucide-react';
 import { OrderData } from '../../types';
 import { InvoiceModal } from '../shopper/InvoiceModal';
 
 interface OrderCardProps {
   order: OrderData;
-  onAdvanceFulfillment: (orderId: string) => void;
+  onAdvanceFulfillment?: (orderId: string) => void;
+  onTrackOrder?: (order: OrderData) => void;
   isLoading?: boolean;
 }
 
 export const OrderCard: React.FC<OrderCardProps> = ({
   order,
-  onAdvanceFulfillment,
+  onTrackOrder,
   isLoading = false,
 }) => {
   // Defensive fallbacks for all order fields to prevent runtime errors
@@ -362,17 +363,22 @@ export const OrderCard: React.FC<OrderCardProps> = ({
         </button>
       </div>
 
-      {/* 7. Fulfillment Step Advancement CTA */}
-      {status !== 'DELIVERED' && status !== 'CANCELLED' && status !== 'FAILED' && (
-        <button
-          onClick={() => orderId && onAdvanceFulfillment(orderId)}
-          disabled={isLoading || !orderId}
-          className="w-full py-3 px-4 rounded-xl border border-acc text-acc hover:bg-acc hover:text-white font-display font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-sm hover:shadow-md cursor-pointer disabled:opacity-50 min-h-[44px]"
-        >
-          <span>Simulate Next Fulfillment Step</span>
-          <ArrowRight className="w-4 h-4" />
-        </button>
-      )}
+      {/* 7. Live Order Tracking CTA */}
+      <button
+        type="button"
+        onClick={() => {
+          if (onTrackOrder) {
+            onTrackOrder(order);
+          } else if (typeof window !== 'undefined' && orderId) {
+            window.dispatchEvent(new CustomEvent('cartpilot:track-order', { detail: { orderId, order } }));
+          }
+        }}
+        disabled={isLoading || !orderId}
+        className="w-full py-3 px-4 rounded-xl border border-emerald-500/30 bg-emerald-500/5 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600 hover:text-white font-display font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-sm hover:shadow-md cursor-pointer disabled:opacity-50 min-h-[44px]"
+      >
+        <Navigation className="w-4 h-4" />
+        <span>{status === 'DELIVERED' ? 'View Delivery Summary' : 'Track Live Fulfillment'}</span>
+      </button>
 
       <InvoiceModal
         isOpen={isInvoiceOpen}

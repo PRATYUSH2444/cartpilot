@@ -48,6 +48,7 @@ describe('Phase 01 — Foundation Security Hardening, Invariants & Abuse Prevent
       passwordHash: 'hashed_pw',
       role: 'CUSTOMER',
       isActive: true,
+      isEmailVerified: true,
       tokenVersion: 0,
     });
     customerBToken = AuthService.generateTokens(custB).accessToken;

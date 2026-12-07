@@ -29,7 +29,7 @@ export interface CartScreenProps {
   onExploreProducts: () => void;
   onOpenCoupons?: () => void;
   appliedCoupon?: { code: string; discountPaise: number } | null;
-  onApplyCoupon?: (code: string) => boolean;
+  onApplyCoupon?: (code: string) => boolean | Promise<boolean | { ok: boolean; error?: string }>;
   onRemoveCoupon?: () => void;
   selectedDeliverySlot?: 'morning' | 'evening';
   onSelectDeliverySlot?: (slot: 'morning' | 'evening') => void;
@@ -91,7 +91,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
     config: PRICING_CONFIG,
   });
 
-  const handleFormApplyCoupon = (e: React.FormEvent) => {
+  const handleFormApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = localCouponCode.trim().toUpperCase();
     if (!clean) return;
@@ -102,12 +102,17 @@ export const CartScreen: React.FC<CartScreenProps> = ({
     }
 
     if (onApplyCoupon) {
-      const success = onApplyCoupon(clean);
-      if (success) {
+      const result = await onApplyCoupon(clean);
+      const isSuccess = typeof result === 'boolean' ? result : result?.ok;
+      if (isSuccess) {
         setLocalCouponCode('');
         setLocalCouponError(null);
       } else {
-        setLocalCouponError(`Invalid or ineligible coupon code: ${clean}`);
+        const msg =
+          typeof result === 'object' && result?.error
+            ? result.error
+            : `Invalid or ineligible coupon code: ${clean}`;
+        setLocalCouponError(msg);
       }
     } else {
       setLocalCouponError('Coupon system unavailable.');

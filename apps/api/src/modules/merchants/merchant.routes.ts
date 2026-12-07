@@ -7,6 +7,7 @@ import {
   getMyStore,
   updateMyStore,
   getMyStoreAnalytics,
+  getMyStoreFinance,
   inviteStaff,
   acceptStaffInvite,
   listStaff,
@@ -40,6 +41,7 @@ merchantRouter.post('/staff/accept-invite', authRateLimiter, validate(acceptStaf
 merchantRouter.get('/my-store', authenticate, requireRole('MERCHANT'), getMyStore);
 merchantRouter.patch('/my-store', authenticate, requireRole('MERCHANT'), updateMyStore);
 merchantRouter.get('/my-store/analytics', authenticate, requireRole('MERCHANT'), getMyStoreAnalytics);
+merchantRouter.get('/my-store/finance', authenticate, requireRole('MERCHANT'), getMyStoreFinance);
 merchantRouter.get('/staff', authenticate, requireRole('MERCHANT'), listStaff);
 merchantRouter.post(
   '/staff/invite',

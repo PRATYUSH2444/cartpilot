@@ -2,6 +2,7 @@ import { env } from '../../config/env.config.js';
 import { logger } from '../../common/logging/logger.js';
 import { GeocodeCacheModel } from './models.js';
 import { buildLocalityLabel } from './label-builder.js';
+import { PricingService } from '../pricing/pricing.service.js';
 
 export interface GeocodeResult {
   latitude: number;
@@ -560,12 +561,19 @@ export class MapsService {
         source: 'manual',
       });
 
+      const distKm = resolved.serviceability.distanceKm || 0;
+      const estimatedMinutes = resolved.serviceability.isServiceable
+        ? distKm > 3
+          ? Math.min(45, Math.round(20 + (distKm - 3) * 2.5))
+          : 20
+        : 0;
+
       return {
         isServiceable: resolved.serviceability.isServiceable,
-        distanceKm: resolved.serviceability.distanceKm || 0,
-        estimatedMinutes: 0,
-        deliveryFeePaise: 0,
-        freeDeliveryThresholdPaise: 39900,
+        distanceKm: distKm,
+        estimatedMinutes,
+        deliveryFeePaise: PricingService.STANDARD_DELIVERY_FEE_PAISE,
+        freeDeliveryThresholdPaise: PricingService.FREE_DELIVERY_THRESHOLD_PAISE,
         pincode: resolved.location.pincode || pincode,
         message: resolved.serviceability.message,
       };
@@ -574,9 +582,9 @@ export class MapsService {
       return {
         isServiceable: true,
         distanceKm: 0,
-        estimatedMinutes: 0,
-        deliveryFeePaise: 0,
-        freeDeliveryThresholdPaise: 39900,
+        estimatedMinutes: 20,
+        deliveryFeePaise: PricingService.STANDARD_DELIVERY_FEE_PAISE,
+        freeDeliveryThresholdPaise: PricingService.FREE_DELIVERY_THRESHOLD_PAISE,
         message: 'Delivery service operational',
       };
     }

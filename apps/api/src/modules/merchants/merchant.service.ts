@@ -66,6 +66,111 @@ export class MerchantService {
    * Update merchant store details (profile, online status, contact, address, delivery pincodes).
    */
   /**
+   * Authoritative merchant finance & settlement ledger computed from MongoDB orders + payment records.
+   */
+  static async getStoreFinanceLedger(merchantId: string, range: string = 'this_month') {
+    if (!mongoose.Types.ObjectId.isValid(merchantId)) {
+      throw new BadRequestError('Invalid merchant ID format');
+    }
+    const merchantObjId = new mongoose.Types.ObjectId(merchantId);
+
+    const now = new Date();
+    let startDate: Date | null = null;
+    if (range === 'this_week') {
+      startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    } else if (range === 'this_month') {
+      startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+    } else if (range === 'last_quarter') {
+      startDate = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
+    }
+
+    const query: any = {
+      $or: [{ merchantId: merchantObjId }, { 'items.merchantId': merchantObjId }],
+    };
+    if (startDate) {
+      query.createdAt = { $gte: startDate };
+    }
+
+    const orders = await OrderModel.find(query).sort({ createdAt: -1 }).lean();
+
+    let grossSalesPaise = 0;
+    let refundedPaise = 0;
+    let commissionPaise = 0;
+    let gatewayFeePaise = 0;
+    let pendingSettlementPaise = 0;
+    let settledPaise = 0;
+
+    const transactions: any[] = [];
+
+    for (const o of orders) {
+      const merchantItems = (o.items || []).filter(
+        (i: any) => !i.merchantId || i.merchantId.toString() === merchantId
+      );
+      const itemGrossPaise = merchantItems.reduce((sum: number, i: any) => sum + (i.subtotalPaise || 0), 0);
+      const itemCommissionPaise = merchantItems.reduce(
+        (sum: number, i: any) => sum + ((i.commissionPaise || Math.round((i.unitPricePaise || 0) * 0.1)) * (i.quantity || 1)),
+        0
+      );
+
+      const isCancelled = ['CANCELLED', 'REJECTED', 'FAILED', 'REFUNDED'].includes(o.status);
+      const isPendingPayment = o.status === 'PENDING_PAYMENT';
+      const isDelivered = o.status === 'DELIVERED';
+
+      const orderGatewayFee = !isCancelled && !isPendingPayment ? Math.round(itemGrossPaise * 0.02) : 0;
+      const orderNetPaise = !isCancelled && !isPendingPayment ? Math.max(0, itemGrossPaise - itemCommissionPaise - orderGatewayFee) : 0;
+
+      if (!isPendingPayment && !isCancelled) {
+        grossSalesPaise += itemGrossPaise;
+        commissionPaise += itemCommissionPaise;
+        gatewayFeePaise += orderGatewayFee;
+        if (isDelivered) {
+          settledPaise += orderNetPaise;
+        } else {
+          pendingSettlementPaise += orderNetPaise;
+        }
+      } else if (isCancelled && (o.refundedAmountPaise || 0) > 0) {
+        refundedPaise += itemGrossPaise;
+      }
+
+      transactions.push({
+        id: o._id.toString(),
+        date: o.placedAt || o.createdAt,
+        transactionId: o.paymentId ? o.paymentId.toString() : `TXN-${o.orderNumber}`,
+        orderNumber: o.orderNumber,
+        type: isCancelled ? 'Refund / Reversal' : 'Order Payout',
+        grossAmountPaise: itemGrossPaise,
+        commissionPaise: isCancelled ? 0 : itemCommissionPaise,
+        gatewayFeePaise: orderGatewayFee,
+        netAmountPaise: isCancelled ? -itemGrossPaise : orderNetPaise,
+        isCredit: !isCancelled,
+        paymentMethod: o.paymentMethod || 'RAZORPAY',
+        settlementStatus: isCancelled
+          ? 'Reversed'
+          : isDelivered
+            ? 'Settled'
+            : isPendingPayment
+              ? 'Awaiting Payment'
+              : 'In Escrow',
+      });
+    }
+
+    return {
+      range,
+      summary: {
+        grossSalesPaise,
+        refundedPaise,
+        platformCommissionPaise: commissionPaise,
+        gatewayFeePaise,
+        netPayablePaise: Math.max(0, grossSalesPaise - commissionPaise - gatewayFeePaise),
+        settledPaise,
+        pendingSettlementPaise,
+        orderCount: orders.length,
+      },
+      transactions,
+    };
+  }
+
+  /**
    * Real-time operational database analytics for merchant dashboard.
    */
   static async getStoreAnalytics(merchantId: string) {

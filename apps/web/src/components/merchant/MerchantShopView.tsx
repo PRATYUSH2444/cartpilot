@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { MerchantStoreData, StaffMemberData, OrderData, MerchantStoreAnalytics } from './types';
 import { API_BASE } from '../../config/api';
+import { MerchantFinanceView } from './MerchantFinanceView';
 
 interface MerchantShopViewProps {
   store: MerchantStoreData | null;
@@ -43,7 +44,6 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
   store,
   staffList,
   orders = [],
-  analytics,
   token,
   authFetch,
   showBanner,
@@ -213,18 +213,6 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
     setNewStaffName('');
     setNewStaffEmail('');
   };
-
-  // Real Financial Totals Derived from Orders & Analytics
-  const totalGrossSalesPaise = analytics?.salesPaise ?? orders.reduce((sum, o) => {
-    if (o.status !== 'CANCELLED' && o.status !== 'FAILED' && o.status !== 'REJECTED' && o.status !== 'PENDING_PAYMENT') {
-      return sum + (o.pricingSnapshot?.totalPaise || 0);
-    }
-    return sum;
-  }, 0);
-
-  const platformCommissionPaise = Math.round(totalGrossSalesPaise * 0.05); // 5% platform fee
-  const paymentFeePaise = Math.round(totalGrossSalesPaise * 0.02); // 2% gateway processing
-  const netPayoutPaise = Math.max(totalGrossSalesPaise - platformCommissionPaise - paymentFeePaise, 0);
 
   // Real Dynamic Customers Derived from Live Orders
   const customersList = React.useMemo(() => {
@@ -469,71 +457,9 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
         </form>
       )}
 
-      {/* ── Sub-Tab 2: Earnings & Settlements ─────────────────────────────────── */}
+      {/* ── Sub-Tab 2: Earnings & Settlements (Backed by Real Finance Ledger) ── */}
       {activeSubTab === 'earnings' && (
-        <div className="space-y-6">
-          {/* Overview Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs">
-              <span className="text-xs text-slate-400">Total Gross Sales</span>
-              <div className="text-2xl font-bold font-mono text-slate-900 dark:text-white mt-1">
-                ₹{(totalGrossSalesPaise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-              </div>
-              <span className="text-[11px] text-emerald-600 font-semibold block mt-1">From live verified orders</span>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs">
-              <span className="text-xs text-slate-400">Platform Commission (5%)</span>
-              <div className="text-2xl font-bold font-mono text-slate-900 dark:text-white mt-1">
-                ₹{(platformCommissionPaise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-              </div>
-              <span className="text-[11px] text-slate-400 block mt-1">CartPilot ecosystem fee</span>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs">
-              <span className="text-xs text-slate-400">Payment Gateway (2%)</span>
-              <div className="text-2xl font-bold font-mono text-slate-900 dark:text-white mt-1">
-                ₹{(paymentFeePaise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-              </div>
-              <span className="text-[11px] text-slate-400 block mt-1">Razorpay / UPI processing</span>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 shadow-2xs">
-              <span className="text-xs text-emerald-800 dark:text-emerald-300 font-semibold">Net Payout Transferred</span>
-              <div className="text-2xl font-bold font-mono text-emerald-700 dark:text-emerald-400 mt-1">
-                ₹{(netPayoutPaise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-              </div>
-              <span className="text-[11px] text-emerald-600 font-bold block mt-1">Available for daily settlement</span>
-            </div>
-          </div>
-
-          {/* Bank Account / UPI Settings */}
-          <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-4">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Wallet className="w-4 h-4 text-emerald-600" />
-              <span>Settlement Account Details (T+1 Daily Payouts)</span>
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div>
-                <span className="text-[11px] text-slate-400 block">Bank Name</span>
-                <span className="text-xs font-bold text-slate-800 dark:text-white block mt-0.5">HDFC Bank Ltd</span>
-              </div>
-              <div>
-                <span className="text-[11px] text-slate-400 block">Account Number</span>
-                <span className="text-xs font-mono font-bold text-slate-800 dark:text-white block mt-0.5">•••• •••• 8829</span>
-              </div>
-              <div>
-                <span className="text-[11px] text-slate-400 block">IFSC Code</span>
-                <span className="text-xs font-mono font-bold text-slate-800 dark:text-white block mt-0.5">HDFC0001234</span>
-              </div>
-              <div>
-                <span className="text-[11px] text-slate-400 block">Direct UPI VPA</span>
-                <span className="text-xs font-mono font-bold text-slate-800 dark:text-white block mt-0.5">freshgreens@hdfcbank</span>
-              </div>
-            </div>
-          </div>
-        </div>
+        <MerchantFinanceView orders={orders} store={store} />
       )}
 
       {/* ── Sub-Tab 3: Customers Directory ────────────────────────────────────── */}
@@ -638,10 +564,10 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
               <div className="py-3 flex items-center justify-between">
                 <div>
                   <span className="text-xs font-bold text-slate-900 dark:text-white block">
-                    Ramesh Patel
+                    {store?.businessName ? `${store.businessName} Owner` : 'Primary Store Owner'}
                   </span>
                   <span className="text-[11px] text-slate-400">
-                    merchant@freshgrocers.com • Store Owner (Super Admin of Store)
+                    {store?.email || 'Owner Account'} • Store Owner (Super Admin of Store)
                   </span>
                 </div>
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">

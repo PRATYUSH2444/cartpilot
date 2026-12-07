@@ -53,6 +53,15 @@ orderRouter.get('/:id/proof', OrderController.getOrderProof);
 // POST /api/v1/orders/:id/proof/verify (Tamper-Evident Verification)
 orderRouter.post('/:id/proof/verify', OrderController.verifyOrderProof);
 
+// POST /api/v1/orders/:id/cancel (Customer / Admin self-serve pre-dispatch cancellation & refund)
+orderRouter.post('/:id/cancel', OrderController.cancelOrder);
+
+// POST /api/v1/orders/:id/review (Customer post-delivery rating & feedback)
+orderRouter.post('/:id/review', OrderController.submitReview);
+
+// PATCH /api/v1/orders/:id/notes (Merchant / Admin internal fulfillment notes)
+orderRouter.patch('/:id/notes', requireOrderFulfillmentPermission, OrderController.updateInternalNotes);
+
 // ------------------------------------------
 // Order Lifecycle & Acceptance Endpoints
 // ------------------------------------------

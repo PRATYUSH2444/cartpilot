@@ -187,7 +187,7 @@ export class GeminiProvider implements LLMProvider {
 
         throw new AppError(
           'AI_SERVICE_UNAVAILABLE',
-          `Gemini AI service: ${parsedMessage}`,
+          `Conversational AI service is temporarily unavailable: ${parsedMessage}`,
           503
         );
       }

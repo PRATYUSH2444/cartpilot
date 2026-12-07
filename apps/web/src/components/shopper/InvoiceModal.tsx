@@ -106,6 +106,7 @@ function buildFallbackInvoice(order: OrderData, viewerRole: 'CUSTOMER' | 'MERCHA
       cgstAmount,
       sgstAmount,
       discount,
+      couponCode: (order as any).couponCode || undefined,
       total,
       totalInWords: '',
     },
@@ -562,7 +563,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       )}
                       {inv.pricing.discount > 0 && (
                         <div className="flex justify-between text-emerald-700 font-medium">
-                          <span>Discount Applied:</span>
+                          <span>
+                            Discount Applied{inv.pricing.couponCode ? ` (${inv.pricing.couponCode})` : ''}:
+                          </span>
                           <span className="font-mono">-₹{inv.pricing.discount.toFixed(2)}</span>
                         </div>
                       )}

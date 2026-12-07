@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft,
   Phone,
@@ -6,6 +6,8 @@ import {
   MapPin,
   CheckCircle2,
   Receipt,
+  Save,
+  Loader2,
 } from 'lucide-react';
 import { OrderData } from './types';
 import { ModalPortal } from '../common/ModalPortal';
@@ -19,6 +21,7 @@ interface OrderDetailDrawerProps {
   onAdvanceStatus: (orderId: string) => Promise<void>;
   onAcceptOrder?: (orderId: string) => Promise<void>;
   onRejectOrder?: (orderId: string, reason?: string) => Promise<void>;
+  onSaveNotes?: (orderId: string, notes: string) => Promise<void>;
   isAdvancing: boolean;
 }
 
@@ -29,15 +32,23 @@ export const MerchantOrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
   onAdvanceStatus,
   onAcceptOrder,
   onRejectOrder,
+  onSaveNotes,
   isAdvancing,
 }) => {
   useScrollLock(Boolean(orderId), { onEscape: onClose });
-  const [internalNotes, setInternalNotes] = useState('');
+  const order = orderId ? orders.find((o) => o._id === orderId) : undefined;
+  const [internalNotes, setInternalNotes] = useState(order?.internalNotes || '');
+  const [isSavingNotes, setIsSavingNotes] = useState(false);
+  const [notesSaved, setNotesSaved] = useState(false);
   const [isInvoiceOpen, setIsInvoiceOpen] = useState(false);
+
+  useEffect(() => {
+    setInternalNotes(order?.internalNotes || '');
+    setNotesSaved(false);
+  }, [orderId, order?.internalNotes]);
 
   if (!orderId) return null;
 
-  const order = orders.find((o) => o._id === orderId);
   if (!order) {
     return (
       <ModalPortal>
@@ -412,17 +423,49 @@ export const MerchantOrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
           </div>
 
           {/* Internal Merchant Notes */}
-          <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 space-y-2">
-            <h4 className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Internal Fulfillment Notes
-            </h4>
+          <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Internal Fulfillment Notes
+              </h4>
+              {notesSaved && (
+                <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                  Saved to DB
+                </span>
+              )}
+            </div>
             <textarea
               rows={2}
               value={internalNotes}
-              onChange={(e) => setInternalNotes(e.target.value)}
+              onChange={(e) => {
+                setInternalNotes(e.target.value);
+                setNotesSaved(false);
+              }}
               placeholder="Add internal notes for store staff or packing team..."
               className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-emerald-500"
             />
+            {onSaveNotes && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  disabled={isSavingNotes}
+                  onClick={async () => {
+                    if (!order) return;
+                    setIsSavingNotes(true);
+                    try {
+                      await onSaveNotes(order._id, internalNotes);
+                      setNotesSaved(true);
+                    } finally {
+                      setIsSavingNotes(false);
+                    }
+                  }}
+                  className="px-3.5 py-1.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {isSavingNotes ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                  <span>Save Notes</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>

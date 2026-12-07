@@ -26,6 +26,7 @@ import { locationRouter } from './modules/location/location.routes.js';
 import { systemRouter } from './modules/system/system.routes.js';
 import { supportRouter } from './modules/support/support.routes.js';
 import { walletRouter } from './modules/wallet/wallet.routes.js';
+import { couponRouter } from './modules/coupons/coupon.routes.js';
 
 export function createApp(): Express {
   const app = express();
@@ -107,6 +108,7 @@ export function createApp(): Express {
   app.use('/api/v1/support', supportRouter);
   app.use('/api/support', supportRouter);
   app.use('/api/v1/wallet', walletRouter);
+  app.use('/api/v1/coupons', couponRouter);
 
   // 404 Catch-All Handler
   app.use((req: Request, _res: Response, next: NextFunction) => {

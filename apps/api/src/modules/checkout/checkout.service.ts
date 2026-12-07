@@ -15,6 +15,7 @@ import { policyService } from '../policy/policy.service.js';
 import { mandateService } from '../mandates/mandate.service.js';
 import { approvalService } from '../approvals/approval.service.js';
 import { auditService } from '../audit/audit.service.js';
+import { CouponService } from '../coupons/coupon.service.js';
 import { InitiateCheckoutInput } from './checkout.schema.js';
 
 export interface CheckoutResult {
@@ -33,7 +34,7 @@ export class CheckoutService {
    * Pre-checkout validation, atomic stock reservation, order snapshot freeze,
    * and Razorpay payment order initiation.
    */
-    public static async getQuote(userId: string) {
+  public static async getQuote(userId: string, couponCode?: string) {
     const userObjectId = new mongoose.Types.ObjectId(userId);
     const cart = await CartModel.findOne({ userId: userObjectId, status: 'ACTIVE' });
     if (!cart || cart.items.length === 0) {
@@ -45,10 +46,12 @@ export class CheckoutService {
     for (const p of products) {
       productMap.set(p._id.toString(), p);
     }
+    const merchantIdsSet = new Set<string>();
     const items = cart.items
       .map((i) => {
         const p = productMap.get(i.productId.toString());
         if (!p) return null;
+        if (p.merchantId) merchantIdsSet.add(p.merchantId.toString());
         return {
           productId: i.productId.toString(),
           pricePaise: p.pricePaise,
@@ -56,7 +59,22 @@ export class CheckoutService {
         };
       })
       .filter((i): i is { productId: string; pricePaise: number; quantity: number } => i !== null);
-    return PricingService.calculate(items);
+
+    let discountPaise = 0;
+    if (couponCode && couponCode.trim()) {
+      const subtotalPaise = items.reduce((acc, i) => acc + i.pricePaise * i.quantity, 0);
+      const validation = await CouponService.validateCoupon({
+        code: couponCode,
+        userId,
+        itemsTotalPaise: subtotalPaise,
+        merchantIds: Array.from(merchantIdsSet),
+      });
+      if (validation.isValid) {
+        discountPaise = validation.discountPaise;
+      }
+    }
+
+    return PricingService.calculate(items, discountPaise);
   }
 
   public static async initiateCheckout(
@@ -134,8 +152,28 @@ export class CheckoutService {
       });
     }
 
-    // 3. Authoritative server-side pricing
-    const pricing = PricingService.calculate(pricingItems);
+    // 3. Authoritative server-side pricing + Coupon validation
+    let appliedCouponCode: string | undefined;
+    let discountPaise = 0;
+    if (input?.couponCode && input.couponCode.trim()) {
+      const subtotalPaise = pricingItems.reduce((acc, it) => acc + it.pricePaise * it.quantity, 0);
+      const merchantIds = Array.from(
+        new Set(itemSnapshots.map((s) => s.merchantId?.toString()).filter((v): v is string => Boolean(v)))
+      );
+      const validation = await CouponService.validateCoupon({
+        code: input.couponCode,
+        userId,
+        itemsTotalPaise: subtotalPaise,
+        merchantIds,
+      });
+      if (!validation.isValid) {
+        throw new BadRequestError(validation.reason || 'Coupon is invalid or not eligible', 'INVALID_COUPON');
+      }
+      discountPaise = validation.discountPaise;
+      appliedCouponCode = validation.coupon?.code || input.couponCode.trim().toUpperCase();
+    }
+
+    const pricing = PricingService.calculate(pricingItems, discountPaise);
 
     // 3.5. Evaluate Deterministic Policy & Mandates
     const policyResult = await policyService.evaluateCart(userId);
@@ -295,6 +333,7 @@ export class CheckoutService {
       approvalSnapshot,
       reservationId: reservation._id,
       paymentMethod: resolvedMethod,
+      couponCode: appliedCouponCode,
       targetDeliveryDate,
       deliverySlot,
       fulfilmentStatus: 'ROUTED',
@@ -324,6 +363,10 @@ export class CheckoutService {
     // Link paymentId to order
     order.paymentId = payment._id;
     await order.save();
+
+    if (appliedCouponCode && discountPaise > 0) {
+      await CouponService.recordRedemption(appliedCouponCode, discountPaise, pricing.totalPaise);
+    }
 
     // Record audit event
     await auditService.recordEvent({

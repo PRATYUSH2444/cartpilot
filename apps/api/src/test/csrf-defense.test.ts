@@ -9,7 +9,7 @@ describe('Preflight (d): CSRF Defense & Cross-Origin Rejection Tests', () => {
 
   beforeAll(async () => {
     await connectDatabase();
-  });
+  }, 30000);
 
   afterAll(async () => {
     await disconnectDatabase();

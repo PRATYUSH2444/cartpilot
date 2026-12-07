@@ -156,6 +156,28 @@ export async function updateMyStore(
   }
 }
 
+export async function getMyStoreFinance(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    if (!req.user || !req.user.merchantId) {
+      res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'No merchant store linked' } });
+      return;
+    }
+
+    const range = typeof req.query?.range === 'string' ? req.query.range : 'this_month';
+    const finance = await MerchantService.getStoreFinanceLedger(req.user.merchantId, range);
+    res.status(200).json({
+      success: true,
+      data: finance,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function inviteStaff(
   req: AuthenticatedRequest,
   res: Response,

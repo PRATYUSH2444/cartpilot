@@ -13,3 +13,6 @@ userRouter.put('/notifications/read', requireAuth, UserController.markNotificati
 userRouter.post('/notifications/read', requireAuth, UserController.markNotificationsRead);
 userRouter.put('/notifications/dismiss', requireAuth, UserController.dismissNotifications);
 userRouter.post('/notifications/dismiss', requireAuth, UserController.dismissNotifications);
+userRouter.get('/wishlist', requireAuth, UserController.getWishlist);
+userRouter.post('/wishlist/toggle', requireAuth, UserController.toggleWishlist);
+userRouter.put('/wishlist', requireAuth, UserController.syncWishlist);

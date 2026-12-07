@@ -363,6 +363,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               sessionStorage.setItem('cartpilot_admin_token', data.data.accessToken);
               sessionStorage.setItem('cartpilot_admin_user', JSON.stringify(profile));
             }
+            authChannelRef.current?.postMessage({
+              type: 'AUTH_REFRESH',
+              accessToken: data.data.accessToken,
+              refreshToken: data.data.refreshToken,
+              user: profile,
+            });
           } catch {}
 
           return true;
@@ -426,8 +432,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             localStorage.removeItem('cartpilot_has_session');
             localStorage.removeItem('cartpilot_user_role');
           } catch {}
-        } else if (type === 'AUTH_LOGIN' || type === 'AUTH_REFRESH') {
+        } else if (type === 'AUTH_LOGIN') {
           refreshSession();
+        } else if (type === 'AUTH_REFRESH') {
+          if (event.data.accessToken && event.data.user) {
+            latestTokenRef.current = event.data.accessToken;
+            setToken(event.data.accessToken);
+            setUser(event.data.user);
+            setAuthStatus('AUTHENTICATED');
+            setIsSessionExpired(false);
+          } else {
+            refreshSession();
+          }
         }
       };
 

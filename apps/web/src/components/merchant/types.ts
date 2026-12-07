@@ -102,11 +102,20 @@ export interface TransactionRecord {
 export interface CouponRecord {
   id: string;
   code: string;
-  discountPercent: number;
+  title?: string;
+  description?: string;
+  discountType?: 'FLAT' | 'PERCENT';
+  discountValue?: number;
+  discountPercent?: number;
   minOrderPaise: number;
   maxDiscountPaise: number;
-  validUntil: string;
+  firstOrderOnly?: boolean;
+  validUntil: string | null;
   usageCount: number;
+  usageLimit?: number | null;
+  totalDiscountGivenPaise?: number;
+  totalAttributedSalesPaise?: number;
+  scope?: 'STORE' | 'PLATFORM';
   isActive: boolean;
 }
 

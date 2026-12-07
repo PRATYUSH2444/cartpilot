@@ -191,7 +191,10 @@ export class AddressService {
     latitude?: number,
     longitude?: number
   ): Promise<ServiceabilityResult> {
-    const res = await MapsService.checkServiceability(latitude, longitude, pincode);
+    if (pincode !== undefined && pincode.trim() !== '' && !/^[1-9][0-9]{5}$/.test(pincode.trim())) {
+      throw new BadRequestError('PIN code must be a valid 6-digit Indian postal code');
+    }
+    const res = await MapsService.checkServiceability(latitude, longitude, pincode?.trim());
     return {
       isServiceable: res.isServiceable,
       pincode: res.pincode || pincode || '',

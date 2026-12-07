@@ -73,6 +73,18 @@ export interface IOrder extends Document {
   paymentId?: mongoose.Types.ObjectId;
   paymentMethod?: string;
   walletAmountPaidPaise?: number;
+  couponCode?: string;
+  internalNotes?: string;
+  cancellationReason?: string;
+  cancelledAt?: Date;
+  refundStatus?: 'NONE' | 'PENDING' | 'PROCESSED' | 'FAILED';
+  refundId?: string;
+  refundedAmountPaise?: number;
+  review?: {
+    rating: number;
+    comment?: string;
+    reviewedAt: Date;
+  };
   targetDeliveryDate?: Date;
   deliverySlot?: 'MORNING' | 'EVENING';
   fulfilmentStatus?: 'ROUTED' | 'PROCURED' | 'PACKED' | 'OUT_FOR_DELIVERY' | 'DELIVERED';
@@ -316,6 +328,49 @@ const OrderSchema = new Schema<IOrder>(
       type: Number,
       min: 0,
       default: 0,
+    },
+    couponCode: {
+      type: String,
+      trim: true,
+      uppercase: true,
+    },
+    internalNotes: {
+      type: String,
+      trim: true,
+      maxlength: 1000,
+    },
+    cancellationReason: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+    },
+    cancelledAt: {
+      type: Date,
+    },
+    refundStatus: {
+      type: String,
+      enum: ['NONE', 'PENDING', 'PROCESSED', 'FAILED'],
+      default: 'NONE',
+    },
+    refundId: {
+      type: String,
+      trim: true,
+    },
+    refundedAmountPaise: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+    review: {
+      type: new Schema(
+        {
+          rating: { type: Number, min: 1, max: 5, required: true },
+          comment: { type: String, trim: true, maxlength: 500 },
+          reviewedAt: { type: Date, default: Date.now },
+        },
+        { _id: false }
+      ),
+      required: false,
     },
     targetDeliveryDate: {
       type: Date,

@@ -1,6 +1,6 @@
 import mongoose, { Schema, Document, Model } from 'mongoose';
 
-export type PaymentStatus = 'CREATED' | 'PENDING' | 'PAID' | 'FAILED' | 'EXPIRED';
+export type PaymentStatus = 'CREATED' | 'PENDING' | 'PAID' | 'FAILED' | 'EXPIRED' | 'REFUNDED';
 
 export interface IPayment extends Document {
   _id: mongoose.Types.ObjectId;
@@ -73,7 +73,7 @@ const PaymentSchema = new Schema<IPayment>(
     },
     status: {
       type: String,
-      enum: ['CREATED', 'PENDING', 'PAID', 'FAILED', 'EXPIRED'],
+      enum: ['CREATED', 'PENDING', 'PAID', 'FAILED', 'EXPIRED', 'REFUNDED'],
       default: 'CREATED',
       required: true,
       index: true,

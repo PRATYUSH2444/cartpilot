@@ -215,7 +215,8 @@ export interface OrderData {
     | 'DELIVERED'
     | 'CANCELLED'
     | 'REJECTED'
-    | 'FAILED';
+    | 'FAILED'
+    | 'REFUNDED';
   items: OrderLine[];
   itemsSnapshot?: OrderLine[];
   pricingSnapshot: {
@@ -244,6 +245,22 @@ export interface OrderData {
   };
   reservationId?: string;
   paymentId?: string;
+  paymentMethod?: string;
+  walletAmountPaidPaise?: number;
+  couponCode?: string;
+  internalNotes?: string;
+  cancellationReason?: string;
+  cancelledAt?: string;
+  refundStatus?: 'NONE' | 'PENDING' | 'PROCESSED' | 'FAILED';
+  refundId?: string;
+  refundedAmountPaise?: number;
+  packedAt?: string;
+  dispatchedAt?: string;
+  review?: {
+    rating: number;
+    comment?: string;
+    reviewedAt?: string;
+  };
   paymentStatus?: string;
   paymentDetails?: {
     razorpayPaymentId?: string;

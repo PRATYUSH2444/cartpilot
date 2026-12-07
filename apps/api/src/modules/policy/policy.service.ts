@@ -4,6 +4,7 @@ import { auditService } from '../audit/audit.service.js';
 import { CartResponse, CartService } from '../cart/cart.service.js';
 import { MandateDocument } from '../mandates/mandate.model.js';
 import { mandateService } from '../mandates/mandate.service.js';
+import { UserModel } from '../users/user.model.js';
 
 export type PolicyOutcome = 'ALLOW' | 'NEEDS_APPROVAL' | 'DENY';
 
@@ -127,8 +128,26 @@ export class PolicyService {
       return result;
     }
 
-    // Rule 2: ACCOUNT_SUSPENDED — (no field for now; placeholder guard)
-    // (no current account suspension field in the model, skip)
+    // Rule 2: ACCOUNT_SUSPENDED — Check real UserModel suspension/deactivation status
+    const userRecord = await UserModel.findById(userId).select('isSuspended isActive suspensionReason').lean();
+    if (userRecord && (userRecord.isSuspended || userRecord.isActive === false)) {
+      const result = this._buildResult({
+        outcome: 'DENY',
+        reasonCode: 'ACCOUNT_SUSPENDED',
+        explanation:
+          userRecord.suspensionReason ||
+          'Your account has been suspended or deactivated. Please contact customer support.',
+        dailyCapPaise,
+        perOrderCapPaise,
+        autoApproveUpToPaise,
+        todaySpentPaise,
+        cartTotalPaise,
+        requiresApproval: false,
+        remedies: [],
+      });
+      await this.logPolicyAuditEvent(userId, cart.id, result);
+      return result;
+    }
 
     // Rule 3: MANDATE_REVOKED
     if ((mandate as any).revoked === true) {
