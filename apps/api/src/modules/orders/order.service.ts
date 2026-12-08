@@ -104,6 +104,19 @@ function numberToWordsINR(amount: number): string {
 }
 
 export class OrderService {
+  /**
+   * Generates a concise human-friendly queue token number (e.g. TKN-101) for Dark Store operations.
+   */
+  public static async generateDailyTokenNumber(storeId?: string): Promise<string> {
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const filter: Record<string, any> = { createdAt: { $gte: startOfDay } };
+    if (storeId) filter.storeId = storeId;
+    const todayCount = await OrderModel.countDocuments(filter);
+    const seq = 101 + todayCount;
+    return `TKN-${seq}`;
+  }
+
   private static async attachPaymentMetadata(orders: any[]): Promise<any[]> {
     if (!orders || orders.length === 0) return [];
     const orderIds = orders.map((o) => o._id).filter(Boolean);
@@ -232,7 +245,7 @@ export class OrderService {
       throw new NotFoundError('Order not found');
     }
 
-    if (role === 'ADMIN') {
+    if (role === 'ADMIN' || role === 'OMS_OPERATOR') {
       return order;
     }
 
@@ -620,7 +633,7 @@ export class OrderService {
     reason?: string
   ): Promise<IOrder> {
     const order = await this.getOrderById(orderId, userId, role);
-    if (role !== 'ADMIN' && order.userId.toString() !== userId) {
+    if (role !== 'ADMIN' && role !== 'OMS_OPERATOR' && order.userId.toString() !== userId) {
       throw new ForbiddenError('You can only cancel your own orders');
     }
 

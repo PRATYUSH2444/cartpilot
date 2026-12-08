@@ -4,6 +4,7 @@ import { createApp } from '../app.js';
 import { setupTestDatabase, teardownTestDatabase } from './setup.js';
 import { UserModel } from '../modules/users/user.model.js';
 import { ProductModel } from '../modules/catalog/product.model.js';
+import { InventoryItemModel } from '../modules/inventory/inventory-item.model.js';
 import { AuthService } from '../modules/auth/auth.service.js';
 import { resetRateLimits } from '../common/middleware/rate-limiter.js';
 
@@ -189,5 +190,168 @@ describe('Phase 05 — Company OMS: Queue, Optimistic Locking, Picking List, Han
     expect(okOtp.status).toBe(200);
     expect(okOtp.body.data.status).toBe('DELIVERED');
     expect(okOtp.body.data.version).toBe(7);
+  });
+
+  it('4. Provisions OMS_OPERATOR via Admin, enforces strict Hub vs Admin RBAC, and serves summary & Dark Stores', async () => {
+    const opEmail = `oms-hub-${Date.now()}@cartpilot.com`;
+
+    // Non-admins cannot provision OMS operators
+    const denySup = await request(app)
+      .post('/api/v1/auth/oms-operators')
+      .set('Authorization', `Bearer ${supplierToken}`)
+      .send({ name: 'Rogue Op', email: opEmail, password: 'OmsOp1234!' });
+    expect(denySup.status).toBe(403);
+
+    // Admin provisions OMS operator
+    const createOp = await request(app)
+      .post('/api/v1/auth/oms-operators')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ name: 'Hub Shift Lead', email: opEmail, password: 'OmsOp1234!' });
+    expect(createOp.status).toBe(201);
+    expect(createOp.body.data.role).toBe('OMS_OPERATOR');
+
+    const listOps = await request(app)
+      .get('/api/v1/auth/oms-operators')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(listOps.status).toBe(200);
+    expect(listOps.body.data.some((u: any) => u.email === opEmail)).toBe(true);
+
+    // Login as OMS_OPERATOR
+    const loginRes = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: opEmail, password: 'OmsOp1234!' });
+    expect(loginRes.status).toBe(200);
+    expect(loginRes.body.data.user.role).toBe('OMS_OPERATOR');
+    const omsToken = loginRes.body.data.accessToken as string;
+
+    // Allowed on Order Hub, Today Board, Summary, and Dark Stores read
+    const [sumRes, listRes, dsRes, boardRes] = await Promise.all([
+      request(app).get('/api/v1/oms/summary').set('Authorization', `Bearer ${omsToken}`),
+      request(app).get('/api/v1/oms/orders').set('Authorization', `Bearer ${omsToken}`),
+      request(app).get('/api/v1/inventory/dark-stores').set('Authorization', `Bearer ${omsToken}`),
+      request(app).get('/api/v1/orders/admin/today-board').set('Authorization', `Bearer ${omsToken}`),
+    ]);
+    expect(sumRes.status).toBe(200);
+    expect(typeof sumRes.body.data.totalOrders).toBe('number');
+    expect(listRes.status).toBe(200);
+    expect(dsRes.status).toBe(200);
+    expect(boardRes.status).toBe(200);
+
+    // Strictly blocked (403) from Admin-only governance & stock adjustments
+    const [auditRes, merchRes, adjustRes, opProvRes] = await Promise.all([
+      request(app).get('/api/v1/audit/events').set('Authorization', `Bearer ${omsToken}`),
+      request(app).get('/api/v1/merchants/admin/all').set('Authorization', `Bearer ${omsToken}`),
+      request(app)
+        .post('/api/v1/inventory/adjust')
+        .set('Authorization', `Bearer ${omsToken}`)
+        .send({ storeId: 'store_blr_01', productId: productAId, delta: 1, reason: 'Unauthorized' }),
+      request(app)
+        .post('/api/v1/auth/oms-operators')
+        .set('Authorization', `Bearer ${omsToken}`)
+        .send({ name: 'Another', email: 'another@cartpilot.com', password: 'OmsOp1234!' }),
+    ]);
+    expect(auditRes.status).toBe(403);
+    expect(merchRes.status).toBe(403);
+    expect(adjustRes.status).toBe(403);
+    expect(opProvRes.status).toBe(403);
+  });
+
+  it('5. Full OMS Order CRUD: creates with Token #, edits items & syncs Product + Dark Store stock, cancels & restocks', async () => {
+    const prodABefore = (await ProductModel.findById(productAId).lean())!;
+    const prodBBefore = (await ProductModel.findById(productBId).lean())!;
+    const invABefore = await InventoryItemModel.findOne({ storeId: 'store_blr_01', productId: productAId }).lean();
+    const invBBefore = await InventoryItemModel.findOne({ storeId: 'store_blr_01', productId: productBId }).lean();
+
+    // Create manual desk order with 1 unit of Product A
+    const createRes = await request(app)
+      .post('/api/v1/oms/orders/manual')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        storeId: 'store_blr_01',
+        customerName: 'Neha Kulkarni',
+        customerPhone: '+919876500112',
+        customerEmail: 'customer@example.com',
+        street: '22 Church Street',
+        city: 'Bengaluru',
+        state: 'Karnataka',
+        postalCode: '560001',
+        paymentMethod: 'COD',
+        items: [{ productId: productAId, quantity: 1 }],
+      });
+    expect(createRes.status).toBe(201);
+    const createdOrder = createRes.body.data.order;
+    const orderId = createdOrder._id as string;
+    expect(createdOrder.tokenNumber).toMatch(/^TKN-\d+$/);
+
+    // Fetch rich detail + nextStep pipeline
+    const detailRes = await request(app)
+      .get(`/api/v1/oms/orders/${orderId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(detailRes.status).toBe(200);
+    expect(detailRes.body.data.tokenNumber).toBe(createdOrder.tokenNumber);
+    expect(detailRes.body.data.nextStep?.targetStatus).toBe('ACCEPTED');
+
+    // PATCH order details + add qty (Product A: 1 -> 3, Product B: 0 -> 2)
+    const patchIncRes = await request(app)
+      .patch(`/api/v1/oms/orders/${orderId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        expectedVersion: 1,
+        deliverySlot: 'MORNING',
+        deliveryNote: 'Leave with security desk',
+        internalNotes: 'Fragile cold pack',
+        shippingAddress: { street: '99 Lavelle Road' },
+        items: [
+          { productId: productAId, quantity: 3 },
+          { productId: productBId, quantity: 2 },
+        ],
+      });
+    expect(patchIncRes.status).toBe(200);
+    expect(patchIncRes.body.data.version).toBe(2);
+    expect(patchIncRes.body.data.deliverySlot).toBe('MORNING');
+    expect(patchIncRes.body.data.shippingAddressSnapshot.street).toBe('99 Lavelle Road');
+    expect(patchIncRes.body.data.items).toHaveLength(2);
+
+    const prodAAfterInc = (await ProductModel.findById(productAId).lean())!;
+    const prodBAfterInc = (await ProductModel.findById(productBId).lean())!;
+    const invAAfterInc = await InventoryItemModel.findOne({ storeId: 'store_blr_01', productId: productAId }).lean();
+    const invBAfterInc = await InventoryItemModel.findOne({ storeId: 'store_blr_01', productId: productBId }).lean();
+
+    expect(prodAAfterInc.availableStock).toBe(prodABefore.availableStock - 3);
+    expect(prodBAfterInc.availableStock).toBe(prodBBefore.availableStock - 2);
+    if (invABefore && invAAfterInc) {
+      expect(invAAfterInc.onHand).toBe(invABefore.onHand - 3);
+    }
+    if (invBBefore && invBAfterInc) {
+      expect(invBAfterInc.onHand).toBe(invBBefore.onHand - 2);
+    }
+
+    // PATCH order: reduce Product A 3 -> 1 & remove Product B -> restocks 2A + 2B
+    const patchDecRes = await request(app)
+      .patch(`/api/v1/oms/orders/${orderId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        expectedVersion: 2,
+        items: [{ productId: productAId, quantity: 1 }],
+      });
+    expect(patchDecRes.status).toBe(200);
+    expect(patchDecRes.body.data.version).toBe(3);
+    expect(patchDecRes.body.data.items).toHaveLength(1);
+
+    const prodAAfterDec = (await ProductModel.findById(productAId).lean())!;
+    const prodBAfterDec = (await ProductModel.findById(productBId).lean())!;
+    expect(prodAAfterDec.availableStock).toBe(prodABefore.availableStock - 1);
+    expect(prodBAfterDec.availableStock).toBe(prodBBefore.availableStock);
+
+    // DELETE order -> cancels and restores final 1 unit of Product A
+    const delRes = await request(app)
+      .delete(`/api/v1/oms/orders/${orderId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ reason: 'Customer cancelled via desk call' });
+    expect(delRes.status).toBe(200);
+    expect(delRes.body.data.status).toBe('CANCELLED');
+
+    const prodAFinal = (await ProductModel.findById(productAId).lean())!;
+    expect(prodAFinal.availableStock).toBe(prodABefore.availableStock);
   });
 });

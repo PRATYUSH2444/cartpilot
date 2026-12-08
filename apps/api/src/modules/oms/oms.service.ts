@@ -1,6 +1,9 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { OrderModel, IOrder, OrderStatus } from '../orders/order.model.js';
+import { OrderService } from '../orders/order.service.js';
+import { ApprovalModel } from '../approvals/approval.model.js';
+import { MerchantLotModel } from '../orders/merchant-lot.model.js';
 import { ProductModel } from '../catalog/product.model.js';
 import { UserModel } from '../users/user.model.js';
 import { MerchantModel } from '../merchants/merchant.model.js';
@@ -35,15 +38,75 @@ const OMS_ALLOWED_TRANSITIONS: Record<string, OrderStatus[]> = {
   OUT_FOR_DELIVERY: ['DELIVERED'],
 };
 
+const NEXT_STAGE_STEP: Record<string, { label: string; targetStatus: OrderStatus } | null> = {
+  PENDING_PAYMENT: { label: 'Confirm Order', targetStatus: 'CONFIRMED' },
+  PAID: { label: 'Accept Order', targetStatus: 'ACCEPTED' },
+  CONFIRMED: { label: 'Accept Order', targetStatus: 'ACCEPTED' },
+  ACCEPTED: { label: 'Start Picking / Packing', targetStatus: 'PACKING' },
+  PREPARING: { label: 'Mark Packed & Gen OTP', targetStatus: 'PACKED' },
+  PACKING: { label: 'Mark Packed & Gen OTP', targetStatus: 'PACKED' },
+  PACKED: { label: 'Dispatch Rider', targetStatus: 'OUT_FOR_DELIVERY' },
+  READY_FOR_HANDOVER: { label: 'Dispatch Rider', targetStatus: 'OUT_FOR_DELIVERY' },
+  DISPATCHED: { label: 'Verify OTP & Deliver', targetStatus: 'DELIVERED' },
+  OUT_FOR_DELIVERY: { label: 'Verify OTP & Deliver', targetStatus: 'DELIVERED' },
+};
+
 export class OmsService {
+  public static async getSummary(storeId?: string) {
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const filter: Record<string, any> = {};
+    if (storeId && storeId !== 'ALL') filter.storeId = storeId;
+
+    const [orders, activeLots, pendingApprovals, pendingSubstitutions] = await Promise.all([
+      OrderModel.find(filter).select('status pricingSnapshot createdAt placedAt').lean(),
+      MerchantLotModel.countDocuments({ status: { $ne: 'COLLECTED' } }),
+      ApprovalModel.countDocuments({ status: 'PENDING', expiresAt: { $gt: new Date() } }),
+      SubstitutionRequestModel.countDocuments({ status: 'PENDING' }),
+    ]);
+
+    const summary = {
+      totalOrders: orders.length,
+      newOrders: 0,
+      accepted: 0,
+      packing: 0,
+      packed: 0,
+      outForDelivery: 0,
+      delivered: 0,
+      cancelled: 0,
+      todayRevenuePaise: 0,
+      activeLots,
+      pendingApprovals,
+      pendingSubstitutions,
+    };
+
+    for (const o of orders) {
+      if (['PENDING_PAYMENT', 'PAID', 'CONFIRMED'].includes(o.status)) summary.newOrders++;
+      else if (o.status === 'ACCEPTED') summary.accepted++;
+      else if (['PREPARING', 'PACKING'].includes(o.status)) summary.packing++;
+      else if (['PACKED', 'READY_FOR_HANDOVER'].includes(o.status)) summary.packed++;
+      else if (['DISPATCHED', 'OUT_FOR_DELIVERY'].includes(o.status)) summary.outForDelivery++;
+      else if (o.status === 'DELIVERED') summary.delivered++;
+      else if (['CANCELLED', 'REJECTED', 'FAILED', 'REFUNDED'].includes(o.status)) summary.cancelled++;
+
+      const placed = new Date(o.placedAt || o.createdAt);
+      if (placed >= startOfDay && !['CANCELLED', 'REJECTED', 'FAILED'].includes(o.status)) {
+        summary.todayRevenuePaise += o.pricingSnapshot?.totalPaise || 0;
+      }
+    }
+
+    return summary;
+  }
+
   public static async listOmsOrders(filters?: {
     status?: string;
     storeId?: string;
     slot?: string;
-  }) {
+  }): Promise<Array<Record<string, any>>> {
     const query: Record<string, any> = {};
     if (filters?.status && filters.status !== 'ALL') {
-      query.status = filters.status;
+      if (filters.status === 'NEW') query.status = { $in: ['PENDING_PAYMENT', 'PAID', 'CONFIRMED'] };
+      else query.status = filters.status;
     }
     if (filters?.storeId && filters.storeId !== 'ALL') {
       query.storeId = filters.storeId;
@@ -53,15 +116,48 @@ export class OmsService {
     }
 
     const orders = await OrderModel.find(query)
-      .sort({ createdAt: 1 }) // Oldest active orders surface cleanly at top for FIFO SLA
+      .sort({ createdAt: -1 })
       .limit(250)
       .lean();
 
+    const orderIds = orders.map((o: any) => o._id);
+    const payments = orderIds.length
+      ? await PaymentModel.find({ orderId: { $in: orderIds } }).lean()
+      : [];
+    const paymentByOrderId = new Map(payments.map((p: any) => [p.orderId.toString(), p]));
+
     const nowMs = Date.now();
-    return orders.map((o: any) => ({
-      ...o,
-      ageMinutes: Math.max(0, Math.floor((nowMs - new Date(o.placedAt || o.createdAt).getTime()) / 60000)),
-    }));
+    return orders.map((o: any) => {
+      const pay: any = paymentByOrderId.get(o._id.toString());
+      return {
+        ...o,
+        tokenNumber: o.tokenNumber || `TKN-${String(o.orderNumber || '').slice(-3) || '100'}`,
+        nextStep: NEXT_STAGE_STEP[o.status] || null,
+        paymentMethod: o.paymentMethod || pay?.method || 'ONLINE',
+        paymentStatus: pay?.status || (o.status === 'PENDING_PAYMENT' ? 'PENDING' : 'PAID'),
+        ageMinutes: Math.max(0, Math.floor((nowMs - new Date(o.placedAt || o.createdAt).getTime()) / 60000)),
+      };
+    });
+  }
+
+  public static async getOmsOrderById(orderId: string): Promise<Record<string, any>> {
+    if (!mongoose.Types.ObjectId.isValid(orderId)) {
+      throw new BadRequestError('Invalid order ID');
+    }
+    const order = await OrderModel.findById(orderId).lean();
+    if (!order) {
+      throw new NotFoundError('Order not found');
+    }
+    const pay = await PaymentModel.findOne({ orderId: order._id }).lean();
+    const nowMs = Date.now();
+    return {
+      ...order,
+      tokenNumber: order.tokenNumber || `TKN-${String(order.orderNumber || '').slice(-3) || '100'}`,
+      nextStep: NEXT_STAGE_STEP[order.status] || null,
+      paymentMethod: order.paymentMethod || pay?.method || 'ONLINE',
+      paymentStatus: pay?.status || (order.status === 'PENDING_PAYMENT' ? 'PENDING' : 'PAID'),
+      ageMinutes: Math.max(0, Math.floor((nowMs - new Date(order.placedAt || order.createdAt).getTime()) / 60000)),
+    };
   }
 
   public static async getPickingList(orderId: string) {
@@ -147,7 +243,8 @@ export class OmsService {
       handoverOtp?: string;
       verifyOtp?: boolean;
       notes?: string;
-    }
+    },
+    actorRole: 'ADMIN' | 'OMS_OPERATOR' = 'ADMIN'
   ): Promise<IOrder> {
     if (!mongoose.Types.ObjectId.isValid(orderId)) {
       throw new BadRequestError('Invalid order ID');
@@ -213,8 +310,12 @@ export class OmsService {
     }
 
     if (input.targetStatus === 'CANCELLED') {
-      const { OrderService } = await import('../orders/order.service.js');
-      return OrderService.cancelOrder(orderId, actorUserId, 'ADMIN', input.notes || 'Cancelled by Company OMS');
+      return OrderService.cancelOrder(orderId, actorUserId, actorRole, input.notes || 'Cancelled by Company OMS');
+    }
+
+    // Ensure stock reservation is permanently consumed once accepted/packing starts
+    if (existing.reservationId && ['ACCEPTED', 'PREPARING', 'PACKING', 'PACKED'].includes(input.targetStatus)) {
+      await InventoryService.consumeReservation(existing.reservationId).catch(() => null);
     }
 
     const updated = await OrderModel.findOneAndUpdate(
@@ -258,11 +359,12 @@ export class OmsService {
     await auditService.recordEvent({
       eventType: 'DELIVERY_STATUS_UPDATED',
       actorId: actorUserId,
-      actorRole: 'ADMIN',
+      actorRole,
       resourceId: updated._id.toString(),
       resourceType: 'ORDER',
       payload: {
         orderNumber: updated.orderNumber,
+        tokenNumber: updated.tokenNumber,
         from: existing.status,
         to: input.targetStatus,
         version: updated.version,
@@ -273,6 +375,254 @@ export class OmsService {
 
     realtimeService.emitOrderUpdated(updated.userId.toString(), updated);
     return updated;
+  }
+
+  /**
+   * Full Order CRUD Update in Dark Store Order Hub:
+   * - Pre-dispatch address/slot/notes/picker/rider updates
+   * - Pre-pack line-item add/remove/quantity adjustments synced atomically with Dark Store Inventory & Merchant stock
+   */
+  public static async updateOrderDetails(
+    orderId: string,
+    actorUserId: string,
+    actorRole: 'ADMIN' | 'OMS_OPERATOR',
+    input: {
+      expectedVersion?: number;
+      deliverySlot?: 'MORNING' | 'EVENING';
+      deliveryNote?: string;
+      internalNotes?: string;
+      pickerName?: string;
+      riderName?: string;
+      riderPhone?: string;
+      shippingAddress?: {
+        name?: string;
+        phone?: string;
+        street?: string;
+        city?: string;
+        state?: string;
+        postalCode?: string;
+      };
+      items?: Array<{ productId: string; quantity: number }>;
+    }
+  ): Promise<Record<string, any>> {
+    if (!mongoose.Types.ObjectId.isValid(orderId)) {
+      throw new BadRequestError('Invalid order ID');
+    }
+    const order = await OrderModel.findById(orderId);
+    if (!order) {
+      throw new NotFoundError('Order not found');
+    }
+
+    if (input.expectedVersion !== undefined && (order.version || 1) !== input.expectedVersion) {
+      throw new AppError(
+        'OPTIMISTIC_LOCK_CONFLICT',
+        `Order ${order.orderNumber} was updated elsewhere (expected v${input.expectedVersion}, found v${order.version || 1}). Please refresh.`,
+        409
+      );
+    }
+
+    if (['DELIVERED', 'CANCELLED', 'REJECTED', 'FAILED', 'REFUNDED'].includes(order.status)) {
+      throw new BadRequestError(`Cannot edit order in terminal status "${order.status}"`);
+    }
+
+    const storeId = order.storeId || (await InventoryService.getOrResolveDefaultStoreId());
+
+    if (input.shippingAddress && ['DISPATCHED', 'OUT_FOR_DELIVERY'].includes(order.status)) {
+      throw new BadRequestError('Shipping address cannot be edited after dispatch');
+    }
+
+    if (input.shippingAddress) {
+      order.shippingAddressSnapshot = {
+        ...order.shippingAddressSnapshot,
+        ...(input.shippingAddress.name !== undefined ? { name: input.shippingAddress.name.trim() } : {}),
+        ...(input.shippingAddress.phone !== undefined ? { phone: input.shippingAddress.phone.trim() } : {}),
+        ...(input.shippingAddress.street !== undefined ? { street: input.shippingAddress.street.trim() } : {}),
+        ...(input.shippingAddress.city !== undefined ? { city: input.shippingAddress.city.trim() } : {}),
+        ...(input.shippingAddress.state !== undefined ? { state: input.shippingAddress.state.trim() } : {}),
+        ...(input.shippingAddress.postalCode !== undefined ? { postalCode: input.shippingAddress.postalCode.trim() } : {}),
+      };
+    }
+
+    if (input.deliverySlot !== undefined) {
+      if (input.deliverySlot !== 'MORNING' && input.deliverySlot !== 'EVENING') {
+        throw new BadRequestError('deliverySlot must be MORNING or EVENING');
+      }
+      order.deliverySlot = input.deliverySlot;
+    }
+    if (input.deliveryNote !== undefined) order.deliveryNote = input.deliveryNote.trim().slice(0, 500);
+    if (input.internalNotes !== undefined) order.internalNotes = input.internalNotes.trim().slice(0, 1000);
+    if (input.pickerName !== undefined) order.pickerName = input.pickerName.trim();
+    if (input.riderName !== undefined) order.riderName = input.riderName.trim();
+    if (input.riderPhone !== undefined) order.riderPhone = input.riderPhone.trim();
+
+    if (input.items !== undefined) {
+      const editableItemStatuses = new Set(['PAID', 'CONFIRMED', 'ACCEPTED', 'PREPARING', 'PACKING']);
+      if (!editableItemStatuses.has(order.status)) {
+        throw new BadRequestError(
+          `Order line items can only be edited while pre-pack (${Array.from(editableItemStatuses).join(', ')})`
+        );
+      }
+      if (!Array.isArray(input.items) || input.items.length === 0) {
+        throw new BadRequestError('Order must contain at least one item (use Cancel Order instead)');
+      }
+
+      // Ensure reservation is consumed into onHand ledger before applying delta adjustments
+      if (order.reservationId) {
+        await InventoryService.consumeReservation(order.reservationId).catch(() => null);
+      }
+
+      const oldQtyByPid = new Map<string, number>();
+      for (const oldLine of order.items) {
+        const pid = oldLine.productId.toString();
+        oldQtyByPid.set(pid, (oldQtyByPid.get(pid) || 0) + oldLine.quantity);
+      }
+
+      const mergedNewQtyByPid = new Map<string, number>();
+      for (const rawLine of input.items) {
+        if (!mongoose.Types.ObjectId.isValid(rawLine.productId)) {
+          throw new BadRequestError(`Invalid productId: ${rawLine.productId}`);
+        }
+        const qty = Math.floor(Number(rawLine.quantity));
+        if (qty <= 0) continue;
+        mergedNewQtyByPid.set(rawLine.productId, (mergedNewQtyByPid.get(rawLine.productId) || 0) + qty);
+      }
+
+      if (mergedNewQtyByPid.size === 0) {
+        throw new BadRequestError('Order must contain at least one item with quantity >= 1');
+      }
+
+      const allPids = Array.from(new Set([...oldQtyByPid.keys(), ...mergedNewQtyByPid.keys()]));
+      const products = await ProductModel.find({
+        _id: { $in: allPids.map((id) => new mongoose.Types.ObjectId(id)) },
+      }).lean();
+      const prodMap = new Map(products.map((p) => [p._id.toString(), p]));
+
+      // Validate upward stock increases before mutating
+      for (const pid of allPids) {
+        const oldQ = oldQtyByPid.get(pid) || 0;
+        const newQ = mergedNewQtyByPid.get(pid) || 0;
+        const prod = prodMap.get(pid);
+        if (newQ > 0 && !prod) {
+          throw new NotFoundError(`Product ${pid} not found`);
+        }
+        if (newQ > oldQ && prod) {
+          const addNeeded = newQ - oldQ;
+          if (prod.availableStock < addNeeded) {
+            throw new BadRequestError(
+              `Insufficient Dark Store stock for "${prod.name}" (need +${addNeeded}, available ${prod.availableStock})`
+            );
+          }
+        }
+      }
+
+      // Apply atomic inventory deltas (synced automatically to ProductModel & Merchant/Shopper sockets)
+      for (const pid of allPids) {
+        const oldQ = oldQtyByPid.get(pid) || 0;
+        const newQ = mergedNewQtyByPid.get(pid) || 0;
+        if (newQ === oldQ) continue;
+        if (newQ < oldQ) {
+          await InventoryService.adjustStock({
+            storeId,
+            productId: pid,
+            type: 'RETURNED',
+            quantityDelta: oldQ - newQ,
+            reason: `OMS Order Edit removed/reduced qty (${order.orderNumber})`,
+            actorId: actorUserId,
+          });
+        } else {
+          await InventoryService.adjustStock({
+            storeId,
+            productId: pid,
+            type: 'ADJUSTED',
+            quantityDelta: -(newQ - oldQ),
+            reason: `OMS Order Edit added/increased qty (${order.orderNumber})`,
+            actorId: actorUserId,
+          });
+        }
+      }
+
+      const nextSnapshots = [];
+      const pricingItems = [];
+      const existingByPid = new Map(order.items.map((i) => [i.productId.toString(), i]));
+
+      for (const [pid, qty] of mergedNewQtyByPid.entries()) {
+        const prod = prodMap.get(pid)!;
+        const prev = existingByPid.get(pid);
+        const unitPricePaise = prev?.unitPricePaise ?? prod.pricePaise;
+        nextSnapshots.push({
+          productId: prod._id,
+          merchantId: prod.merchantId,
+          name: prod.name,
+          category: prod.category,
+          unitPricePaise,
+          quantity: qty,
+          subtotalPaise: unitPricePaise * qty,
+          packageSize: prod.packageSize,
+          packageUnit: prod.packageUnit,
+          commissionPaise: Math.round(unitPricePaise * 0.1),
+          itemStatus: prev?.itemStatus || ('PENDING_PROCUREMENT' as const),
+        });
+        pricingItems.push({ productId: pid, pricePaise: unitPricePaise, quantity: qty });
+      }
+
+      const darkStore = await StoreModel.findOne({ storeId }).lean();
+      const pricing = PricingService.calculate(
+        pricingItems,
+        order.pricingSnapshot?.discountPaise || 0,
+        0,
+        darkStore
+          ? {
+              deliveryFeePaise: darkStore.deliveryFeePaise,
+              freeDeliveryThresholdPaise: darkStore.freeDeliveryThresholdPaise,
+            }
+          : undefined
+      );
+
+      order.items = nextSnapshots;
+      order.pricingSnapshot = {
+        subtotalPaise: pricing.subtotalPaise,
+        deliveryFeePaise: pricing.deliveryFeePaise,
+        platformFeePaise: pricing.platformFeePaise,
+        taxPaise: pricing.taxPaise,
+        discountPaise: pricing.discountPaise,
+        totalPaise: pricing.totalPaise,
+      };
+    }
+
+    order.version = (order.version || 1) + 1;
+    await order.save();
+
+    await auditService.recordEvent({
+      eventType: 'OMS_ORDER_UPDATED',
+      actorId: actorUserId,
+      actorRole,
+      resourceId: order._id.toString(),
+      resourceType: 'ORDER',
+      payload: {
+        orderNumber: order.orderNumber,
+        version: order.version,
+        deliverySlot: order.deliverySlot,
+        itemsCount: order.items.length,
+        totalPaise: order.pricingSnapshot.totalPaise,
+      },
+    });
+
+    realtimeService.emitOrderUpdated(order.userId.toString(), order);
+    return this.getOmsOrderById(order._id.toString());
+  }
+
+  public static async cancelOrDeleteOrder(
+    orderId: string,
+    actorUserId: string,
+    actorRole: 'ADMIN' | 'OMS_OPERATOR',
+    reason?: string
+  ) {
+    return OrderService.cancelOrder(
+      orderId,
+      actorUserId,
+      actorRole,
+      reason || 'Cancelled & restocked from Dark Store Order Hub'
+    );
   }
 
   /**
@@ -293,7 +643,8 @@ export class OmsService {
       deliveryNote?: string;
       deliverySlot?: 'MORNING' | 'EVENING';
       items: Array<{ productId: string; quantity: number }>;
-    }
+    },
+    actorRole: 'ADMIN' | 'OMS_OPERATOR' = 'ADMIN'
   ) {
     if (!input.items || input.items.length === 0) {
       throw new BadRequestError('Manual order must include at least one item');
@@ -389,10 +740,12 @@ export class OmsService {
     try {
       const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
       const orderNumber = `CP-PH-${dateStr.slice(2)}-${Math.floor(1000 + Math.random() * 9000)}`;
+      const tokenNumber = await OrderService.generateDailyTokenNumber(storeId);
       const isCod = input.paymentMethod === 'COD';
 
       const order = await OrderModel.create({
         orderNumber,
+        tokenNumber,
         invoiceNumber: `INV-${orderNumber.replace(/^CP-/, '')}`,
         userId: customer._id,
         merchantId: primaryMerchantId,
@@ -453,11 +806,12 @@ export class OmsService {
       await auditService.recordEvent({
         eventType: 'OMS_MANUAL_ORDER_CREATED',
         actorId: actorUserId,
-        actorRole: 'ADMIN',
+        actorRole,
         resourceId: order._id.toString(),
         resourceType: 'ORDER',
         payload: {
           orderNumber,
+          tokenNumber,
           storeId,
           paymentMethod: input.paymentMethod,
           totalPaise: pricing.totalPaise,

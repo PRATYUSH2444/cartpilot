@@ -59,15 +59,19 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowe
 
   // Not authenticated -> redirect to appropriate role portal
   if (!isAuthenticated || !token || !user) {
+    const isTargetingOms =
+      location.pathname.startsWith('/oms') || location.pathname.startsWith('/orders-hub');
     const isTargetingAdmin =
       location.pathname.startsWith('/admin') ||
-      Boolean(allowedRoles && allowedRoles.includes('ADMIN') && !allowedRoles.includes('CUSTOMER'));
-    const redirectUrl = isTargetingAdmin ? '/admin/login' : '/login';
+      (!isTargetingOms &&
+        Boolean(allowedRoles && allowedRoles.includes('ADMIN') && !allowedRoles.includes('CUSTOMER')));
+    const redirectUrl = isTargetingOms ? '/oms/login' : isTargetingAdmin ? '/admin/login' : '/login';
     return <Navigate to={redirectUrl} state={{ from: location }} replace />;
   }
 
   // Role validation & authorization hierarchy:
   // - Platform ADMIN has super-user visibility across /admin, /oms, and workspaces.
+  // - OMS_OPERATOR is scoped strictly to Dark Store Order Hub (/oms, /orders-hub) & account security.
   // - Supplier (MERCHANT) is isolated strictly to Supplier Portal (/supplier, /merchant).
   // - Customer is isolated strictly to Customer App (/shopper).
   if (allowedRoles && allowedRoles.length > 0) {

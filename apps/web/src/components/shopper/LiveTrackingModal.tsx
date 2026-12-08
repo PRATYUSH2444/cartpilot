@@ -266,7 +266,7 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
                   </span>
                 </div>
                 <p className="text-[11px] font-mono text-stone-500 dark:text-zinc-400 mt-1">
-                  #{order.orderNumber} &bull; ₹{totalRupees}
+                  {order.tokenNumber ? `${order.tokenNumber} • ` : ''}#{order.orderNumber} &bull; ₹{totalRupees}
                 </p>
               </div>
             </div>

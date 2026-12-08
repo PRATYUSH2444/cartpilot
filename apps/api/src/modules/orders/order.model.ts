@@ -60,6 +60,7 @@ export interface IApprovalSnapshot {
 export interface IOrder extends Document {
   _id: mongoose.Types.ObjectId;
   orderNumber: string;
+  tokenNumber?: string;
   invoiceNumber?: string;
   userId: mongoose.Types.ObjectId;
   merchantId: mongoose.Types.ObjectId;
@@ -249,6 +250,12 @@ const OrderSchema = new Schema<IOrder>(
       type: String,
       required: true,
       unique: true,
+      trim: true,
+      index: true,
+    },
+    tokenNumber: {
+      type: String,
+      required: false,
       trim: true,
       index: true,
     },

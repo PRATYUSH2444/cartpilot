@@ -3,6 +3,8 @@ import mongoose from 'mongoose';
 import { CartModel } from '../cart/cart.model.js';
 import { ProductModel, IProduct } from '../catalog/product.model.js';
 import { UserModel } from '../users/user.model.js';
+import { OrderService } from '../orders/order.service.js';
+import { realtimeService } from '../realtime/websocket.service.js';
 import { PricingService } from '../pricing/pricing.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { OrderModel, IOrder, IOrderItemSnapshot } from '../orders/order.model.js';
@@ -336,6 +338,7 @@ export class CheckoutService {
       const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
       const randomSuffix = Math.floor(1000 + Math.random() * 9000);
       const orderNumber = `CP-${dateStr}-${randomSuffix}`;
+      const tokenNumber = await OrderService.generateDailyTokenNumber(resolvedStoreId);
       const invoiceNumber = `INV-${orderNumber.replace(/^CP-/, '')}`;
 
       // 5.5 Determine Delivery Window dynamically from Dark Store slots configuration
@@ -380,6 +383,7 @@ export class CheckoutService {
       // 6. Create Order with immutable snapshots, Dark Store assignment & PENDING_PAYMENT status
       const order = new OrderModel({
         orderNumber,
+        tokenNumber,
         invoiceNumber,
         userId: userObjectId,
         merchantId: primaryMerchantId,
@@ -431,6 +435,8 @@ export class CheckoutService {
       // Link paymentId to order
       order.paymentId = payment._id;
       await order.save();
+
+      realtimeService.emitOrderUpdated(userObjectId.toString(), order);
 
       if (appliedCouponCode && discountPaise > 0) {
         await CouponService.recordRedemption(appliedCouponCode, discountPaise, pricing.totalPaise);

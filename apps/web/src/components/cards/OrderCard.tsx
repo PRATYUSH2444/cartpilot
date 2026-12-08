@@ -162,6 +162,11 @@ export const OrderCard: React.FC<OrderCardProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 pt-0.5">
+            {order?.tokenNumber && (
+              <span className="px-2 py-0.5 rounded-md bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 font-mono font-bold text-[11px]">
+                {order.tokenNumber}
+              </span>
+            )}
             <h3 className="text-base sm:text-lg font-display font-black tracking-tight text-ink">
               {orderNumber}
             </h3>

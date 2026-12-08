@@ -2,6 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ShieldAlert, ArrowLeft, LogOut } from 'lucide-react';
 import { useAuth, UserRole } from '../../context/AuthContext';
+import { getRoleHomePath } from '../../config/api';
 
 interface AccessDeniedPageProps {
   userRole: UserRole;
@@ -12,23 +13,13 @@ export const AccessDeniedPage: React.FC<AccessDeniedPageProps> = ({ userRole, al
   const { logout } = useAuth();
   const navigate = useNavigate();
 
-  const getAuthorizedPath = (role: UserRole) => {
-    switch (role) {
-      case 'CUSTOMER':
-        return '/shopper';
-      case 'MERCHANT':
-        return '/merchant';
-      case 'ADMIN':
-        return '/admin';
-      default:
-        return '/login';
-    }
-  };
+  const getAuthorizedPath = (role: UserRole) => getRoleHomePath(role);
 
   const handleSignOut = async () => {
-    const isAdmin = allowedRoles.includes('ADMIN');
+    const isOms = allowedRoles.includes('OMS_OPERATOR') && !allowedRoles.includes('CUSTOMER');
+    const isAdmin = allowedRoles.includes('ADMIN') && !isOms;
     await logout();
-    navigate(isAdmin ? '/admin/login' : '/login', { replace: true });
+    navigate(isOms ? '/oms/login' : isAdmin ? '/admin/login' : '/login', { replace: true });
   };
 
   return (

@@ -204,6 +204,13 @@ export interface OrderItemSnapshot {
 export interface OrderData {
   _id: string;
   orderNumber: string;
+  tokenNumber?: string;
+  version?: number;
+  pickerName?: string;
+  riderName?: string;
+  riderPhone?: string;
+  handoverOtp?: string;
+  ageMinutes?: number;
   userId: string;
   merchantId?: string;
   status:

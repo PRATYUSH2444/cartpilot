@@ -86,7 +86,7 @@ export class RealtimeService {
           }
           this.userClients.get(decoded.userId)!.add(ws);
 
-          if (decoded.role === 'ADMIN') {
+          if (decoded.role === 'ADMIN' || decoded.role === 'OMS_OPERATOR') {
             this.adminClients.add(ws);
           } else if (decoded.role === 'MERCHANT') {
             const supplierRoomKey = (decoded.merchantId || decoded.userId).toString();
@@ -109,7 +109,7 @@ export class RealtimeService {
               createdAt: { $gt: new Date(lastEventTs) },
               $or: [
                 { roomType: 'USER', roomKey: decoded.userId },
-                ...(decoded.role === 'ADMIN' ? [{ roomType: 'ADMIN' }] : []),
+                ...(decoded.role === 'ADMIN' || decoded.role === 'OMS_OPERATOR' ? [{ roomType: 'ADMIN' }] : []),
                 ...(decoded.role === 'MERCHANT'
                   ? [{ roomType: 'SUPPLIER', roomKey: (decoded.merchantId || decoded.userId).toString() }]
                   : []),

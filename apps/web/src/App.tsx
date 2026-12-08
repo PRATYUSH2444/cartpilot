@@ -2,7 +2,7 @@ import React, { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ClerkProvider } from '@clerk/clerk-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { CLERK_PUBLISHABLE_KEY } from './config/api';
+import { CLERK_PUBLISHABLE_KEY, getRoleHomePath } from './config/api';
 import { LocationProvider } from './context/LocationContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { PublicRoute } from './components/PublicRoute';
@@ -10,6 +10,7 @@ import { SessionEndedModal } from './components/SessionEndedModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginPage } from './pages/auth/LoginPage';
 import { AdminLoginPage } from './pages/auth/AdminLoginPage';
+import { OmsLoginPage } from './pages/auth/OmsLoginPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
@@ -45,15 +46,7 @@ const RootRedirect: React.FC = () => {
     return <Navigate to="/login" replace />;
   }
 
-  if (user.role === 'MERCHANT') {
-    return <Navigate to="/supplier" replace />;
-  }
-
-  if (user.role === 'ADMIN') {
-    return <Navigate to="/admin" replace />;
-  }
-
-  return <Navigate to="/shopper" replace />;
+  return <Navigate to={getRoleHomePath(user.role)} replace />;
 };
 
 // Use safely-resolved key from config/api.ts (skips pk_test_ in production unless allowed)
@@ -90,6 +83,14 @@ export function App() {
               element={
                 <PublicRoute>
                   <AdminLoginPage />
+                </PublicRoute>
+              }
+            />
+            <Route
+              path="/oms/login"
+              element={
+                <PublicRoute>
+                  <OmsLoginPage />
                 </PublicRoute>
               }
             />
@@ -186,7 +187,7 @@ export function App() {
             <Route
               path="/oms"
               element={
-                <ProtectedRoute allowedRoles={['ADMIN']}>
+                <ProtectedRoute allowedRoles={['ADMIN', 'OMS_OPERATOR']}>
                   <OmsWorkspace />
                 </ProtectedRoute>
               }
@@ -194,7 +195,23 @@ export function App() {
             <Route
               path="/oms/*"
               element={
-                <ProtectedRoute allowedRoles={['ADMIN']}>
+                <ProtectedRoute allowedRoles={['ADMIN', 'OMS_OPERATOR']}>
+                  <OmsWorkspace />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/orders-hub"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN', 'OMS_OPERATOR']}>
+                  <OmsWorkspace />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/orders-hub/*"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN', 'OMS_OPERATOR']}>
                   <OmsWorkspace />
                 </ProtectedRoute>
               }

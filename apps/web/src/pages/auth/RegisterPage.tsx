@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, Navigate } from 'react-router-dom';
 import { SignUpButton } from '@clerk/clerk-react';
 import { useAuth } from '../../context/AuthContext';
-import { CLERK_PUBLISHABLE_KEY } from '../../config/api';
+import { CLERK_PUBLISHABLE_KEY, getRoleHomePath } from '../../config/api';
 import {
   ShieldCheck,
   Lock,
@@ -61,8 +61,7 @@ export const RegisterPage: React.FC = () => {
 
   // Immediate synchronous guard: never render register page if already authenticated
   if (!authLoading && isAuthenticated && user) {
-    const target = user.role === 'MERCHANT' ? '/merchant' : user.role === 'ADMIN' ? '/admin' : '/shopper';
-    return <Navigate to={target} replace />;
+    return <Navigate to={getRoleHomePath(user.role)} replace />;
   }
 
   const handleRegister = async (e: React.FormEvent) => {

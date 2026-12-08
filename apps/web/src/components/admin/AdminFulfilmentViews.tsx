@@ -17,8 +17,10 @@ import {
   ShieldCheck,
   X,
   Receipt,
+  ExternalLink,
 } from 'lucide-react';
-import { API_BASE } from '../../config/api';
+import { useNavigate } from 'react-router-dom';
+import { API_BASE, getWsUrl } from '../../config/api';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { InvoiceModal } from '../shopper/InvoiceModal';
@@ -265,13 +267,14 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
   authFetch,
   showBanner,
 }) => {
+  const navigate = useNavigate();
   const [orders, setOrders] = useState<any[]>([]);
+  const [summary, setSummary] = useState<any | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
   const [invoiceOrder, setInvoiceOrder] = useState<any | null>(null);
-  const [isAdvancing, setIsAdvancing] = useState(false);
   const [isVerifyingProof, setIsVerifyingProof] = useState(false);
   const [proofResult, setProofResult] = useState<any | null>(null);
 
@@ -305,19 +308,26 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
     }
   };
 
-  const fetchOrders = useCallback(async () => {
+  const fetchOrders = useCallback(async (silent = false) => {
     if (!token) return;
-    setIsLoading(true);
+    if (!silent) setIsLoading(true);
     try {
-      const res = await authFetch(`${API_BASE}/orders`);
-      if (res.ok) {
-        const d = await res.json();
+      const [ordRes, sumRes] = await Promise.all([
+        authFetch(`${API_BASE}/orders`),
+        authFetch(`${API_BASE}/oms/summary`),
+      ]);
+      if (ordRes.ok) {
+        const d = await ordRes.json();
         setOrders(d.data || []);
       }
+      if (sumRes.ok) {
+        const s = await sumRes.json();
+        setSummary(s.data || null);
+      }
     } catch {
-      showBanner('error', 'Failed to fetch consolidated orders');
+      if (!silent) showBanner('error', 'Failed to fetch concise order summary');
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
   }, [token, authFetch, showBanner]);
 
@@ -325,27 +335,29 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
     fetchOrders();
   }, [fetchOrders]);
 
-  const handleAdvanceStage = async (orderId: string, stage: string) => {
-    setIsAdvancing(true);
+  // Real-time WebSocket pulse sync for Admin Orders Pulse
+  useEffect(() => {
+    if (!token) return;
+    let ws: WebSocket | null = null;
     try {
-      const res = await authFetch(`${API_BASE}/orders/${orderId}/fulfilment-stage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ stage }),
-      });
-      if (res.ok) {
-        showBanner('success', `Order advanced to ${stage}`);
-        fetchOrders();
-        setSelectedOrder(null);
-      } else {
-        showBanner('error', 'Failed to advance order stage');
+      ws = new WebSocket(getWsUrl(token));
+      ws.onmessage = (evt) => {
+        try {
+          const msg = JSON.parse(evt.data);
+          if (msg.event === 'order:updated' || msg.event === 'stock:changed') {
+            fetchOrders(true);
+          }
+        } catch {}
+      };
+    } catch {}
+    return () => {
+      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+        try {
+          ws.close();
+        } catch {}
       }
-    } catch {
-      showBanner('error', 'Network error advancing order');
-    } finally {
-      setIsAdvancing(false);
-    }
-  };
+    };
+  }, [token, fetchOrders]);
 
   const filteredOrders = orders.filter((o) => {
     if (selectedStatus !== 'ALL' && o.status !== selectedStatus) return false;
@@ -361,6 +373,57 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
 
   return (
     <div className="space-y-5">
+      {/* Concise Dark Store Order Pulse Banner */}
+      <div className="p-5 rounded-2xl bg-card border border-brd shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <h3 className="font-heading font-black text-sm text-ink">
+              Dark Store Orders Pulse (Concise Governance View)
+            </h3>
+          </div>
+          <p className="text-xs text-mut">
+            High-level order visibility &amp; audit proof. Picking, packing, editing, rider dispatch, and fulfilment crates live in the dedicated Dark Store Order Hub.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => window.open('/oms', '_blank', 'noopener,noreferrer')}
+            className="px-4 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-100 text-white dark:text-zinc-950 font-bold text-xs inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
+          >
+            <span>Open Order Hub Window</span>
+            <ExternalLink className="w-3.5 h-3.5 text-emerald-400 dark:text-emerald-600" />
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/oms/fulfilment')}
+            className="px-3.5 py-2 rounded-xl border border-brd bg-paper hover:bg-card text-ink font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Package className="w-3.5 h-3.5" />
+            <span>Fulfilment Hub</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Compact Stage Counters */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        {[
+          { label: 'New / Queue', val: summary?.newOrders ?? 0 },
+          { label: 'Accepted', val: summary?.accepted ?? 0 },
+          { label: 'Packing', val: summary?.packing ?? 0 },
+          { label: 'Packed', val: summary?.packed ?? 0 },
+          { label: 'Dispatched', val: summary?.outForDelivery ?? 0 },
+          { label: 'Today Revenue', val: `₹${((summary?.todayRevenuePaise ?? 0) / 100).toLocaleString('en-IN')}` },
+        ].map((item) => (
+          <div key={item.label} className="p-3.5 rounded-2xl bg-card border border-brd">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-mut">{item.label}</div>
+            <div className="text-xl font-heading font-black text-ink mt-1">{item.val}</div>
+          </div>
+        ))}
+      </div>
+
       {/* Controls Bar */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-4 sm:p-5 rounded-2xl bg-card border border-brd shadow-xs">
         <div className="relative flex-1 max-w-md">
@@ -389,7 +452,7 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
             </button>
           ))}
           <button
-            onClick={fetchOrders}
+            onClick={() => void fetchOrders()}
             className="p-2 rounded-xl border border-brd bg-paper hover:bg-card text-mut hover:text-ink transition-colors cursor-pointer"
             title="Refresh Orders"
           >
@@ -424,8 +487,13 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
               ) : (
                 filteredOrders.map((o) => (
                   <tr key={o._id} className="hover:bg-paper/50 transition-colors">
-                    <td className="py-3.5 px-4 font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                      {o.orderNumber}
+                    <td className="py-3.5 px-4 font-mono font-bold text-ink">
+                      <div className="flex items-center gap-2">
+                        <span className="px-1.5 py-0.5 rounded bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-[10px]">
+                          {o.tokenNumber || `TKN-${String(o.orderNumber || '').slice(-3)}`}
+                        </span>
+                        <span className="text-emerald-600 dark:text-emerald-400">{o.orderNumber}</span>
+                      </div>
                     </td>
                     <td className="py-3.5 px-4 font-medium">
                       <div>{o.shippingAddressSnapshot?.name || 'Shopper'}</div>
@@ -592,36 +660,14 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
                     <ShieldCheck className="w-3.5 h-3.5 text-purple-500" />
                     <span>{isVerifyingProof ? 'Auditing...' : 'Audit Chain'}</span>
                   </button>
-                  {selectedOrder.status === 'CONFIRMED' && (
-                    <button
-                      type="button"
-                      onClick={() => handleAdvanceStage(selectedOrder._id, 'PACKED')}
-                      disabled={isAdvancing}
-                      className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50 transition-colors"
-                    >
-                      Pack in Bin
-                    </button>
-                  )}
-                  {(selectedOrder.status === 'PACKED' || selectedOrder.status === 'PACKING') && (
-                    <button
-                      type="button"
-                      onClick={() => handleAdvanceStage(selectedOrder._id, 'OUT_FOR_DELIVERY')}
-                      disabled={isAdvancing}
-                      className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50 transition-colors"
-                    >
-                      Dispatch Driver
-                    </button>
-                  )}
-                  {selectedOrder.status === 'OUT_FOR_DELIVERY' && (
-                    <button
-                      type="button"
-                      onClick={() => handleAdvanceStage(selectedOrder._id, 'DELIVERED')}
-                      disabled={isAdvancing}
-                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50 transition-colors"
-                    >
-                      Mark Delivered
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/oms?orderId=${selectedOrder._id}`)}
+                    className="px-3.5 py-1.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-100 text-white dark:text-zinc-950 text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <span>Manage in Order Hub</span>
+                    <ExternalLink className="w-3.5 h-3.5 text-emerald-400 dark:text-emerald-600" />
+                  </button>
                 </div>
               </div>
             </div>

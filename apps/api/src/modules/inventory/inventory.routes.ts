@@ -5,10 +5,10 @@ import { InventoryController } from './inventory.controller.js';
 export const inventoryRouter = Router();
 
 inventoryRouter.use(requireAuth);
-inventoryRouter.use(requireRole('ADMIN'));
 
-// Dark Store Hub CRUD
-inventoryRouter.get('/dark-stores', InventoryController.listDarkStores);
+// Dark Store Hub CRUD (OMS operators can read dark stores; Admins manage config & stock adjustments)
+inventoryRouter.get('/dark-stores', requireRole('ADMIN', 'OMS_OPERATOR'), InventoryController.listDarkStores);
+inventoryRouter.use(requireRole('ADMIN'));
 inventoryRouter.post('/dark-stores', InventoryController.createDarkStore);
 inventoryRouter.patch('/dark-stores/:storeId', InventoryController.updateDarkStore);
 

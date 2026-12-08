@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { SignInButton } from '@clerk/clerk-react';
 import { useAuth, UserRole } from '../../context/AuthContext';
-import { CLERK_PUBLISHABLE_KEY } from '../../config/api';
+import { CLERK_PUBLISHABLE_KEY, getRoleHomePath } from '../../config/api';
 import {
   Lock,
   Mail,
@@ -103,18 +103,12 @@ export const LoginPage: React.FC = () => {
       navigate(from, { replace: true });
       return;
     }
-    if (userRole === 'MERCHANT') {
-      navigate('/merchant', { replace: true });
-    } else if (userRole === 'ADMIN') {
-      navigate('/admin', { replace: true });
-    } else {
-      navigate('/shopper', { replace: true });
-    }
+    navigate(getRoleHomePath(userRole), { replace: true });
   };
 
   // Immediate synchronous guard: never render login page if already authenticated
   if (!authLoading && isAuthenticated && user) {
-    const target = user.role === 'MERCHANT' ? '/merchant' : user.role === 'ADMIN' ? '/admin' : '/shopper';
+    const target = getRoleHomePath(user.role);
     if (typeof window !== 'undefined') {
       window.history.replaceState({ cartpilotApp: true, tab: 'home' }, '', target);
     }
@@ -916,13 +910,22 @@ export const LoginPage: React.FC = () => {
         {/* Bottom Micro Footer */}
         <div className="w-full text-center text-[11px] text-stone-400 dark:text-stone-500 pt-3 border-t border-stone-200/60 dark:border-[#2A2D31] shrink-0 flex flex-col sm:flex-row items-center justify-between gap-1.5">
           <span>By continuing, you agree to our Terms & Privacy Policy</span>
-          <Link
-            to="/admin/login"
-            className="hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors inline-flex items-center gap-1 font-medium"
-          >
-            <Lock className="w-3 h-3" />
-            <span>Master Admin</span>
-          </Link>
+          <div className="flex items-center gap-3">
+            <Link
+              to="/oms/login"
+              className="hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors inline-flex items-center gap-1 font-medium"
+            >
+              <Store className="w-3 h-3" />
+              <span>Order Hub</span>
+            </Link>
+            <Link
+              to="/admin/login"
+              className="hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors inline-flex items-center gap-1 font-medium"
+            >
+              <Lock className="w-3 h-3" />
+              <span>Master Admin</span>
+            </Link>
+          </div>
         </div>
       </main>
     </div>

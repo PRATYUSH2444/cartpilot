@@ -93,6 +93,7 @@ export class AuthService {
       case 'ADMIN':
         return { expiresInStr: '1d', durationMs: 1 * 24 * 60 * 60 * 1000 };
       case 'MERCHANT':
+      case 'OMS_OPERATOR':
         return { expiresInStr: '7d', durationMs: 7 * 24 * 60 * 60 * 1000 };
       case 'CUSTOMER':
       default:
@@ -212,8 +213,9 @@ export class AuthService {
    * Register a customer publicly.
    */
   public static async registerUser(input: RegisterInput, context: ClientContext = {}): Promise<AuthResult> {
-    if ((input as { role?: string }).role === 'ADMIN') {
-      throw new ForbiddenError('Self-registration as administrator is strictly forbidden');
+    const requestedRole = (input as { role?: string }).role;
+    if (requestedRole === 'ADMIN' || requestedRole === 'OMS_OPERATOR') {
+      throw new ForbiddenError('Self-registration for privileged Dark Store or Admin roles is strictly forbidden');
     }
 
     const passwordCheck = validatePasswordStrength(input.password);
@@ -890,6 +892,77 @@ export class AuthService {
       name: newAdmin.name,
       role: 'ADMIN',
     };
+  }
+
+  /**
+   * Admin provisions a dedicated Dark Store OMS Order Hub operator (scoped to /oms, blocked from /admin).
+   */
+  public static async createOmsOperator(
+    currentAdminId: string,
+    input: { name: string; email: string; password: string }
+  ): Promise<{ id: string; email: string; name: string; role: 'OMS_OPERATOR'; isActive: boolean }> {
+    const actingAdmin = await UserModel.findById(currentAdminId);
+    if (!actingAdmin || actingAdmin.role !== 'ADMIN') {
+      throw new ForbiddenError('Only administrators can provision Dark Store Order Hub operators');
+    }
+
+    const strengthCheck = validatePasswordStrength(input.password);
+    if (!strengthCheck.isValid) {
+      throw new BadRequestError(strengthCheck.message || 'Password does not meet security requirements');
+    }
+
+    const normalizedEmail = input.email.toLowerCase().trim();
+    const existing = await UserModel.findOne({ email: normalizedEmail });
+    if (existing) {
+      throw new ConflictError('A user with this email address already exists');
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    const passwordHash = await bcrypt.hash(input.password, salt);
+
+    const operator = await UserModel.create({
+      name: input.name.trim(),
+      email: normalizedEmail,
+      passwordHash,
+      role: 'OMS_OPERATOR',
+      isActive: true,
+      tokenVersion: 0,
+      isEmailVerified: true,
+      isPhoneVerified: true,
+    });
+
+    await auditService.recordEvent({
+      eventType: 'OMS_OPERATOR_PROVISIONED',
+      actorId: actingAdmin._id.toString(),
+      actorRole: 'ADMIN',
+      resourceId: operator._id.toString(),
+      resourceType: 'USER',
+      payload: { email: operator.email, name: operator.name },
+    });
+
+    return {
+      id: operator._id.toString(),
+      email: operator.email,
+      name: operator.name,
+      role: 'OMS_OPERATOR',
+      isActive: operator.isActive,
+    };
+  }
+
+  public static async listOmsOperators(): Promise<
+    Array<{ id: string; email: string; name: string; isActive: boolean; createdAt: Date }>
+  > {
+    const ops = await UserModel.find({ role: 'OMS_OPERATOR' })
+      .select('email name isActive createdAt')
+      .sort({ createdAt: -1 })
+      .lean();
+    return ops.map((o) => ({
+      id: o._id.toString(),
+      email: o.email,
+      name: o.name,
+      isActive: o.isActive,
+      createdAt: o.createdAt,
+    }));
   }
 
   /**

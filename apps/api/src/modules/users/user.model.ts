@@ -1,6 +1,6 @@
 import mongoose, { Schema, Document, Model } from 'mongoose';
 
-export type UserRole = 'CUSTOMER' | 'MERCHANT' | 'ADMIN';
+export type UserRole = 'CUSTOMER' | 'MERCHANT' | 'ADMIN' | 'OMS_OPERATOR';
 export type UserGender = 'MALE' | 'FEMALE' | 'OTHER' | 'PREFER_NOT_TO_SAY';
 
 export interface INotificationPreferences {
@@ -81,7 +81,7 @@ const UserSchema = new Schema<IUser>(
     },
     role: {
       type: String,
-      enum: ['CUSTOMER', 'MERCHANT', 'ADMIN'],
+      enum: ['CUSTOMER', 'MERCHANT', 'ADMIN', 'OMS_OPERATOR'],
       default: 'CUSTOMER',
       required: true,
       index: true,

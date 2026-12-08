@@ -232,7 +232,7 @@ export function requireMerchantPermission(permission: MerchantPermission) {
 
 /**
  * Role & permission gate for Dark Store OMS order fulfillment:
- * - Only Company OMS / Admin operators ('ADMIN') can manage or advance customer orders.
+ * - Authorized CartPilot Dark Store OMS Operators ('OMS_OPERATOR') and Admins ('ADMIN') can manage customer orders.
  * - Suppliers ('MERCHANT') and Customers ('CUSTOMER') are strictly blocked (403 Forbidden).
  */
 export function requireOrderFulfillmentPermission(
@@ -244,18 +244,20 @@ export function requireOrderFulfillmentPermission(
     throw new UnauthorizedError('User authentication required');
   }
 
-  if (req.user.role !== 'ADMIN') {
+  if (req.user.role !== 'ADMIN' && req.user.role !== 'OMS_OPERATOR') {
     throw new ForbiddenError(
       'Access denied. Only authorized CartPilot Dark Store / OMS operators can manage orders.'
     );
   }
 
-  if (env.ADMIN_CLERK_USER_ID && req.user.clerkUserId && req.user.clerkUserId !== env.ADMIN_CLERK_USER_ID) {
-    throw new ForbiddenError('Access denied. Admin identity does not match provisioned Master Admin.');
-  }
+  if (req.user.role === 'ADMIN') {
+    if (env.ADMIN_CLERK_USER_ID && req.user.clerkUserId && req.user.clerkUserId !== env.ADMIN_CLERK_USER_ID) {
+      throw new ForbiddenError('Access denied. Admin identity does not match provisioned Master Admin.');
+    }
 
-  if (req.user.isMfaVerified === false) {
-    throw new ForbiddenError('Master Admin MFA verification required. Complete 2FA at /admin/login', 'MFA_REQUIRED');
+    if (req.user.isMfaVerified === false) {
+      throw new ForbiddenError('Master Admin MFA verification required. Complete 2FA at /admin/login', 'MFA_REQUIRED');
+    }
   }
 
   next();

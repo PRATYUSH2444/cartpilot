@@ -13,6 +13,7 @@ import { env } from '../../config/env.config.js';
 import { AppError, NotFoundError, BadRequestError } from '../../common/errors/app-error.js';
 import { logger } from '../../common/logging/logger.js';
 import { auditService } from '../audit/audit.service.js';
+import { realtimeService } from '../realtime/websocket.service.js';
 
 export interface CreateGatewayOrderParams {
   amountPaise: number;
@@ -288,12 +289,17 @@ export class PaymentService {
     if (!order.invoiceNumber) {
       order.invoiceNumber = `INV-${order.orderNumber.replace(/^CP-/, '')}`;
     }
+    if (!order.tokenNumber) {
+      order.tokenNumber = `TKN-${order.orderNumber.slice(-3)}`;
+    }
     await order.save();
 
     // 4. Consume reserved inventory permanently
     if (order.reservationId) {
       await InventoryService.consumeReservation(order.reservationId);
     }
+
+    realtimeService.emitOrderUpdated(order.userId.toString(), order);
 
     // 5. Empty active cart
     const activeCart = await CartModel.findOne({
@@ -444,6 +450,7 @@ export class PaymentService {
             order.status = 'FAILED';
             order.version = (order.version || 1) + 1;
             await order.save();
+            realtimeService.emitOrderUpdated(order.userId.toString(), order);
           }
         }
       }
@@ -461,10 +468,14 @@ export class PaymentService {
           const order = await OrderModel.findById(payment.orderId);
           if (order && order.status === 'PENDING_PAYMENT') {
             order.status = 'CONFIRMED';
+            if (!order.tokenNumber) {
+              order.tokenNumber = `TKN-${order.orderNumber.slice(-3)}`;
+            }
             await order.save();
             if (order.reservationId) {
               await InventoryService.consumeReservation(order.reservationId);
             }
+            realtimeService.emitOrderUpdated(order.userId.toString(), order);
 
             void (async () => {
               try {

@@ -1,6 +1,6 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
-export type AuditActorRole = 'CUSTOMER' | 'MERCHANT' | 'ADMIN' | 'SYSTEM';
+export type AuditActorRole = 'CUSTOMER' | 'MERCHANT' | 'ADMIN' | 'OMS_OPERATOR' | 'SYSTEM';
 
 export type AuditResourceType =
   | 'CART'
@@ -71,6 +71,8 @@ export type AuditEventType =
   | 'ORDER_SUBSTITUTION_REQUESTED'
   | 'ORDER_SUBSTITUTION_DECIDED'
   | 'OMS_MANUAL_ORDER_CREATED'
+  | 'OMS_ORDER_UPDATED'
+  | 'OMS_OPERATOR_PROVISIONED'
   | 'DELIVERY_STATUS_UPDATED'
   | 'SUPPORT_TICKET_UPDATED'
   | 'SUPPORT_TICKET_DELETED'
@@ -137,7 +139,7 @@ const auditEventSchema = new Schema<AuditEventDocument>(
     },
     actorRole: {
       type: String,
-      enum: ['CUSTOMER', 'MERCHANT', 'ADMIN', 'SYSTEM'],
+      enum: ['CUSTOMER', 'MERCHANT', 'ADMIN', 'OMS_OPERATOR', 'SYSTEM'],
       required: true,
     },
     resourceId: {

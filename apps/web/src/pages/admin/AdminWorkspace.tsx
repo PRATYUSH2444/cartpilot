@@ -34,7 +34,6 @@ import {
   Download,
   ShoppingBag,
   Truck,
-  LayoutDashboard,
   Search,
   Bell,
   Sun,
@@ -48,13 +47,10 @@ import {
   Copy,
   Headphones,
   Warehouse,
+  ExternalLink,
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
-import {
-  AdminTodayBoardView,
-  AdminOrdersView,
-  AdminFulfilmentHubView,
-} from '../../components/admin/AdminFulfilmentViews';
+import { AdminOrdersView } from '../../components/admin/AdminFulfilmentViews';
 import { AdminServiceAreasView } from '../../components/admin/AdminServiceAreasView';
 import { AdminSupportTicketsView } from '../../components/admin/AdminSupportTicketsView';
 import { AdminDarkStoreOpsView } from '../../components/admin/AdminDarkStoreOpsView';
@@ -92,9 +88,7 @@ interface AdminMerchantData {
 }
 
 type AdminTab =
-  | 'today'
   | 'orders'
-  | 'fulfilment'
   | 'supply'
   | 'merchants'
   | 'policy'
@@ -105,19 +99,9 @@ type AdminTab =
   | 'locations';
 
 const TAB_META: Record<AdminTab, { title: string; subtitle: string; group: string }> = {
-  today: {
-    title: 'Today Board',
-    subtitle: 'Live dark-store operations, cutoff routing & daily revenue pulse',
-    group: 'Operations',
-  },
   orders: {
-    title: 'Consolidated Orders',
-    subtitle: 'End-to-end order ledger, item breakdown & customer fulfilment status',
-    group: 'Operations',
-  },
-  fulfilment: {
-    title: 'Fulfilment Hub',
-    subtitle: 'Merchant pickup lots, cross-dock packing bins & dispatch manifests',
+    title: 'Orders Pulse',
+    subtitle: 'Concise live order visibility, audit proof & Dark Store Order Hub launcher',
     group: 'Operations',
   },
   supply: {
@@ -223,7 +207,12 @@ export const AdminWorkspace: React.FC = () => {
   const [openTicketsCount, setOpenTicketsCount] = useState<number>(0);
   const [systemHealth, setSystemHealth] = useState<{ status: string; uptime: number } | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [activeTab, setActiveTab] = useState<AdminTab>('today');
+  const [activeTab, setActiveTab] = useState<AdminTab>('orders');
+  const [omsOperators, setOmsOperators] = useState<Array<{ id: string; name: string; email: string; isActive: boolean }>>([]);
+  const [omsOpName, setOmsOpName] = useState('');
+  const [omsOpEmail, setOmsOpEmail] = useState('');
+  const [omsOpPassword, setOmsOpPassword] = useState('');
+  const [isCreatingOmsOp, setIsCreatingOmsOp] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Shell UX State
@@ -392,12 +381,13 @@ export const AdminWorkspace: React.FC = () => {
     if (!silent) setIsLoading(true);
 
     try {
-      const [auditRes, appRes, healthRes, merchRes, ticketsRes] = await Promise.all([
+      const [auditRes, appRes, healthRes, merchRes, ticketsRes, opsRes] = await Promise.all([
         authFetch(`${API_BASE}/audit/events?limit=25`),
         authFetch(`${API_BASE}/approvals/pending`),
         authFetch(`${API_BASE}/health`),
         authFetch(`${API_BASE}/merchants/admin/all`),
         authFetch(`${API_BASE}/support/admin/tickets?limit=1`),
+        authFetch(`${API_BASE}/auth/oms-operators`),
       ]);
 
       if (auditRes.ok) {
@@ -422,6 +412,10 @@ export const AdminWorkspace: React.FC = () => {
         const tData = await ticketsRes.json();
         const st = tData.data?.stats;
         if (st) setOpenTicketsCount((st.open || 0) + (st.inProgress || 0));
+      }
+      if (opsRes.ok) {
+        const oData = await opsRes.json();
+        setOmsOperators(oData.data || []);
       }
     } catch {
       if (!silent) {
@@ -789,6 +783,37 @@ export const AdminWorkspace: React.FC = () => {
     }
   };
 
+  const handleCreateOmsOperator = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    setIsCreatingOmsOp(true);
+    try {
+      const res = await authFetch(`${API_BASE}/auth/oms-operators`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: omsOpName,
+          email: omsOpEmail,
+          password: omsOpPassword,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showBanner('success', `Dark Store Hub operator ${omsOpEmail} created`);
+        setOmsOpName('');
+        setOmsOpEmail('');
+        setOmsOpPassword('');
+        fetchAdminData(true);
+      } else {
+        showBanner('error', data.error?.message || 'Failed to provision operator');
+      }
+    } catch {
+      showBanner('error', 'Network error provisioning operator');
+    } finally {
+      setIsCreatingOmsOp(false);
+    }
+  };
+
   const selectTab = (tab: AdminTab) => {
     setActiveTab(tab);
     setIsMobileSidebarOpen(false);
@@ -841,9 +866,7 @@ export const AdminWorkspace: React.FC = () => {
     {
       label: 'Operations',
       items: [
-        { id: 'today', label: 'Today Board', icon: <LayoutDashboard className="w-4 h-4" /> },
-        { id: 'orders', label: 'Consolidated Orders', icon: <ShoppingBag className="w-4 h-4" /> },
-        { id: 'fulfilment', label: 'Fulfilment Hub', icon: <Truck className="w-4 h-4" /> },
+        { id: 'orders', label: 'Orders Pulse', icon: <ShoppingBag className="w-4 h-4" /> },
         { id: 'supply', label: 'Dark Store & Supply', icon: <Warehouse className="w-4 h-4" /> },
       ],
     },
@@ -966,6 +989,24 @@ export const AdminWorkspace: React.FC = () => {
             </div>
           </div>
         ))}
+
+        {/* Standalone Dark Store Order & Fulfilment Hub Launcher */}
+        <div className="pt-1">
+          <div className="px-3 mb-1.5 text-[10px] font-mono font-semibold uppercase tracking-wider text-mut">
+            Dedicated Workspace
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate('/oms')}
+            className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 hover:opacity-90 transition-all cursor-pointer shadow-xs"
+          >
+            <span className="flex items-center gap-2.5 truncate">
+              <Truck className="w-4 h-4 text-emerald-400 dark:text-emerald-600" />
+              <span className="truncate">Open Dark Store Order Hub</span>
+            </span>
+            <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" />
+          </button>
+        </div>
       </nav>
 
       {/* Sidebar Footer: System Status & Profile */}
@@ -1325,25 +1366,8 @@ export const AdminWorkspace: React.FC = () => {
           </section>
 
           {/* Tab Views */}
-          {activeTab === 'today' && (
-            <AdminTodayBoardView
-              token={token}
-              authFetch={authFetch}
-              showBanner={showBanner}
-              onNavigateTab={selectTab}
-            />
-          )}
-
           {activeTab === 'orders' && (
             <AdminOrdersView
-              token={token}
-              authFetch={authFetch}
-              showBanner={showBanner}
-            />
-          )}
-
-          {activeTab === 'fulfilment' && (
-            <AdminFulfilmentHubView
               token={token}
               authFetch={authFetch}
               showBanner={showBanner}
@@ -1704,6 +1728,74 @@ export const AdminWorkspace: React.FC = () => {
                   >
                     <UserPlus className="w-3.5 h-3.5" />
                     <span>{isCreatingAdmin ? 'Verifying & Provisioning...' : 'Provision Administrator'}</span>
+                  </button>
+                </form>
+              </div>
+
+              {/* Scoped Dark Store Order Hub Operators */}
+              <div className="bg-surface border border-line rounded-2xl p-6 shadow-xs space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-heading font-bold text-sm text-ink flex items-center gap-2">
+                      <ShoppingBag className="w-4 h-4 text-emerald-500" />
+                      <span>Dark Store Order Hub Operators (Scoped /oms Access)</span>
+                    </h3>
+                    <p className="text-xs text-mut mt-0.5">
+                      Operators sign in at <code className="font-mono">/oms/login</code> and manage orders, picking, and dispatch without access to Admin governance or keys.
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-surface-2 border border-line text-ink">
+                    {omsOperators.length} Active
+                  </span>
+                </div>
+
+                {omsOperators.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {omsOperators.map((op) => (
+                      <div key={op.id} className="p-3 rounded-xl bg-surface-2 border border-line flex items-center justify-between text-xs">
+                        <div className="min-w-0">
+                          <div className="font-bold text-ink truncate">{op.name}</div>
+                          <div className="text-[11px] font-mono text-mut truncate">{op.email}</div>
+                        </div>
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                          OMS_OPERATOR
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <form onSubmit={handleCreateOmsOperator} className="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-2xl">
+                  <input
+                    type="text"
+                    required
+                    value={omsOpName}
+                    onChange={(e) => setOmsOpName(e.target.value)}
+                    placeholder="Operator Name"
+                    className="px-3.5 py-2 rounded-xl border border-line bg-surface-2 text-xs text-ink"
+                  />
+                  <input
+                    type="email"
+                    required
+                    value={omsOpEmail}
+                    onChange={(e) => setOmsOpEmail(e.target.value)}
+                    placeholder="operator@cartpilot.com"
+                    className="px-3.5 py-2 rounded-xl border border-line bg-surface-2 text-xs text-ink"
+                  />
+                  <input
+                    type="password"
+                    required
+                    value={omsOpPassword}
+                    onChange={(e) => setOmsOpPassword(e.target.value)}
+                    placeholder="Password (8+ chars, A-Z, 0-9)"
+                    className="px-3.5 py-2 rounded-xl border border-line bg-surface-2 text-xs text-ink"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isCreatingOmsOp}
+                    className="sm:col-span-3 w-fit px-4 py-2 rounded-xl bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 font-bold text-xs cursor-pointer disabled:opacity-50"
+                  >
+                    {isCreatingOmsOp ? 'Creating Operator...' : 'Provision Dark Store Operator'}
                   </button>
                 </form>
               </div>

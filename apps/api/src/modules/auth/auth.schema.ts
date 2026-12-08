@@ -75,6 +75,16 @@ export const createAdminSchema = z.object({
   currentAdminPassword: z.string().min(1, 'Current administrator password confirmation is required'),
 });
 
+export const createOmsOperatorSchema = z.object({
+  name: z.string().min(2, 'Operator name must be at least 2 characters').trim(),
+  email: z.string().email('Valid email is required').toLowerCase().trim(),
+  password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters long')
+    .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
+    .regex(/[0-9]/, 'Password must contain at least one number'),
+});
+
 export const applyMerchantSchema = z.object({
   storeName: z.string().min(2, 'Store name must be at least 2 characters long').trim(),
   ownerName: z.string().min(2, 'Owner name must be at least 2 characters long').trim(),
@@ -137,6 +147,7 @@ export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 export type ForceChangePasswordInput = z.infer<typeof forceChangePasswordSchema>;
 export type CreateAdminInput = z.infer<typeof createAdminSchema>;
+export type CreateOmsOperatorInput = z.infer<typeof createOmsOperatorSchema>;
 export type ApplyMerchantInput = z.infer<typeof applyMerchantSchema>;
 export type InviteStaffInput = z.infer<typeof inviteStaffSchema>;
 export type AcceptStaffInviteInput = z.infer<typeof acceptStaffInviteSchema>;

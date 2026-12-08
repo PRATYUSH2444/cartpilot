@@ -81,6 +81,22 @@ export async function runSeed(dropExisting = false): Promise<void> {
   const adminPasswordHash = await bcrypt.hash('Admin1234!', salt);
   const merchantPasswordHash = await bcrypt.hash('Merchant1234!', salt);
   const customerPasswordHash = await bcrypt.hash('Customer1234!', salt);
+  const omsPasswordHash = await bcrypt.hash('Oms1234!', salt);
+
+  await UserModel.findOneAndUpdate(
+    { email: 'oms@cartpilot.com' },
+    {
+      name: 'Arjun Verma (Dark Store Hub)',
+      email: 'oms@cartpilot.com',
+      passwordHash: omsPasswordHash,
+      role: 'OMS_OPERATOR',
+      isActive: true,
+      tokenVersion: 0,
+      isEmailVerified: true,
+      isPhoneVerified: true,
+    },
+    { upsert: true, new: true }
+  );
 
   await UserModel.findOneAndUpdate(
     { email: 'admin@cartpilot.com' },
@@ -287,6 +303,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
       const initialOrders = [
         {
           orderNumber: 'CP-10248',
+          tokenNumber: 'TKN-105',
           userId: orderUser._id,
           merchantId: freshGreensId,
           status: 'CONFIRMED' as const,
@@ -336,6 +353,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
         },
         {
           orderNumber: 'CP-10247',
+          tokenNumber: 'TKN-104',
           userId: orderUser._id,
           merchantId: freshGreensId,
           status: 'PACKING' as const,
@@ -375,6 +393,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
         },
         {
           orderNumber: 'CP-10246',
+          tokenNumber: 'TKN-103',
           userId: orderUser._id,
           merchantId: freshGreensId,
           status: 'PACKING' as const,
@@ -413,6 +432,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
         },
         {
           orderNumber: 'CP-10245',
+          tokenNumber: 'TKN-102',
           userId: orderUser._id,
           merchantId: freshGreensId,
           status: 'OUT_FOR_DELIVERY' as const,
@@ -451,6 +471,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
         },
         {
           orderNumber: 'CP-10244',
+          tokenNumber: 'TKN-101',
           userId: orderUser._id,
           merchantId: freshGreensId,
           status: 'DELIVERED' as const,

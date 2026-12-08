@@ -31,7 +31,7 @@ const ClerkBridge: React.FC<ClerkAuthBridgeProps> = ({ onClerkAuth }) => {
   return null;
 };
 
-export type UserRole = 'CUSTOMER' | 'MERCHANT' | 'ADMIN';
+export type UserRole = 'CUSTOMER' | 'MERCHANT' | 'ADMIN' | 'OMS_OPERATOR';
 
 export type AuthStatus =
   | 'INITIALIZING'

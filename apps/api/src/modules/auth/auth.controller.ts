@@ -632,3 +632,40 @@ export async function getMasterAdminStatus(_req: Request, res: Response, next: N
     next(error);
   }
 }
+
+export async function createOmsOperator(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    if (!req.user) {
+      res.status(401).json({ success: false, error: { code: 'UNAUTHORIZED' } });
+      return;
+    }
+    const operator = await AuthService.createOmsOperator(req.user.id, req.body);
+    res.status(201).json({
+      success: true,
+      message: `Dark Store Hub operator ${operator.email} created cleanly.`,
+      data: operator,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listOmsOperators(
+  _req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const operators = await AuthService.listOmsOperators();
+    res.status(200).json({
+      success: true,
+      data: operators,
+    });
+  } catch (error) {
+    next(error);
+  }
+}

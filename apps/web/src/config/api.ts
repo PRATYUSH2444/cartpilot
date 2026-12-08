@@ -35,3 +35,32 @@ function resolveClerkPublishableKey(): string | undefined {
 }
 
 export const CLERK_PUBLISHABLE_KEY = resolveClerkPublishableKey();
+
+export function getRoleHomePath(role?: string): string {
+  switch (role) {
+    case 'MERCHANT':
+      return '/supplier';
+    case 'OMS_OPERATOR':
+      return '/oms';
+    case 'ADMIN':
+      return '/admin';
+    default:
+      return '/shopper';
+  }
+}
+
+export function getWsUrl(token: string): string {
+  let wsHost = window.location.host;
+  let wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const explicitWsUrl = import.meta.env.VITE_WS_URL as string | undefined;
+  if (explicitWsUrl && explicitWsUrl.trim()) {
+    const url = new URL(explicitWsUrl.trim());
+    wsHost = url.host;
+    wsProtocol = url.protocol;
+  } else if (API_BASE && API_BASE.startsWith('http')) {
+    const url = new URL(API_BASE);
+    wsHost = url.host;
+    wsProtocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  }
+  return `${wsProtocol}//${wsHost}/ws?token=${encodeURIComponent(token)}`;
+}

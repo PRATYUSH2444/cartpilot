@@ -24,6 +24,8 @@ import {
   adminLogin,
   verifyAdminMfa,
   getMasterAdminStatus,
+  createOmsOperator,
+  listOmsOperators,
 } from './auth.controller.js';
 import { validate } from '../../common/middleware/validate.js';
 import { authenticate, authenticateOptional, requireRole } from '../../common/middleware/auth.js';
@@ -37,6 +39,7 @@ import {
   changePasswordSchema,
   forceChangePasswordSchema,
   createAdminSchema,
+  createOmsOperatorSchema,
   phoneOtpSendSchema,
   phoneOtpLoginSchema,
   adminLoginSchema,
@@ -90,4 +93,19 @@ authRouter.post(
   requireRole('ADMIN'),
   validate(createAdminSchema),
   createAdmin
+);
+
+// Protected Dark Store Order Hub Operator Provisioning (Admin Only)
+authRouter.get(
+  '/oms-operators',
+  authenticate,
+  requireRole('ADMIN'),
+  listOmsOperators
+);
+authRouter.post(
+  '/oms-operators',
+  authenticate,
+  requireRole('ADMIN'),
+  validate(createOmsOperatorSchema),
+  createOmsOperator
 );

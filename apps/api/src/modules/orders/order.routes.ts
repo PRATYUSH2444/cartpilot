@@ -17,44 +17,44 @@ orderRouter.post('/public/field-run/:token/collect', OrderController.collectFiel
 orderRouter.use(requireAuth);
 
 // ------------------------------------------
-// Dark-Store Admin Fulfilment Console Endpoints
+// Dark-Store Admin & OMS Operator Fulfilment Console Endpoints
 // ------------------------------------------
-orderRouter.get('/admin/today-board', requireRole('ADMIN'), OrderController.getTodayBoard);
-orderRouter.get('/admin/procurement', requireRole('ADMIN'), OrderController.getProcurement);
-orderRouter.get('/admin/packing', requireRole('ADMIN'), OrderController.getPackingChecklist);
-orderRouter.get('/admin/delivery', requireRole('ADMIN'), OrderController.getDeliveryManifest);
-orderRouter.post('/admin/generate-lots', requireRole('ADMIN'), OrderController.generateLots);
-orderRouter.post('/:id/fulfilment-stage', requireRole('ADMIN'), OrderController.advanceFulfilmentStage);
+orderRouter.get('/admin/today-board', requireRole('ADMIN', 'OMS_OPERATOR'), OrderController.getTodayBoard);
+orderRouter.get('/admin/procurement', requireRole('ADMIN', 'OMS_OPERATOR'), OrderController.getProcurement);
+orderRouter.get('/admin/packing', requireRole('ADMIN', 'OMS_OPERATOR'), OrderController.getPackingChecklist);
+orderRouter.get('/admin/delivery', requireRole('ADMIN', 'OMS_OPERATOR'), OrderController.getDeliveryManifest);
+orderRouter.post('/admin/generate-lots', requireRole('ADMIN', 'OMS_OPERATOR'), OrderController.generateLots);
+orderRouter.post('/:id/fulfilment-stage', requireRole('ADMIN', 'OMS_OPERATOR'), OrderController.advanceFulfilmentStage);
 
 // ------------------------------------------
 // Legacy Merchant Lots (Admin/OMS Only under Dark Store v2 — Suppliers get 403)
 // ------------------------------------------
-orderRouter.get('/merchant/lots', requireRole('ADMIN'), OrderController.getMerchantLots);
+orderRouter.get('/merchant/lots', requireRole('ADMIN', 'OMS_OPERATOR'), OrderController.getMerchantLots);
 orderRouter.patch('/merchant/lots/:lotId', requireOrderFulfillmentPermission, OrderController.updateLotStatus);
 
 // ------------------------------------------
 // Standard Order CRUD & Proof (Customer own orders + Admin/OMS only; Suppliers strictly blocked)
 // ------------------------------------------
 // GET /api/v1/orders
-orderRouter.get('/', requireRole('CUSTOMER', 'ADMIN'), OrderController.listOrders);
+orderRouter.get('/', requireRole('CUSTOMER', 'ADMIN', 'OMS_OPERATOR'), OrderController.listOrders);
 
 // GET /api/v1/orders/:id
-orderRouter.get('/:id', requireRole('CUSTOMER', 'ADMIN'), OrderController.getOrderById);
+orderRouter.get('/:id', requireRole('CUSTOMER', 'ADMIN', 'OMS_OPERATOR'), OrderController.getOrderById);
 
 // GET /api/v1/orders/:id/invoice (Official Retail Tax Invoice)
-orderRouter.get('/:id/invoice', requireRole('CUSTOMER', 'ADMIN'), OrderController.getOrderInvoice);
+orderRouter.get('/:id/invoice', requireRole('CUSTOMER', 'ADMIN', 'OMS_OPERATOR'), OrderController.getOrderInvoice);
 
 // POST /api/v1/orders/:id/invoice/email (Email Official Tax Invoice)
-orderRouter.post('/:id/invoice/email', requireRole('CUSTOMER', 'ADMIN'), OrderController.emailOrderInvoice);
+orderRouter.post('/:id/invoice/email', requireRole('CUSTOMER', 'ADMIN', 'OMS_OPERATOR'), OrderController.emailOrderInvoice);
 
 // GET /api/v1/orders/:id/proof (Cryptographic Proof Bundle)
-orderRouter.get('/:id/proof', requireRole('CUSTOMER', 'ADMIN'), OrderController.getOrderProof);
+orderRouter.get('/:id/proof', requireRole('CUSTOMER', 'ADMIN', 'OMS_OPERATOR'), OrderController.getOrderProof);
 
 // POST /api/v1/orders/:id/proof/verify (Tamper-Evident Verification)
-orderRouter.post('/:id/proof/verify', requireRole('CUSTOMER', 'ADMIN'), OrderController.verifyOrderProof);
+orderRouter.post('/:id/proof/verify', requireRole('CUSTOMER', 'ADMIN', 'OMS_OPERATOR'), OrderController.verifyOrderProof);
 
-// POST /api/v1/orders/:id/cancel (Customer / Admin self-serve pre-dispatch cancellation & refund)
-orderRouter.post('/:id/cancel', requireRole('CUSTOMER', 'ADMIN'), OrderController.cancelOrder);
+// POST /api/v1/orders/:id/cancel (Customer / Admin / OMS self-serve pre-dispatch cancellation & refund)
+orderRouter.post('/:id/cancel', requireRole('CUSTOMER', 'ADMIN', 'OMS_OPERATOR'), OrderController.cancelOrder);
 
 // POST /api/v1/orders/:id/review (Customer post-delivery rating & feedback)
 orderRouter.post('/:id/review', requireRole('CUSTOMER'), OrderController.submitReview);

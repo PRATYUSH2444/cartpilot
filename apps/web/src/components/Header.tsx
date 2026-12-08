@@ -49,10 +49,12 @@ export const Header: React.FC<HeaderProps> = ({
       onLogout();
       return;
     }
-    const isAdmin = user?.role === 'ADMIN';
+    const role = user?.role;
     await logout();
-    if (isAdmin) {
+    if (role === 'ADMIN') {
       navigate('/admin/login', { replace: true });
+    } else if (role === 'OMS_OPERATOR') {
+      navigate('/oms/login', { replace: true });
     } else {
       navigate('/login', { replace: true });
     }
@@ -73,6 +75,11 @@ export const Header: React.FC<HeaderProps> = ({
       label: 'Dark-Store Admin',
       badgeClass: 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 border-zinc-700 dark:border-white/20 shadow-xs',
       icon: <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />,
+    },
+    OMS_OPERATOR: {
+      label: 'Dark Store Hub',
+      badgeClass: 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 border-zinc-700 dark:border-white/20 shadow-xs',
+      icon: <ShieldCheck className="w-3.5 h-3.5 text-zinc-400" />,
     },
   };
 

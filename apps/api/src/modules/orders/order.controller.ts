@@ -22,7 +22,7 @@ export class OrderController {
         return;
       }
       const orders =
-        role === 'ADMIN'
+        role === 'ADMIN' || role === 'OMS_OPERATOR'
           ? await OrderService.listAllOrders()
           : await OrderService.listUserOrders(userId);
 

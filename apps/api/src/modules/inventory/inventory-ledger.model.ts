@@ -27,7 +27,7 @@ export interface IInventoryLedgerEntry extends Document {
   reservedAfter: number;
   unitSupplyPricePaise?: number;
   actorId: string;
-  actorRole: 'ADMIN' | 'SYSTEM' | 'CUSTOMER' | 'MERCHANT';
+  actorRole: 'ADMIN' | 'OMS_OPERATOR' | 'SYSTEM' | 'CUSTOMER' | 'MERCHANT';
   reason: string;
   referenceType?: string;
   referenceId?: string;
@@ -57,7 +57,7 @@ const InventoryLedgerSchema = new Schema<IInventoryLedgerEntry>(
     actorId: { type: String, required: true },
     actorRole: {
       type: String,
-      enum: ['ADMIN', 'SYSTEM', 'CUSTOMER', 'MERCHANT'],
+      enum: ['ADMIN', 'OMS_OPERATOR', 'SYSTEM', 'CUSTOMER', 'MERCHANT'],
       required: true,
     },
     reason: { type: String, required: true, trim: true },
