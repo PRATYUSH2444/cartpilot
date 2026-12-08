@@ -1,6 +1,8 @@
 import { logger } from '../../common/logging/logger.js';
 import { emailAdapter, OrderEmailDetails, InvoiceEmailDetails, MerchantAlertDetails } from '../../integrations/email/email-adapter.js';
 import { realtimeService } from '../realtime/websocket.service.js';
+import { NotificationModel } from './notification.model.js';
+import mongoose from 'mongoose';
 
 export interface InAppNotificationPayload {
   id: string;
@@ -81,12 +83,31 @@ export class NotificationService {
   }
 
   /**
-   * Dispatches an in-app real-time notification to a specific user.
+   * Dispatches and persists an in-app real-time notification to a specific user.
    */
   public emitInAppNotification(userId: string, payload: InAppNotificationPayload): void {
     try {
+      if (mongoose.Types.ObjectId.isValid(userId)) {
+        void NotificationModel.findOneAndUpdate(
+          { userId: new mongoose.Types.ObjectId(userId), notificationId: payload.id },
+          {
+            $setOnInsert: {
+              userId: new mongoose.Types.ObjectId(userId),
+              notificationId: payload.id,
+              title: payload.title,
+              message: payload.message,
+              category: payload.category,
+              tag: payload.tag,
+              read: false,
+              dismissed: false,
+              metadata: payload.metadata,
+            },
+          },
+          { upsert: true }
+        ).catch(() => {});
+      }
       realtimeService.emitNewNotification(userId, payload);
-      logger.debug({ userId, notificationId: payload.id }, 'In-app notification emitted via WebSocket');
+      logger.debug({ userId, notificationId: payload.id }, 'In-app notification persisted & emitted via WebSocket');
     } catch (err) {
       logger.warn({ err, userId }, 'Failed to emit WebSocket notification');
     }

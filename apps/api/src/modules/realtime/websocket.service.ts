@@ -3,6 +3,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import jwt from 'jsonwebtoken';
 import { env } from '../../config/env.config.js';
 import { logger } from '../../common/logging/logger.js';
+import { OutboxEventModel } from './outbox.model.js';
 
 interface AuthenticatedSocket extends WebSocket {
   userId?: string;
@@ -99,6 +100,33 @@ export class RealtimeService {
             { userId: decoded.userId, role: decoded.role, supplierRoom: decoded.merchantId },
             'WebSocket authenticated into scoped rooms'
           );
+
+          // Durable Outbox replay on reconnect if client supplies lastEventTs
+          const lastEventTsRaw = url.searchParams.get('lastEventTs');
+          const lastEventTs = lastEventTsRaw ? Number(lastEventTsRaw) : 0;
+          if (Number.isFinite(lastEventTs) && lastEventTs > 0) {
+            void OutboxEventModel.find({
+              createdAt: { $gt: new Date(lastEventTs) },
+              $or: [
+                { roomType: 'USER', roomKey: decoded.userId },
+                ...(decoded.role === 'ADMIN' ? [{ roomType: 'ADMIN' }] : []),
+                ...(decoded.role === 'MERCHANT'
+                  ? [{ roomType: 'SUPPLIER', roomKey: (decoded.merchantId || decoded.userId).toString() }]
+                  : []),
+              ],
+            })
+              .sort({ createdAt: 1 })
+              .limit(50)
+              .lean()
+              .then((events) => {
+                events.forEach((ev) => {
+                  if (ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({ event: ev.event, data: ev.payload, timestamp: ev.createdAt.getTime(), replayed: true }));
+                  }
+                });
+              })
+              .catch(() => {});
+          }
         }
       } catch (err) {
         logger.debug('WebSocket connected anonymously or token invalid');
@@ -313,15 +341,30 @@ export class RealtimeService {
       fulfilmentStatus: order?.fulfilmentStatus,
       order,
     };
+    void OutboxEventModel.create({
+      event: 'order:updated',
+      roomType: 'USER',
+      roomKey: userId.toString(),
+      payload,
+      deliveredAt: new Date(),
+    }).catch(() => {});
     this.emitToUser(userId, 'order:updated', payload);
     this.emitToAdmins('order:updated', payload);
   }
 
   public emitNewNotification(userId: string, notification: any): void {
-    this.emitToUser(userId, 'notification:new', {
+    const payload = {
       type: 'NEW_NOTIFICATION',
       notification,
-    });
+    };
+    void OutboxEventModel.create({
+      event: 'notification:new',
+      roomType: 'USER',
+      roomKey: userId.toString(),
+      payload,
+      deliveredAt: new Date(),
+    }).catch(() => {});
+    this.emitToUser(userId, 'notification:new', payload);
   }
 }
 

@@ -279,19 +279,23 @@ export class OrderService {
     }
 
     // Resolve Dark Store branding, payment record, and customer profile
-    const [paymentRecord, customerUser] = await Promise.all([
+    const { StoreModel } = await import('../location/models.js');
+    const [paymentRecord, customerUser, darkStore] = await Promise.all([
       order.paymentId
         ? PaymentModel.findById(order.paymentId).lean()
         : PaymentModel.findOne({ orderId: order._id }).lean(),
       UserModel.findById(order.userId).select('name email phone').lean(),
+      order.storeId
+        ? StoreModel.findOne({ storeId: order.storeId }).lean()
+        : StoreModel.findOne({ isDefault: true }).lean(),
     ]);
 
     const visibleItems = order.items;
-    const storeName = 'CartPilot Dark Store Hub';
+    const storeName = darkStore?.name || 'CartPilot Dark Store Hub';
     const storeLegalName = 'CartPilot Hyperlocal Retail Pvt. Ltd.';
     const storeGstin = '10AAECP4921Q1Z8';
     const storeFssai = '10020011000432';
-    const storeAddress = 'Plot 42, Patliputra Industrial Area, Patna, Bihar - 800013';
+    const storeAddress = darkStore?.address || 'CartPilot Central Dark Store Facility';
 
     const cleanCustomerEmail =
       order.shippingAddressSnapshot?.email ||
@@ -367,9 +371,10 @@ export class OrderService {
       placedAt: order.placedAt || (order as any).createdAt,
       targetDeliveryDate: order.targetDeliveryDate,
       deliverySlot:
-        order.deliverySlot === 'EVENING'
-          ? 'Evening Slot (6:00 PM – 9:00 PM)'
-          : 'Morning Slot (6:00 AM – 10:00 AM)',
+        order.deliverySlotLabel ||
+        (order.deliverySlot === 'EVENING'
+          ? (darkStore?.deliverySlots?.eveningLabel || 'Evening Slot (5:00 PM – 9:00 PM)')
+          : (darkStore?.deliverySlots?.morningLabel || 'Morning Slot (6:00 AM – 10:00 AM)')),
       deliveryNote: order.deliveryNote || 'Standard Delivery',
       seller: {
         storeName,

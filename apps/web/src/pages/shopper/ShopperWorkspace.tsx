@@ -127,6 +127,9 @@ export const ShopperWorkspace: React.FC = () => {
   // Chat state
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [composerText, setComposerText] = useState('');
+  const [pendingSubstitutions, setPendingSubstitutions] = useState<any[]>([]);
+  const [persistedNotifications, setPersistedNotifications] = useState<NotificationItem[]>([]);
+  const lastWsEventTsRef = useRef<number>(Date.now());
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const chatAbortControllerRef = useRef<AbortController | null>(null);
   const [activeChatSessionId, setActiveChatSessionId] = useState<string>('');
@@ -296,12 +299,41 @@ export const ShopperWorkspace: React.FC = () => {
         wsProtocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
       }
 
-      const wsUrl = `${wsProtocol}//${wsHost}/ws?token=${encodeURIComponent(token)}`;
+    const syncSubstitutionsAndNotifications = async () => {
+      try {
+        const [subRes, notifRes] = await Promise.all([
+          authFetch(`${API_BASE}/oms/substitutions/pending`),
+          authFetch(`${API_BASE}/notifications`),
+        ]);
+        if (subRes.ok && isMounted) {
+          const sj = await subRes.json();
+          setPendingSubstitutions(sj.data || []);
+        }
+        if (notifRes.ok && isMounted) {
+          const nj = await notifRes.json();
+          const mapped: NotificationItem[] = (nj.data || []).map((n: any) => ({
+            id: n.notificationId || n._id,
+            title: n.title,
+            message: n.message,
+            time: new Date(n.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+            type: n.category === 'WALLET' ? 'wallet' : n.category === 'SECURITY' ? 'mandate' : 'order',
+            read: Boolean(n.read),
+          }));
+          setPersistedNotifications(mapped);
+        }
+      } catch {}
+    };
+    void syncSubstitutionsAndNotifications();
+
+    const wsUrl = `${wsProtocol}//${wsHost}/ws?token=${encodeURIComponent(token)}&lastEventTs=${lastWsEventTsRef.current}`;
       ws = new WebSocket(wsUrl);
 
       ws.onmessage = (event) => {
         try {
           const msg = JSON.parse(event.data);
+          if (typeof msg.timestamp === 'number') {
+            lastWsEventTsRef.current = Math.max(lastWsEventTsRef.current, msg.timestamp);
+          }
           if (msg.event === 'wallet:updated' && msg.data?.balancePaise !== undefined && isMounted) {
             const updatedRupees = msg.data.balancePaise / 100;
             setWalletBalance(updatedRupees);
@@ -331,8 +363,40 @@ export const ShopperWorkspace: React.FC = () => {
               } catch {}
               return merged;
             });
+          } else if (msg.event === 'stock:changed' && msg.data?.productId && isMounted) {
+            setProducts((prev) =>
+              prev.map((p) =>
+                p._id === msg.data.productId ? { ...p, availableStock: msg.data.availableStock } : p
+              )
+            );
+          } else if (msg.event === 'price:changed' && msg.data?.productId && isMounted) {
+            setProducts((prev) =>
+              prev.map((p) =>
+                p._id === msg.data.productId
+                  ? { ...p, pricePaise: msg.data.pricePaise, mrpPaise: msg.data.mrpPaise ?? p.mrpPaise }
+                  : p
+              )
+            );
+          } else if (msg.event === 'substitution:requested' && msg.data && isMounted) {
+            setPendingSubstitutions((prev) => {
+              const filtered = prev.filter((s) => s._id !== msg.data._id);
+              return [msg.data, ...filtered];
+            });
+          } else if (msg.event === 'substitution:decided' && msg.data?._id && isMounted) {
+            setPendingSubstitutions((prev) => prev.filter((s) => s._id !== msg.data._id));
           } else if (msg.event === 'notification:new' && msg.data?.notification && isMounted) {
             setActiveToastNotification(msg.data.notification);
+            setPersistedNotifications((prev) => [
+              {
+                id: msg.data.notification.id,
+                title: msg.data.notification.title,
+                message: msg.data.notification.message,
+                time: 'Just now',
+                type: msg.data.notification.category === 'WALLET' ? 'wallet' : 'order',
+                read: false,
+              },
+              ...prev.filter((x) => x.id !== msg.data.notification.id),
+            ]);
           } else if (msg.event === 'order:updated' && msg.data?.order && isMounted) {
             const incomingOrder: OrderData = msg.data.order;
             setOrders((prev) => {
@@ -462,7 +526,10 @@ export const ShopperWorkspace: React.FC = () => {
               : `Order #${ord.orderNumber || String(ord._id).slice(-4)} Confirmed`,
             message: isDelivered
               ? 'Delivered fresh to your doorstep. Hope you enjoy the harvest!'
-              : 'Morning delivery scheduled between 6:00 AM – 10:00 AM.',
+              : (ord as any).deliverySlotLabel ||
+                (ord.deliverySlot === 'EVENING'
+                  ? 'Scheduled for Evening Dark Store delivery slot.'
+                  : 'Scheduled for Morning Dark Store delivery slot.'),
             time: ord.status === 'CONFIRMED' ? 'Confirmed' : isDelivered ? 'Delivered' : 'Active Order',
             type: 'order',
             read: readNotificationIds.includes(stableOrderId),
@@ -470,6 +537,13 @@ export const ShopperWorkspace: React.FC = () => {
         }
       });
     }
+
+    // Merge DB-persisted notifications not already in dynamic list
+    persistedNotifications.forEach((pn) => {
+      if (!dismissedNotificationIds.includes(pn.id) && !list.some((x) => x.id === pn.id)) {
+        list.push({ ...pn, read: pn.read || readNotificationIds.includes(pn.id) });
+      }
+    });
 
     // Real contextual wallet notification (low balance alert only)
     if (walletBalance < 100) {
@@ -509,7 +583,7 @@ export const ShopperWorkspace: React.FC = () => {
     }
 
     return list;
-  }, [orders, walletBalance, policyEval, readNotificationIds, dismissedNotificationIds]);
+  }, [orders, persistedNotifications, walletBalance, policyEval, readNotificationIds, dismissedNotificationIds]);
 
   const unreadNotificationsCount = useMemo(() => {
     return dynamicNotifications.filter((n: NotificationItem) => !n.read).length;
@@ -536,6 +610,7 @@ export const ShopperWorkspace: React.FC = () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ readIds: allIds, notificationIds: allIds }),
     }).catch(() => {});
+    authFetch(`${API_BASE}/notifications/read-all`, { method: 'POST' }).catch(() => {});
   }, [dynamicNotifications, userReadNotificationsKey, authFetch]);
 
   const handleDismissNotification = useCallback((id: string) => {
@@ -561,6 +636,7 @@ export const ShopperWorkspace: React.FC = () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ dismissedIds: [id], notificationIds: [id] }),
     }).catch(() => {});
+    authFetch(`${API_BASE}/notifications/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
   }, [userDismissedNotificationsKey, userReadNotificationsKey, authFetch]);
 
   const handleClearAllNotifications = useCallback(() => {
@@ -2451,6 +2527,59 @@ export const ShopperWorkspace: React.FC = () => {
           setActiveToastNotification(null);
         }}
       />
+
+      {/* ── Live Substitution Approval Prompt Banner ─────────────────────── */}
+      {pendingSubstitutions.length > 0 && (
+        <div className="fixed bottom-20 md:bottom-6 right-4 z-50 max-w-sm w-[calc(100%-2rem)] p-4 rounded-2xl bg-white dark:bg-zinc-900 border-2 border-amber-500/60 shadow-2xl space-y-2.5 text-xs animate-in slide-in-from-bottom duration-200">
+          <div className="font-bold text-amber-700 dark:text-amber-300 flex items-center justify-between">
+            <span>Substitution Request • {pendingSubstitutions[0].orderNumber}</span>
+          </div>
+          <p className="text-slate-700 dark:text-slate-200 leading-relaxed">
+            <strong>{pendingSubstitutions[0].originalName}</strong> is out in the bin. Replace with{' '}
+            <strong>{pendingSubstitutions[0].substituteName}</strong> (×{pendingSubstitutions[0].substituteQty})?
+            {pendingSubstitutions[0].priceDeltaPaise !== 0 && (
+              <span className="ml-1 font-mono font-bold">
+                ({pendingSubstitutions[0].priceDeltaPaise > 0 ? '+' : ''}₹
+                {(pendingSubstitutions[0].priceDeltaPaise / 100).toFixed(2)})
+              </span>
+            )}
+          </p>
+          <div className="flex items-center gap-2 pt-1">
+            <button
+              onClick={async () => {
+                const subId = pendingSubstitutions[0]._id;
+                const res = await authFetch(`${API_BASE}/oms/substitutions/${subId}/respond`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ decision: 'APPROVE' }),
+                });
+                if (res.ok) {
+                  setPendingSubstitutions((p) => p.filter((s) => s._id !== subId));
+                }
+              }}
+              className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
+            >
+              Approve Substitute
+            </button>
+            <button
+              onClick={async () => {
+                const subId = pendingSubstitutions[0]._id;
+                const res = await authFetch(`${API_BASE}/oms/substitutions/${subId}/respond`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ decision: 'REJECT' }),
+                });
+                if (res.ok) {
+                  setPendingSubstitutions((p) => p.filter((s) => s._id !== subId));
+                }
+              }}
+              className="flex-1 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold cursor-pointer"
+            >
+              Reject
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ── Live Tracking Modal (Screen 13) ─────────────────────────────────── */}
       <LiveTrackingModal

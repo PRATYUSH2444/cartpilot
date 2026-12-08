@@ -774,7 +774,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       Vegetarian Grocery Platform
                     </span>
                     <p className="text-emerald-700 dark:text-emerald-300 text-[11px] mt-0.5">
-                      CartPilot curates vegetarian, fresh grocery essentials across all partner merchants.
+                      CartPilot curates 100% pure vegetarian, fresh grocery essentials across our verified Dark Store hubs.
                     </p>
                   </div>
                 </div>

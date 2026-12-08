@@ -70,23 +70,24 @@ function buildFallbackInvoice(order: OrderData, viewerRole: 'CUSTOMER' | 'MERCHA
     status: order.status,
     placedAt: order.placedAt || order.createdAt,
     deliverySlot:
-      order.deliverySlot === 'EVENING'
-        ? 'Evening Slot (6:00 PM – 9:00 PM)'
-        : 'Morning Delivery (6:00 AM – 10:00 AM)',
+      (order as any).deliverySlotLabel ||
+      (order.deliverySlot === 'EVENING'
+        ? 'Evening Slot (5:00 PM – 9:00 PM)'
+        : 'Morning Slot (6:00 AM – 10:00 AM)'),
     deliveryNote: order.deliveryNote,
     seller: {
-      storeName: 'Fresh Greens Organics',
+      storeName: 'CartPilot Dark Store Hub',
       legalName: 'CartPilot Hyperlocal Retail Pvt. Ltd.',
       gstin: '10AAECP4921Q1Z8',
       fssaiNumber: '10020011000432',
-      address: 'Plot 42, Patliputra Industrial Area, Patna, Bihar - 800013',
+      address: 'CartPilot Central Dark Store Facility',
     },
     customer: {
       name: isMerchant ? 'CartPilot Hub Customer' : addr.name || 'Valued Customer',
       phone: isMerchant ? '+91 ••••••••••' : addr.phone || '+91 ••••••••••',
       address: addr.street
         ? `${addr.street}, ${addr.city || ''}, ${addr.state || ''} - ${addr.postalCode || ''}`
-        : 'Patna, Bihar',
+        : 'India',
     },
     items: (order.items || []).map((item, idx) => ({
       srNo: idx + 1,
