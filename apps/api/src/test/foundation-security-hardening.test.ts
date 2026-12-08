@@ -111,10 +111,10 @@ describe('Phase 01 — Foundation Security Hardening, Invariants & Abuse Prevent
   });
 
   // ---------------------------------------------------------------------------
-  // 2. Tenant isolation: Merchant A cannot read or edit Merchant B's orders
+  // 2. Dark Store v2 Isolation: Suppliers (MERCHANT) never access or step customer orders
   // ---------------------------------------------------------------------------
-  it('Tenant Isolation — Merchant B cannot access or step an order belonging to Merchant A', async () => {
-    // Create an order for Customer A fulfilled by Merchant A
+  it('Dark Store Isolation — Suppliers (Merchant A & B) are strictly blocked (403) from customer orders, while Admin/OMS succeeds', async () => {
+    // Create an order for Customer A
     const orderA = await OrderModel.create({
       orderNumber: 'CP-TEST-TENANT-A',
       userId: new mongoose.Types.ObjectId(customerAId),
@@ -148,28 +148,29 @@ describe('Phase 01 — Foundation Security Hardening, Invariants & Abuse Prevent
       placedAt: new Date(),
     });
 
-    // Merchant B attempts to fetch Order A
-    const getRes = await request(app)
+    // Neither Supplier B nor Supplier A can read or advance customer Order A
+    for (const supplierToken of [merchantBToken, merchantAToken]) {
+      const getRes = await request(app)
+        .get(`/api/v1/orders/${orderA._id}`)
+        .set('Authorization', `Bearer ${supplierToken}`);
+
+      expect(getRes.status).toBe(403);
+      expect(getRes.body.error.code).toBe('FORBIDDEN');
+
+      const stepRes = await request(app)
+        .post(`/api/v1/orders/${orderA._id}/simulate-step`)
+        .set('Authorization', `Bearer ${supplierToken}`);
+
+      expect(stepRes.status).toBe(403);
+      expect(stepRes.body.error.code).toBe('FORBIDDEN');
+    }
+
+    // Admin / OMS CAN view Order A
+    const getResAdmin = await request(app)
       .get(`/api/v1/orders/${orderA._id}`)
-      .set('Authorization', `Bearer ${merchantBToken}`);
-
-    expect(getRes.status).toBe(403);
-    expect(getRes.body.error.code).toBe('FORBIDDEN');
-
-    // Merchant B attempts to advance Order A
-    const stepRes = await request(app)
-      .post(`/api/v1/orders/${orderA._id}/simulate-step`)
-      .set('Authorization', `Bearer ${merchantBToken}`);
-
-    expect(stepRes.status).toBe(403);
-    expect(stepRes.body.error.code).toBe('FORBIDDEN');
-
-    // Merchant A CAN view and manage Order A
-    const getResA = await request(app)
-      .get(`/api/v1/orders/${orderA._id}`)
-      .set('Authorization', `Bearer ${merchantAToken}`);
-    expect(getResA.status).toBe(200);
-    expect(getResA.body.data.orderNumber).toBe('CP-TEST-TENANT-A');
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(getResAdmin.status).toBe(200);
+    expect(getResAdmin.body.data.orderNumber).toBe('CP-TEST-TENANT-A');
   });
 
   // ---------------------------------------------------------------------------

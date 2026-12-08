@@ -133,24 +133,23 @@ export class MerchantService {
       }
 
       transactions.push({
-        id: o._id.toString(),
+        id: `stmt_${o._id.toString().slice(-10)}`,
         date: o.placedAt || o.createdAt,
-        transactionId: o.paymentId ? o.paymentId.toString() : `TXN-${o.orderNumber}`,
-        orderNumber: o.orderNumber,
-        type: isCancelled ? 'Refund / Reversal' : 'Order Payout',
+        transactionId: `CONS-${o._id.toString().slice(-8).toUpperCase()}`,
+        type: isCancelled ? 'Consignment Return Adjustment' : 'Consignment Units Sold',
+        unitsSold: merchantItems.reduce((acc: number, i: any) => acc + (i.quantity || 0), 0),
         grossAmountPaise: itemGrossPaise,
         commissionPaise: isCancelled ? 0 : itemCommissionPaise,
         gatewayFeePaise: orderGatewayFee,
         netAmountPaise: isCancelled ? -itemGrossPaise : orderNetPaise,
         isCredit: !isCancelled,
-        paymentMethod: o.paymentMethod || 'RAZORPAY',
         settlementStatus: isCancelled
           ? 'Reversed'
           : isDelivered
-            ? 'Settled'
+            ? 'Accrued for Payout'
             : isPendingPayment
-              ? 'Awaiting Payment'
-              : 'In Escrow',
+              ? 'Pending Checkout'
+              : 'In Dark Store Fulfilment',
       });
     }
 

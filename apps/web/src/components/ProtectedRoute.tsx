@@ -67,15 +67,14 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowe
   }
 
   // Role validation & authorization hierarchy:
-  // - Platform ADMIN has super-user visibility across Shopper, Merchant & Admin workspaces.
-  // - Merchant can access Merchant workspace & Shopper catalog browsing.
-  // - Customer can only access Customer workspace.
+  // - Platform ADMIN has super-user visibility across /admin, /oms, and workspaces.
+  // - Supplier (MERCHANT) is isolated strictly to Supplier Portal (/supplier, /merchant).
+  // - Customer is isolated strictly to Customer App (/shopper).
   if (allowedRoles && allowedRoles.length > 0) {
     const isDirectlyAllowed = allowedRoles.includes(user.role);
     const isAdminSuperUser = user.role === 'ADMIN';
-    const isMerchantViewingShopper = user.role === 'MERCHANT' && allowedRoles.includes('CUSTOMER');
 
-    if (!isDirectlyAllowed && !isAdminSuperUser && !isMerchantViewingShopper) {
+    if (!isDirectlyAllowed && !isAdminSuperUser) {
       return <AccessDeniedPage userRole={user.role} allowedRoles={allowedRoles} />;
     }
   }

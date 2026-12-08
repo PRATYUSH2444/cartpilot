@@ -27,39 +27,39 @@ orderRouter.post('/admin/generate-lots', requireRole('ADMIN'), OrderController.g
 orderRouter.post('/:id/fulfilment-stage', requireRole('ADMIN'), OrderController.advanceFulfilmentStage);
 
 // ------------------------------------------
-// Merchant Lots & Pickup Endpoints
+// Legacy Merchant Lots (Admin/OMS Only under Dark Store v2 — Suppliers get 403)
 // ------------------------------------------
-orderRouter.get('/merchant/lots', requireRole('MERCHANT', 'ADMIN'), OrderController.getMerchantLots);
+orderRouter.get('/merchant/lots', requireRole('ADMIN'), OrderController.getMerchantLots);
 orderRouter.patch('/merchant/lots/:lotId', requireOrderFulfillmentPermission, OrderController.updateLotStatus);
 
 // ------------------------------------------
-// Standard Order CRUD & Proof
+// Standard Order CRUD & Proof (Customer own orders + Admin/OMS only; Suppliers strictly blocked)
 // ------------------------------------------
 // GET /api/v1/orders
-orderRouter.get('/', OrderController.listOrders);
+orderRouter.get('/', requireRole('CUSTOMER', 'ADMIN'), OrderController.listOrders);
 
 // GET /api/v1/orders/:id
-orderRouter.get('/:id', OrderController.getOrderById);
+orderRouter.get('/:id', requireRole('CUSTOMER', 'ADMIN'), OrderController.getOrderById);
 
 // GET /api/v1/orders/:id/invoice (Official Retail Tax Invoice)
-orderRouter.get('/:id/invoice', OrderController.getOrderInvoice);
+orderRouter.get('/:id/invoice', requireRole('CUSTOMER', 'ADMIN'), OrderController.getOrderInvoice);
 
 // POST /api/v1/orders/:id/invoice/email (Email Official Tax Invoice)
-orderRouter.post('/:id/invoice/email', OrderController.emailOrderInvoice);
+orderRouter.post('/:id/invoice/email', requireRole('CUSTOMER', 'ADMIN'), OrderController.emailOrderInvoice);
 
 // GET /api/v1/orders/:id/proof (Cryptographic Proof Bundle)
-orderRouter.get('/:id/proof', OrderController.getOrderProof);
+orderRouter.get('/:id/proof', requireRole('CUSTOMER', 'ADMIN'), OrderController.getOrderProof);
 
 // POST /api/v1/orders/:id/proof/verify (Tamper-Evident Verification)
-orderRouter.post('/:id/proof/verify', OrderController.verifyOrderProof);
+orderRouter.post('/:id/proof/verify', requireRole('CUSTOMER', 'ADMIN'), OrderController.verifyOrderProof);
 
 // POST /api/v1/orders/:id/cancel (Customer / Admin self-serve pre-dispatch cancellation & refund)
-orderRouter.post('/:id/cancel', OrderController.cancelOrder);
+orderRouter.post('/:id/cancel', requireRole('CUSTOMER', 'ADMIN'), OrderController.cancelOrder);
 
 // POST /api/v1/orders/:id/review (Customer post-delivery rating & feedback)
-orderRouter.post('/:id/review', OrderController.submitReview);
+orderRouter.post('/:id/review', requireRole('CUSTOMER'), OrderController.submitReview);
 
-// PATCH /api/v1/orders/:id/notes (Merchant / Admin internal fulfillment notes)
+// PATCH /api/v1/orders/:id/notes (Company OMS / Admin internal fulfillment notes)
 orderRouter.patch('/:id/notes', requireOrderFulfillmentPermission, OrderController.updateInternalNotes);
 
 // ------------------------------------------

@@ -18,14 +18,13 @@ import {
   Check,
   RefreshCw,
 } from 'lucide-react';
-import { MerchantStoreData, StaffMemberData, OrderData, MerchantStoreAnalytics } from './types';
+import { MerchantStoreData, StaffMemberData, MerchantStoreAnalytics } from './types';
 import { API_BASE } from '../../config/api';
 import { MerchantFinanceView } from './MerchantFinanceView';
 
 interface MerchantShopViewProps {
   store: MerchantStoreData | null;
   staffList: StaffMemberData[];
-  orders?: OrderData[];
   analytics?: MerchantStoreAnalytics | null;
   token?: string | null;
   authFetch?: (url: string, options?: RequestInit) => Promise<Response>;
@@ -38,12 +37,11 @@ interface MerchantShopViewProps {
   isInvitingStaff: boolean;
 }
 
-type ShopSubTab = 'business' | 'earnings' | 'customers' | 'staff' | 'security' | 'support';
+type ShopSubTab = 'business' | 'earnings' | 'staff' | 'security' | 'support';
 
 export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
   store,
   staffList,
-  orders = [],
   token,
   authFetch,
   showBanner,
@@ -205,46 +203,14 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
     e.preventDefault();
     if (!newStaffEmail) return;
     await onInviteStaff(
-      newStaffName || 'Staff Member',
+      newStaffName || 'Supplier Staff',
       newStaffEmail,
-      ['orders:read', 'orders:write', 'products:read', 'products:write'],
+      ['products:read', 'products:write'],
       newStaffRole
     );
     setNewStaffName('');
     setNewStaffEmail('');
   };
-
-  // Real Dynamic Customers Derived from Live Orders
-  const customersList = React.useMemo(() => {
-    const customerMap = new Map<string, { name: string; phone: string; totalOrders: number; totalSpendPaise: number; status: string }>();
-    for (const ord of orders) {
-      const phone = ord.shippingAddressSnapshot?.phone || ord.shippingAddressSnapshot?.name || 'Walk-in Customer';
-      const name = ord.shippingAddressSnapshot?.name || 'Store Customer';
-      const amount = ord.pricingSnapshot?.totalPaise || 0;
-      if (!customerMap.has(phone)) {
-        customerMap.set(phone, {
-          name,
-          phone: ord.shippingAddressSnapshot?.phone || 'Direct Order',
-          totalOrders: 1,
-          totalSpendPaise: amount,
-          status: 'New',
-        });
-      } else {
-        const existing = customerMap.get(phone)!;
-        existing.totalOrders += 1;
-        existing.totalSpendPaise += amount;
-        if (existing.totalOrders >= 5) existing.status = 'VIP';
-        else if (existing.totalOrders >= 2) existing.status = 'Active';
-      }
-    }
-    return Array.from(customerMap.values()).map((c) => ({
-      name: c.name,
-      phone: c.phone,
-      totalOrders: c.totalOrders,
-      totalSpend: `₹${(c.totalSpendPaise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-      status: c.status,
-    }));
-  }, [orders]);
 
   return (
     <div className="space-y-6 pb-12 animate-in fade-in duration-200">
@@ -256,21 +222,20 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
           </div>
           <div>
             <h1 className="text-xl sm:text-2xl font-bold font-display text-slate-900 dark:text-white tracking-tight">
-              My Shop Management
+              Supplier Account &amp; Governance
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Manage your business profile, settlements, staff, customer directory, and support.
+              Manage your supplier profile, consignment statements, staff, security, and support.
             </p>
           </div>
         </div>
       </div>
 
-      {/* ── 6 Sub-Tab Navigation Pills ────────────────────────────────────────── */}
+      {/* ── Sub-Tab Navigation Pills ─────────────────────────────────────────── */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
         {[
-          { id: 'business' as const, label: 'Business Details', icon: Building2 },
-          { id: 'earnings' as const, label: 'Earnings & Settlements', icon: Wallet },
-          { id: 'customers' as const, label: 'Customers', icon: Users },
+          { id: 'business' as const, label: 'Supplier Profile', icon: Building2 },
+          { id: 'earnings' as const, label: 'Consignment Statement', icon: Wallet },
           { id: 'staff' as const, label: 'Staff & Roles', icon: Users },
           { id: 'security' as const, label: 'Settings & Security', icon: ShieldCheck },
           { id: 'support' as const, label: 'Help & Support', icon: Headphones },
@@ -457,56 +422,9 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
         </form>
       )}
 
-      {/* ── Sub-Tab 2: Earnings & Settlements (Backed by Real Finance Ledger) ── */}
+      {/* ── Sub-Tab 2: Consignment Statement (Backed by Supply Finance Ledger) ── */}
       {activeSubTab === 'earnings' && (
-        <MerchantFinanceView orders={orders} store={store} />
-      )}
-
-      {/* ── Sub-Tab 3: Customers Directory ────────────────────────────────────── */}
-      {activeSubTab === 'customers' && (
-        <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Users className="w-4 h-4 text-emerald-600" />
-              <span>Frequent Customers ({customersList.length})</span>
-            </h3>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="text-slate-400 font-semibold border-b border-slate-100 dark:border-slate-800">
-                  <th className="py-2.5 px-3">Customer</th>
-                  <th className="py-2.5 px-3">Phone</th>
-                  <th className="py-2.5 px-3">Total Orders</th>
-                  <th className="py-2.5 px-3">Total Spent</th>
-                  <th className="py-2.5 px-3">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-medium">
-                {customersList.map((c, i) => (
-                  <tr key={i} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                    <td className="py-3 px-3 font-bold text-slate-900 dark:text-white">{c.name}</td>
-                    <td className="py-3 px-3 font-mono text-slate-500">{c.phone}</td>
-                    <td className="py-3 px-3">{c.totalOrders} orders</td>
-                    <td className="py-3 px-3 font-mono font-bold text-slate-900 dark:text-white">{c.totalSpend}</td>
-                    <td className="py-3 px-3">
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                          c.status === 'VIP'
-                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-                            : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                        }`}
-                      >
-                        {c.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <MerchantFinanceView store={store} />
       )}
 
       {/* ── Sub-Tab 4: Staff & Roles ─────────────────────────────────────────── */}
@@ -586,7 +504,7 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
                     </span>
                   </div>
                   <button
-                    onClick={() => onRevokeStaff(s.id)}
+                    onClick={() => onRevokeStaff(s.userId || s.id)}
                     className="text-xs text-rose-600 hover:underline cursor-pointer"
                   >
                     Revoke Access

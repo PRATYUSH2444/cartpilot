@@ -14,6 +14,7 @@ describe('Phase 03 — Checkout & Order Orchestration Integration Tests', () => 
   let customerToken: string;
   let customerId: string;
   let merchantToken: string;
+  let adminToken: string;
   let onionProduct: any;
   let initialStock: number;
   let createdOrderId: string;
@@ -63,6 +64,10 @@ describe('Phase 03 — Checkout & Order Orchestration Integration Tests', () => 
       onionProduct.merchantId.toString()
     );
     merchantToken = merchantSession.accessToken;
+
+    const adminUser = await UserModel.findOne({ role: 'ADMIN' });
+    expect(adminUser).not.toBeNull();
+    adminToken = AuthService.generateTokens(adminUser!).accessToken;
   }, 60000);
 
   it('POST /api/v1/checkout/initiate — should reject checkout when cart is empty', async () => {
@@ -153,25 +158,30 @@ describe('Phase 03 — Checkout & Order Orchestration Integration Tests', () => 
     expect(res.body.data.shippingAddressSnapshot.street).toBe('42, Indiranagar 100ft Road');
   });
 
-  it('POST /api/v1/orders/:id/simulate-step — should reject stepping fulfillment when order is in terminal state', async () => {
-    // Terminal status DELIVERED: advancing fulfillment step must be rejected with 400
+  it('POST /api/v1/orders/:id/simulate-step — blocks supplier (403) and rejects terminal state for Admin/OMS (400)', async () => {
+    // Terminal status DELIVERED: supplier must be rejected with 403; admin/OMS gets 400
     await OrderModel.findByIdAndUpdate(createdOrderId, { status: 'DELIVERED' });
-    const res = await request(app)
+    const supplierRes = await request(app)
       .post(`/api/v1/orders/${createdOrderId}/simulate-step`)
       .set('Authorization', `Bearer ${merchantToken}`);
+    expect(supplierRes.status).toBe(403);
+
+    const res = await request(app)
+      .post(`/api/v1/orders/${createdOrderId}/simulate-step`)
+      .set('Authorization', `Bearer ${adminToken}`);
 
     expect(res.status).toBe(400);
     expect(res.body.success).toBe(false);
   });
 
-  it('POST /api/v1/orders/:id/simulate-step — should advance step sequentially after confirmation', async () => {
+  it('POST /api/v1/orders/:id/simulate-step — should advance step sequentially after confirmation by OMS Admin', async () => {
     // Reset to confirmed order status for step testing
     await OrderModel.findByIdAndUpdate(createdOrderId, { status: 'CONFIRMED' });
 
     // Step 1: CONFIRMED -> ACCEPTED
     let res = await request(app)
       .post(`/api/v1/orders/${createdOrderId}/simulate-step`)
-      .set('Authorization', `Bearer ${merchantToken}`);
+      .set('Authorization', `Bearer ${adminToken}`);
 
     expect(res.status).toBe(200);
     expect(res.body.data.status).toBe('ACCEPTED');
@@ -179,7 +189,7 @@ describe('Phase 03 — Checkout & Order Orchestration Integration Tests', () => 
     // Step 2: ACCEPTED -> PREPARING
     res = await request(app)
       .post(`/api/v1/orders/${createdOrderId}/simulate-step`)
-      .set('Authorization', `Bearer ${merchantToken}`);
+      .set('Authorization', `Bearer ${adminToken}`);
 
     expect(res.status).toBe(200);
     expect(res.body.data.status).toBe('PREPARING');
@@ -188,7 +198,7 @@ describe('Phase 03 — Checkout & Order Orchestration Integration Tests', () => 
     await OrderModel.findByIdAndUpdate(createdOrderId, { status: 'DISPATCHED' });
     res = await request(app)
       .post(`/api/v1/orders/${createdOrderId}/simulate-step`)
-      .set('Authorization', `Bearer ${merchantToken}`);
+      .set('Authorization', `Bearer ${adminToken}`);
 
     expect(res.status).toBe(200);
     expect(res.body.data.status).toBe('DELIVERED');

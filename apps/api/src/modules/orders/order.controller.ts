@@ -11,13 +11,20 @@ export class OrderController {
     try {
       const userId = req.user!.userId;
       const role = req.user!.role;
-      const merchantId = req.user!.merchantId;
+      if (role === 'MERCHANT') {
+        res.status(403).json({
+          success: false,
+          error: {
+            code: 'FORBIDDEN',
+            message: 'Suppliers cannot access customer orders under the Dark Store model.',
+          },
+        });
+        return;
+      }
       const orders =
         role === 'ADMIN'
           ? await OrderService.listAllOrders()
-          : role === 'MERCHANT' && merchantId
-            ? await OrderService.listMerchantOrders(merchantId)
-            : await OrderService.listUserOrders(userId);
+          : await OrderService.listUserOrders(userId);
 
       res.status(200).json({
         success: true,

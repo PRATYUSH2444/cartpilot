@@ -7,6 +7,7 @@ import { logger } from '../../common/logging/logger.js';
 interface AuthenticatedSocket extends WebSocket {
   userId?: string;
   role?: string;
+  merchantId?: string;
   isAlive?: boolean;
 }
 
@@ -15,7 +16,7 @@ export class RealtimeService {
   private wss: WebSocketServer | null = null;
   private userClients: Map<string, Set<AuthenticatedSocket>> = new Map();
   private adminClients: Set<AuthenticatedSocket> = new Set();
-  private merchantClients: Map<string, Set<AuthenticatedSocket>> = new Map();
+  private supplierClients: Map<string, Set<AuthenticatedSocket>> = new Map();
 
   private constructor() {}
 
@@ -72,11 +73,13 @@ export class RealtimeService {
           const decoded = jwt.verify(token, env.JWT_ACCESS_SECRET) as {
             userId: string;
             role: string;
+            merchantId?: string;
           };
           ws.userId = decoded.userId;
           ws.role = decoded.role;
+          ws.merchantId = decoded.merchantId;
 
-          // Register in user room
+          // Register in authenticated user room
           if (!this.userClients.has(decoded.userId)) {
             this.userClients.set(decoded.userId, new Set());
           }
@@ -85,13 +88,17 @@ export class RealtimeService {
           if (decoded.role === 'ADMIN') {
             this.adminClients.add(ws);
           } else if (decoded.role === 'MERCHANT') {
-            if (!this.merchantClients.has(decoded.userId)) {
-              this.merchantClients.set(decoded.userId, new Set());
+            const supplierRoomKey = (decoded.merchantId || decoded.userId).toString();
+            if (!this.supplierClients.has(supplierRoomKey)) {
+              this.supplierClients.set(supplierRoomKey, new Set());
             }
-            this.merchantClients.get(decoded.userId)!.add(ws);
+            this.supplierClients.get(supplierRoomKey)!.add(ws);
           }
 
-          logger.debug({ userId: decoded.userId, role: decoded.role }, 'WebSocket authenticated');
+          logger.debug(
+            { userId: decoded.userId, role: decoded.role, supplierRoom: decoded.merchantId },
+            'WebSocket authenticated into scoped rooms'
+          );
         }
       } catch (err) {
         logger.debug('WebSocket connected anonymously or token invalid');
@@ -115,11 +122,12 @@ export class RealtimeService {
           }
         }
         this.adminClients.delete(ws);
-        if (ws.userId) {
-          const mSet = this.merchantClients.get(ws.userId);
-          if (mSet) {
-            mSet.delete(ws);
-            if (mSet.size === 0) this.merchantClients.delete(ws.userId);
+        if (ws.role === 'MERCHANT' && (ws.merchantId || ws.userId)) {
+          const supplierRoomKey = (ws.merchantId || ws.userId!).toString();
+          const sSet = this.supplierClients.get(supplierRoomKey);
+          if (sSet) {
+            sSet.delete(ws);
+            if (sSet.size === 0) this.supplierClients.delete(supplierRoomKey);
           }
         }
       });
@@ -211,6 +219,21 @@ export class RealtimeService {
     });
   }
 
+  public emitToSupplier(supplierId: string, event: string, payload: any): void {
+    const clients = this.supplierClients.get(supplierId.toString());
+    if (!clients || clients.size === 0) return;
+    const message = JSON.stringify({ event, data: payload, timestamp: Date.now() });
+    clients.forEach((ws) => {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(message);
+      }
+    });
+  }
+
+  /**
+   * Emits customer order updates strictly to the owning Customer and Company OMS/Admin operators.
+   * Suppliers NEVER receive customer order events under the Dark Store operating model.
+   */
   public emitOrderUpdated(userId: string, order: any): void {
     const payload = {
       type: 'ORDER_UPDATED',
@@ -222,14 +245,6 @@ export class RealtimeService {
     };
     this.emitToUser(userId, 'order:updated', payload);
     this.emitToAdmins('order:updated', payload);
-    const msg = JSON.stringify({ event: 'order:updated', data: payload, timestamp: Date.now() });
-    this.merchantClients.forEach((set) => {
-      set.forEach((ws) => {
-        if (ws.readyState === WebSocket.OPEN) {
-          ws.send(msg);
-        }
-      });
-    });
   }
 
   public emitNewNotification(userId: string, notification: any): void {

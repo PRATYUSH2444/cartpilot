@@ -21,7 +21,7 @@ import {
   createMyStoreOrder,
 } from './merchant.controller.js';
 import { validate } from '../../common/middleware/validate.js';
-import { authenticate, requireRole } from '../../common/middleware/auth.js';
+import { authenticate, requireRole, requireMerchantPermission } from '../../common/middleware/auth.js';
 import { authRateLimiter } from '../../common/middleware/rate-limiter.js';
 import {
   applyMerchantSchema,
@@ -57,10 +57,10 @@ merchantRouter.delete('/staff/:staffUserId', authenticate, requireRole('MERCHANT
 // Merchant Direct Order Creation (POS / Phone / Manual Intake)
 merchantRouter.post('/my-store/orders', authenticate, requireRole('MERCHANT'), createMyStoreOrder);
 
-merchantRouter.post('/my-store/products', authenticate, requireRole('MERCHANT'), addMyProduct);
-merchantRouter.patch('/my-store/products/:productId', authenticate, requireRole('MERCHANT'), updateMyProduct);
-merchantRouter.patch('/my-store/products/:productId/stock', authenticate, requireRole('MERCHANT'), adjustMyProductStock);
-merchantRouter.delete('/my-store/products/:productId', authenticate, requireRole('MERCHANT'), archiveMyProduct);
+merchantRouter.post('/my-store/products', authenticate, requireRole('MERCHANT'), requireMerchantPermission('products.edit'), addMyProduct);
+merchantRouter.patch('/my-store/products/:productId', authenticate, requireRole('MERCHANT'), requireMerchantPermission('products.edit'), updateMyProduct);
+merchantRouter.patch('/my-store/products/:productId/stock', authenticate, requireRole('MERCHANT'), requireMerchantPermission('stock.adjust'), adjustMyProductStock);
+merchantRouter.delete('/my-store/products/:productId', authenticate, requireRole('MERCHANT'), requireMerchantPermission('products.edit'), archiveMyProduct);
 
 // Public individual store & catalog inspection
 merchantRouter.get('/:id', getMerchant);

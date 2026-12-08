@@ -1,9 +1,7 @@
 import React from 'react';
 import {
   Home,
-  ClipboardList,
   Package,
-  Truck,
   Store,
   ChevronDown,
   Headphones,
@@ -34,18 +32,16 @@ export const MerchantSidebar: React.FC<MerchantSidebarProps> = ({
   isCollapsed,
   onToggleCollapse,
   store,
-  pendingOrdersCount,
+  pendingOrdersCount: _pendingOrdersCount,
   lowStockCount,
   user,
   onLogout,
 }) => {
-  // Map secondary tabs to the 5 primary tabs for highlighting
-  const getActivePrimaryTab = (): 'home' | 'orders' | 'fulfilment' | 'products' | 'delivery' | 'shop' => {
+  // Map secondary tabs to primary Supplier Portal tabs
+  const getActivePrimaryTab = (): 'home' | 'fulfilment' | 'products' | 'shop' => {
     if (activeTab === 'home' || activeTab === 'overview') return 'home';
-    if (activeTab === 'orders') return 'orders';
     if (activeTab === 'fulfilment') return 'fulfilment';
     if (activeTab === 'products' || activeTab === 'inventory' || activeTab === 'categories') return 'products';
-    if (activeTab === 'delivery' || activeTab === 'delivery-settings') return 'delivery';
     return 'shop';
   };
 
@@ -54,23 +50,9 @@ export const MerchantSidebar: React.FC<MerchantSidebarProps> = ({
   const navItems = [
     {
       id: 'home' as MerchantTab,
-      label: 'Home',
+      label: 'Supplier Home',
       icon: Home,
       isActive: primaryActive === 'home',
-    },
-    {
-      id: 'orders' as MerchantTab,
-      label: 'Orders',
-      icon: ClipboardList,
-      badge: pendingOrdersCount > 0 ? pendingOrdersCount : undefined,
-      badgeColor: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300',
-      isActive: primaryActive === 'orders',
-    },
-    {
-      id: 'fulfilment' as MerchantTab,
-      label: 'Pickup Crates',
-      icon: Layers,
-      isActive: primaryActive === 'fulfilment',
     },
     {
       id: 'products' as MerchantTab,
@@ -81,14 +63,14 @@ export const MerchantSidebar: React.FC<MerchantSidebarProps> = ({
       isActive: primaryActive === 'products',
     },
     {
-      id: 'delivery' as MerchantTab,
-      label: 'Delivery',
-      icon: Truck,
-      isActive: primaryActive === 'delivery',
+      id: 'fulfilment' as MerchantTab,
+      label: 'Supply Shipments',
+      icon: Layers,
+      isActive: primaryActive === 'fulfilment',
     },
     {
       id: 'shop' as MerchantTab,
-      label: 'My Shop',
+      label: 'Supplier Account',
       icon: Store,
       isActive: primaryActive === 'shop',
     },
@@ -114,7 +96,7 @@ export const MerchantSidebar: React.FC<MerchantSidebarProps> = ({
                   CartPilot
                 </span>
                 <span className="text-[11px] font-medium text-slate-400 block leading-none">
-                  Merchant
+                  Supplier Portal
                 </span>
               </div>
             )}

@@ -17,6 +17,7 @@ describe('End-to-End Core Functional Upgrades', () => {
   let customerToken: string;
   let customerId: string;
   let merchantToken: string;
+  let adminToken: string;
   let merchantStoreId: string;
   let product: any;
 
@@ -51,6 +52,10 @@ describe('End-to-End Core Functional Upgrades', () => {
     expect(merchUser).not.toBeNull();
     merchantToken = merchLogin.accessToken;
     merchantStoreId = merchLogin.user.merchantId!;
+
+    const adminUser = await UserModel.findOne({ email: 'admin@cartpilot.com' });
+    expect(adminUser).not.toBeNull();
+    adminToken = AuthService.generateTokens(adminUser!).accessToken;
 
     product = await ProductModel.findOne({ merchantId: new mongoose.Types.ObjectId(merchantStoreId), isActive: true });
     expect(product).not.toBeNull();
@@ -215,19 +220,25 @@ describe('End-to-End Core Functional Upgrades', () => {
     expect(initRes.status).toBe(201);
     const ordId = initRes.body.data.order._id;
 
-    // Merchant saves internal fulfillment note
-    const notesRes = await request(app)
+    // Dark Store / OMS Admin saves internal fulfillment note (Suppliers get 403)
+    const supplierNoteAttempt = await request(app)
       .patch(`/api/v1/orders/${ordId}/notes`)
       .set('Authorization', `Bearer ${merchantToken}`)
+      .send({ internalNotes: 'Supplier should be blocked' });
+    expect(supplierNoteAttempt.status).toBe(403);
+
+    const notesRes = await request(app)
+      .patch(`/api/v1/orders/${ordId}/notes`)
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({ internalNotes: 'Pack extra ice gel with fresh greens' });
     expect(notesRes.status).toBe(200);
     const savedOrd = await OrderModel.findById(ordId).lean();
     expect(savedOrd?.internalNotes).toBe('Pack extra ice gel with fresh greens');
 
-    // Mark DELIVERED and submit 4-star customer review
+    // Mark DELIVERED via Company OMS Admin and submit 4-star customer review
     await request(app)
       .patch(`/api/v1/orders/${ordId}/status`)
-      .set('Authorization', `Bearer ${merchantToken}`)
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({ status: 'DELIVERED' });
 
     const reviewRes = await request(app)

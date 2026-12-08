@@ -21,6 +21,7 @@ describe('Task S2 Pipeline Reproduction & Bug Fix Verification', () => {
   let merchantUser: any;
   let customerToken: string;
   let merchantToken: string;
+  let adminToken: string;
   let merchantDoc: any;
   let products: any[];
 
@@ -57,6 +58,9 @@ describe('Task S2 Pipeline Reproduction & Bug Fix Verification', () => {
       tokenVersion: 0,
     });
     merchantToken = AuthService.generateAccessToken(merchantUser, merchantDoc._id.toString());
+    const adminUser = await UserModel.findOne({ role: 'ADMIN' });
+    expect(adminUser).not.toBeNull();
+    adminToken = AuthService.generateAccessToken(adminUser!);
 
     // Setup high auto-approve mandate for automated testing
     await MandateModel.create({
@@ -178,14 +182,19 @@ describe('Task S2 Pipeline Reproduction & Bug Fix Verification', () => {
     // Simulate payment confirmation so order is CONFIRMED
     await OrderModel.findByIdAndUpdate(orderId, { status: 'CONFIRMED' });
 
-    // Merchant retrieves store orders via GET /api/v1/orders
-    const merchantOrdersRes = await request(app)
+    // Verify Supplier/MERCHANT is blocked (403) while Company OMS/Admin retrieves multi-item order
+    const supplierOrdersRes = await request(app)
       .get('/api/v1/orders')
       .set('Authorization', `Bearer ${merchantToken}`);
-    expect(merchantOrdersRes.status).toBe(200);
-    expect(merchantOrdersRes.body.success).toBe(true);
+    expect(supplierOrdersRes.status).toBe(403);
 
-    const retrievedOrder = merchantOrdersRes.body.data.find((o: any) => o._id === orderId);
+    const omsOrdersRes = await request(app)
+      .get('/api/v1/orders')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(omsOrdersRes.status).toBe(200);
+    expect(omsOrdersRes.body.success).toBe(true);
+
+    const retrievedOrder = omsOrdersRes.body.data.find((o: any) => o._id === orderId);
     expect(retrievedOrder).toBeDefined();
 
     // Verify all 3 distinct items are present and intact (NOT flattened to 1 item)
@@ -200,15 +209,15 @@ describe('Task S2 Pipeline Reproduction & Bug Fix Verification', () => {
     expect(retrievedOrder.items.find((it: any) => it.name === products[1].name).quantity).toBe(2);
     expect(retrievedOrder.items.find((it: any) => it.name === products[2].name).quantity).toBe(3);
 
-    // Verify delivery note is visible to merchant
+    // Verify delivery note is visible to OMS
     expect(retrievedOrder.deliveryNote).toBe('Call on arrival - gate passcode #4021');
   });
 
-  it('Reproduction 3: Merchant order total reconciles mathematically with item lines and fee structure down to exact paise', async () => {
-    // Fetch an existing multi-item order
+  it('Reproduction 3: OMS order total reconciles mathematically with item lines and fee structure down to exact paise', async () => {
+    // Fetch an existing multi-item order as OMS Admin
     const ordersRes = await request(app)
       .get('/api/v1/orders')
-      .set('Authorization', `Bearer ${merchantToken}`);
+      .set('Authorization', `Bearer ${adminToken}`);
     expect(ordersRes.status).toBe(200);
 
     const multiItemOrder = ordersRes.body.data.find((o: any) => o.items && o.items.length === 3);

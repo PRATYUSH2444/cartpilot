@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Calendar,
   Download,
@@ -6,12 +6,11 @@ import {
   Loader2,
   Wallet,
 } from 'lucide-react';
-import { OrderData, MerchantStoreData } from './types';
+import { MerchantStoreData } from './types';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE } from '../../config/api';
 
 interface MerchantFinanceViewProps {
-  orders?: OrderData[];
   store?: MerchantStoreData | null;
 }
 
@@ -19,14 +18,13 @@ interface FinanceTransaction {
   id: string;
   date: string;
   transactionId: string;
-  orderNumber: string;
   type: string;
+  unitsSold?: number;
   grossAmountPaise: number;
   commissionPaise: number;
   gatewayFeePaise: number;
   netAmountPaise: number;
   isCredit: boolean;
-  paymentMethod: string;
   settlementStatus: string;
 }
 
@@ -45,7 +43,6 @@ interface FinanceLedgerResponse {
 }
 
 export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({
-  orders = [],
   store,
 }) => {
   const { authFetch, token } = useAuth();
@@ -75,85 +72,37 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({
     loadFinanceLedger();
   }, [loadFinanceLedger]);
 
-  // Fallback computation strictly from live orders if API has not resolved
-  const fallbackData = useMemo<FinanceLedgerResponse>(() => {
-    let grossSalesPaise = 0;
-    let refundedPaise = 0;
-    let platformCommissionPaise = 0;
-    let gatewayFeePaise = 0;
-    let settledPaise = 0;
-    let pendingSettlementPaise = 0;
-
-    const transactions: FinanceTransaction[] = orders.map((o) => {
-      const gross = o.pricingSnapshot?.totalPaise || 0;
-      const isCancelled = ['CANCELLED', 'REJECTED', 'FAILED', 'REFUNDED'].includes(o.status);
-      const isDelivered = o.status === 'DELIVERED';
-      const isPending = o.status === 'PENDING_PAYMENT';
-      const comm = isCancelled || isPending ? 0 : Math.round(gross * 0.1);
-      const gw = isCancelled || isPending ? 0 : Math.round(gross * 0.02);
-      const net = isCancelled || isPending ? 0 : Math.max(0, gross - comm - gw);
-
-      if (!isCancelled && !isPending) {
-        grossSalesPaise += gross;
-        platformCommissionPaise += comm;
-        gatewayFeePaise += gw;
-        if (isDelivered) settledPaise += net;
-        else pendingSettlementPaise += net;
-      } else if (isCancelled) {
-        refundedPaise += gross;
-      }
-
-      return {
-        id: o._id,
-        date: o.placedAt || o.createdAt || '',
-        transactionId: o.paymentDetails?.razorpayPaymentId || `pay_${o._id.slice(-8)}`,
-        orderNumber: o.orderNumber || o._id.slice(-6).toUpperCase(),
-        type: isCancelled ? 'Refund / Reversal' : 'Order Payout',
-        grossAmountPaise: gross,
-        commissionPaise: comm,
-        gatewayFeePaise: gw,
-        netAmountPaise: isCancelled ? -gross : net,
-        isCredit: !isCancelled,
-        paymentMethod: o.paymentMethod || o.paymentDetails?.method || 'RAZORPAY',
-        settlementStatus: isCancelled ? 'Reversed' : isDelivered ? 'Settled' : 'In Escrow',
-      };
-    });
-
-    return {
-      summary: {
-        grossSalesPaise,
-        refundedPaise,
-        platformCommissionPaise,
-        gatewayFeePaise,
-        netPayablePaise: Math.max(0, grossSalesPaise - platformCommissionPaise - gatewayFeePaise),
-        settledPaise,
-        pendingSettlementPaise,
-        orderCount: orders.length,
-      },
-      transactions,
-    };
-  }, [orders]);
-
-  const activeLedger = ledgerData || fallbackData;
+  const activeLedger: FinanceLedgerResponse = ledgerData || {
+    summary: {
+      grossSalesPaise: 0,
+      refundedPaise: 0,
+      platformCommissionPaise: 0,
+      gatewayFeePaise: 0,
+      netPayablePaise: 0,
+      settledPaise: 0,
+      pendingSettlementPaise: 0,
+      orderCount: 0,
+    },
+    transactions: [],
+  };
   const { summary, transactions } = activeLedger;
 
   const handleDownloadStatement = () => {
     const csv =
-      'Date,Transaction ID,Order Number,Type,Gross (INR),Commission (INR),Gateway Fee (INR),Net Payout (INR),Settlement Status\n' +
+      'Date,Statement Ref,Type,Gross (INR),Deductions (INR),Net Payable (INR),Settlement Status\n' +
       transactions
         .map((t) => {
           const d = t.date ? new Date(t.date).toLocaleString('en-IN') : 'Recent';
-          return `"${d}","${t.transactionId}","${t.orderNumber}","${t.type}",${(
+          const fees = (t.commissionPaise || 0) + (t.gatewayFeePaise || 0);
+          return `"${d}","${t.transactionId}","${t.type}",${(
             t.grossAmountPaise / 100
-          ).toFixed(2)},${(t.commissionPaise / 100).toFixed(2)},${(
-            t.gatewayFeePaise / 100
-          ).toFixed(2)},${(t.netAmountPaise / 100).toFixed(2)},"${t.settlementStatus}"`;
+          ).toFixed(2)},${(fees / 100).toFixed(2)},${(t.netAmountPaise / 100).toFixed(2)},"${t.settlementStatus}"`;
         })
         .join('\n');
     const encoded = encodeURI('data:text/csv;charset=utf-8,' + csv);
     const a = document.createElement('a');
     a.href = encoded;
-    a.download = `merchant-finance-ledger-${dateRange}-${Date.now()}.csv`;
+    a.download = `supplier-consignment-statement-${dateRange}-${Date.now()}.csv`;
     a.click();
   };
 
@@ -275,11 +224,11 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({
             <thead>
               <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-400 font-medium">
                 <th className="pb-3 font-normal">Date &amp; Time</th>
-                <th className="pb-3 font-normal">Order #</th>
+                <th className="pb-3 font-normal">Statement Ref</th>
                 <th className="pb-3 font-normal">Type</th>
                 <th className="pb-3 font-normal text-right">Gross</th>
                 <th className="pb-3 font-normal text-right">Fees</th>
-                <th className="pb-3 font-normal text-right">Net Payout</th>
+                <th className="pb-3 font-normal text-right">Net Payable</th>
                 <th className="pb-3 font-normal text-right">Status</th>
               </tr>
             </thead>
@@ -299,7 +248,7 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({
                   <tr key={tx.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                     <td className="py-3 text-slate-500 font-mono text-[11px]">{formattedDate}</td>
                     <td className="py-3 font-semibold text-emerald-600 dark:text-emerald-400 font-mono">
-                      {tx.orderNumber}
+                      {tx.transactionId}
                     </td>
                     <td className="py-3 text-slate-600 dark:text-slate-400">{tx.type}</td>
                     <td className="py-3 font-mono text-right text-slate-600 dark:text-slate-300">

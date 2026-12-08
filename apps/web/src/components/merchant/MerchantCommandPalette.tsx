@@ -2,17 +2,12 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Search,
   LayoutDashboard,
-  ShoppingBag,
   Package,
   Boxes,
   FolderTree,
   Truck,
-  Users,
-  BarChart3,
   Wallet,
-  Megaphone,
   Store,
-  MapPin,
   UserCheck,
   Plus,
   ArrowRight,
@@ -21,7 +16,7 @@ import {
   Sun,
   Zap,
 } from 'lucide-react';
-import { MerchantTab, Product, OrderData } from './types';
+import { MerchantTab, Product } from './types';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 
@@ -30,7 +25,6 @@ interface CommandPaletteProps {
   onClose: () => void;
   onNavigate: (tab: MerchantTab) => void;
   products: Product[];
-  orders: OrderData[];
   onOpenAddProduct: () => void;
   onToggleTheme: () => void;
   onToggleStoreOnline: () => void;
@@ -39,7 +33,7 @@ interface CommandPaletteProps {
 
 interface CommandItem {
   id: string;
-  category: 'Navigation' | 'Actions' | 'Products' | 'Orders';
+  category: 'Navigation' | 'Actions' | 'Products';
   title: string;
   subtitle?: string;
   icon: React.ComponentType<{ className?: string }>;
@@ -51,7 +45,6 @@ export const MerchantCommandPalette: React.FC<CommandPaletteProps> = ({
   onClose,
   onNavigate,
   products,
-  orders,
   onOpenAddProduct,
   onToggleTheme,
   onToggleStoreOnline,
@@ -86,13 +79,13 @@ export const MerchantCommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
       {
-        id: 'nav-orders',
+        id: 'nav-shipments',
         category: 'Navigation',
-        title: 'Go to Orders',
-        subtitle: 'Incoming and historical customer orders',
-        icon: ShoppingBag,
+        title: 'Go to Supply Shipments',
+        subtitle: 'Inbound stock dispatches to CartPilot Dark Stores',
+        icon: Truck,
         action: () => {
-          onNavigate('orders');
+          onNavigate('fulfilment');
           onClose();
         },
       },
@@ -100,7 +93,7 @@ export const MerchantCommandPalette: React.FC<CommandPaletteProps> = ({
         id: 'nav-products',
         category: 'Navigation',
         title: 'Go to Products Catalog',
-        subtitle: 'Product catalogue, prices and variants',
+        subtitle: 'Product catalogue, proposals and wholesale prices',
         icon: Package,
         action: () => {
           onNavigate('products');
@@ -110,8 +103,8 @@ export const MerchantCommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: 'nav-inventory',
         category: 'Navigation',
-        title: 'Go to Inventory Management',
-        subtitle: 'Stock levels and low-stock alerts',
+        title: 'Go to Hub Stock Totals',
+        subtitle: 'Dark store stock levels and low-stock alerts',
         icon: Boxes,
         action: () => {
           onNavigate('inventory');
@@ -130,43 +123,10 @@ export const MerchantCommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
       {
-        id: 'nav-fulfilment',
-        category: 'Navigation',
-        title: 'Go to Fulfilment Operations',
-        subtitle: 'Packing, handover and workflow board',
-        icon: Truck,
-        action: () => {
-          onNavigate('fulfilment');
-          onClose();
-        },
-      },
-      {
-        id: 'nav-customers',
-        category: 'Navigation',
-        title: 'Go to Customers',
-        subtitle: 'Customer database and spending history',
-        icon: Users,
-        action: () => {
-          onNavigate('customers');
-          onClose();
-        },
-      },
-      {
-        id: 'nav-analytics',
-        category: 'Navigation',
-        title: 'Go to Analytics & Reports',
-        subtitle: 'Sales trends, revenue and conversion',
-        icon: BarChart3,
-        action: () => {
-          onNavigate('analytics');
-          onClose();
-        },
-      },
-      {
         id: 'nav-finance',
         category: 'Navigation',
-        title: 'Go to Finance & Payouts',
-        subtitle: 'Settlements, commissions and statements',
+        title: 'Go to Consignment Statement',
+        subtitle: 'Units sold, returns and payout statements',
         icon: Wallet,
         action: () => {
           onNavigate('finance');
@@ -174,21 +134,10 @@ export const MerchantCommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
       {
-        id: 'nav-marketing',
-        category: 'Navigation',
-        title: 'Go to Marketing & Promotions',
-        subtitle: 'Coupons, discounts and offers',
-        icon: Megaphone,
-        action: () => {
-          onNavigate('marketing');
-          onClose();
-        },
-      },
-      {
         id: 'nav-store-profile',
         category: 'Navigation',
-        title: 'Go to Store Profile',
-        subtitle: 'Store identity, address and FSSAI license',
+        title: 'Go to Supplier Profile',
+        subtitle: 'Business details, address and FSSAI license',
         icon: Store,
         action: () => {
           onNavigate('store-profile');
@@ -196,21 +145,10 @@ export const MerchantCommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
       {
-        id: 'nav-delivery',
-        category: 'Navigation',
-        title: 'Go to Delivery Settings',
-        subtitle: 'Serviceable pincodes & delivery radius',
-        icon: MapPin,
-        action: () => {
-          onNavigate('delivery-settings');
-          onClose();
-        },
-      },
-      {
         id: 'nav-staff',
         category: 'Navigation',
         title: 'Go to Staff & Roles',
-        subtitle: 'Employees and RBAC permissions',
+        subtitle: 'Supplier team members and permissions',
         icon: UserCheck,
         action: () => {
           onNavigate('staff');
@@ -284,23 +222,8 @@ export const MerchantCommandPalette: React.FC<CommandPaletteProps> = ({
       });
     });
 
-    // Append up to 6 real orders matching search
-    orders.slice(0, 6).forEach((o) => {
-      list.push({
-        id: `ord-${o._id}`,
-        category: 'Orders',
-        title: `Order #${o.orderNumber || (o._id ? String(o._id).slice(-6).toUpperCase() : 'NEW')}`,
-        subtitle: `Status: ${o.status} • Total: ₹${((o.pricingSnapshot?.totalPaise || 0) / 100).toFixed(2)}`,
-        icon: ShoppingBag,
-        action: () => {
-          onNavigate('orders');
-          onClose();
-        },
-      });
-    });
-
     return list;
-  }, [products, orders, onNavigate, onClose, onOpenAddProduct, onToggleStoreOnline, onToggleTheme]);
+  }, [products, onNavigate, onClose, onOpenAddProduct, onToggleStoreOnline, onToggleTheme]);
 
   // Filter commands by query
   const filteredCommands = useMemo(() => {

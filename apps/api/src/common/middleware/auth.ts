@@ -231,11 +231,9 @@ export function requireMerchantPermission(permission: MerchantPermission) {
 }
 
 /**
- * Role & permission gate for order fulfillment simulation:
- * - Admins can advance any order.
- * - Merchant staff members must possess the 'orders.update' permission.
- * - Store owners, managers, and shoppers (for their own orders in demo simulation) are authorized.
- * - OrderService.getOrderById strictly enforces tenant isolation and owner matching.
+ * Role & permission gate for Dark Store OMS order fulfillment:
+ * - Only Company OMS / Admin operators ('ADMIN') can manage or advance customer orders.
+ * - Suppliers ('MERCHANT') and Customers ('CUSTOMER') are strictly blocked (403 Forbidden).
  */
 export function requireOrderFulfillmentPermission(
   req: AuthenticatedRequest,
@@ -246,16 +244,18 @@ export function requireOrderFulfillmentPermission(
     throw new UnauthorizedError('User authentication required');
   }
 
-  if (req.user.role === 'ADMIN') {
-    return next();
+  if (req.user.role !== 'ADMIN') {
+    throw new ForbiddenError(
+      'Access denied. Only authorized CartPilot Dark Store / OMS operators can manage orders.'
+    );
   }
 
-  if (req.user.role === 'MERCHANT' && req.user.isStaff) {
-    if (!req.user.staffPermissions || !req.user.staffPermissions.includes('orders.update')) {
-      throw new ForbiddenError(
-        "You do not have permission to perform this action. Required permission: 'orders.update'."
-      );
-    }
+  if (env.ADMIN_CLERK_USER_ID && req.user.clerkUserId && req.user.clerkUserId !== env.ADMIN_CLERK_USER_ID) {
+    throw new ForbiddenError('Access denied. Admin identity does not match provisioned Master Admin.');
+  }
+
+  if (req.user.isMfaVerified === false) {
+    throw new ForbiddenError('Master Admin MFA verification required. Complete 2FA at /admin/login', 'MFA_REQUIRED');
   }
 
   next();

@@ -1,76 +1,27 @@
-# PROJECT RULES FOR CARTPILOT
+# PROJECT RULES FOR CARTPILOT v2 (DARK STORE–FIRST)
 
-Read `docs/AGENT_RULES.md`, `docs/ROLE_CONTRACT.md`, the CartPilot Final Master Specification, and the Part A addendum in `docs/` at the start of every task.
+Read `docs/AGENT_RULES.md`, `docs/ROLE_CONTRACT.md`, and `docs/UX_CONTRACT.md` at the start of every task.
 
 ## ROLE
-
-You are the principal engineer on CartPilot (project name: Agent Commerce Gateway), a policy-controlled conversational commerce app. The shopper does everything in one continuous chat. The LLM proposes, the backend validates, the policy engine decides, commerce services execute, the audit system records.
+You are the principal engineer on CartPilot (Agent Commerce Gateway), a company-run **Dark Store–First Quick Commerce** platform powered by deterministic transactional services and an AI operational & shopping backbone.
 
 ## ENGINEERING RULES
-
-- Never break existing functionality. Reuse existing modules, components and utilities before creating anything. Respect the existing structure, naming and style.
-- No placeholders, TODOs, mock logic or fake data in production paths. Demo or sample data exists only in seed scripts and is labelled "sample data" in the UI.
-- Smallest high-quality change that fully solves the task. No unnecessary files, folders, abstractions or dependencies. No over-engineering.
-- Every feature is complete end to end: UI, API, validation, authorization, database, error handling, logging, tests.
-- Handle edge cases, failures, and concurrency as part of every implementation.
+- Never break existing working features without an explicit architectural replacement in the Dark Store v2 spec. Reuse existing modules, components, and utilities cleanly.
+- No placeholders, TODOs, mock logic, or fake business data in production paths. Every UI view reads from and writes to real backend APIs and MongoDB collections.
+- Keep domain boundaries cleanly separable (Identity, Catalog, Supply, Inventory, Orders/OMS, Payments, AI, Notifications, Realtime, Analytics) with explicit API/outbox contracts and zero cross-domain direct writes bypassing service invariants.
+- Every feature is complete end-to-end: schema, validation, authorization, atomic DB mutations, error handling, audit logging, real-time WebSocket emission, UI states, and automated tests.
 
 ## NON-NEGOTIABLE INVARIANTS
-
-1. **The LLM can never pay, confirm, approve or change rules.** No such tool exists, and a test asserts it.
-2. **Client roles, prices and totals are never trusted.** All money is integer paise.
-3. **Every protected resource is checked for ownership or tenancy on the server.**
-4. **Approval is bound to user, exact checkout snapshot, total, mandate version, expiry, single use.**
-5. **Checkout revalidates price, stock, policy and approval.** Payment success needs server-verified provider evidence. Duplicate webhooks cause no duplicate effects.
-6. **Stock cannot be oversold and daily quota cannot be exceeded under concurrency.**
-7. **Order snapshots never change.** Audit events are append-only and hash-chained. Describe the audit as tamper-evident, never tamper-proof.
-8. **Secrets and unnecessary personal data never enter prompts, logs, the repo or the client.**
-9. **The catalog is vegetarian only.**
-10. **Nothing is marked done without evidence.**
+1. **Single Inventory Source of Truth:** Only central Dark Store Inventory updates stock (`available = onHand - reserved`, non-negative). Supplier shipments never add sellable stock until Dark Store GRN acceptance; every movement appends to the immutable `InventoryLedger`.
+2. **Single Customer Order Destination:** All customer orders enter the company OMS (`storeId` scoped) with strict state transitions and optimistic `version` locking. No hard-deletion of orders or financial records.
+3. **Zero Merchant/Supplier Order Access:** `MERCHANT` (supplier) accounts calling **any** `/api/v1/orders*` or `/oms*` endpoint MUST receive `403 Forbidden`. Suppliers never receive `order:*` socket events or see customer PII/orders.
+4. **LLM Never Executes Money or Authoritative Writes:** The LLM interprets intent, recommends culinary dishes/substitutes/replenishment, and explains operational analytics; deterministic backend services enforce mandates (`perOrderCapPaise`, `dailyBudgetPaise`), prices (integer paise), stock reservations, and payments.
+5. **Consignment Integrity:** Suppliers are credited strictly for Dark Store GRN-accepted units that are fulfilled/sold (`SOLD` minus `RETURNED` / agreed adjustments) displayed via supplier statements and settled by Admin.
+6. **Purchase-Bound Approval & Atomic Checkout Saga:** Checkout revalidates Dark Store stock availability (`reserve -> pay -> confirm` / failure rollback), price locks, coupon rules, and mandate approvals. Duplicate webhooks/requests are idempotent.
+7. **FEFO & Vegetarian Catalog Guarantee:** Batches pick earliest-expiry first; expired batches are blocked from sale; every product enforces `isVegetarian === true`.
+8. **Dynamic Dark Store Promises:** Delivery slots (`MORNING`/`EVENING`), fees, cutoffs, and thresholds come exclusively from the fulfilling `DarkStore` configuration — never hard-coded strings.
+9. **Room-Scoped Real-Time Sync:** WebSockets join authenticated rooms (`user`, `supplier`, `store`, `oms`, `admin`) verified server-side; reconnects trigger clean state resync.
+10. **Append-Only Hash-Chained Audit:** Every critical auth, supplier, GRN, inventory, order, refund, and admin action records a hash-chained `AuditEvent` (`tamper-evident`).
 
 ## NOVELTY MUST STAY ALIVE
-
-The final demo must visibly show:
-
-- **N1 Mandate presets**
-- **N2 Decision explainer with one-tap remedies**
-- **N3 Purchase-bound approval**
-- **N4 Budget-aware pack optimizer**
-- **N5 Price-drift guard**
-- **N6 Integrity receipt** (verifies order record has not been altered on the server; internal integrity verification, not independent proof)
-- **N7 Policy playground**
-- **N8 Agent transparency** ("why this item", price source stamps).
-
-_Describe them as differentiators of this system, never as "first" or "unique in the world"._
-
-## UI RULES
-
-- One continuous chat for the shopper, with interactive cards inside it. The cart is a drawer or sheet, never a separate page. No global role switcher. Each role lands in its own workspace.
-- Design tokens from the spec: warm white and cream surfaces, deep green brand, mint user bubbles, green, amber and red reserved for allowed, needs approval, blocked. Glass only on floating layers. Bricolage Grotesque for headings and amounts, Instrument Sans for body.
-- Every screen has loading, empty, error, offline and success states. Mobile first, responsive 360 to 1280 px, no horizontal scroll, 44 px touch targets, keyboard accessible, contrast at least 4.5:1, reduced-motion respected. Sentence case, plain words, no emojis. Honest labels: "Test mode", "Estimated, simulated".
-
-## PROCESS FOR EVERY TASK
-
-1. Inspect the current code and tests for the area.
-2. Write a short plan (files to touch, risks). Proceed unless it conflicts with the spec. Ask only about decisions listed as "Ask me first".
-3. Implement the smallest coherent change.
-4. Add or update automated tests, including failure and abuse cases.
-5. Run tests, lint, format check and build, and report the real output.
-6. Verify the UI in a real browser at phone and desktop widths.
-7. Commit with a clear message.
-8. Report in the 13-point format:
-   1. Milestone and objective
-   2. What existed
-   3. Files created, modified, removed
-   4. API and database changes
-   5. Frontend behavior
-   6. Security and transaction guarantees
-   7. Tests run with real results
-   8. Lint and build results
-   9. Manual checks
-   10. Known bugs and unverified areas
-   11. Commit reference
-   12. Remaining acceptance criteria
-   13. Next milestone
-9. **STOP.** Do not start the next phase.
-
-**NEVER:** commit secrets, weaken or delete tests to pass, claim a check you did not run, invent endpoints or metrics, or leave dev shortcuts reachable in production.
+Preserve and surface CartPilot's core differentiators (`N1` Mandate presets, `N2` Decision explainer with remedies, `N3` Purchase-bound approval, `N4` Budget-aware pack optimizer, `N5` Price-drift guard, `N6` Tamper-evident verification + GST tax invoice, `N7` Policy playground, `N8` Agent transparency & operational insights).

@@ -2,31 +2,27 @@ import React, { useState } from 'react';
 import {
   X,
   Bell,
-  ShoppingBag,
   AlertTriangle,
   Clock,
   CheckCheck,
 } from 'lucide-react';
-import { OrderData, Product } from './types';
+import { Product } from './types';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 
 interface NotificationsDrawerProps {
   isOpen: boolean;
   onClose: () => void;
-  orders: OrderData[];
   products: Product[];
-  onSelectOrder?: (orderId: string) => void;
 }
 
 interface NotificationItem {
   id: string;
-  type: 'order' | 'inventory' | 'system';
+  type: 'inventory' | 'system';
   title: string;
   description: string;
   timeAgo: string;
   unread: boolean;
-  actionPayload?: string;
 }
 
 function formatTimeAgo(dateInput?: string | Date): string {
@@ -44,12 +40,10 @@ function formatTimeAgo(dateInput?: string | Date): string {
 export const MerchantNotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   isOpen,
   onClose,
-  orders,
   products,
-  onSelectOrder,
 }) => {
   useScrollLock(isOpen, { onEscape: onClose });
-  const [activeFilter, setActiveFilter] = useState<'all' | 'order' | 'inventory' | 'system'>('all');
+  const [activeFilter, setActiveFilter] = useState<'all' | 'inventory' | 'system'>('all');
   const [readIds, setReadIds] = useState<Set<string>>(() => {
     try {
       const saved = localStorage.getItem('cartpilot_merchant_read_notifs');
@@ -67,40 +61,18 @@ export const MerchantNotificationsDrawer: React.FC<NotificationsDrawerProps> = (
     }
   });
 
-  // Generate dynamic contextual notifications from last 24 hours only
+  // Generate dynamic contextual supplier alerts (last 24 hours; zero customer order data)
   const notifications: NotificationItem[] = React.useMemo(() => {
     const list: NotificationItem[] = [];
     const cutoffMs = Date.now() - 24 * 60 * 60 * 1000;
 
-    // Order notifications (strictly last 24 hours)
-    orders.slice(0, 12).forEach((order) => {
-      const orderTime = order.createdAt ? new Date(order.createdAt).getTime() : Date.now();
-      if (orderTime < cutoffMs) return;
-
-      const notifId = `notif-order-${order._id}`;
-      if (dismissedIds.has(notifId)) return;
-
-      const isNew = order.status === 'CONFIRMED' || order.status === 'PENDING_PAYMENT' || order.status === 'PAID';
-      list.push({
-        id: notifId,
-        type: 'order',
-        title: isNew
-          ? `New Order #${order.orderNumber || (order._id ? String(order._id).slice(-4).toUpperCase() : 'NEW')}`
-          : `Order #${order.orderNumber || (order._id ? String(order._id).slice(-4).toUpperCase() : 'NEW')} (${order.status})`,
-        description: `${order.items?.length || 1} items • ₹${((order.pricingSnapshot?.totalPaise || 0) / 100).toFixed(2)}`,
-        timeAgo: formatTimeAgo(order.createdAt),
-        unread: !readIds.has(notifId),
-        actionPayload: order._id,
-      });
-    });
-
-    // Inventory notifications (only true low stock items updated within last 24 hours)
+    // Inventory notifications (low stock items updated within last 24 hours)
     const lowStock = products.filter((p) => {
       if (p.availableStock > 10 || !p.isActive) return false;
       const updated = (p as any).updatedAt ? new Date((p as any).updatedAt).getTime() : Date.now();
       return updated >= cutoffMs;
     });
-    lowStock.slice(0, 5).forEach((p) => {
+    lowStock.slice(0, 8).forEach((p) => {
       const notifId = `notif-stock-${p._id}`;
       if (dismissedIds.has(notifId)) return;
 
@@ -108,14 +80,14 @@ export const MerchantNotificationsDrawer: React.FC<NotificationsDrawerProps> = (
         id: notifId,
         type: 'inventory',
         title: p.availableStock === 0 ? `Out of stock: ${p.name}` : `Low stock alert: ${p.name}`,
-        description: `Only ${p.availableStock} ${p.packageUnit || 'units'} remaining in inventory`,
+        description: `Only ${p.availableStock} ${p.packageUnit || 'units'} remaining in Dark Store inventory`,
         timeAgo: formatTimeAgo((p as any).updatedAt),
         unread: !readIds.has(notifId),
       });
     });
 
     return list;
-  }, [orders, products, readIds, dismissedIds]);
+  }, [products, readIds, dismissedIds]);
 
   const filtered = notifications.filter(
     (n) => activeFilter === 'all' || n.type === activeFilter
@@ -178,7 +150,7 @@ export const MerchantNotificationsDrawer: React.FC<NotificationsDrawerProps> = (
                   Notifications
                 </h3>
                 <p className="text-[11px] text-slate-400">
-                  Live orders, stock alerts &amp; system updates
+                  Stock alerts, GRN updates &amp; supply notifications
                 </p>
               </div>
             </div>
@@ -206,7 +178,7 @@ export const MerchantNotificationsDrawer: React.FC<NotificationsDrawerProps> = (
 
           {/* Filter Tabs */}
           <div className="flex-shrink-0 px-4 py-2 border-b border-slate-100 dark:border-slate-800/80 flex items-center gap-1 text-xs bg-slate-50/50 dark:bg-slate-800/20">
-            {(['all', 'order', 'inventory'] as const).map((tab) => (
+            {(['all', 'inventory', 'system'] as const).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveFilter(tab)}
@@ -232,38 +204,23 @@ export const MerchantNotificationsDrawer: React.FC<NotificationsDrawerProps> = (
                   All caught up!
                 </h4>
                 <p className="text-xs text-slate-400 max-w-xs mx-auto">
-                  No active notifications. New orders and inventory alerts will appear here in real time.
+                  No active alerts. Supply, stock, and GRN alerts will appear here in real time.
                 </p>
               </div>
             ) : (
               filtered.map((item) => {
-                const Icon =
-                  item.type === 'order'
-                    ? ShoppingBag
-                    : AlertTriangle;
+                const Icon = AlertTriangle;
                 return (
                   <div
                     key={item.id}
-                    onClick={() => {
-                      if (item.actionPayload && onSelectOrder) {
-                        onSelectOrder(item.actionPayload);
-                        onClose();
-                      }
-                    }}
-                    className={`p-3.5 rounded-xl border transition-all cursor-pointer relative group ${
+                    className={`p-3.5 rounded-xl border transition-all relative group ${
                       item.unread
                         ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/60 shadow-xs'
                         : 'bg-white dark:bg-slate-800/60 border-slate-200 dark:border-slate-800 hover:border-slate-300'
                     }`}
                   >
                     <div className="flex items-start gap-3">
-                      <div
-                        className={`p-2 rounded-lg flex-shrink-0 ${
-                          item.type === 'order'
-                            ? 'bg-sky-100 dark:bg-sky-950/50 text-sky-600 dark:text-sky-400'
-                            : 'bg-amber-100 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400'
-                        }`}
-                      >
+                      <div className="p-2 rounded-lg flex-shrink-0 bg-amber-100 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400">
                         <Icon className="w-4 h-4" />
                       </div>
 

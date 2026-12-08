@@ -10,21 +10,16 @@ import {
   StaffMemberData,
   MerchantStoreAnalytics,
   Product,
-  OrderData,
 } from '../../components/merchant/types';
 import { MerchantSidebar } from '../../components/merchant/MerchantSidebar';
 import { MerchantHeader } from '../../components/merchant/MerchantHeader';
 import { MerchantCommandPalette } from '../../components/merchant/MerchantCommandPalette';
 import { MerchantNotificationsDrawer } from '../../components/merchant/MerchantNotificationsDrawer';
 import { MerchantHomeView } from '../../components/merchant/MerchantHomeView';
-import { MerchantDeliveryView } from '../../components/merchant/MerchantDeliveryView';
 import { MerchantShopView } from '../../components/merchant/MerchantShopView';
-import { MerchantOrdersView } from '../../components/merchant/MerchantOrdersView';
 import { MerchantFulfilmentView } from '../../components/merchant/MerchantFulfilmentView';
-import { MerchantOrderDetailDrawer } from '../../components/merchant/MerchantOrderDetailDrawer';
 import { MerchantProductsView } from '../../components/merchant/MerchantProductsView';
 import { MerchantProductFormModal } from '../../components/merchant/MerchantProductFormModal';
-import { MerchantCreateOrderModal } from '../../components/merchant/MerchantCreateOrderModal';
 import { IntegrationsModal } from '../../components/IntegrationsModal';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 
@@ -55,26 +50,23 @@ export const MerchantWorkspace: React.FC = () => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
-  // Sync route from URL
+  // Sync route from URL (supports both /supplier/* and legacy /merchant/*)
   useEffect(() => {
     const path = location.pathname.toLowerCase();
-    if (path.includes('/orders') || path.includes('/fulfilment')) {
-      setActiveTab('orders');
+    if (path.includes('/shipments') || path.includes('/fulfilment')) {
+      setActiveTab('fulfilment');
     } else if (
       path.includes('/products') ||
       path.includes('/inventory') ||
       path.includes('/categories')
     ) {
       setActiveTab('products');
-    } else if (path.includes('/delivery') || path.includes('/delivery-settings')) {
-      setActiveTab('delivery');
     } else if (path.includes('/support')) {
       setActiveTab('support');
     } else if (
       path.includes('/shop') ||
       path.includes('/store-profile') ||
       path.includes('/staff') ||
-      path.includes('/customers') ||
       path.includes('/finance') ||
       path.includes('/analytics') ||
       path.includes('/marketing') ||
@@ -92,13 +84,13 @@ export const MerchantWorkspace: React.FC = () => {
       setActiveTab(tab);
       let targetSubpath = '';
       if (tab === 'home' || tab === 'overview') targetSubpath = '';
-      else if (tab === 'orders' || tab === 'fulfilment') targetSubpath = '/orders';
+      else if (tab === 'fulfilment' || tab === 'orders') targetSubpath = '/shipments';
       else if (tab === 'products' || tab === 'inventory' || tab === 'categories') targetSubpath = '/products';
-      else if (tab === 'delivery' || tab === 'delivery-settings') targetSubpath = '/delivery';
       else if (tab === 'support') targetSubpath = '/support';
       else targetSubpath = '/shop';
 
-      const fullPath = `/merchant${targetSubpath}`;
+      const baseRoute = location.pathname.toLowerCase().startsWith('/merchant') ? '/merchant' : '/supplier';
+      const fullPath = `${baseRoute}${targetSubpath}`;
       if (location.pathname !== fullPath) {
         navigate(fullPath);
       }
@@ -106,23 +98,19 @@ export const MerchantWorkspace: React.FC = () => {
     [location.pathname, navigate]
   );
 
-  // Data
+  // Data (Strict Supplier Isolation — zero customer order state or PII)
   const [store, setStore] = useState<MerchantStoreData | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
-  const [orders, setOrders] = useState<OrderData[]>([]);
   const [staffList, setStaffList] = useState<StaffMemberData[]>([]);
   const [storeAnalytics, setStoreAnalytics] = useState<MerchantStoreAnalytics | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   // Modals & Drawers
-  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isAddProductOpen, setIsAddProductOpen] = useState(false);
-  const [isCreateOrderOpen, setIsCreateOrderOpen] = useState(false);
   const [productToEdit, setProductToEdit] = useState<Product | null>(null);
   const [isSubmittingProduct, setIsSubmittingProduct] = useState(false);
-  const [isAdvancingOrder, setIsAdvancingOrder] = useState(false);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isInvitingStaff, setIsInvitingStaff] = useState(false);
   const [isIntegrationsOpen, setIsIntegrationsOpen] = useState(false);
@@ -159,7 +147,6 @@ export const MerchantWorkspace: React.FC = () => {
       isCommandPaletteOpen ||
       isNotificationsOpen ||
       isAddProductOpen ||
-      isCreateOrderOpen ||
       productToEdit ||
       isIntegrationsOpen ||
       isMobileSidebarOpen
@@ -168,7 +155,6 @@ export const MerchantWorkspace: React.FC = () => {
       setIsCommandPaletteOpen(false);
       setIsNotificationsOpen(false);
       setIsAddProductOpen(false);
-      setIsCreateOrderOpen(false);
       setProductToEdit(null);
       setIsIntegrationsOpen(false);
       setIsMobileSidebarOpen(false);
@@ -176,7 +162,7 @@ export const MerchantWorkspace: React.FC = () => {
     activeTab,
     goToHome: () => {
       setActiveTab('home');
-      navigate('/merchant');
+      navigate('/supplier');
     },
   };
 
@@ -246,14 +232,7 @@ export const MerchantWorkspace: React.FC = () => {
         setProducts(catData.data || []);
       }
 
-      // 3. Fetch real orders
-      const orderRes = await authFetch(`${API_BASE}/orders`);
-      if (orderRes.ok) {
-        const orderData = await orderRes.json();
-        setOrders(orderData.data || []);
-      }
-
-      // 4. Fetch staff list
+      // 3. Fetch staff list
       const staffRes = await authFetch(`${API_BASE}/merchants/staff`);
       if (staffRes.ok) {
         const sData = await staffRes.json();
@@ -311,7 +290,11 @@ export const MerchantWorkspace: React.FC = () => {
       ws.onmessage = (evt) => {
         try {
           const msg = JSON.parse(evt.data);
-          if (msg.event === 'order:updated') {
+          if (
+            msg.event === 'stock:changed' ||
+            msg.event === 'shipment:received' ||
+            msg.event === 'notification:new'
+          ) {
             fetchMerchantData(true);
           }
         } catch {}
@@ -327,109 +310,6 @@ export const MerchantWorkspace: React.FC = () => {
       }
     };
   }, [token, user, fetchMerchantData]);
-
-  const handleSaveOrderNotes = async (orderId: string, internalNotes: string) => {
-    if (!token) return;
-    try {
-      const res = await authFetch(`${API_BASE}/orders/${orderId}/notes`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ internalNotes }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const updated = data.data;
-        setOrders((prev) => prev.map((o) => (o._id === orderId ? { ...o, internalNotes: updated?.internalNotes ?? internalNotes } : o)));
-        showBanner('success', 'Internal order notes saved');
-      } else {
-        const err = await res.json().catch(() => null);
-        showBanner('error', err?.error?.message || 'Failed to save order notes');
-      }
-    } catch {
-      showBanner('error', 'Network error saving order notes');
-    }
-  };
-
-  // Handle Explicit Order Acceptance
-  const handleAcceptOrder = async (orderId: string) => {
-    if (!token) return;
-    setIsAdvancingOrder(true);
-    try {
-      const res = await authFetch(`${API_BASE}/orders/${orderId}/accept`, {
-        method: 'POST',
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const updated = data.data;
-        setOrders((prev) => prev.map((o) => (o._id === orderId ? updated : o)));
-        showBanner('success', `Order #${updated.orderNumber || orderId} accepted for fulfillment`);
-        fetchMerchantData(true);
-      } else {
-        const err = await res.json();
-        showBanner('error', err.error?.message || 'Could not accept order');
-      }
-    } catch {
-      showBanner('error', 'Network error accepting order');
-    } finally {
-      setIsAdvancingOrder(false);
-    }
-  };
-
-  // Handle Explicit Order Rejection
-  const handleRejectOrder = async (orderId: string, reason?: string) => {
-    if (!token) return;
-    setIsAdvancingOrder(true);
-    try {
-      const res = await authFetch(`${API_BASE}/orders/${orderId}/reject`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ reason: reason || 'Merchant declined order' }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const updated = data.data;
-        setOrders((prev) => prev.map((o) => (o._id === orderId ? updated : o)));
-        showBanner('success', `Order #${updated.orderNumber || orderId} rejected and stock released`);
-        fetchMerchantData(true);
-      } else {
-        const err = await res.json();
-        showBanner('error', err.error?.message || 'Could not reject order');
-      }
-    } catch {
-      showBanner('error', 'Network error rejecting order');
-    } finally {
-      setIsAdvancingOrder(false);
-    }
-  };
-
-  // Handle Advance Fulfillment Status
-  const handleAdvanceStatus = async (orderId: string) => {
-    if (!token) return;
-    setIsAdvancingOrder(true);
-
-    try {
-      const res = await authFetch(`${API_BASE}/orders/${orderId}/advance-status`, {
-        method: 'POST',
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        const updatedOrder = data.data;
-        setOrders((prev) => prev.map((o) => (o._id === orderId ? updatedOrder : o)));
-        showBanner('success', `Order #${updatedOrder.orderNumber || orderId} advanced to ${updatedOrder.status}`);
-        fetchMerchantData(true);
-      } else {
-        const err = await res.json();
-        showBanner('error', err.error?.message || 'Could not advance order fulfillment status');
-      }
-    } catch {
-      showBanner('error', 'Network error during fulfillment advancement');
-    } finally {
-      setIsAdvancingOrder(false);
-    }
-  };
 
   // Handle Add / Edit Product Submit
   const handleProductSubmit = async (formData: any) => {
@@ -603,70 +483,11 @@ export const MerchantWorkspace: React.FC = () => {
     }
   };
 
-  const [isSavingDelivery, setIsSavingDelivery] = useState(false);
-
-  // Handle Delivery Settings Save
-  const handleSaveDeliverySettings = async (deliverySettings: any) => {
-    if (!token) return;
-    setIsSavingDelivery(true);
-    try {
-      const res = await authFetch(`${API_BASE}/merchants/my-store`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ deliverySettings }),
-      });
-
-      const data = await res.json();
-      if (res.ok) {
-        setStore(data.data);
-        showBanner('success', 'Delivery settings and operating hours saved successfully');
-      } else {
-        showBanner('error', data.error?.message || 'Failed to update delivery settings');
-      }
-    } catch {
-      showBanner('error', 'Network error updating delivery settings');
-    } finally {
-      setIsSavingDelivery(false);
-    }
-  };
-
-  // Handle Quick Workload Preset Change from Home View
-  const handleUpdateDeliveryPreset = async (
-    preset: 'NOT_BUSY' | 'NORMAL' | 'BUSY' | 'VERY_BUSY',
-    prepMinutes: number
-  ) => {
-    const travel = store?.deliverySettings?.estimatedTravelMinutes || 15;
-    const updatedSettings = {
-      ...(store?.deliverySettings || {}),
-      workloadPreset: preset,
-      currentPrepMinutes: prepMinutes,
-      totalDeliveryMinutes: prepMinutes + travel,
-    };
-    await handleSaveDeliverySettings(updatedSettings);
-  };
-
-  // Handle Order Acceptance Toggle (OPEN / PAUSED / CLOSED)
-  const handleToggleAcceptance = async (mode: 'OPEN' | 'PAUSED' | 'CLOSED') => {
-    const updatedSettings = {
-      ...(store?.deliverySettings || {}),
-      orderAcceptanceMode: mode,
-    };
-    await handleSaveDeliverySettings(updatedSettings);
-  };
-
-  const pendingOrdersCount = orders.filter(
-    (o) => o.status === 'CONFIRMED' || o.status === 'PENDING_PAYMENT'
-  ).length;
-
   const lowStockCount = products.filter((p) => p.availableStock <= 10).length;
 
   // Background page scroll lock when any dialog or drawer is active
   const isAnyModalOpen =
-    isCreateOrderOpen ||
     isAddProductOpen ||
-    Boolean(selectedOrderId) ||
     isCommandPaletteOpen ||
     isNotificationsOpen ||
     isIntegrationsOpen ||
@@ -708,7 +529,7 @@ export const MerchantWorkspace: React.FC = () => {
           isCollapsed={isSidebarCollapsed}
           onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
           store={store}
-          pendingOrdersCount={pendingOrdersCount}
+          pendingOrdersCount={0}
           lowStockCount={lowStockCount}
           user={user}
           onLogout={logout}
@@ -733,7 +554,7 @@ export const MerchantWorkspace: React.FC = () => {
                 isCollapsed={false}
                 onToggleCollapse={() => {}}
                 store={store}
-                pendingOrdersCount={pendingOrdersCount}
+                pendingOrdersCount={0}
                 lowStockCount={lowStockCount}
                 user={user}
                 onLogout={logout}
@@ -750,7 +571,7 @@ export const MerchantWorkspace: React.FC = () => {
           user={user}
           onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
           onOpenNotifications={() => setIsNotificationsOpen(true)}
-          unreadNotificationsCount={pendingOrdersCount + lowStockCount}
+          unreadNotificationsCount={lowStockCount}
           isDark={isDark}
           onToggleTheme={toggleTheme}
           onNavigate={handleSelectTab}
@@ -777,32 +598,15 @@ export const MerchantWorkspace: React.FC = () => {
             <MerchantHomeView
               store={store}
               analytics={storeAnalytics}
-              orders={orders}
               products={products}
               user={user}
               onNavigate={handleSelectTab}
-              onSelectOrder={(id) => setSelectedOrderId(id)}
-              onUpdateDeliveryPreset={handleUpdateDeliveryPreset}
-              onToggleAcceptance={handleToggleAcceptance}
             />
           )}
 
-          {activeTab === 'orders' && (
-            <MerchantOrdersView
-              orders={orders}
-              onSelectOrder={(id) => setSelectedOrderId(id)}
-              onOpenCreateOrder={() => setIsCreateOrderOpen(true)}
-              onAdvanceStatus={handleAdvanceStatus}
-              onAcceptOrder={handleAcceptOrder}
-            />
-          )}
-
-          {activeTab === 'fulfilment' && (
+          {(activeTab === 'fulfilment' || activeTab === 'orders') && (
             <MerchantFulfilmentView
-              orders={orders}
-              onSelectOrder={(id: string) => setSelectedOrderId(id)}
-              onAdvanceStatus={handleAdvanceStatus}
-              isAdvancing={isAdvancingOrder}
+              products={products}
             />
           )}
 
@@ -823,18 +627,9 @@ export const MerchantWorkspace: React.FC = () => {
             />
           )}
 
-          {(activeTab === 'delivery' || activeTab === 'delivery-settings') && (
-            <MerchantDeliveryView
-              store={store}
-              onSaveDeliverySettings={handleSaveDeliverySettings}
-              isSaving={isSavingDelivery}
-            />
-          )}
-
           {(activeTab === 'shop' ||
             activeTab === 'store-profile' ||
             activeTab === 'staff' ||
-            activeTab === 'customers' ||
             activeTab === 'finance' ||
             activeTab === 'analytics' ||
             activeTab === 'marketing' ||
@@ -844,15 +639,12 @@ export const MerchantWorkspace: React.FC = () => {
             <MerchantShopView
               store={store}
               staffList={staffList}
-              orders={orders}
               analytics={storeAnalytics}
               token={token}
               authFetch={authFetch}
               showBanner={showBanner}
               initialSubTab={
-                activeTab === 'customers'
-                  ? 'customers'
-                  : activeTab === 'finance'
+                activeTab === 'finance'
                   ? 'earnings'
                   : activeTab === 'staff'
                   ? 'staff'
@@ -872,25 +664,12 @@ export const MerchantWorkspace: React.FC = () => {
         </div>
       </main>
 
-      {/* Slide-over Order Details Drawer */}
-      <MerchantOrderDetailDrawer
-        orderId={selectedOrderId}
-        onClose={() => setSelectedOrderId(null)}
-        orders={orders}
-        onAdvanceStatus={handleAdvanceStatus}
-        onAcceptOrder={handleAcceptOrder}
-        onRejectOrder={handleRejectOrder}
-        onSaveNotes={handleSaveOrderNotes}
-        isAdvancing={isAdvancingOrder}
-      />
-
       {/* Global Linear-style Command Palette (Ctrl+K) */}
       <MerchantCommandPalette
         isOpen={isCommandPaletteOpen}
         onClose={() => setIsCommandPaletteOpen(false)}
         onNavigate={handleSelectTab}
         products={products}
-        orders={orders}
         onOpenAddProduct={() => {
           setProductToEdit(null);
           setIsAddProductOpen(true);
@@ -904,24 +683,7 @@ export const MerchantWorkspace: React.FC = () => {
       <MerchantNotificationsDrawer
         isOpen={isNotificationsOpen}
         onClose={() => setIsNotificationsOpen(false)}
-        orders={orders}
         products={products}
-        onSelectOrder={(id) => setSelectedOrderId(id)}
-      />
-
-
-      {/* Direct Storefront / Phone Intake Manual Order Creation Modal */}
-      <MerchantCreateOrderModal
-        isOpen={isCreateOrderOpen}
-        onClose={() => setIsCreateOrderOpen(false)}
-        products={products}
-        token={token}
-        onOrderCreated={(newOrder) => {
-          setOrders((prev) => [newOrder, ...prev]);
-          showBanner('success', `Order #${newOrder.orderNumber} placed & confirmed in live database!`);
-          setSelectedOrderId(newOrder._id);
-          fetchMerchantData();
-        }}
       />
 
       {/* Structured Add / Edit Product Modal */}

@@ -19,6 +19,7 @@ describe('Task S2: OrderLine Contract & Concurrency Invariants', () => {
   let merchantUser: any;
   let customerToken: string;
   let merchantToken: string;
+  let adminToken: string;
   let merchantDoc: any;
   let testProducts: any[];
 
@@ -52,6 +53,9 @@ describe('Task S2: OrderLine Contract & Concurrency Invariants', () => {
       tokenVersion: 0,
     });
     merchantToken = AuthService.generateAccessToken(merchantUser, merchantDoc._id.toString());
+    const adminUser = await UserModel.findOne({ role: 'ADMIN' });
+    expect(adminUser).not.toBeNull();
+    adminToken = AuthService.generateAccessToken(adminUser!);
 
     // Setup high auto-approve mandate for test customer
     await MandateModel.create({
@@ -121,19 +125,24 @@ describe('Task S2: OrderLine Contract & Concurrency Invariants', () => {
     const orderFromDb = await OrderModel.findById(orderFromCheckout._id);
     expect(orderFromDb).not.toBeNull();
 
-    // 4. Query merchant API (Merchant View)
-    const merchantRes = await request(app)
+    // 4. Query Company OMS / Admin API (OMS View) and confirm Supplier is blocked (403)
+    const supplierOrderRes = await request(app)
       .get(`/api/v1/orders/${orderFromCheckout._id}`)
       .set('Authorization', `Bearer ${merchantToken}`);
-    expect(merchantRes.status).toBe(200);
-    const orderFromMerchant = merchantRes.body.data;
+    expect(supplierOrderRes.status).toBe(403);
+
+    const adminRes = await request(app)
+      .get(`/api/v1/orders/${orderFromCheckout._id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(adminRes.status).toBe(200);
+    const orderFromOms = adminRes.body.data;
 
     // Verify item-by-item parity across ALL 4 pipeline stages
     for (let i = 0; i < cart.items.length; i++) {
       const cartItem = cart.items[i];
       const checkoutItem = orderFromCheckout.items.find((it: any) => it.productId === cartItem.productId);
       const dbItem = orderFromDb!.items.find((it: any) => it.productId.toString() === cartItem.productId);
-      const merchantItem = orderFromMerchant.items.find((it: any) => it.productId === cartItem.productId);
+      const merchantItem = orderFromOms.items.find((it: any) => it.productId === cartItem.productId);
 
       expect(checkoutItem).toBeDefined();
       expect(dbItem).toBeDefined();
@@ -170,7 +179,7 @@ describe('Task S2: OrderLine Contract & Concurrency Invariants', () => {
     // Delivery note parity across all stages
     expect(orderFromCheckout.deliveryNote).toBe(note);
     expect(orderFromDb!.deliveryNote).toBe(note);
-    expect(orderFromMerchant.deliveryNote).toBe(note);
+    expect(orderFromOms.deliveryNote).toBe(note);
   });
 
   it('Concurrency: Handles concurrent adds from two parallel sessions cleanly without item loss or state corruption', async () => {

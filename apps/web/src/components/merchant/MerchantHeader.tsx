@@ -38,25 +38,25 @@ export const MerchantHeader: React.FC<MerchantHeaderProps> = ({
   onToggleTheme,
   onNavigate,
   onLogout,
-  onToggleStoreOnline,
-  isUpdatingOnline,
+  onToggleStoreOnline: _onToggleStoreOnline,
+  isUpdatingOnline: _isUpdatingOnline,
   onToggleSidebarMobile,
 }) => {
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const clock = useLiveClock('Asia/Kolkata');
 
-  const ownerName = user?.name || store?.businessName || 'Store Owner';
-  const ownerEmail = user?.email || store?.email || 'merchant@cartpilot.com';
-  const roleLabel = user?.isStaff ? 'Store Staff' : 'Store Owner';
+  const ownerName = user?.name || store?.businessName || 'Supplier Owner';
+  const ownerEmail = user?.email || store?.email || 'supplier@cartpilot.com';
+  const roleLabel = user?.isStaff ? 'Supplier Staff' : 'Supplier Owner';
   const initials = ownerName
     .split(' ')
     .filter(Boolean)
     .map((w) => w[0])
     .join('')
     .toUpperCase()
-    .slice(0, 2) || 'M';
+    .slice(0, 2) || 'S';
 
-  const isStoreOnline = store?.isActive ?? true;
+  const isSupplierActive = store?.status === 'APPROVED' && (store?.isActive ?? true);
 
   return (
     <header className="h-[68px] px-4 md:px-6 bg-white dark:bg-[#0B0B0E] border-b border-slate-200 dark:border-zinc-800/80 flex items-center justify-between gap-3 z-20">
@@ -75,7 +75,7 @@ export const MerchantHeader: React.FC<MerchantHeaderProps> = ({
         >
           <div className="flex items-center gap-2 min-w-0">
             <Search className="w-4 h-4 text-slate-400 group-hover:text-slate-600 dark:group-hover:text-zinc-200 shrink-0" />
-            <span className="truncate">Search products, orders...</span>
+            <span className="truncate">Search catalog SKUs, shipments...</span>
           </div>
           <kbd className="hidden sm:inline-flex items-center px-2 py-0.5 text-[10px] font-mono font-semibold bg-white dark:bg-zinc-900 text-slate-500 dark:text-zinc-300 rounded border border-slate-200 dark:border-zinc-700 whitespace-nowrap shrink-0">
             Ctrl+K
@@ -85,32 +85,16 @@ export const MerchantHeader: React.FC<MerchantHeaderProps> = ({
 
       {/* Right: Actions, Store Online Toggle, Date, Notifications, Profile */}
       <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-        {/* Store Online / Offline Toggle */}
+        {/* Supplier Dark-Store Supply Status Pill (Read-only status; Company controls storefront) */}
         <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-[#121217] border border-slate-200/80 dark:border-zinc-800 shadow-2xs whitespace-nowrap shrink-0">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-zinc-100 whitespace-nowrap">
-            <span
-              className={`w-2 h-2 rounded-full shrink-0 ${
-                isStoreOnline ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-500'
-              }`}
-            />
-            <span className="hidden sm:inline whitespace-nowrap">
-              {isStoreOnline ? 'Online' : 'Offline'}
-            </span>
-          </div>
-          <button
-            onClick={onToggleStoreOnline}
-            disabled={isUpdatingOnline}
-            className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-              isStoreOnline ? 'bg-emerald-600' : 'bg-slate-300 dark:bg-zinc-700'
-            } ${isUpdatingOnline ? 'opacity-50 cursor-wait' : ''}`}
-            title={isStoreOnline ? 'Accepting Orders (Online) — Click to pause' : 'Store Paused (Offline) — Click to go online'}
-          >
-            <span
-              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-xs ring-0 transition duration-200 ease-in-out ${
-                isStoreOnline ? 'translate-x-4' : 'translate-x-0'
-              }`}
-            />
-          </button>
+          <span
+            className={`w-2 h-2 rounded-full shrink-0 ${
+              isSupplierActive ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
+            }`}
+          />
+          <span className="hidden sm:inline text-xs font-semibold text-slate-700 dark:text-zinc-200 whitespace-nowrap">
+            {store?.status === 'APPROVED' ? 'Approved Supplier' : store?.status || 'Supply Partner'}
+          </span>
         </div>
 
         {/* Date & Live Clock Indicator (Strictly Single Line) */}

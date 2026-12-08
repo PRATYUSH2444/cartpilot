@@ -222,7 +222,7 @@ export class OrderService {
     orderId: string,
     userId: string,
     role?: string,
-    merchantId?: string
+    _merchantId?: string
   ): Promise<IOrder> {
     if (!mongoose.Types.ObjectId.isValid(orderId)) {
       throw new BadRequestError('Invalid order ID format');
@@ -237,43 +237,9 @@ export class OrderService {
     }
 
     if (role === 'MERCHANT') {
-      const isRoot = order.merchantId && order.merchantId.toString() === merchantId;
-      const hasItem = order.items.some(
-        (i) => i.merchantId && i.merchantId.toString() === merchantId
+      throw new ForbiddenError(
+        'Access denied: Suppliers cannot access customer orders under the Dark Store model.'
       );
-      if (!isRoot && !hasItem) {
-        throw new ForbiddenError(
-          'Access denied: You are only authorized to view orders belonging to your store'
-        );
-      }
-      const orderObj = order.toObject();
-      const merchantItems = orderObj.items.filter(
-        (i: any) => !i.merchantId || i.merchantId.toString() === merchantId
-      );
-      const merchantSubtotalPaise = merchantItems.reduce(
-        (acc: number, item: any) => acc + (item.subtotalPaise || 0),
-        0
-      );
-      return {
-        ...orderObj,
-        items: merchantItems,
-        shippingAddressSnapshot: {
-          name: 'CartPilot Hub Customer',
-          phone: '+91 ••••••••••',
-          street: 'Protected by CartPilot Dark-Store Hub',
-          city: orderObj.shippingAddressSnapshot?.city || 'Patna',
-          state: orderObj.shippingAddressSnapshot?.state || 'Bihar',
-          postalCode: orderObj.shippingAddressSnapshot?.postalCode || '800001',
-        },
-        pricingSnapshot: {
-          subtotalPaise: merchantSubtotalPaise,
-          deliveryFeePaise: 0,
-          platformFeePaise: 0,
-          taxPaise: 0,
-          discountPaise: 0,
-          totalPaise: merchantSubtotalPaise,
-        },
-      } as any;
     }
 
     if (order.userId.toString() !== userId) {
@@ -290,7 +256,7 @@ export class OrderService {
     orderId: string,
     userId: string,
     role?: string,
-    merchantId?: string
+    _merchantId?: string
   ): Promise<any> {
     if (!mongoose.Types.ObjectId.isValid(orderId)) {
       throw new BadRequestError('Invalid order ID format');
@@ -307,74 +273,49 @@ export class OrderService {
     }
 
     if (role === 'MERCHANT') {
-      const isRoot = order.merchantId && order.merchantId.toString() === merchantId;
-      const hasItem = order.items.some(
-        (i) => i.merchantId && i.merchantId.toString() === merchantId
+      throw new ForbiddenError(
+        'Access denied: Suppliers cannot view customer invoices under the Dark Store model.'
       );
-      if (!isRoot && !hasItem) {
-        throw new ForbiddenError('You are not authorized to view invoices for other stores');
-      }
     }
 
-    // Resolve store / merchant branding, payment record, and customer profile
-    const [merchantData, paymentRecord, customerUser] = await Promise.all([
-      role === 'MERCHANT' && merchantId
-        ? MerchantModel.findById(merchantId).lean()
-        : order.merchantId
-          ? MerchantModel.findById(order.merchantId).lean()
-          : Promise.resolve(null),
+    // Resolve Dark Store branding, payment record, and customer profile
+    const [paymentRecord, customerUser] = await Promise.all([
       order.paymentId
         ? PaymentModel.findById(order.paymentId).lean()
         : PaymentModel.findOne({ orderId: order._id }).lean(),
-      role === 'MERCHANT'
-        ? Promise.resolve(null)
-        : UserModel.findById(order.userId).select('name email phone').lean(),
+      UserModel.findById(order.userId).select('name email phone').lean(),
     ]);
 
-    const isMerchantView = role === 'MERCHANT';
-    const visibleItems =
-      isMerchantView && merchantId
-        ? order.items.filter((i: any) => !i.merchantId || i.merchantId.toString() === merchantId)
-        : order.items;
-
-    const storeName = merchantData?.businessName || 'Fresh Greens Organics';
+    const visibleItems = order.items;
+    const storeName = 'CartPilot Dark Store Hub';
     const storeLegalName = 'CartPilot Hyperlocal Retail Pvt. Ltd.';
     const storeGstin = '10AAECP4921Q1Z8';
     const storeFssai = '10020011000432';
-    const storeAddress = merchantData?.address
-      ? `${merchantData.address.street}, ${merchantData.address.city}, ${merchantData.address.state} - ${merchantData.address.postalCode}`
-      : 'Plot 42, Patliputra Industrial Area, Patna, Bihar - 800013';
+    const storeAddress = 'Plot 42, Patliputra Industrial Area, Patna, Bihar - 800013';
 
     const cleanCustomerEmail =
-      !isMerchantView &&
-      (order.shippingAddressSnapshot?.email ||
-        (customerUser?.email &&
-        !customerUser.email.endsWith('@cartpilot.local') &&
-        !customerUser.email.endsWith('@phone.cartpilot.com') &&
-        !customerUser.email.endsWith('.local')
-          ? customerUser.email
-          : undefined));
+      order.shippingAddressSnapshot?.email ||
+      (customerUser?.email &&
+      !customerUser.email.endsWith('@cartpilot.local') &&
+      !customerUser.email.endsWith('@phone.cartpilot.com') &&
+      !customerUser.email.endsWith('.local')
+        ? customerUser.email
+        : undefined);
 
-    const customerName = isMerchantView
-      ? 'CartPilot Hub Customer'
-      : order.shippingAddressSnapshot?.name || customerUser?.name || 'Valued Customer';
-    const customerPhone = isMerchantView
-      ? '+91 ••••••••••'
-      : order.shippingAddressSnapshot?.phone || customerUser?.phone || '+91 9XXXXXXXXX';
-    const customerAddress = isMerchantView
-      ? `Protected by CartPilot Dark-Store Hub, ${order.shippingAddressSnapshot?.city || 'Patna'}, ${order.shippingAddressSnapshot?.state || 'Bihar'} - ${order.shippingAddressSnapshot?.postalCode || '800001'}`
-      : order.shippingAddressSnapshot
-        ? `${order.shippingAddressSnapshot.street}, ${order.shippingAddressSnapshot.city}, ${order.shippingAddressSnapshot.state} - ${order.shippingAddressSnapshot.postalCode}`
-        : 'Patna, Bihar';
+    const customerName =
+      order.shippingAddressSnapshot?.name || customerUser?.name || 'Valued Customer';
+    const customerPhone =
+      order.shippingAddressSnapshot?.phone || customerUser?.phone || '+91 9XXXXXXXXX';
+    const customerAddress = order.shippingAddressSnapshot
+      ? `${order.shippingAddressSnapshot.street}, ${order.shippingAddressSnapshot.city}, ${order.shippingAddressSnapshot.state} - ${order.shippingAddressSnapshot.postalCode}`
+      : 'Patna, Bihar';
 
-    const subtotal = isMerchantView
-      ? visibleItems.reduce((acc, item) => acc + (item.subtotalPaise || 0), 0) / 100
-      : order.pricingSnapshot.subtotalPaise / 100;
-    const deliveryFee = isMerchantView ? 0 : order.pricingSnapshot.deliveryFeePaise / 100;
-    const platformFee = isMerchantView ? 0 : (order.pricingSnapshot.platformFeePaise || 0) / 100;
-    const taxes = isMerchantView ? 0 : order.pricingSnapshot.taxPaise / 100;
-    const discount = isMerchantView ? 0 : (order.pricingSnapshot.discountPaise || 0) / 100;
-    const total = isMerchantView ? subtotal : order.pricingSnapshot.totalPaise / 100;
+    const subtotal = order.pricingSnapshot.subtotalPaise / 100;
+    const deliveryFee = order.pricingSnapshot.deliveryFeePaise / 100;
+    const platformFee = (order.pricingSnapshot.platformFeePaise || 0) / 100;
+    const taxes = order.pricingSnapshot.taxPaise / 100;
+    const discount = (order.pricingSnapshot.discountPaise || 0) / 100;
+    const total = order.pricingSnapshot.totalPaise / 100;
 
     const cgstAmount = Math.round((taxes / 2) * 100) / 100;
     const sgstAmount = Math.round((taxes - cgstAmount) * 100) / 100;
@@ -418,7 +359,7 @@ export class OrderService {
     const invoiceNumber = order.invoiceNumber || `INV-${order.orderNumber.replace(/^CP-/, '')}`;
 
     return {
-      documentType: isMerchantView ? 'MERCHANT_DISPATCH_SLIP' : 'TAX_INVOICE',
+      documentType: 'TAX_INVOICE',
       invoiceNumber,
       orderNumber: order.orderNumber,
       orderId: order._id.toString(),
@@ -444,7 +385,7 @@ export class OrderService {
         phone: customerPhone,
         email: cleanCustomerEmail,
         address: customerAddress,
-        street: isMerchantView ? 'Protected by CartPilot Dark-Store Hub' : (order.shippingAddressSnapshot?.street || ''),
+        street: order.shippingAddressSnapshot?.street || '',
         city: order.shippingAddressSnapshot?.city || '',
         state: order.shippingAddressSnapshot?.state || '',
         postalCode: order.shippingAddressSnapshot?.postalCode || '',
