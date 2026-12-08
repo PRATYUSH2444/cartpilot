@@ -29,6 +29,7 @@ import { walletRouter } from './modules/wallet/wallet.routes.js';
 import { couponRouter } from './modules/coupons/coupon.routes.js';
 import { inventoryRouter } from './modules/inventory/inventory.routes.js';
 import { supplyRouter } from './modules/supply/supply.routes.js';
+import { omsRouter } from './modules/oms/oms.routes.js';
 
 export function createApp(): Express {
   const app = express();
@@ -127,6 +128,7 @@ export function createApp(): Express {
   app.use('/api/v1/coupons', couponRouter);
   app.use('/api/v1/inventory', inventoryRouter);
   app.use('/api/v1/supply', supplyRouter);
+  app.use('/api/v1/oms', omsRouter);
 
   // 404 Catch-All Handler
   app.use((req: Request, _res: Response, next: NextFunction) => {
