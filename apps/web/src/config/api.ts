@@ -6,3 +6,32 @@
  * through Vite to http://localhost:5000 without CORS or localhost resolution errors.
  */
 export const API_BASE = (import.meta.env.VITE_API_URL as string) || '/api/v1';
+
+/**
+ * Resolves Clerk Publishable Key safely.
+ * Prevents loading Clerk development instances (pk_test_...) on deployed
+ * non-localhost production origins where Clerk enforces strict dev limits.
+ */
+function resolveClerkPublishableKey(): string | undefined {
+  const raw = (import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined)?.trim();
+  if (!raw || raw.includes('YourClerkPublishableKeyHere')) {
+    return undefined;
+  }
+
+  if (raw.startsWith('pk_test_') && typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    const isLocalHost =
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '[::1]' ||
+      host.endsWith('.local');
+    const allowDevInProd = import.meta.env.VITE_ALLOW_DEV_CLERK === 'true';
+    if (!isLocalHost && !allowDevInProd) {
+      return undefined;
+    }
+  }
+
+  return raw;
+}
+
+export const CLERK_PUBLISHABLE_KEY = resolveClerkPublishableKey();

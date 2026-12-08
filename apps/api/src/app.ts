@@ -38,36 +38,38 @@ export function createApp(): Express {
   // Trust first reverse-proxy hop (Render / Vercel / load balancers) for secure cookies & client IP
   app.set('trust proxy', 1);
 
+  // CORS Configuration (registered before Helmet/CSRF so preflight OPTIONS always responds immediately)
+  const corsOptions: cors.CorsOptions = {
+    origin: (requestOrigin, callback) => {
+      // Permit requests with no origin (e.g. mobile apps, curl, server-to-server) or verified origins
+      if (!requestOrigin || isAllowedOrigin(requestOrigin)) {
+        callback(null, true);
+      } else {
+        callback(null, false);
+      }
+    },
+    credentials: true,
+    optionsSuccessStatus: 204,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'x-request-id',
+      'idempotency-key',
+      'x-refresh-token',
+      'x-session-id',
+      'x-csrf-token',
+      'x-location-session',
+      'X-Requested-With',
+    ],
+    exposedHeaders: ['x-request-id', 'X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset'],
+  };
+
+  app.use(cors(corsOptions));
+  app.options('*', cors(corsOptions));
+
   // Security Headers
   app.use(helmet());
-
-  // CORS Configuration
-  app.use(
-    cors({
-      origin: (requestOrigin, callback) => {
-        // Permit requests with no origin (e.g. mobile apps, curl, server-to-server) or verified origins
-        if (!requestOrigin || isAllowedOrigin(requestOrigin)) {
-          callback(null, true);
-        } else {
-          callback(null, false);
-        }
-      },
-      credentials: true,
-      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: [
-        'Content-Type',
-        'Authorization',
-        'x-request-id',
-        'idempotency-key',
-        'x-refresh-token',
-        'x-session-id',
-        'x-csrf-token',
-        'x-location-session',
-        'X-Requested-With',
-      ],
-      exposedHeaders: ['x-request-id', 'X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset'],
-    })
-  );
 
   // Request ID Tracking
   app.use(requestIdMiddleware);

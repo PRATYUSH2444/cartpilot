@@ -1,8 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth as useClerkAuth, useUser as useClerkUser, useClerk } from '@clerk/clerk-react';
-import { API_BASE } from '../config/api';
+import { API_BASE, CLERK_PUBLISHABLE_KEY } from '../config/api';
 
-const hasClerk = Boolean(import.meta.env.VITE_CLERK_PUBLISHABLE_KEY);
+const hasClerk = Boolean(CLERK_PUBLISHABLE_KEY);
 
 interface ClerkAuthBridgeProps {
   onClerkAuth: (authData: {
@@ -336,7 +336,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            ...(storedRefreshToken ? { 'x-refresh-token': storedRefreshToken } : {}),
           },
           credentials: 'include',
           body: JSON.stringify({
@@ -944,7 +943,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           headers: {
             'Content-Type': 'application/json',
             ...(latestTokenRef.current ? { Authorization: `Bearer ${latestTokenRef.current}` } : {}),
-            ...(storedRefreshToken ? { 'x-refresh-token': storedRefreshToken } : {}),
           },
           credentials: 'include',
           body: JSON.stringify({

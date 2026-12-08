@@ -79,7 +79,7 @@ This guide provides step-by-step instructions to deploy CartPilot to managed clo
    - **Branch**: `main` (or your feature branch)
    - **Build Command**:
      ```bash
-     npm install && npm run build --workspace=apps/api
+     npm install --include=dev && npm run build --workspace=apps/api
      ```
    - **Start Command**:
      ```bash

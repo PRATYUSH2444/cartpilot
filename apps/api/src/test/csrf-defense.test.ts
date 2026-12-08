@@ -77,4 +77,29 @@ describe('Preflight (d): CSRF Defense & Cross-Origin Rejection Tests', () => {
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
   });
+
+  it('permits CORS preflight OPTIONS on /api/v1/auth/refresh from *.vercel.app with x-refresh-token', async () => {
+    const res = await request(app)
+      .options('/api/v1/auth/refresh')
+      .set('Origin', 'https://cartpilot-nine.vercel.app')
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'content-type,x-refresh-token');
+
+    expect(res.status).toBe(204);
+    expect(res.headers['access-control-allow-origin']).toBe('https://cartpilot-nine.vercel.app');
+    expect(res.headers['access-control-allow-credentials']).toBe('true');
+    expect(String(res.headers['access-control-allow-headers']).toLowerCase()).toContain('x-refresh-token');
+  });
+
+  it('allows cross-origin POST /api/v1/auth/refresh from *.vercel.app without custom headers', async () => {
+    const res = await request(app)
+      .post('/api/v1/auth/refresh')
+      .set('Origin', 'https://cartpilot-nine.vercel.app')
+      .set('Content-Type', 'application/json')
+      .send({ refreshToken: 'invalid_token_placeholder' });
+
+    // Passes CORS + CSRF (401 invalid refresh token, not 403 CSRF)
+    expect(res.status).toBe(401);
+    expect(res.headers['access-control-allow-origin']).toBe('https://cartpilot-nine.vercel.app');
+  });
 });

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { SignInButton } from '@clerk/clerk-react';
 import { useAuth, UserRole } from '../../context/AuthContext';
+import { CLERK_PUBLISHABLE_KEY } from '../../config/api';
 import {
   Lock,
   Mail,
@@ -600,7 +601,7 @@ export const LoginPage: React.FC = () => {
                   </form>
 
                   {/* Google OAuth Option (when Clerk is configured) */}
-                  {Boolean(import.meta.env.VITE_CLERK_PUBLISHABLE_KEY) && (
+                  {Boolean(CLERK_PUBLISHABLE_KEY) && (
                     <>
                       <div className="relative my-3 flex items-center justify-center">
                         <div className="w-full border-t border-stone-200 dark:border-[#2A2D31]" />

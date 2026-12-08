@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, Navigate } from 'react-router-dom';
 import { SignUpButton } from '@clerk/clerk-react';
 import { useAuth } from '../../context/AuthContext';
+import { CLERK_PUBLISHABLE_KEY } from '../../config/api';
 import {
   ShieldCheck,
   Lock,
@@ -367,7 +368,7 @@ export const RegisterPage: React.FC = () => {
           </form>
 
           {/* Social Sign Up */}
-          {Boolean(import.meta.env.VITE_CLERK_PUBLISHABLE_KEY) && (
+          {Boolean(CLERK_PUBLISHABLE_KEY) && (
             <div className="pt-1">
               <SignUpButton mode="modal" forceRedirectUrl="/shopper">
                 <button

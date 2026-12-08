@@ -2,6 +2,7 @@ import React, { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ClerkProvider } from '@clerk/clerk-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { CLERK_PUBLISHABLE_KEY } from './config/api';
 import { LocationProvider } from './context/LocationContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { PublicRoute } from './components/PublicRoute';
@@ -55,7 +56,8 @@ const RootRedirect: React.FC = () => {
   return <Navigate to="/shopper" replace />;
 };
 
-const CLERK_PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
+// Use safely-resolved key from config/api.ts (skips pk_test_ in production unless allowed)
+const ACTIVE_CLERK_KEY = CLERK_PUBLISHABLE_KEY;
 
 export function App() {
   const appContent = (
@@ -218,9 +220,9 @@ export function App() {
     </ErrorBoundary>
   );
 
-  if (CLERK_PUBLISHABLE_KEY) {
+  if (ACTIVE_CLERK_KEY) {
     return (
-      <ClerkProvider publishableKey={CLERK_PUBLISHABLE_KEY}>
+      <ClerkProvider publishableKey={ACTIVE_CLERK_KEY}>
         {appContent}
       </ClerkProvider>
     );
