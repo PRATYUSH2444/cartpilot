@@ -333,23 +333,33 @@ export class RealtimeService {
    * Suppliers NEVER receive customer order events under the Dark Store operating model.
    */
   public emitOrderUpdated(userId: string, order: any): void {
-    const payload = {
+    const rawObj = typeof order?.toObject === 'function' ? order.toObject() : { ...(order || {}) };
+    const { handoverOtpHash: _h, idempotencyKeys: _ik, ...userSafeOrder } = rawObj;
+    const { handoverOtp: _otp, ...opsSafeOrder } = userSafeOrder;
+
+    const userPayload = {
       type: 'ORDER_UPDATED',
-      orderId: order?._id?.toString?.() || order?.id,
-      orderNumber: order?.orderNumber,
-      status: order?.status,
-      fulfilmentStatus: order?.fulfilmentStatus,
-      order,
+      orderId: rawObj._id?.toString?.() || rawObj.id,
+      orderNumber: rawObj.orderNumber,
+      status: rawObj.status,
+      fulfilmentStatus: rawObj.fulfilmentStatus,
+      order: userSafeOrder,
     };
+
+    const opsPayload = {
+      ...userPayload,
+      order: opsSafeOrder,
+    };
+
     void OutboxEventModel.create({
       event: 'order:updated',
       roomType: 'USER',
       roomKey: userId.toString(),
-      payload,
+      payload: userPayload,
       deliveredAt: new Date(),
     }).catch(() => {});
-    this.emitToUser(userId, 'order:updated', payload);
-    this.emitToAdmins('order:updated', payload);
+    this.emitToUser(userId, 'order:updated', userPayload);
+    this.emitToAdmins('order:updated', opsPayload);
   }
 
   public emitNewNotification(userId: string, notification: any): void {

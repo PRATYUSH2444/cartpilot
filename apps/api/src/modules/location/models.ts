@@ -67,6 +67,9 @@ export interface IStore extends Document {
   storeId: string;
   code?: string;
   name: string;
+  legalName?: string;
+  gstin?: string;
+  fssaiNumber?: string;
   address: string;
   city?: string;
   state?: string;
@@ -98,6 +101,9 @@ const StoreSchema = new Schema<IStore>(
     storeId: { type: String, required: true, unique: true, trim: true },
     code: { type: String, trim: true },
     name: { type: String, required: true, trim: true },
+    legalName: { type: String, trim: true },
+    gstin: { type: String, trim: true },
+    fssaiNumber: { type: String, trim: true },
     address: { type: String, required: true, trim: true },
     city: { type: String, trim: true, default: 'Bengaluru' },
     state: { type: String, trim: true, default: 'Karnataka' },

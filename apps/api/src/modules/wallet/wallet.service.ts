@@ -567,6 +567,54 @@ export class WalletService {
   }
 
   /**
+   * Reverses previously credited cashback for an order when refunded or returned post-delivery.
+   */
+  public static async reverseCashbackForOrder(
+    orderId: string,
+    reason?: string
+  ): Promise<IWalletTransaction | null> {
+    const cashbackTxn = await WalletTransactionModel.findOne({
+      idempotencyKey: `cashback_${orderId}`,
+      status: 'SUCCESS',
+    }).lean();
+    if (!cashbackTxn || cashbackTxn.amountPaise <= 0) {
+      return null;
+    }
+
+    const revKey = `cashback_rev_${orderId}`;
+    const existingRev = await WalletTransactionModel.findOne({ idempotencyKey: revKey });
+    if (existingRev) return existingRev;
+
+    const { wallet } = await this.getOrCreateWallet(cashbackTxn.userId.toString());
+    const debitPaise = Math.min(wallet.balancePaise, cashbackTxn.amountPaise);
+    if (debitPaise <= 0) return null;
+
+    const newBalance = wallet.balancePaise - debitPaise;
+    wallet.balancePaise = newBalance;
+    wallet.version += 1;
+    await wallet.save();
+
+    const txn = await WalletTransactionModel.create({
+      walletId: wallet._id,
+      userId: wallet.userId,
+      type: 'ADMIN_DEBIT',
+      direction: 'DEBIT',
+      amountPaise: debitPaise,
+      balanceAfterPaise: newBalance,
+      status: 'SUCCESS',
+      referenceType: 'ORDER',
+      referenceId: orderId,
+      idempotencyKey: revKey,
+      gateway: 'INTERNAL',
+      description: reason || `Cashback Reversed for Order #${orderId.slice(-6).toUpperCase()}`,
+      createdBy: 'SYSTEM',
+    });
+
+    realtimeService.emitWalletUpdated(cashbackTxn.userId.toString(), newBalance, txn);
+    return txn;
+  }
+
+  /**
    * Admin manual adjustment with mandatory reason
    */
   public static async adminAdjust(

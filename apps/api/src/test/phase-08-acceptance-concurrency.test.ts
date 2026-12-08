@@ -199,7 +199,7 @@ describe('Phase 08 — Concurrency Last-Unit Race & Full Dark Store v2 End-to-En
       .set('Authorization', `Bearer ${supplierToken}`);
     expect(supOrderBlock.status).toBe(403);
 
-    // 7. OMS packs w/ OTP & delivers
+    // 7. OMS picks, packs w/ OTP & delivers (OTP fetched strictly by customer, never leaked to OMS)
     await request(app)
       .post(`/api/v1/oms/orders/${orderId}/transition`)
       .set('Authorization', `Bearer ${adminToken}`)
@@ -208,19 +208,36 @@ describe('Phase 08 — Concurrency Last-Unit Race & Full Dark Store v2 End-to-En
       .post(`/api/v1/oms/orders/${orderId}/transition`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ targetStatus: 'PACKING', expectedVersion: 2 });
+    const ordPrePick = await request(app)
+      .get(`/api/v1/oms/orders/${orderId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    await request(app)
+      .post(`/api/v1/oms/orders/${orderId}/pick-items`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        items: ordPrePick.body.data.items.map((it: any) => ({ productId: it.productId, isPicked: true })),
+      });
     const pkRes = await request(app)
       .post(`/api/v1/oms/orders/${orderId}/transition`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ targetStatus: 'PACKED', expectedVersion: 3 });
-    const otp = pkRes.body.data.handoverOtp;
+      .send({ targetStatus: 'PACKED', expectedVersion: 4 });
+    expect(pkRes.status).toBe(200);
+    expect(pkRes.body.data.handoverOtp).toBeUndefined();
+
+    const custOrderRes = await request(app)
+      .get(`/api/v1/orders/${orderId}`)
+      .set('Authorization', `Bearer ${shopperAToken}`);
+    const otp = custOrderRes.body.data.handoverOtp;
+    expect(otp).toMatch(/^\d{4}$/);
+
     await request(app)
       .post(`/api/v1/oms/orders/${orderId}/transition`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ targetStatus: 'OUT_FOR_DELIVERY', expectedVersion: 4, riderName: 'Arjun', riderPhone: '+919111222333' });
+      .send({ targetStatus: 'OUT_FOR_DELIVERY', expectedVersion: 5, riderName: 'Arjun', riderPhone: '+919111222333' });
     const dlRes = await request(app)
       .post(`/api/v1/oms/orders/${orderId}/transition`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ targetStatus: 'DELIVERED', expectedVersion: 5, handoverOtp: otp, verifyOtp: true });
+      .send({ targetStatus: 'DELIVERED', expectedVersion: 6, handoverOtp: otp, verifyOtp: true, codCollectedPaise: custOrderRes.body.data.pricingSnapshot.totalPaise });
     expect(dlRes.status).toBe(200);
     expect(dlRes.body.data.status).toBe('DELIVERED');
 

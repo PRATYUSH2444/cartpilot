@@ -1,6 +1,6 @@
 import { Response, NextFunction } from 'express';
 import { AuthenticatedRequest } from '../../common/middleware/auth.js';
-import { OrderService } from './order.service.js';
+import { OrderService, sanitizeOrderForRole } from './order.service.js';
 
 export class OrderController {
   public static async listOrders(
@@ -53,7 +53,7 @@ export class OrderController {
 
       res.status(200).json({
         success: true,
-        data: order,
+        data: sanitizeOrderForRole(order as any, role),
       });
     } catch (err) {
       next(err);
@@ -233,10 +233,10 @@ export class OrderController {
       const role = req.user!.role;
       const merchantId = req.user!.merchantId;
       const id = req.params.id as string;
-      const { status, reason } = req.body || {};
+      const { status, reason, handoverOtp, codCollectedPaise } = req.body || {};
 
       if (!status) {
-        const order = await OrderService.simulateStep(id, userId, role, merchantId);
+        const order = await OrderService.simulateStep(id, userId, role, merchantId, handoverOtp);
         res.status(200).json({
           success: true,
           message: `Order status advanced to ${order.status}`,
@@ -245,7 +245,7 @@ export class OrderController {
         return;
       }
 
-      const order = await OrderService.updateOrderStatus(id, status, userId, role, merchantId, reason);
+      const order = await OrderService.updateOrderStatus(id, status, userId, role, merchantId, reason, { handoverOtp, codCollectedPaise });
       res.status(200).json({
         success: true,
         message: `Order status updated to ${order.status}`,
@@ -266,13 +266,14 @@ export class OrderController {
       const role = req.user!.role;
       const merchantId = req.user!.merchantId;
       const id = req.params.id as string;
+      const handoverOtp = req.body?.handoverOtp;
 
-      const order = await OrderService.simulateStep(id, userId, role, merchantId);
+      const order = await OrderService.simulateStep(id, userId, role, merchantId, handoverOtp);
 
       res.status(200).json({
         success: true,
         message: `Order status advanced to ${order.status}`,
-        data: order,
+        data: sanitizeOrderForRole(order as any, role),
       });
     } catch (err) {
       next(err);
@@ -322,12 +323,13 @@ export class OrderController {
   }
 
   public static async getTodayBoard(
-    _req: AuthenticatedRequest,
+    req: AuthenticatedRequest,
     res: Response,
     next: NextFunction
   ): Promise<void> {
     try {
-      const board = await OrderService.getAdminTodayBoard();
+      const storeId = typeof req.query.storeId === 'string' ? req.query.storeId : undefined;
+      const board = await OrderService.getAdminTodayBoard(storeId);
       res.status(200).json({ success: true, data: board });
     } catch (err) {
       next(err);
@@ -386,15 +388,20 @@ export class OrderController {
   ): Promise<void> {
     try {
       const id = req.params.id as string;
-      const stage = req.body.stage as 'PROCURED' | 'PACKED' | 'OUT_FOR_DELIVERY' | 'DELIVERED';
+      const { stage, handoverOtp, codCollectedPaise, riderName, riderPhone } = req.body || {};
       const actorId = req.user!.userId;
       const actorRole = req.user!.role;
 
-      const order = await OrderService.advanceFulfilmentStage(id, stage, actorId, actorRole);
+      const order = await OrderService.advanceFulfilmentStage(id, stage, actorId, actorRole, {
+        handoverOtp,
+        codCollectedPaise,
+        riderName,
+        riderPhone,
+      });
       res.status(200).json({
         success: true,
         message: `Order advanced to stage ${stage}`,
-        data: order,
+        data: sanitizeOrderForRole(order as any, actorRole),
       });
     } catch (err) {
       next(err);

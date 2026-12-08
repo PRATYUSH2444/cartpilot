@@ -153,45 +153,88 @@ describe('Phase 05 — Company OMS: Queue, Optimistic Locking, Picking List, Han
       .send({ targetStatus: 'DELIVERED', expectedVersion: 3 });
     expect(illegalSkip.status).toBe(400);
 
-    // Advance ACCEPTED (v3) -> PACKING (v4) -> PACKED (v5, generates OTP) -> OUT_FOR_DELIVERY (v6)
+    // Advance ACCEPTED (v3) -> PACKING (v4), enforce picking before PACKED
     await request(app)
       .post(`/api/v1/oms/orders/${manualOrderId}/transition`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ targetStatus: 'PACKING', expectedVersion: 3 });
 
-    const packedRes = await request(app)
+    const unpickedPack = await request(app)
       .post(`/api/v1/oms/orders/${manualOrderId}/transition`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ targetStatus: 'PACKED', expectedVersion: 4 });
+    expect(unpickedPack.status).toBe(400);
+    expect(unpickedPack.body.error.code).toBe('PICKING_INCOMPLETE');
+
+    const pickSave = await request(app)
+      .post(`/api/v1/oms/orders/${manualOrderId}/pick-items`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ items: [{ productId: productBId, isPicked: true, pickedQuantity: 2 }] });
+    expect(pickSave.status).toBe(200);
+    expect(pickSave.body.data.allItemsPicked).toBe(true);
+
+    const packedRes = await request(app)
+      .post(`/api/v1/oms/orders/${manualOrderId}/transition`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ targetStatus: 'PACKED', expectedVersion: 5, bagCount: 2 });
     expect(packedRes.status).toBe(200);
-    const otp = packedRes.body.data.handoverOtp;
+    // Security invariant: OMS client NEVER receives plaintext handoverOtp or hash
+    expect(packedRes.body.data.handoverOtp).toBeUndefined();
+    expect(packedRes.body.data.handoverOtpHash).toBeUndefined();
+
+    // Shopper retrieves OTP on their own order
+    const shopperOrderView = await request(app)
+      .get(`/api/v1/orders/${manualOrderId}`)
+      .set('Authorization', `Bearer ${customerToken}`);
+    expect(shopperOrderView.status).toBe(200);
+    const otp = shopperOrderView.body.data.handoverOtp;
     expect(otp).toMatch(/^\d{4}$/);
 
-    await request(app)
+    // Dispatch requires rider name & phone
+    const noRiderDispatch = await request(app)
+      .post(`/api/v1/oms/orders/${manualOrderId}/transition`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ targetStatus: 'OUT_FOR_DELIVERY', expectedVersion: 6 });
+    expect(noRiderDispatch.status).toBe(400);
+
+    const dispatchRes = await request(app)
       .post(`/api/v1/oms/orders/${manualOrderId}/transition`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         targetStatus: 'OUT_FOR_DELIVERY',
-        expectedVersion: 5,
+        expectedVersion: 6,
         riderName: 'Vikram Singh',
         riderPhone: '+919000011111',
       });
+    expect(dispatchRes.status).toBe(200);
 
     // Wrong OTP -> 400
     const badOtp = await request(app)
       .post(`/api/v1/oms/orders/${manualOrderId}/transition`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ targetStatus: 'DELIVERED', expectedVersion: 6, handoverOtp: '0000', verifyOtp: true });
+      .send({ targetStatus: 'DELIVERED', expectedVersion: 7, handoverOtp: '0000' });
     expect(badOtp.status).toBe(400);
 
-    // Correct OTP -> 200 DELIVERED (v7)
+    // Missing COD collected amount -> 400
+    const noCodAmt = await request(app)
+      .post(`/api/v1/oms/orders/${manualOrderId}/transition`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ targetStatus: 'DELIVERED', expectedVersion: 7, handoverOtp: otp });
+    expect(noCodAmt.status).toBe(400);
+
+    // Correct OTP + COD amount -> 200 DELIVERED (v8)
     const okOtp = await request(app)
       .post(`/api/v1/oms/orders/${manualOrderId}/transition`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ targetStatus: 'DELIVERED', expectedVersion: 6, handoverOtp: otp, verifyOtp: true });
+      .send({
+        targetStatus: 'DELIVERED',
+        expectedVersion: 7,
+        handoverOtp: otp,
+        codCollectedPaise: shopperOrderView.body.data.pricingSnapshot.totalPaise,
+      });
     expect(okOtp.status).toBe(200);
     expect(okOtp.body.data.status).toBe('DELIVERED');
-    expect(okOtp.body.data.version).toBe(7);
+    expect(okOtp.body.data.version).toBe(8);
   });
 
   it('4. Provisions OMS_OPERATOR via Admin, enforces strict Hub vs Admin RBAC, and serves summary & Dark Stores', async () => {
@@ -226,27 +269,33 @@ describe('Phase 05 — Company OMS: Queue, Optimistic Locking, Picking List, Han
     expect(loginRes.body.data.user.role).toBe('OMS_OPERATOR');
     const omsToken = loginRes.body.data.accessToken as string;
 
-    // Allowed on Order Hub, Today Board, Summary, and Dark Stores read
-    const [sumRes, listRes, dsRes, boardRes] = await Promise.all([
+    // Allowed on Order Hub, Today Board, Summary, Inventory Read/Stock, and Dark Stores read
+    const [sumRes, listRes, dsRes, boardRes, invStockRes, exceptionsRes, reportsRes] = await Promise.all([
       request(app).get('/api/v1/oms/summary').set('Authorization', `Bearer ${omsToken}`),
       request(app).get('/api/v1/oms/orders').set('Authorization', `Bearer ${omsToken}`),
       request(app).get('/api/v1/inventory/dark-stores').set('Authorization', `Bearer ${omsToken}`),
       request(app).get('/api/v1/orders/admin/today-board').set('Authorization', `Bearer ${omsToken}`),
+      request(app).get('/api/v1/inventory/stock?storeId=store_blr_01').set('Authorization', `Bearer ${omsToken}`),
+      request(app).get('/api/v1/oms/exceptions').set('Authorization', `Bearer ${omsToken}`),
+      request(app).get('/api/v1/oms/reports').set('Authorization', `Bearer ${omsToken}`),
     ]);
     expect(sumRes.status).toBe(200);
     expect(typeof sumRes.body.data.totalOrders).toBe('number');
     expect(listRes.status).toBe(200);
     expect(dsRes.status).toBe(200);
     expect(boardRes.status).toBe(200);
+    expect(invStockRes.status).toBe(200);
+    expect(exceptionsRes.status).toBe(200);
+    expect(reportsRes.status).toBe(200);
 
-    // Strictly blocked (403) from Admin-only governance & stock adjustments
-    const [auditRes, merchRes, adjustRes, opProvRes] = await Promise.all([
+    // Strictly blocked (403) from Admin-only governance & dark-store creation
+    const [auditRes, merchRes, dsCreateRes, opProvRes] = await Promise.all([
       request(app).get('/api/v1/audit/events').set('Authorization', `Bearer ${omsToken}`),
       request(app).get('/api/v1/merchants/admin/all').set('Authorization', `Bearer ${omsToken}`),
       request(app)
-        .post('/api/v1/inventory/adjust')
+        .post('/api/v1/inventory/dark-stores')
         .set('Authorization', `Bearer ${omsToken}`)
-        .send({ storeId: 'store_blr_01', productId: productAId, delta: 1, reason: 'Unauthorized' }),
+        .send({ storeId: 'rogue_hub', name: 'Rogue', address: 'NA' }),
       request(app)
         .post('/api/v1/auth/oms-operators')
         .set('Authorization', `Bearer ${omsToken}`)
@@ -254,7 +303,7 @@ describe('Phase 05 — Company OMS: Queue, Optimistic Locking, Picking List, Han
     ]);
     expect(auditRes.status).toBe(403);
     expect(merchRes.status).toBe(403);
-    expect(adjustRes.status).toBe(403);
+    expect(dsCreateRes.status).toBe(403);
     expect(opProvRes.status).toBe(403);
   });
 
@@ -385,5 +434,121 @@ describe('Phase 05 — Company OMS: Queue, Optimistic Locking, Picking List, Han
       .post('/api/v1/auth/login')
       .send({ email: 'oms@cartpilot.com', password: 'Oms1234!' });
     expect(retryLogin.status).toBe(200);
+  });
+
+  it('7. Blocks fulfilment-stage / status shortcuts & enforces OTP attempt limits (5 max) + resend cooldown', async () => {
+    const createRes = await request(app)
+      .post('/api/v1/oms/orders/manual')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        storeId: 'store_blr_01',
+        customerName: 'Ritu Sen',
+        customerPhone: '+919900112244',
+        customerEmail: 'customer@example.com',
+        street: '10 MG Road',
+        city: 'Bengaluru',
+        state: 'Karnataka',
+        postalCode: '560038',
+        paymentMethod: 'COD',
+        items: [{ productId: productAId, quantity: 1 }],
+      });
+    expect(createRes.status).toBe(201);
+    const id = createRes.body.data.order._id as string;
+
+    // 1. CONFIRMED cannot jump to PACKED via /fulfilment-stage or /status
+    const skipStage = await request(app)
+      .post(`/api/v1/orders/${id}/fulfilment-stage`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ stage: 'PACKED' });
+    expect(skipStage.status).toBe(400);
+
+    const skipStatus = await request(app)
+      .patch(`/api/v1/orders/${id}/status`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'PACKED' });
+    expect(skipStatus.status).toBe(400);
+
+    // 2. Legal walk to OUT_FOR_DELIVERY
+    await request(app).post(`/api/v1/oms/orders/${id}/transition`).set('Authorization', `Bearer ${adminToken}`).send({ targetStatus: 'ACCEPTED', expectedVersion: 1 });
+    await request(app).post(`/api/v1/oms/orders/${id}/transition`).set('Authorization', `Bearer ${adminToken}`).send({ targetStatus: 'PACKING', expectedVersion: 2 });
+    await request(app).post(`/api/v1/oms/orders/${id}/pick-items`).set('Authorization', `Bearer ${adminToken}`).send({ items: [{ productId: productAId, isPicked: true }] });
+    await request(app).post(`/api/v1/oms/orders/${id}/transition`).set('Authorization', `Bearer ${adminToken}`).send({ targetStatus: 'PACKED', expectedVersion: 4 });
+    await request(app).post(`/api/v1/oms/orders/${id}/transition`).set('Authorization', `Bearer ${adminToken}`).send({ targetStatus: 'OUT_FOR_DELIVERY', expectedVersion: 5, riderName: 'Manoj', riderPhone: '+919988112233' });
+
+    // 3. Cannot deliver via /fulfilment-stage or /status without valid OTP
+    const noOtpStage = await request(app)
+      .post(`/api/v1/orders/${id}/fulfilment-stage`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ stage: 'DELIVERED' });
+    expect(noOtpStage.status).toBe(400);
+
+    const noOtpStatus = await request(app)
+      .patch(`/api/v1/orders/${id}/status`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'DELIVERED' });
+    expect(noOtpStatus.status).toBe(400);
+
+    // 4. Wrong OTP 5 times -> 429 OTP_ATTEMPTS_EXCEEDED
+    for (let i = 0; i < 5; i++) {
+      const bad = await request(app)
+        .post(`/api/v1/oms/orders/${id}/transition`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ targetStatus: 'DELIVERED', expectedVersion: 6, handoverOtp: '9999', codCollectedPaise: 500000 });
+      expect(bad.status).toBe(400);
+    }
+    const custOrd = await request(app).get(`/api/v1/orders/${id}`).set('Authorization', `Bearer ${customerToken}`);
+    const otp = custOrd.body.data.handoverOtp;
+    const lockedAttempt = await request(app)
+      .post(`/api/v1/oms/orders/${id}/transition`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ targetStatus: 'DELIVERED', expectedVersion: 6, handoverOtp: otp, codCollectedPaise: 500000 });
+    expect(lockedAttempt.status).toBe(429);
+    expect(lockedAttempt.body.error.code).toBe('OTP_ATTEMPTS_EXCEEDED');
+
+    // 5. Resend cooldown (immediate resend blocked)
+    const fastResend = await request(app)
+      .post(`/api/v1/oms/orders/${id}/otp/resend`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(fastResend.status).toBe(429);
+
+    // 6. Test ON_HOLD / DELIVERY_FAILED path cleanly on same order
+    const failRes = await request(app)
+      .post(`/api/v1/oms/orders/${id}/transition`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ targetStatus: 'DELIVERY_FAILED', expectedVersion: 6, reason: 'Customer phone unreachable' });
+    expect(failRes.status).toBe(200);
+    expect(failRes.body.data.status).toBe('DELIVERY_FAILED');
+  });
+
+  it('8. Metric count parity matches filtered lists, IST today revenue = delivered minus refunds, bulk partial report & customer/merchant 403', async () => {
+    const [sumRes, activeListRes, histListRes] = await Promise.all([
+      request(app).get('/api/v1/oms/summary').set('Authorization', `Bearer ${adminToken}`),
+      request(app).get('/api/v1/oms/orders?tab=active&limit=100').set('Authorization', `Bearer ${adminToken}`),
+      request(app).get('/api/v1/oms/orders?tab=history&limit=100').set('Authorization', `Bearer ${adminToken}`),
+    ]);
+    expect(sumRes.status).toBe(200);
+    expect(activeListRes.status).toBe(200);
+    expect(histListRes.status).toBe(200);
+    expect(sumRes.body.data.activeOrders).toBe(activeListRes.body.meta.total);
+    expect(sumRes.body.data.todayRevenuePaise).toBeGreaterThan(0);
+
+    // Bulk action reports per-order partial failure cleanly
+    const bulkRes = await request(app)
+      .post('/api/v1/oms/orders/bulk')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ action: 'ACCEPT', orderIds: [manualOrderId, '000000000000000000000000'] });
+    expect(bulkRes.status).toBe(200);
+    expect(bulkRes.body.data.total).toBe(2);
+    expect(bulkRes.body.data.failed).toBe(2); // manualOrderId is already DELIVERED + bogus ID
+
+    // Customer and Merchant strictly blocked from OMS routes
+    for (const tok of [customerToken, supplierToken]) {
+      const r1 = await request(app).get('/api/v1/oms/orders').set('Authorization', `Bearer ${tok}`);
+      const r2 = await request(app).get('/api/v1/oms/exceptions').set('Authorization', `Bearer ${tok}`);
+      const r3 = await request(app).get('/api/v1/oms/reports').set('Authorization', `Bearer ${tok}`);
+      expect(r1.status).toBe(403);
+      expect(r2.status).toBe(403);
+      expect(r3.status).toBe(403);
+    }
   });
 });

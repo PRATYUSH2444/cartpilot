@@ -24,9 +24,9 @@ supplyRouter.get('/alerts', requireRole('MERCHANT'), SupplyController.getSupplie
 supplyRouter.get('/admin/catalog/proposals', requireRole('ADMIN'), SupplyController.listCatalogForAdmin);
 supplyRouter.post('/admin/catalog/:productId/review', requireRole('ADMIN'), SupplyController.reviewProductProposal);
 
-supplyRouter.get('/admin/shipments', requireRole('ADMIN'), SupplyController.listAdminShipments);
-supplyRouter.post('/admin/shipments/:shipmentId/start-receiving', requireRole('ADMIN'), SupplyController.startReceiving);
-supplyRouter.post('/admin/shipments/:shipmentId/receive', requireRole('ADMIN'), SupplyController.receiveShipmentGrn);
+supplyRouter.get('/admin/shipments', requireRole('ADMIN', 'OMS_OPERATOR'), SupplyController.listAdminShipments);
+supplyRouter.post('/admin/shipments/:shipmentId/start-receiving', requireRole('ADMIN', 'OMS_OPERATOR'), SupplyController.startReceiving);
+supplyRouter.post('/admin/shipments/:shipmentId/receive', requireRole('ADMIN', 'OMS_OPERATOR'), SupplyController.receiveShipmentGrn);
 
 supplyRouter.get('/admin/statements', requireRole('ADMIN'), SupplyController.listAdminStatements);
 supplyRouter.post('/admin/payouts', requireRole('ADMIN'), SupplyController.recordSupplierPayout);

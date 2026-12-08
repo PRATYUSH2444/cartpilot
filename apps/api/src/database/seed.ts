@@ -294,6 +294,9 @@ export async function runSeed(dropExisting = false): Promise<void> {
       const productBySlug = new Map(freshGreensProducts.map((p) => [p.slug, p]));
 
       const defaultAddress = {
+        name: orderUser.name || 'Priya Sharma',
+        phone: orderUser.phone || '+919876543210',
+        email: orderUser.email,
         street: 'Flat 402, Green Glen Layout, Bellandur',
         city: 'Bengaluru',
         state: 'Karnataka',
@@ -304,6 +307,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
         {
           orderNumber: 'CP-10248',
           tokenNumber: 'TKN-105',
+          storeId: 'store_blr_01',
           userId: orderUser._id,
           merchantId: freshGreensId,
           status: 'CONFIRMED' as const,
@@ -354,6 +358,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
         {
           orderNumber: 'CP-10247',
           tokenNumber: 'TKN-104',
+          storeId: 'store_blr_01',
           userId: orderUser._id,
           merchantId: freshGreensId,
           status: 'PACKING' as const,
@@ -394,6 +399,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
         {
           orderNumber: 'CP-10246',
           tokenNumber: 'TKN-103',
+          storeId: 'store_blr_01',
           userId: orderUser._id,
           merchantId: freshGreensId,
           status: 'PACKING' as const,
@@ -433,6 +439,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
         {
           orderNumber: 'CP-10245',
           tokenNumber: 'TKN-102',
+          storeId: 'store_blr_01',
           userId: orderUser._id,
           merchantId: freshGreensId,
           status: 'OUT_FOR_DELIVERY' as const,
@@ -472,6 +479,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
         {
           orderNumber: 'CP-10244',
           tokenNumber: 'TKN-101',
+          storeId: 'store_blr_01',
           userId: orderUser._id,
           merchantId: freshGreensId,
           status: 'DELIVERED' as const,

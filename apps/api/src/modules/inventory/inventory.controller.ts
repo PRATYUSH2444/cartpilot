@@ -81,6 +81,7 @@ export class InventoryController {
         quantityDelta: Number(quantityDelta),
         reason,
         actorId: req.user!.id,
+        actorRole: req.user!.role === 'OMS_OPERATOR' ? 'OMS_OPERATOR' : 'ADMIN',
         batchId,
         binLocation,
       });

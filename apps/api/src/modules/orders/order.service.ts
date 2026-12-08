@@ -16,6 +16,42 @@ import { realtimeService } from '../realtime/websocket.service.js';
 import { paymentGateway } from '../payments/razorpay.gateway.js';
 import { CouponService } from '../coupons/coupon.service.js';
 import { ProductModel } from '../catalog/product.model.js';
+import { env } from '../../config/env.config.js';
+
+export function getIstDayBounds(now = new Date()): { startUtc: Date; endUtc: Date; istNow: Date } {
+  const IST_OFFSET_MS = 330 * 60 * 1000;
+  const istNow = new Date(now.getTime() + IST_OFFSET_MS);
+  const startUtc = new Date(
+    Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate(), 0, 0, 0, 0) -
+      IST_OFFSET_MS
+  );
+  const endUtc = new Date(startUtc.getTime() + 24 * 60 * 60 * 1000);
+  return { startUtc, endUtc, istNow };
+}
+
+export function maskPhoneNumber(phone?: string): string {
+  if (!phone) return '—';
+  const digits = phone.replace(/\s+/g, '');
+  if (digits.length <= 4) return '••••';
+  return `${digits.slice(0, Math.min(3, digits.length - 4))} ••••••${digits.slice(-4)}`;
+}
+
+export function hashHandoverOtp(orderId: string, otp: string): string {
+  return crypto
+    .createHmac('sha256', env.JWT_ACCESS_SECRET || 'cartpilot-otp-secret')
+    .update(`${orderId}:${otp.trim()}`)
+    .digest('hex');
+}
+
+export function sanitizeOrderForRole<T extends Record<string, any>>(order: T, role?: string): T {
+  const plain = typeof (order as any)?.toObject === 'function' ? (order as any).toObject() : { ...order };
+  delete plain.handoverOtpHash;
+  delete plain.idempotencyKeys;
+  if (role !== 'CUSTOMER') {
+    delete plain.handoverOtp;
+  }
+  return plain;
+}
 
 export interface OrderProofBundle {
   orderId: string;
@@ -225,7 +261,8 @@ export class OrderService {
     const orders = await OrderModel.find({}).sort({
       createdAt: -1,
     });
-    return this.attachPaymentMetadata(orders);
+    const hydrated = await this.attachPaymentMetadata(orders);
+    return hydrated.map((o) => sanitizeOrderForRole(o, 'ADMIN'));
   }
 
   /**
@@ -305,9 +342,9 @@ export class OrderService {
 
     const visibleItems = order.items;
     const storeName = darkStore?.name || 'CartPilot Dark Store Hub';
-    const storeLegalName = 'CartPilot Hyperlocal Retail Pvt. Ltd.';
-    const storeGstin = '10AAECP4921Q1Z8';
-    const storeFssai = '10020011000432';
+    const storeLegalName = darkStore?.legalName || darkStore?.name || 'CartPilot Dark Store Hub';
+    const storeGstin = darkStore?.gstin || undefined;
+    const storeFssai = darkStore?.fssaiNumber || undefined;
     const storeAddress = darkStore?.address || 'CartPilot Central Dark Store Facility';
 
     const cleanCustomerEmail =
@@ -570,6 +607,16 @@ export class OrderService {
     }
 
     try {
+      const { WalletService } = await import('../wallet/wallet.service.js');
+      await WalletService.reverseCashbackForOrder(
+        order._id.toString(),
+        reason || `Cashback reversed for cancelled/refunded order ${order.orderNumber}`
+      );
+    } catch (cbRevErr) {
+      logger.warn({ cbRevErr, orderId: order._id }, 'Cashback reversal check skipped');
+    }
+
+    try {
       const payment = await PaymentModel.findOne({ orderId: order._id });
       if (
         payment &&
@@ -815,7 +862,76 @@ export class OrderService {
   }
 
   /**
-   * Updates an order directly to a target status with validation.
+   * Generates a 4-digit OTP + SHA-256 HMAC hash + 24h expiry onto an order document.
+   */
+  public static assignHandoverOtp(order: any): string {
+    const otp = String(Math.floor(1000 + Math.random() * 9000));
+    order.handoverOtp = otp;
+    order.handoverOtpHash = hashHandoverOtp(order._id.toString(), otp);
+    order.handoverOtpExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    order.handoverOtpAttempts = 0;
+    order.handoverOtpLastSentAt = new Date();
+    return otp;
+  }
+
+  /**
+   * Verifies handover OTP strictly using timing-safe hashed comparison, expiry & attempt limit (max 5).
+   */
+  public static async verifyHandoverOtpStrict(orderId: string, providedOtp?: string): Promise<IOrder> {
+    const order = await OrderModel.findById(orderId).select('+handoverOtpHash');
+    if (!order) {
+      throw new NotFoundError('Order not found');
+    }
+    const candidate = (providedOtp || '').trim();
+    if (!/^\d{4}$/.test(candidate)) {
+      throw new BadRequestError('Valid 4-digit customer handover OTP is required to confirm delivery');
+    }
+    if ((order.handoverOtpAttempts || 0) >= 5) {
+      throw new AppError(
+        'OTP_ATTEMPTS_EXCEEDED',
+        'Maximum OTP attempts (5/5) reached. Resend a new handover OTP to verify delivery.',
+        429
+      );
+    }
+    if (order.handoverOtpExpiresAt && order.handoverOtpExpiresAt.getTime() < Date.now()) {
+      throw new AppError(
+        'OTP_EXPIRED',
+        'Customer handover OTP has expired. Resend a new OTP before confirming delivery.',
+        400
+      );
+    }
+
+    const expectedHash = order.handoverOtpHash
+      || (order.handoverOtp ? hashHandoverOtp(order._id.toString(), order.handoverOtp) : '');
+
+    if (!expectedHash) {
+      throw new BadRequestError('No active handover OTP found for this order. Generate/resend OTP first.');
+    }
+
+    const candidateHash = hashHandoverOtp(order._id.toString(), candidate);
+    const matches =
+      Buffer.byteLength(candidateHash) === Buffer.byteLength(expectedHash) &&
+      crypto.timingSafeEqual(Buffer.from(candidateHash), Buffer.from(expectedHash));
+
+    if (!matches) {
+      const updated = await OrderModel.findByIdAndUpdate(
+        order._id,
+        { $inc: { handoverOtpAttempts: 1 } },
+        { new: true }
+      );
+      const remaining = Math.max(0, 5 - (updated?.handoverOtpAttempts || 1));
+      throw new AppError(
+        'INVALID_OTP',
+        `Invalid customer handover OTP (${remaining} attempt${remaining === 1 ? '' : 's'} remaining)`,
+        400
+      );
+    }
+
+    return order;
+  }
+
+  /**
+   * Updates an order directly to a target status with strict state machine & OTP enforcement.
    */
   public static async updateOrderStatus(
     orderId: string,
@@ -823,20 +939,77 @@ export class OrderService {
     userId: string,
     role?: string,
     merchantId?: string,
-    reason?: string
+    reason?: string,
+    extra?: { handoverOtp?: string; codCollectedPaise?: number }
   ): Promise<IOrder> {
     const order = await this.getOrderById(orderId, userId, role, merchantId);
+
+    const ALLOWED_STATUS_GRAPH: Record<string, OrderStatus[]> = {
+      PENDING_PAYMENT: ['CONFIRMED', 'ON_HOLD', 'CANCELLED', 'FAILED'],
+      PAID: ['CONFIRMED', 'ACCEPTED', 'ON_HOLD', 'CANCELLED'],
+      CONFIRMED: ['ACCEPTED', 'ON_HOLD', 'CANCELLED'],
+      ACCEPTED: ['PREPARING', 'PACKING', 'ON_HOLD', 'CANCELLED'],
+      PREPARING: ['PACKING', 'ON_HOLD', 'CANCELLED'],
+      PACKING: ['PACKED', 'ON_HOLD', 'CANCELLED'],
+      PACKED: ['READY_FOR_HANDOVER', 'DISPATCHED', 'OUT_FOR_DELIVERY', 'ON_HOLD', 'CANCELLED'],
+      READY_FOR_HANDOVER: ['DISPATCHED', 'OUT_FOR_DELIVERY', 'ON_HOLD', 'CANCELLED'],
+      DISPATCHED: ['OUT_FOR_DELIVERY', 'DELIVERED', 'DELIVERY_FAILED'],
+      OUT_FOR_DELIVERY: ['DELIVERED', 'DELIVERY_FAILED'],
+      DELIVERY_FAILED: ['OUT_FOR_DELIVERY', 'RETURNED', 'CANCELLED'],
+      ON_HOLD: ['CONFIRMED', 'ACCEPTED', 'PACKING', 'CANCELLED'],
+      DELIVERED: ['RETURNED'],
+    };
+
+    const legal = ALLOWED_STATUS_GRAPH[order.status] || [];
+    if (!legal.includes(targetStatus)) {
+      throw new AppError(
+        'ILLEGAL_STATE_TRANSITION',
+        `Cannot transition order from "${order.status}" to "${targetStatus}". Allowed: ${legal.join(', ') || 'none'}`,
+        400
+      );
+    }
+
     if (targetStatus === 'PACKED') {
+      const hasUnpicked = order.items.some(
+        (it) => !it.isPicked && it.itemStatus !== 'PACKED' && it.itemStatus !== 'SHORTAGE'
+      );
+      if (hasUnpicked) {
+        throw new AppError(
+          'PICKING_INCOMPLETE',
+          'All order lines must be picked and verified before marking as PACKED',
+          400
+        );
+      }
       order.packedAt = order.packedAt || new Date();
       order.fulfilmentStatus = 'PACKED';
+      if (!order.handoverOtp) {
+        this.assignHandoverOtp(order);
+      }
     }
     if (targetStatus === 'DISPATCHED' || targetStatus === 'OUT_FOR_DELIVERY') {
       order.dispatchedAt = order.dispatchedAt || new Date();
       order.fulfilmentStatus = 'OUT_FOR_DELIVERY';
+      if (!order.handoverOtp) {
+        this.assignHandoverOtp(order);
+      }
     }
     if (targetStatus === 'DELIVERED') {
+      await this.verifyHandoverOtpStrict(order._id.toString(), extra?.handoverOtp);
+      if (extra?.codCollectedPaise !== undefined) {
+        order.codCollectedPaise = extra.codCollectedPaise;
+      }
       order.fulfilmentStatus = 'DELIVERED';
       order.deliveredAt = new Date();
+      try {
+        const { WalletService } = await import('../wallet/wallet.service.js');
+        await WalletService.evaluateAndCreditCashback(
+          order.userId.toString(),
+          order.pricingSnapshot.totalPaise,
+          order._id.toString()
+        );
+      } catch (cbErr) {
+        logger.warn({ cbErr, orderId: order._id }, 'Cashback credit skipped on delivery');
+      }
       void (async () => {
         try {
           const user = await UserModel.findById(order.userId);
@@ -891,7 +1064,8 @@ export class OrderService {
     orderId: string,
     userId: string,
     role?: string,
-    merchantId?: string
+    merchantId?: string,
+    handoverOtp?: string
   ): Promise<IOrder> {
     const order = await this.getOrderById(orderId, userId, role, merchantId);
 
@@ -914,10 +1088,17 @@ export class OrderService {
       );
     }
 
+    if (nextStatus === 'DELIVERED' && role !== 'CUSTOMER') {
+      await this.verifyHandoverOtpStrict(order._id.toString(), handoverOtp);
+    }
+
     order.status = nextStatus;
     if (nextStatus === 'PACKED') {
       order.packedAt = order.packedAt || new Date();
       order.fulfilmentStatus = 'PACKED';
+      if (!order.handoverOtp) {
+        this.assignHandoverOtp(order);
+      }
     } else if (nextStatus === 'DISPATCHED' || nextStatus === 'OUT_FOR_DELIVERY') {
       order.dispatchedAt = order.dispatchedAt || new Date();
       order.fulfilmentStatus = 'OUT_FOR_DELIVERY';
@@ -1148,20 +1329,49 @@ export class OrderService {
   /**
    * Retrieves Dark-Store Today Board metrics for Admin console.
    */
-  public static async getAdminTodayBoard(): Promise<any> {
-    const startOfDay = new Date();
-    startOfDay.setHours(0, 0, 0, 0);
+  public static async getAdminTodayBoard(storeId?: string): Promise<any> {
+    const { startUtc, endUtc } = getIstDayBounds();
+    const storeFilter: Record<string, any> = {};
+    if (storeId && storeId !== 'ALL') {
+      storeFilter.storeId = storeId;
+    }
 
-    const allOrders = await OrderModel.find({ createdAt: { $gte: startOfDay } });
-    const totalOrders = allOrders.length;
-    const confirmed = allOrders.filter((o) => ['CONFIRMED', 'PAID', 'PENDING_PAYMENT'].includes(o.status)).length;
-    const packing = allOrders.filter((o) => ['ACCEPTED', 'PREPARING', 'PACKING'].includes(o.status)).length;
-    const packed = allOrders.filter((o) => ['PACKED', 'READY_FOR_HANDOVER'].includes(o.status)).length;
-    const outForDelivery = allOrders.filter((o) => ['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(o.status)).length;
-    const delivered = allOrders.filter((o) => o.status === 'DELIVERED').length;
-    const revenuePaise = allOrders
-      .filter((o) => !['CANCELLED', 'REJECTED', 'FAILED'].includes(o.status))
-      .reduce((acc, o) => acc + (o.pricingSnapshot?.totalPaise || 0), 0);
+    const [allActiveAndRecent, deliveredToday] = await Promise.all([
+      OrderModel.find(storeFilter).select('status pricingSnapshot refundedAmountPaise placedAt createdAt deliveredAt').lean(),
+      OrderModel.find({
+        ...storeFilter,
+        status: 'DELIVERED',
+        deliveredAt: { $gte: startUtc, $lt: endUtc },
+      })
+        .select('pricingSnapshot refundedAmountPaise')
+        .lean(),
+    ]);
+
+    const todayPlaced = allActiveAndRecent.filter((o) => {
+      const ts = new Date(o.placedAt || o.createdAt);
+      return ts >= startUtc && ts < endUtc;
+    });
+
+    const totalOrders = todayPlaced.length;
+    const confirmed = allActiveAndRecent.filter((o) => ['CONFIRMED', 'PAID', 'PENDING_PAYMENT'].includes(o.status)).length;
+    const accepted = allActiveAndRecent.filter((o) => o.status === 'ACCEPTED').length;
+    const picking = allActiveAndRecent.filter((o) => o.status === 'PREPARING').length;
+    const packing = allActiveAndRecent.filter((o) => o.status === 'PACKING').length;
+    const packed = allActiveAndRecent.filter((o) => ['PACKED', 'READY_FOR_HANDOVER'].includes(o.status)).length;
+    const outForDelivery = allActiveAndRecent.filter((o) => ['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(o.status)).length;
+    const delivered = deliveredToday.length;
+    const lateCount = allActiveAndRecent.filter((o) => {
+      if (['DELIVERED', 'CANCELLED', 'REJECTED', 'FAILED', 'REFUNDED', 'RETURNED'].includes(o.status)) {
+        return false;
+      }
+      const ageMins = (Date.now() - new Date(o.placedAt || o.createdAt).getTime()) / 60000;
+      return ageMins > 45;
+    }).length;
+
+    const revenuePaise = deliveredToday.reduce(
+      (acc, o) => acc + Math.max(0, (o.pricingSnapshot?.totalPaise || 0) - (o.refundedAmountPaise || 0)),
+      0
+    );
 
     const activeLots = await MerchantLotModel.countDocuments({
       status: { $in: ['CREATED', 'NOTIFIED', 'READY_FOR_PICKUP'] },
@@ -1170,10 +1380,13 @@ export class OrderService {
     return {
       totalOrders,
       confirmed,
+      accepted,
+      picking,
       packing,
       packed,
       outForDelivery,
       delivered,
+      lateCount,
       revenuePaise,
       activeLots,
     };
@@ -1286,40 +1499,79 @@ export class OrderService {
   }
 
   /**
-   * Retrieves driver delivery manifest with customer addresses and COD information.
+   * Retrieves driver delivery manifest with real joined customer info, masked phone, and COD due amount.
    */
   public static async getDeliveryManifest(_targetDateStr?: string, slot?: string): Promise<any[]> {
     const query: any = {
-      status: { $in: ['PACKED', 'READY_FOR_HANDOVER', 'OUT_FOR_DELIVERY', 'DISPATCHED', 'DELIVERED'] },
+      status: { $in: ['PACKED', 'READY_FOR_HANDOVER', 'OUT_FOR_DELIVERY', 'DISPATCHED', 'DELIVERED', 'DELIVERY_FAILED'] },
     };
     if (slot) query.deliverySlot = slot;
 
-    const orders = await OrderModel.find(query).sort({ placedAt: 1 });
-    return orders.map((o) => ({
-      _id: o._id,
-      orderNumber: o.orderNumber,
-      status: o.status,
-      deliverySlot: o.deliverySlot || 'MORNING',
-      recipientName: o.shippingAddressSnapshot.name || 'Shopper',
-      phone: o.shippingAddressSnapshot.phone || '+91 98765 43210',
-      address: `${o.shippingAddressSnapshot.street}, ${o.shippingAddressSnapshot.city}, ${o.shippingAddressSnapshot.state} - ${o.shippingAddressSnapshot.postalCode}`,
-      deliveryNote: o.deliveryNote,
-      paymentStatus: o.walletAmountPaidPaise && o.walletAmountPaidPaise > 0 ? 'PAID_WALLET' : 'PAID_ONLINE',
-      collectCashPaise: 0,
-      totalPaise: o.pricingSnapshot.totalPaise,
-      dispatchedAt: o.dispatchedAt,
-      deliveredAt: o.deliveredAt,
-    }));
+    const orders = await OrderModel.find(query).sort({ placedAt: 1 }).lean();
+    const userIds = Array.from(new Set(orders.map((o) => o.userId?.toString()).filter(Boolean)));
+    const orderIds = orders.map((o) => o._id);
+    const [users, payments] = await Promise.all([
+      userIds.length
+        ? UserModel.find({ _id: { $in: userIds } }).select('name phone').lean()
+        : Promise.resolve([]),
+      orderIds.length
+        ? PaymentModel.find({ orderId: { $in: orderIds } }).lean()
+        : Promise.resolve([]),
+    ]);
+    const userMap = new Map(users.map((u: any) => [u._id.toString(), u]));
+    const payMap = new Map(payments.map((p: any) => [p.orderId.toString(), p]));
+
+    return orders.map((o: any) => {
+      const u = userMap.get(o.userId?.toString());
+      const pay = payMap.get(o._id.toString());
+      const rawPhone = o.shippingAddressSnapshot?.phone || u?.phone || '';
+      const cleanNote =
+        o.deliveryNote && !/^Paid via /i.test(o.deliveryNote.trim()) ? o.deliveryNote : undefined;
+      const method = o.paymentMethod || pay?.method || (o.walletAmountPaidPaise > 0 ? 'WALLET' : 'RAZORPAY');
+      const isCod = method === 'COD';
+      const payStatus =
+        isCod && o.status !== 'DELIVERED'
+          ? 'CASH_ON_DELIVERY'
+          : o.status === 'PENDING_PAYMENT'
+            ? 'PENDING'
+            : o.walletAmountPaidPaise > 0
+              ? 'PAID_WALLET'
+              : 'PAID_ONLINE';
+
+      return {
+        _id: o._id,
+        tokenNumber: o.tokenNumber,
+        orderNumber: o.orderNumber,
+        status: o.status,
+        storeId: o.storeId,
+        deliverySlot: o.deliverySlot || 'MORNING',
+        recipientName:
+          o.shippingAddressSnapshot?.name || u?.name || `Customer #${o._id.toString().slice(-4)}`,
+        phone: maskPhoneNumber(rawPhone),
+        rawPhone,
+        address: `${o.shippingAddressSnapshot?.street || ''}, ${o.shippingAddressSnapshot?.city || ''}, ${o.shippingAddressSnapshot?.state || ''} - ${o.shippingAddressSnapshot?.postalCode || ''}`,
+        deliveryNote: cleanNote,
+        paymentMethod: method,
+        paymentStatus: payStatus,
+        collectCashPaise: isCod && o.status !== 'DELIVERED' ? o.pricingSnapshot?.totalPaise || 0 : 0,
+        totalPaise: o.pricingSnapshot?.totalPaise || 0,
+        riderName: o.riderName,
+        riderPhone: o.riderPhone,
+        dispatchedAt: o.dispatchedAt,
+        deliveredAt: o.deliveredAt,
+      };
+    });
   }
 
   /**
-   * Advances order through Dark Store fulfillment stages.
+   * Advances order through Dark Store fulfillment stages with strict state & OTP checks.
    */
   public static async advanceFulfilmentStage(
     orderId: string,
     targetStage: 'PROCURED' | 'PACKED' | 'OUT_FOR_DELIVERY' | 'DELIVERED',
     actorId: string,
-    actorRole: string
+    actorRole: string,
+    extra?: { handoverOtp?: string; codCollectedPaise?: number; riderName?: string; riderPhone?: string }
   ): Promise<IOrder> {
     const order = await OrderModel.findById(new mongoose.Types.ObjectId(orderId));
     if (!order) {
@@ -1327,23 +1579,69 @@ export class OrderService {
     }
 
     if (targetStage === 'PROCURED') {
+      if (!['PAID', 'CONFIRMED', 'ACCEPTED', 'PREPARING', 'PACKING'].includes(order.status)) {
+        throw new BadRequestError(`Cannot start picking from status "${order.status}"`);
+      }
       order.items.forEach((item) => {
         item.itemStatus = 'PROCURED';
       });
       order.status = 'PACKING';
       order.fulfilmentStatus = 'PROCURED';
     } else if (targetStage === 'PACKED') {
+      if (!['ACCEPTED', 'PREPARING', 'PACKING'].includes(order.status)) {
+        throw new AppError(
+          'ILLEGAL_STATE_TRANSITION',
+          `Order in "${order.status}" must be ACCEPTED and picked before marking PACKED.`,
+          400
+        );
+      }
+      const unpicked = order.items.some(
+        (it) => !it.isPicked && it.itemStatus !== 'PACKED' && it.itemStatus !== 'SHORTAGE'
+      );
+      if (unpicked) {
+        throw new AppError(
+          'PICKING_INCOMPLETE',
+          'Every item in this bin must be verified & checked before marking PACKED.',
+          400
+        );
+      }
       order.items.forEach((item) => {
         item.itemStatus = 'PACKED';
       });
       order.status = 'PACKED';
       order.fulfilmentStatus = 'PACKED';
-      order.packedAt = new Date();
+      order.packedAt = order.packedAt || new Date();
+      if (!order.handoverOtp) {
+        this.assignHandoverOtp(order);
+      }
     } else if (targetStage === 'OUT_FOR_DELIVERY') {
+      if (!['PACKED', 'READY_FOR_HANDOVER', 'DELIVERY_FAILED'].includes(order.status)) {
+        throw new AppError(
+          'ILLEGAL_STATE_TRANSITION',
+          `Order in "${order.status}" must be PACKED before rider dispatch.`,
+          400
+        );
+      }
+      if (extra?.riderName) order.riderName = extra.riderName.trim();
+      if (extra?.riderPhone) order.riderPhone = extra.riderPhone.trim();
+      if (!order.riderName || !order.riderPhone) {
+        throw new BadRequestError('Rider name and phone are required before dispatching');
+      }
       order.status = 'OUT_FOR_DELIVERY';
       order.fulfilmentStatus = 'OUT_FOR_DELIVERY';
-      order.dispatchedAt = new Date();
+      order.dispatchedAt = order.dispatchedAt || new Date();
     } else if (targetStage === 'DELIVERED') {
+      if (!['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(order.status)) {
+        throw new AppError(
+          'ILLEGAL_STATE_TRANSITION',
+          `Order must be OUT_FOR_DELIVERY before delivery confirmation.`,
+          400
+        );
+      }
+      await this.verifyHandoverOtpStrict(order._id.toString(), extra?.handoverOtp);
+      if (extra?.codCollectedPaise !== undefined) {
+        order.codCollectedPaise = extra.codCollectedPaise;
+      }
       order.status = 'DELIVERED';
       order.fulfilmentStatus = 'DELIVERED';
       order.deliveredAt = new Date();

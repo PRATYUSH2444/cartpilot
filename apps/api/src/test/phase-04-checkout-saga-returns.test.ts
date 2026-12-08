@@ -192,10 +192,18 @@ describe('Phase 04 — Checkout Saga, Store Config Pricing, Pre-Dispatch Cancel 
           razorpaySignature: 'simulated_test_signature',
         });
 
-      await request(app)
-        .patch(`/api/v1/orders/${ord._id}/status`)
-        .set('Authorization', `Bearer ${adminToken}`)
-        .send({ status: 'DELIVERED' });
+      await request(app).post(`/api/v1/oms/orders/${ord._id}/transition`).set('Authorization', `Bearer ${adminToken}`).send({ targetStatus: 'ACCEPTED', expectedVersion: 1 });
+      await request(app).post(`/api/v1/oms/orders/${ord._id}/transition`).set('Authorization', `Bearer ${adminToken}`).send({ targetStatus: 'PACKING', expectedVersion: 2 });
+      await request(app).post(`/api/v1/oms/orders/${ord._id}/pick-items`).set('Authorization', `Bearer ${adminToken}`).send({ items: [{ productId: testProductId, isPicked: true }] });
+      await request(app).post(`/api/v1/oms/orders/${ord._id}/transition`).set('Authorization', `Bearer ${adminToken}`).send({ targetStatus: 'PACKED', expectedVersion: 4 });
+      await request(app).post(`/api/v1/oms/orders/${ord._id}/transition`).set('Authorization', `Bearer ${adminToken}`).send({ targetStatus: 'OUT_FOR_DELIVERY', expectedVersion: 5, riderName: 'Raju', riderPhone: '+919911223344' });
+      const custOrd = await request(app).get(`/api/v1/orders/${ord._id}`).set('Authorization', `Bearer ${customerToken}`);
+      await request(app).post(`/api/v1/oms/orders/${ord._id}/transition`).set('Authorization', `Bearer ${adminToken}`).send({
+        targetStatus: 'DELIVERED',
+        expectedVersion: 6,
+        handoverOtp: custOrd.body.data.handoverOtp,
+        codCollectedPaise: custOrd.body.data.pricingSnapshot.totalPaise,
+      });
       return ord._id as string;
     };
 

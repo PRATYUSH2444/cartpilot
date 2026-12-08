@@ -78,9 +78,9 @@ function buildFallbackInvoice(order: OrderData, viewerRole: 'CUSTOMER' | 'MERCHA
     seller: {
       storeName: 'CartPilot Dark Store Hub',
       legalName: 'CartPilot Hyperlocal Retail Pvt. Ltd.',
-      gstin: '10AAECP4921Q1Z8',
-      fssaiNumber: '10020011000432',
-      address: 'CartPilot Central Dark Store Facility',
+      gstin: undefined as string | undefined,
+      fssaiNumber: undefined as string | undefined,
+      address: 'CartPilot Dark Store Facility',
     },
     customer: {
       name: isMerchant ? 'CartPilot Hub Customer' : addr.name || 'Valued Customer',
@@ -401,11 +401,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       <p className="text-[11px] text-stone-500 font-medium">
                         {inv.seller.address}
                       </p>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-stone-600 font-mono pt-0.5">
-                        <span>GSTIN: <strong>{inv.seller.gstin}</strong></span>
-                        <span>•</span>
-                        <span>FSSAI Lic: <strong>{inv.seller.fssaiNumber}</strong></span>
-                      </div>
+                      {(inv.seller.gstin || inv.seller.fssaiNumber) && (
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-stone-600 font-mono pt-0.5">
+                          {inv.seller.gstin && <span>GSTIN: <strong>{inv.seller.gstin}</strong></span>}
+                          {inv.seller.gstin && inv.seller.fssaiNumber && <span>•</span>}
+                          {inv.seller.fssaiNumber && <span>FSSAI Lic: <strong>{inv.seller.fssaiNumber}</strong></span>}
+                        </div>
+                      )}
                     </div>
 
                     {/* Tax Invoice Badge & Veg Stamp */}

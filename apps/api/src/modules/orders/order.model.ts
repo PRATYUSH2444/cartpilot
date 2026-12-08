@@ -12,6 +12,9 @@ export type OrderStatus =
   | 'OUT_FOR_DELIVERY'
   | 'DISPATCHED'
   | 'DELIVERED'
+  | 'ON_HOLD'
+  | 'DELIVERY_FAILED'
+  | 'RETURNED'
   | 'CANCELLED'
   | 'REJECTED'
   | 'FAILED'
@@ -30,6 +33,14 @@ export interface IOrderItemSnapshot {
   packageUnit: string;
   commissionPaise?: number;
   itemStatus?: 'PENDING_PROCUREMENT' | 'PROCURED' | 'PACKED' | 'SHORTAGE' | 'SUBSTITUTED';
+  isPicked?: boolean;
+  pickedQuantity?: number;
+  pickedBy?: string;
+  pickedAt?: Date;
+  shortageReason?: string;
+  batchNumber?: string;
+  binLocation?: string;
+  imageUrl?: string;
   lotId?: mongoose.Types.ObjectId;
 }
 
@@ -97,7 +108,18 @@ export interface IOrder extends Document {
   riderId?: string;
   riderName?: string;
   riderPhone?: string;
+  bagCount?: number;
+  codCollectedPaise?: number;
   handoverOtp?: string;
+  handoverOtpHash?: string;
+  handoverOtpExpiresAt?: Date;
+  handoverOtpAttempts?: number;
+  handoverOtpLastSentAt?: Date;
+  deliveryFailedReason?: string;
+  deliveryFailedAt?: Date;
+  onHoldReason?: string;
+  modifiedByName?: string;
+  idempotencyKeys?: string[];
   returnInspectionStatus?: 'NONE' | 'PENDING' | 'RESTOCKED' | 'DAMAGED';
   returnInspectedAt?: Date;
   returnInspectionNotes?: string;
@@ -179,6 +201,38 @@ const OrderItemSnapshotSchema = new Schema<IOrderItemSnapshot>(
       type: String,
       enum: ['PENDING_PROCUREMENT', 'PROCURED', 'PACKED', 'SHORTAGE', 'SUBSTITUTED'],
       default: 'PENDING_PROCUREMENT',
+    },
+    isPicked: {
+      type: Boolean,
+      default: false,
+    },
+    pickedQuantity: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    pickedBy: {
+      type: String,
+      trim: true,
+    },
+    pickedAt: {
+      type: Date,
+    },
+    shortageReason: {
+      type: String,
+      trim: true,
+    },
+    batchNumber: {
+      type: String,
+      trim: true,
+    },
+    binLocation: {
+      type: String,
+      trim: true,
+    },
+    imageUrl: {
+      type: String,
+      trim: true,
     },
     lotId: {
       type: Schema.Types.ObjectId,
@@ -303,6 +357,9 @@ const OrderSchema = new Schema<IOrder>(
         'DISPATCHED',
         'OUT_FOR_DELIVERY',
         'DELIVERED',
+        'ON_HOLD',
+        'DELIVERY_FAILED',
+        'RETURNED',
         'CANCELLED',
         'REJECTED',
         'FAILED',
@@ -427,7 +484,18 @@ const OrderSchema = new Schema<IOrder>(
     riderId: { type: String, trim: true },
     riderName: { type: String, trim: true },
     riderPhone: { type: String, trim: true },
+    bagCount: { type: Number, min: 1 },
+    codCollectedPaise: { type: Number, min: 0 },
     handoverOtp: { type: String, trim: true },
+    handoverOtpHash: { type: String, trim: true, select: false },
+    handoverOtpExpiresAt: { type: Date },
+    handoverOtpAttempts: { type: Number, default: 0, min: 0 },
+    handoverOtpLastSentAt: { type: Date },
+    deliveryFailedReason: { type: String, trim: true, maxlength: 500 },
+    deliveryFailedAt: { type: Date },
+    onHoldReason: { type: String, trim: true, maxlength: 500 },
+    modifiedByName: { type: String, trim: true },
+    idempotencyKeys: { type: [String], default: [] },
     returnInspectionStatus: {
       type: String,
       enum: ['NONE', 'PENDING', 'RESTOCKED', 'DAMAGED'],
@@ -469,6 +537,9 @@ OrderSchema.index({ status: 1, createdAt: -1 });
 OrderSchema.index({ 'items.merchantId': 1, createdAt: -1 });
 OrderSchema.index({ targetDeliveryDate: 1, deliverySlot: 1 });
 OrderSchema.index({ storeId: 1, status: 1, createdAt: -1 });
+OrderSchema.index({ storeId: 1, deliveredAt: -1 });
+OrderSchema.index({ 'shippingAddressSnapshot.postalCode': 1 });
+OrderSchema.index({ placedAt: -1 });
 
 export const OrderModel: Model<IOrder> =
   mongoose.models.Order || mongoose.model<IOrder>('Order', OrderSchema);

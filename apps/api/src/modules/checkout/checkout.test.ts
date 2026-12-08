@@ -194,11 +194,36 @@ describe('Phase 03 — Checkout & Order Orchestration Integration Tests', () => 
     expect(res.status).toBe(200);
     expect(res.body.data.status).toBe('PREPARING');
 
-    // Step 3: DISPATCHED -> DELIVERED
-    await OrderModel.findByIdAndUpdate(createdOrderId, { status: 'DISPATCHED' });
+    // Step 3: PREPARING -> PACKED (assigns hashed OTP) -> DISPATCHED -> DELIVERED with OTP
     res = await request(app)
       .post(`/api/v1/orders/${createdOrderId}/simulate-step`)
       .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data.status).toBe('PACKED');
+    expect(res.body.data.handoverOtp).toBeUndefined();
+
+    res = await request(app)
+      .post(`/api/v1/orders/${createdOrderId}/simulate-step`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data.status).toBe('DISPATCHED');
+
+    const custOrderRes = await request(app)
+      .get(`/api/v1/orders/${createdOrderId}`)
+      .set('Authorization', `Bearer ${customerToken}`);
+    const handoverOtp = custOrderRes.body.data.handoverOtp;
+    expect(handoverOtp).toMatch(/^\d{4}$/);
+
+    // Missing OTP must be rejected
+    const blockedRes = await request(app)
+      .post(`/api/v1/orders/${createdOrderId}/simulate-step`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(blockedRes.status).toBe(400);
+
+    res = await request(app)
+      .post(`/api/v1/orders/${createdOrderId}/simulate-step`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ handoverOtp });
 
     expect(res.status).toBe(200);
     expect(res.body.data.status).toBe('DELIVERED');
@@ -241,8 +266,9 @@ describe('Phase 03 — Checkout & Order Orchestration Integration Tests', () => 
     expect(invRes.body.success).toBe(true);
     expect(invRes.body.data.documentType).toBe('TAX_INVOICE');
     expect(invRes.body.data.invoiceNumber).toMatch(/^INV-/);
-    expect(invRes.body.data.seller.gstin).toBeDefined();
-    expect(invRes.body.data.seller.fssaiNumber).toBeDefined();
+    expect(invRes.body.data.seller.storeName).toBeDefined();
+    expect(invRes.body.data.seller.legalName).toBeDefined();
+    expect(invRes.body.data.seller.gstin).not.toBe('10AAECP4921Q1Z8');
     expect(invRes.body.data.items.length).toBeGreaterThan(0);
     expect(invRes.body.data.pricing.total).toBeGreaterThan(0);
     expect(invRes.body.data.pricing.totalInWords).toContain('Only');

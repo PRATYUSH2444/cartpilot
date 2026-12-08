@@ -4,15 +4,12 @@ import {
   Truck,
   Package,
   CheckCircle2,
-  Copy,
-  Check,
   Search,
   RefreshCw,
   Store,
   ShoppingBag,
   MapPin,
   DollarSign,
-  Layers,
   ArrowRight,
   ShieldCheck,
   X,
@@ -48,10 +45,9 @@ export const AdminTodayBoardView: React.FC<AdminFulfilmentViewsProps & { onNavig
     outForDelivery: number;
     delivered: number;
     revenuePaise: number;
-    activeLots: number;
+    inboundShipments?: number;
   } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [isGeneratingLots, setIsGeneratingLots] = useState(false);
 
   const fetchBoard = useCallback(async () => {
     if (!token) return;
@@ -72,28 +68,6 @@ export const AdminTodayBoardView: React.FC<AdminFulfilmentViewsProps & { onNavig
   useEffect(() => {
     fetchBoard();
   }, [fetchBoard]);
-
-  const handleGenerateLots = async () => {
-    setIsGeneratingLots(true);
-    try {
-      const res = await authFetch(`${API_BASE}/orders/admin/generate-lots`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ slot: 'MORNING' }),
-      });
-      if (res.ok) {
-        const d = await res.json();
-        showBanner('success', d.message || 'Merchant pickup lots generated successfully');
-        fetchBoard();
-      } else {
-        showBanner('error', 'Failed to generate merchant lots');
-      }
-    } catch {
-      showBanner('error', 'Network error generating merchant lots');
-    } finally {
-      setIsGeneratingLots(false);
-    }
-  };
 
   return (
     <div className="space-y-6">
@@ -116,14 +90,15 @@ export const AdminTodayBoardView: React.FC<AdminFulfilmentViewsProps & { onNavig
 
         <div className="flex items-center gap-2.5">
           <button
-            onClick={handleGenerateLots}
-            disabled={isGeneratingLots}
-            className="px-4 py-2 rounded-2xl bg-zinc-950 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-100 text-white dark:text-zinc-950 font-heading font-bold text-xs flex items-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-50"
+            type="button"
+            onClick={() => window.open('/oms/today', '_blank', 'noopener,noreferrer')}
+            className="px-4 py-2 rounded-2xl bg-zinc-950 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-100 text-white dark:text-zinc-950 font-heading font-bold text-xs flex items-center gap-2 shadow-sm transition-all cursor-pointer"
           >
-            <Layers className="w-4 h-4 text-emerald-400 dark:text-emerald-600" />
-            <span>{isGeneratingLots ? 'Aggregating Lots...' : 'Generate Merchant Lots'}</span>
+            <ExternalLink className="w-4 h-4 text-emerald-400 dark:text-emerald-600" />
+            <span>Open Order Hub (/oms)</span>
           </button>
           <button
+            type="button"
             onClick={fetchBoard}
             disabled={isLoading}
             className="p-2 rounded-2xl border border-brd bg-paper hover:bg-card text-ink transition-colors cursor-pointer"
@@ -192,14 +167,14 @@ export const AdminTodayBoardView: React.FC<AdminFulfilmentViewsProps & { onNavig
           >
             <div>
               <div className="flex items-center justify-between text-xs font-bold text-ink">
-                <span>1. Procurement</span>
+                <span>1. Confirmed Queue</span>
                 <Store className="w-4 h-4 text-emerald-500" />
               </div>
-              <div className="text-2xl font-heading font-black text-ink mt-2 mb-1">{board?.activeLots ?? 0} Lots</div>
-              <p className="text-[11px] text-mut">Wholesale merchant pickup crates</p>
+              <div className="text-2xl font-heading font-black text-ink mt-2 mb-1">{board?.confirmed ?? 0} Orders</div>
+              <p className="text-[11px] text-mut">Awaiting shelf picking &amp; staging</p>
             </div>
             <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 pt-2">
-              Open Crates <ArrowRight className="w-3 h-3" />
+              Open Fulfilment <ArrowRight className="w-3 h-3" />
             </span>
           </div>
 
@@ -496,14 +471,16 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
                       </div>
                     </td>
                     <td className="py-3.5 px-4 font-medium">
-                      <div>{o.shippingAddressSnapshot?.name || 'Shopper'}</div>
-                      <div className="text-[11px] text-mut">{o.shippingAddressSnapshot?.phone || '+91 ••••••••••'}</div>
+                      <div>{o.customerName || o.shippingAddressSnapshot?.name || 'Customer'}</div>
+                      <div className="text-[11px] text-mut">{o.customerPhone || o.shippingAddressSnapshot?.phone || 'Phone unavailable'}</div>
                     </td>
                     <td className="py-3.5 px-4 text-mut">
                       {o.shippingAddressSnapshot?.street}, {o.shippingAddressSnapshot?.city}
                     </td>
                     <td className="py-3.5 px-4">
-                      <span className="font-bold">{o.items?.length || 0} items</span>
+                      <span className="font-bold">
+                        {(o.items?.length || 0) === 1 ? '1 item' : `${o.items?.length || 0} items`}
+                      </span>
                       <div className="text-[10px] text-mut truncate max-w-[150px]">
                         {o.items?.map((i: any) => i.name).join(', ')}
                       </div>
@@ -686,29 +663,29 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 3. FULFILMENT HUB VIEW (PROCUREMENT / PACKING / DELIVERY)
+// 3. FULFILMENT HUB VIEW (INBOUND GRN / PACKING / DELIVERY)
 // ─────────────────────────────────────────────────────────────────────────────
 export const AdminFulfilmentHubView: React.FC<AdminFulfilmentViewsProps> = ({
   token,
   authFetch,
   showBanner,
 }) => {
-  const [subTab, setSubTab] = useState<'procurement' | 'packing' | 'delivery'>('procurement');
-  const [procurementList, setProcurementList] = useState<any[]>([]);
+  const [subTab, setSubTab] = useState<'inbound' | 'packing' | 'delivery'>('packing');
+  const [inboundShipments, setInboundShipments] = useState<any[]>([]);
   const [packingList, setPackingList] = useState<any[]>([]);
   const [deliveryList, setDeliveryList] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [copiedToken, setCopiedToken] = useState<string | null>(null);
+  const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
 
   const fetchFulfilmentData = useCallback(async () => {
     if (!token) return;
     setIsLoading(true);
     try {
-      if (subTab === 'procurement') {
-        const res = await authFetch(`${API_BASE}/orders/admin/procurement`);
+      if (subTab === 'inbound') {
+        const res = await authFetch(`${API_BASE}/supply/admin/shipments`);
         if (res.ok) {
           const d = await res.json();
-          setProcurementList(d.data || []);
+          setInboundShipments(d.data || []);
         }
       } else if (subTab === 'packing') {
         const res = await authFetch(`${API_BASE}/orders/admin/packing`);
@@ -734,30 +711,6 @@ export const AdminFulfilmentHubView: React.FC<AdminFulfilmentViewsProps> = ({
     fetchFulfilmentData();
   }, [fetchFulfilmentData]);
 
-  const copyFieldLink = (lotToken: string) => {
-    const url = `${window.location.origin}/field/run/${lotToken}`;
-    navigator.clipboard.writeText(url);
-    setCopiedToken(lotToken);
-    showBanner('success', 'Field runner link copied to clipboard');
-    setTimeout(() => setCopiedToken(null), 2500);
-  };
-
-  const handleMarkCollected = async (lotToken: string) => {
-    try {
-      const res = await authFetch(`${API_BASE}/orders/public/field-run/${lotToken}/collect`, {
-        method: 'POST',
-      });
-      if (res.ok) {
-        showBanner('success', 'Merchant lot marked collected by runner');
-        fetchFulfilmentData();
-      } else {
-        showBanner('error', 'Failed to mark lot collected');
-      }
-    } catch {
-      showBanner('error', 'Network error marking lot collected');
-    }
-  };
-
   const handleAdvancePacking = async (orderId: string) => {
     try {
       const res = await authFetch(`${API_BASE}/orders/${orderId}/fulfilment-stage`, {
@@ -765,9 +718,12 @@ export const AdminFulfilmentHubView: React.FC<AdminFulfilmentViewsProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ stage: 'PACKED' }),
       });
+      const d = await res.json().catch(() => null);
       if (res.ok) {
         showBanner('success', 'Order bin packed successfully');
         fetchFulfilmentData();
+      } else {
+        showBanner('error', d?.error?.message || 'Complete item picking in /oms first');
       }
     } catch {
       showBanner('error', 'Failed to advance packing status');
@@ -776,14 +732,22 @@ export const AdminFulfilmentHubView: React.FC<AdminFulfilmentViewsProps> = ({
 
   const handleAdvanceDelivery = async (orderId: string, stage: string) => {
     try {
+      const handoverOtp = stage === 'DELIVERED' ? (otpInputs[orderId] || '').trim() : undefined;
+      if (stage === 'DELIVERED' && (!handoverOtp || handoverOtp.length !== 4)) {
+        showBanner('error', 'Enter the 4-digit customer handover OTP first');
+        return;
+      }
       const res = await authFetch(`${API_BASE}/orders/${orderId}/fulfilment-stage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ stage }),
+        body: JSON.stringify({ stage, handoverOtp }),
       });
+      const d = await res.json().catch(() => null);
       if (res.ok) {
         showBanner('success', `Order moved to ${stage}`);
         fetchFulfilmentData();
+      } else {
+        showBanner('error', d?.error?.message || `Failed to update delivery to ${stage}`);
       }
     } catch {
       showBanner('error', `Failed to update delivery to ${stage}`);
@@ -796,18 +760,20 @@ export const AdminFulfilmentHubView: React.FC<AdminFulfilmentViewsProps> = ({
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         <div className="p-1.5 rounded-2xl bg-surface-2 border border-brd flex items-center gap-1.5 overflow-x-auto shadow-2xs">
           <button
-            onClick={() => setSubTab('procurement')}
+            type="button"
+            onClick={() => setSubTab('inbound')}
             className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-              subTab === 'procurement'
+              subTab === 'inbound'
                 ? 'bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 shadow-sm'
                 : 'text-mut hover:text-ink hover:bg-card/60'
             }`}
           >
             <Store className="w-4 h-4 text-emerald-400 dark:text-emerald-600" />
-            <span>Procurement (Merchant Crates)</span>
+            <span>Inbound Supply (GRN)</span>
           </button>
 
           <button
+            type="button"
             onClick={() => setSubTab('packing')}
             className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
               subTab === 'packing'
@@ -816,10 +782,11 @@ export const AdminFulfilmentHubView: React.FC<AdminFulfilmentViewsProps> = ({
             }`}
           >
             <Package className="w-4 h-4 text-amber-500" />
-            <span>Hub Packing Bins ({packingList.length})</span>
+            <span>Dark Store Packing ({packingList.length})</span>
           </button>
 
           <button
+            type="button"
             onClick={() => setSubTab('delivery')}
             className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
               subTab === 'delivery'
@@ -833,6 +800,7 @@ export const AdminFulfilmentHubView: React.FC<AdminFulfilmentViewsProps> = ({
         </div>
 
         <button
+          type="button"
           onClick={fetchFulfilmentData}
           className="p-2.5 rounded-2xl border border-brd bg-card hover:bg-paper text-ink transition-colors cursor-pointer self-end sm:self-auto shadow-2xs"
           title="Refresh"
@@ -841,95 +809,44 @@ export const AdminFulfilmentHubView: React.FC<AdminFulfilmentViewsProps> = ({
         </button>
       </div>
 
-      {/* ── SubTab 1: Procurement ── */}
-      {subTab === 'procurement' && (
+      {/* ── SubTab 1: Inbound Supply GRN ── */}
+      {subTab === 'inbound' && (
         <div className="space-y-4">
-          <div className="text-xs text-mut flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-emerald-500" />
-            <span>
-              Items aggregated by merchant store for morning harvest runner pickup. Customer PII is completely shielded.
+          <div className="text-xs text-mut flex items-center justify-between gap-2 flex-wrap">
+            <span className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-emerald-500" />
+              Supplier consignment replenishments into Dark Store shelf inventory (zero customer PII exposed to suppliers).
             </span>
+            <button
+              type="button"
+              onClick={() => window.open('/oms/inventory', '_blank', 'noopener,noreferrer')}
+              className="px-3 py-1.5 rounded-lg border border-brd bg-card hover:bg-paper text-xs font-bold text-ink inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>Manage GRN in Order Hub</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </button>
           </div>
 
-          {procurementList.length === 0 ? (
+          {inboundShipments.length === 0 ? (
             <div className="p-8 rounded-xl border border-brd bg-card text-center text-mut text-xs">
-              No active procurement lots pending collection. Generate lots from the Today Board.
+              No inbound supplier consignments currently scheduled.
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {procurementList.map((group) => (
-                <div
-                  key={group.merchantId}
-                  className="p-5 rounded-2xl bg-card border border-brd shadow-2xs space-y-4"
-                >
-                  <div className="flex items-center justify-between border-b border-brd pb-3">
+              {inboundShipments.map((s) => (
+                <div key={s._id} className="p-4 rounded-2xl bg-card border border-brd shadow-2xs space-y-2.5">
+                  <div className="flex items-center justify-between border-b border-brd pb-2">
                     <div>
-                      <h4 className="font-heading font-black text-sm text-ink">{group.merchantName}</h4>
-                      <span className="text-[11px] text-mut">
-                        {group.totalUnits} units across {group.distinctProducts} items
-                      </span>
+                      <span className="font-mono font-bold text-xs text-ink">{s.shipmentNumber || s._id?.slice(-8)}</span>
+                      <span className="text-[11px] text-mut ml-2">{s.storeId || 'Dark Store'}</span>
                     </div>
-
-                    {group.lot ? (
-                      <span
-                        className={`text-[10px] font-bold px-2.5 py-1 rounded-full uppercase ${
-                          group.lot.status === 'COLLECTED'
-                            ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
-                            : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30'
-                        }`}
-                      >
-                        {group.lot.status}
-                      </span>
-                    ) : (
-                      <span className="text-[10px] text-mut">Lot Pending Generation</span>
-                    )}
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 uppercase">
+                      {s.status}
+                    </span>
                   </div>
-
-                  {/* Items List */}
-                  <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                    {group.items?.map((item: any, idx: number) => (
-                      <div
-                        key={idx}
-                        className="p-2 rounded-lg bg-paper border border-brd flex items-center justify-between text-xs"
-                      >
-                        <div>
-                          <span className="font-bold text-ink">{item.name}</span>
-                          <span className="text-mut text-[11px] ml-1.5">
-                            ({item.packageSize} {item.packageUnit})
-                          </span>
-                        </div>
-                        <div className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                          Qty: {item.totalQuantity}
-                        </div>
-                      </div>
-                    ))}
+                  <div className="text-xs text-mut">
+                    {(s.items?.length || 0) === 1 ? '1 line item' : `${s.items?.length || 0} line items`}
                   </div>
-
-                  {/* Lot Actions */}
-                  {group.lot && (
-                    <div className="pt-2 border-t border-brd flex items-center justify-between gap-2">
-                      <button
-                        onClick={() => copyFieldLink(group.lot.token)}
-                        className="px-2.5 py-1.5 rounded-lg bg-paper hover:bg-card border border-brd text-xs font-bold text-ink flex items-center gap-1.5 transition-colors cursor-pointer"
-                      >
-                        {copiedToken === group.lot.token ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-500" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                        <span>Runner Link</span>
-                      </button>
-
-                      {group.lot.status !== 'COLLECTED' && (
-                        <button
-                          onClick={() => handleMarkCollected(group.lot.token)}
-                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
-                        >
-                          Mark Collected
-                        </button>
-                      )}
-                    </div>
-                  )}
                 </div>
               ))}
             </div>
@@ -1041,6 +958,7 @@ export const AdminFulfilmentHubView: React.FC<AdminFulfilmentViewsProps> = ({
 
                     {d.status === 'PACKED' && (
                       <button
+                        type="button"
                         onClick={() => handleAdvanceDelivery(d._id, 'OUT_FOR_DELIVERY')}
                         className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer"
                       >
@@ -1048,12 +966,30 @@ export const AdminFulfilmentHubView: React.FC<AdminFulfilmentViewsProps> = ({
                       </button>
                     )}
                     {d.status === 'OUT_FOR_DELIVERY' && (
-                      <button
-                        onClick={() => handleAdvanceDelivery(d._id, 'DELIVERED')}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
-                      >
-                        Mark Delivered
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={4}
+                          placeholder="OTP"
+                          value={otpInputs[d._id] || ''}
+                          onChange={(e) =>
+                            setOtpInputs((prev) => ({
+                              ...prev,
+                              [d._id]: e.target.value.replace(/\D/g, '').slice(0, 4),
+                            }))
+                          }
+                          className="w-16 px-2 py-1.5 rounded-lg border border-brd bg-paper text-center font-mono text-xs font-bold text-ink"
+                          aria-label="Customer handover OTP"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleAdvanceDelivery(d._id, 'DELIVERED')}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                        >
+                          Verify OTP &amp; Deliver
+                        </button>
+                      </div>
                     )}
                   </div>
                 </div>

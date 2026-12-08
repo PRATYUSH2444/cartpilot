@@ -422,6 +422,7 @@ export class InventoryService {
     quantityDelta: number;
     reason: string;
     actorId: string;
+    actorRole?: 'ADMIN' | 'OMS_OPERATOR' | 'SYSTEM';
     batchId?: string;
     binLocation?: string;
   }) {
@@ -507,7 +508,7 @@ export class InventoryService {
       reservedAfter: updatedItem.reserved,
       unitSupplyPricePaise: resolvedSupplyPrice,
       actorId: params.actorId,
-      actorRole: 'ADMIN',
+      actorRole: params.actorRole || 'ADMIN',
       reason: params.reason.trim(),
       referenceType: 'MANUAL_ADJUSTMENT',
       referenceId: updatedItem._id.toString(),
@@ -526,7 +527,7 @@ export class InventoryService {
     await auditService.recordEvent({
       eventType: `INVENTORY_${params.type}`,
       actorId: params.actorId,
-      actorRole: 'ADMIN',
+      actorRole: params.actorRole || 'ADMIN',
       resourceId: pId.toString(),
       resourceType: 'INVENTORY',
       payload: {
