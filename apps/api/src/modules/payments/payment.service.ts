@@ -5,6 +5,7 @@ import { ProcessedWebhookEventModel } from './webhook-event.model.js';
 import { OrderModel, IOrder } from '../orders/order.model.js';
 import { UserModel } from '../users/user.model.js';
 import { InventoryService } from '../inventory/inventory.service.js';
+import { StockReservationModel } from '../inventory/stock-reservation.model.js';
 import { CartModel } from '../cart/cart.model.js';
 import { emailAdapter } from '../../integrations/email/email-adapter.js';
 import { notificationService } from '../notifications/notification.service.js';
@@ -218,6 +219,18 @@ export class PaymentService {
       );
     }
 
+    // 1.5 Verify active reservation hasn't expired before charging wallet or confirming
+    if (order.reservationId) {
+      const resDoc = await StockReservationModel.findById(order.reservationId).lean();
+      if (!resDoc || resDoc.status !== 'ACTIVE' || resDoc.expiresAt.getTime() < Date.now()) {
+        throw new AppError(
+          'RESERVATION_EXPIRED',
+          'Checkout reservation expired before payment could be confirmed. Please retry checkout.',
+          409
+        );
+      }
+    }
+
     const resolvedMethod = razorpayPaymentId.startsWith('wallet_')
       ? 'WALLET'
       : razorpayPaymentId.startsWith('cod_')
@@ -412,7 +425,31 @@ export class PaymentService {
       throw err;
     }
 
-    // Process event types (e.g. payment.captured, order.paid)
+    // Process event types (e.g. payment.captured, order.paid, payment.failed)
+    if (eventType === 'payment.failed') {
+      const razorpayOrderId = (payload as any)?.payload?.payment?.entity?.order_id;
+      if (razorpayOrderId) {
+        const payment = await PaymentModel.findOne({ gatewayOrderId: razorpayOrderId });
+        if (payment && payment.status !== 'PAID' && payment.status !== 'FAILED') {
+          payment.status = 'FAILED';
+          payment.failureReason =
+            (payload as any)?.payload?.payment?.entity?.error_description || 'Gateway payment failed';
+          await payment.save();
+
+          const order = await OrderModel.findById(payment.orderId);
+          if (order && order.status === 'PENDING_PAYMENT') {
+            if (order.reservationId) {
+              await InventoryService.releaseReservation(order.reservationId);
+            }
+            order.status = 'FAILED';
+            order.version = (order.version || 1) + 1;
+            await order.save();
+          }
+        }
+      }
+      return { status: 'PROCESSED', event: eventType };
+    }
+
     if (eventType === 'payment.captured' || eventType === 'order.paid') {
       const razorpayOrderId = (payload as any)?.payload?.payment?.entity?.order_id;
       if (razorpayOrderId) {

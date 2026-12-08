@@ -95,3 +95,9 @@ orderRouter.patch(
   requireOrderFulfillmentPermission,
   OrderController.updateStatus
 );
+
+orderRouter.post(
+  '/:id/return-inspect',
+  requireOrderFulfillmentPermission,
+  OrderController.inspectReturn
+);

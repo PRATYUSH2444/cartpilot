@@ -63,6 +63,8 @@ export interface IOrder extends Document {
   invoiceNumber?: string;
   userId: mongoose.Types.ObjectId;
   merchantId: mongoose.Types.ObjectId;
+  storeId?: string;
+  version: number;
   status: OrderStatus;
   items: IOrderItemSnapshot[];
   pricingSnapshot: IPricingSnapshot;
@@ -87,6 +89,17 @@ export interface IOrder extends Document {
   };
   targetDeliveryDate?: Date;
   deliverySlot?: 'MORNING' | 'EVENING';
+  deliverySlotLabel?: string;
+  orderSource?: 'APP' | 'PHONE_MANUAL';
+  pickerId?: string;
+  pickerName?: string;
+  riderId?: string;
+  riderName?: string;
+  riderPhone?: string;
+  handoverOtp?: string;
+  returnInspectionStatus?: 'NONE' | 'PENDING' | 'RESTOCKED' | 'DAMAGED';
+  returnInspectedAt?: Date;
+  returnInspectionNotes?: string;
   fulfilmentStatus?: 'ROUTED' | 'PROCURED' | 'PACKED' | 'OUT_FOR_DELIVERY' | 'DELIVERED';
   packedAt?: Date;
   dispatchedAt?: Date;
@@ -257,6 +270,18 @@ const OrderSchema = new Schema<IOrder>(
       required: true,
       index: true,
     },
+    storeId: {
+      type: String,
+      required: false,
+      trim: true,
+      index: true,
+    },
+    version: {
+      type: Number,
+      required: true,
+      default: 1,
+      min: 1,
+    },
     status: {
       type: String,
       enum: [
@@ -381,6 +406,28 @@ const OrderSchema = new Schema<IOrder>(
       enum: ['MORNING', 'EVENING'],
       default: 'MORNING',
     },
+    deliverySlotLabel: {
+      type: String,
+      trim: true,
+    },
+    orderSource: {
+      type: String,
+      enum: ['APP', 'PHONE_MANUAL'],
+      default: 'APP',
+    },
+    pickerId: { type: String, trim: true },
+    pickerName: { type: String, trim: true },
+    riderId: { type: String, trim: true },
+    riderName: { type: String, trim: true },
+    riderPhone: { type: String, trim: true },
+    handoverOtp: { type: String, trim: true },
+    returnInspectionStatus: {
+      type: String,
+      enum: ['NONE', 'PENDING', 'RESTOCKED', 'DAMAGED'],
+      default: 'NONE',
+    },
+    returnInspectedAt: { type: Date },
+    returnInspectionNotes: { type: String, trim: true, maxlength: 500 },
     fulfilmentStatus: {
       type: String,
       enum: ['ROUTED', 'PROCURED', 'PACKED', 'OUT_FOR_DELIVERY', 'DELIVERED'],
@@ -414,6 +461,7 @@ OrderSchema.index({ merchantId: 1, status: 1 });
 OrderSchema.index({ status: 1, createdAt: -1 });
 OrderSchema.index({ 'items.merchantId': 1, createdAt: -1 });
 OrderSchema.index({ targetDeliveryDate: 1, deliverySlot: 1 });
+OrderSchema.index({ storeId: 1, status: 1, createdAt: -1 });
 
 export const OrderModel: Model<IOrder> =
   mongoose.models.Order || mongoose.model<IOrder>('Order', OrderSchema);

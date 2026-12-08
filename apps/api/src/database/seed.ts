@@ -533,10 +533,11 @@ export async function runSeed(dropExisting = false): Promise<void> {
     );
   }
 
-  const DEFAULT_STORE_SLOTS = [
-    { id: 'morning', label: 'Morning Slot (6:00 AM – 10:00 AM)', cutoffTime: '00:00', startHour: 6, endHour: 10 },
-    { id: 'evening', label: 'Evening Slot (5:00 PM – 9:00 PM)', cutoffTime: '15:00', startHour: 17, endHour: 21 },
-  ];
+  const DEFAULT_STORE_SLOTS = {
+    morningLabel: 'Morning Slot (6:00 AM – 10:00 AM)',
+    eveningLabel: 'Evening Slot (5:00 PM – 9:00 PM)',
+    cutoffHour: 14,
+  };
 
   const SEED_STORES = [
     {
@@ -550,11 +551,11 @@ export async function runSeed(dropExisting = false): Promise<void> {
       lng: 77.504,
       serviceRadiusKm: 25,
       serviceablePincodes: ['201308', '201301', '201305', '201310', '201009'],
-      deliveryFeePaise: 2500,
-      freeDeliveryThresholdPaise: 19900,
-      minOrderPaise: 9900,
+      deliveryFeePaise: 4000,
+      freeDeliveryThresholdPaise: 50000,
+      minOrderPaise: 0,
       maxActiveOrders: 60,
-      operatingHours: '06:00 - 22:00',
+      operatingHours: { openTime: '06:00', closeTime: '22:00' },
       deliverySlots: DEFAULT_STORE_SLOTS,
       isDefault: false,
       status: 'active' as const,
@@ -570,11 +571,11 @@ export async function runSeed(dropExisting = false): Promise<void> {
       lng: 77.6762,
       serviceRadiusKm: 25,
       serviceablePincodes: ['560038', '560103', '560066', '560034'],
-      deliveryFeePaise: 2500,
-      freeDeliveryThresholdPaise: 19900,
-      minOrderPaise: 9900,
+      deliveryFeePaise: 4000,
+      freeDeliveryThresholdPaise: 50000,
+      minOrderPaise: 0,
       maxActiveOrders: 80,
-      operatingHours: '06:00 - 22:00',
+      operatingHours: { openTime: '06:00', closeTime: '22:00' },
       deliverySlots: DEFAULT_STORE_SLOTS,
       isDefault: true,
       status: 'active' as const,
@@ -590,11 +591,11 @@ export async function runSeed(dropExisting = false): Promise<void> {
       lng: 85.1376,
       serviceRadiusKm: 30,
       serviceablePincodes: ['800001', '800020', '801503'],
-      deliveryFeePaise: 2500,
-      freeDeliveryThresholdPaise: 19900,
-      minOrderPaise: 9900,
+      deliveryFeePaise: 4000,
+      freeDeliveryThresholdPaise: 50000,
+      minOrderPaise: 0,
       maxActiveOrders: 50,
-      operatingHours: '06:00 - 21:30',
+      operatingHours: { openTime: '06:00', closeTime: '21:30' },
       deliverySlots: DEFAULT_STORE_SLOTS,
       isDefault: false,
       status: 'active' as const,

@@ -483,4 +483,22 @@ export class OrderController {
       next(err);
     }
   }
+
+  public static async inspectReturn(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const id = req.params.id as string;
+      const order = await OrderService.inspectReturn(id, req.user!.id, req.body);
+      res.status(200).json({
+        success: true,
+        message: `Return inspected (${order.returnInspectionStatus}) for order ${order.orderNumber}`,
+        data: order,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
 }

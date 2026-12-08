@@ -493,12 +493,35 @@ export class OrderService {
   /**
    * Merchant explicitly accepts an order to start fulfillment.
    */
-  private static async handleCancellationEffects(order: IOrder, reason?: string): Promise<void> {
+  private static async handleCancellationEffects(
+    order: IOrder,
+    reason?: string,
+    preCancelStatus?: OrderStatus,
+    actorId?: string
+  ): Promise<void> {
+    let released = null;
     if (order.reservationId) {
       try {
-        await InventoryService.releaseReservation(order.reservationId);
+        released = await InventoryService.releaseReservation(order.reservationId);
       } catch (invErr) {
         logger.warn({ invErr, orderId: order._id }, 'Inventory release skipped or already released');
+      }
+    }
+
+    // If reservation was already CONSUMED (order was paid/confirmed and pre-dispatch), restore stock into Dark Store batches + ledger
+    const confirmedPreDispatch = new Set(['PAID', 'CONFIRMED', 'ACCEPTED', 'PREPARING', 'PACKING', 'PACKED']);
+    if (!released && preCancelStatus && confirmedPreDispatch.has(preCancelStatus) && order.items?.length) {
+      try {
+        await InventoryService.restoreCancelledOrderStock({
+          storeId: order.storeId,
+          orderId: order._id.toString(),
+          orderNumber: order.orderNumber,
+          items: order.items.map((it) => ({ productId: it.productId, quantity: it.quantity })),
+          actorId: actorId || order.userId.toString(),
+          reason: reason || `Pre-dispatch cancellation restock (${order.orderNumber})`,
+        });
+      } catch (restockErr) {
+        logger.error({ restockErr, orderId: order._id }, 'Failed to restore cancelled pre-dispatch stock');
       }
     }
 
@@ -596,15 +619,17 @@ export class OrderService {
       throw new ForbiddenError('You can only cancel your own orders');
     }
 
-    const cancellableStatuses = new Set(['PENDING_PAYMENT', 'PAID', 'CONFIRMED', 'ACCEPTED', 'PREPARING', 'PACKING']);
+    const cancellableStatuses = new Set(['PENDING_PAYMENT', 'PAID', 'CONFIRMED', 'ACCEPTED', 'PREPARING', 'PACKING', 'PACKED']);
     if (!cancellableStatuses.has(order.status)) {
       throw new BadRequestError(
         `Order cannot be cancelled once it reaches "${order.status}". Please contact support for assistance.`
       );
     }
 
+    const preCancelStatus = order.status;
     order.status = 'CANCELLED';
-    await this.handleCancellationEffects(order, reason || 'Cancelled by customer');
+    order.version = (order.version || 1) + 1;
+    await this.handleCancellationEffects(order, reason || 'Cancelled by customer', preCancelStatus, userId);
 
     if (typeof (order as any).save === 'function') {
       await (order as any).save();
@@ -754,8 +779,10 @@ export class OrderService {
     if (order.status === 'DELIVERED' || order.status === 'CANCELLED' || order.status === 'REJECTED') {
       throw new BadRequestError(`Cannot reject order with current status "${order.status}"`);
     }
+    const preRejectStatus = order.status;
     order.status = 'CANCELLED';
-    await this.handleCancellationEffects(order, reason || 'Rejected by store');
+    order.version = (order.version || 1) + 1;
+    await this.handleCancellationEffects(order, reason || 'Rejected by store', preRejectStatus, userId);
     if (typeof (order as any).save === 'function') {
       await (order as any).save();
     } else {
@@ -819,9 +846,10 @@ export class OrderService {
       })();
     }
     if (targetStatus === 'CANCELLED' || targetStatus === 'REJECTED') {
-      await this.handleCancellationEffects(order, reason);
+      await this.handleCancellationEffects(order, reason, order.status, userId);
     }
     order.status = targetStatus;
+    order.version = (order.version || 1) + 1;
     if (typeof (order as any).save === 'function') {
       await (order as any).save();
     } else {
@@ -1468,5 +1496,109 @@ export class OrderService {
     );
 
     return lot;
+  }
+
+  /**
+   * OMS / Admin Return Inspection:
+   * Inspects returned customer order units and either restocks sellable units back into Dark Store FEFO inventory
+   * or logs them as DAMAGED so spoiled goods never return to sellable shelves.
+   */
+  public static async inspectReturn(
+    orderId: string,
+    adminUserId: string,
+    input: {
+      outcome: 'RESTOCK' | 'DAMAGED';
+      notes?: string;
+      items?: Array<{ productId: string; quantity: number }>;
+    }
+  ): Promise<IOrder> {
+    if (!['RESTOCK', 'DAMAGED'].includes(input.outcome)) {
+      throw new BadRequestError('Return inspection outcome must be RESTOCK or DAMAGED');
+    }
+    const order = await OrderModel.findById(orderId);
+    if (!order) {
+      throw new NotFoundError('Order not found');
+    }
+    if (order.returnInspectionStatus === 'RESTOCKED' || order.returnInspectionStatus === 'DAMAGED') {
+      throw new BadRequestError(`Return already inspected (${order.returnInspectionStatus})`);
+    }
+    const inspectableStatuses = new Set(['DELIVERED', 'DISPATCHED', 'OUT_FOR_DELIVERY', 'CANCELLED', 'REJECTED']);
+    if (!inspectableStatuses.has(order.status)) {
+      throw new BadRequestError(`Order status "${order.status}" is not eligible for return inspection`);
+    }
+
+    const storeId = order.storeId || (await InventoryService.getOrResolveDefaultStoreId());
+    const lines =
+      input.items && input.items.length > 0
+        ? input.items
+        : order.items.map((it) => ({ productId: it.productId.toString(), quantity: it.quantity }));
+
+    const { InventoryItemModel } = await import('../inventory/inventory-item.model.js');
+    const { InventoryLedgerModel } = await import('../inventory/inventory-ledger.model.js');
+
+    for (const line of lines) {
+      const qty = Math.max(1, Math.floor(Number(line.quantity)));
+      const pId = new mongoose.Types.ObjectId(line.productId);
+      if (input.outcome === 'RESTOCK') {
+        await InventoryService.adjustStock({
+          storeId,
+          productId: pId.toString(),
+          type: 'RETURNED',
+          quantityDelta: qty,
+          reason: input.notes?.trim() || `OMS Return Inspection RESTOCK (${order.orderNumber})`,
+          actorId: adminUserId,
+        });
+      } else {
+        // DAMAGED: Do NOT add back to sellable stock (availableStock stays untouched); increment damaged & returned
+        const inv = await InventoryService.ensureStoreInventoryItem(storeId, pId);
+        const updated = await InventoryItemModel.findOneAndUpdate(
+          { _id: inv._id },
+          { $inc: { damaged: qty, returned: qty } },
+          { new: true }
+        );
+        const prod = await ProductModel.findById(pId).select('supplyPricePaise pricePaise merchantId').lean();
+        await InventoryLedgerModel.create({
+          storeId,
+          productId: pId,
+          supplierId: updated?.supplierId || prod?.merchantId,
+          type: 'DAMAGED',
+          quantityDelta: 0,
+          reservedDelta: 0,
+          onHandBefore: updated?.onHand ?? inv.onHand,
+          onHandAfter: updated?.onHand ?? inv.onHand,
+          reservedBefore: updated?.reserved ?? inv.reserved,
+          reservedAfter: updated?.reserved ?? inv.reserved,
+          unitSupplyPricePaise: prod?.supplyPricePaise ?? Math.round((prod?.pricePaise || 0) * 0.8),
+          actorId: adminUserId,
+          actorRole: 'ADMIN',
+          reason: input.notes?.trim() || `OMS Return Inspection DAMAGED (${order.orderNumber})`,
+          referenceType: 'RETURN_INSPECTION',
+          referenceId: order._id.toString(),
+        });
+      }
+    }
+
+    order.returnInspectionStatus = input.outcome === 'RESTOCK' ? 'RESTOCKED' : 'DAMAGED';
+    order.returnInspectedAt = new Date();
+    order.returnInspectionNotes = input.notes?.trim().slice(0, 500);
+    order.version = (order.version || 1) + 1;
+    await order.save();
+
+    await auditService.recordEvent({
+      eventType: 'ORDER_RETURN_INSPECTED',
+      actorId: adminUserId,
+      actorRole: 'ADMIN',
+      resourceId: order._id.toString(),
+      resourceType: 'ORDER',
+      payload: {
+        orderNumber: order.orderNumber,
+        outcome: input.outcome,
+        lineCount: lines.length,
+        notes: order.returnInspectionNotes,
+      },
+    });
+
+    realtimeService.emitOrderUpdated(order.userId.toString(), order);
+    return order;
   }
 }

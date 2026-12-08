@@ -50,8 +50,18 @@ export class PricingService {
   public static calculate(
     items: PricingCalculationItem[],
     discountPaise: number = 0,
-    platformFeePaise: number = 0
+    platformFeePaise: number = 0,
+    storeConfig?: { deliveryFeePaise?: number; freeDeliveryThresholdPaise?: number }
   ): CalculatedPricing {
+    const thresholdPaise =
+      storeConfig?.freeDeliveryThresholdPaise !== undefined && storeConfig.freeDeliveryThresholdPaise >= 0
+        ? storeConfig.freeDeliveryThresholdPaise
+        : this.FREE_DELIVERY_THRESHOLD_PAISE;
+    const baseDeliveryFeePaise =
+      storeConfig?.deliveryFeePaise !== undefined && storeConfig.deliveryFeePaise >= 0
+        ? storeConfig.deliveryFeePaise
+        : this.STANDARD_DELIVERY_FEE_PAISE;
+
     // 1. Calculate raw integer subtotal
     const subtotalPaise = items.reduce((acc, item) => {
       if (!Number.isInteger(item.pricePaise) || item.pricePaise < 0) {
@@ -63,11 +73,10 @@ export class PricingService {
       return acc + item.pricePaise * item.quantity;
     }, 0);
 
-    // 2. Compute delivery fee: Free if subtotal >= 50,000 paise, else 4,000 paise (0 if empty cart)
+    // 2. Compute delivery fee from Dark Store configuration (0 if empty cart)
     let deliveryFeePaise = 0;
     if (subtotalPaise > 0) {
-      deliveryFeePaise =
-        subtotalPaise >= this.FREE_DELIVERY_THRESHOLD_PAISE ? 0 : this.STANDARD_DELIVERY_FEE_PAISE;
+      deliveryFeePaise = subtotalPaise >= thresholdPaise ? 0 : baseDeliveryFeePaise;
     }
 
     // 3. Compute 5% GST on subtotal, rounded to nearest integer paise
@@ -90,7 +99,7 @@ export class PricingService {
       taxPaise,
       discountPaise: sanitizedDiscountPaise,
       totalPaise,
-      freeDeliveryThresholdPaise: this.FREE_DELIVERY_THRESHOLD_PAISE,
+      freeDeliveryThresholdPaise: thresholdPaise,
       formatted: {
         subtotal: this.formatPaise(subtotalPaise),
         deliveryFee: this.formatPaise(deliveryFeePaise),
@@ -98,7 +107,7 @@ export class PricingService {
         tax: this.formatPaise(taxPaise),
         discount: this.formatPaise(sanitizedDiscountPaise),
         total: this.formatPaise(totalPaise),
-        freeDeliveryThreshold: this.formatPaise(this.FREE_DELIVERY_THRESHOLD_PAISE),
+        freeDeliveryThreshold: this.formatPaise(thresholdPaise),
       },
     };
   }
