@@ -2,6 +2,7 @@ import { CatalogMatcherService, CatalogMatchResult } from '../recipe/catalog-mat
 import { RecipePlannerService } from '../recipe/recipe-planner.service.js';
 import { CartModel } from '../cart/cart.model.js';
 import { logger } from '../../common/logging/logger.js';
+import { reorderFromHistoryTool, suggestSubstitutesTool } from '../agent/tools/tool-definitions.js';
 
 export interface RouterResult {
   handled: boolean;
@@ -115,6 +116,77 @@ export class ChatRouterService {
         cardType: cart && cart.items.length > 0 ? 'cart' : undefined,
         cardData: cart ? (cart as any) : undefined,
       };
+    }
+
+    // ── 4b. 1-Tap Reorder From Order History (0 LLM Tokens) ──────────────────
+    if (/(?:reorder|repeat\s+(?:my\s+)?last\s+order|buy\s+again)/i.test(lower)) {
+      const reorderResult = await reorderFromHistoryTool.execute({}, { userId });
+      if (!reorderResult.found) {
+        return {
+          handled: true,
+          content: reorderResult.message || 'You have no past orders yet. Tell me what groceries or dish you need!',
+        };
+      }
+      return {
+        handled: true,
+        content: `Loaded your last order **#${reorderResult.sourceOrderNumber}** (${reorderResult.items.length} in-stock item(s) ready${reorderResult.unavailableItems.length ? `, ${reorderResult.unavailableItems.length} currently out of stock` : ''}). Review and confirm with 1 tap:`,
+        toolCalls: [{ toolName: 'reorderFromHistory', arguments: {}, result: reorderResult }],
+        cardType: 'items',
+        cardData: {
+          status: 'REORDER_SUGGESTION',
+          dishName: `Reorder #${reorderResult.sourceOrderNumber}`,
+          requiresConfirmation: true,
+          items: reorderResult.items.map((it: any) => ({
+            ...it,
+            packCount: it.quantity,
+            status: 'AVAILABLE',
+            matchedProduct: it,
+          })),
+          unavailableItems: reorderResult.unavailableItems,
+          pricing: {
+            subtotalPaise: reorderResult.estimatedTotalPaise,
+            totalPaise: reorderResult.estimatedTotalPaise,
+            formatted: {
+              subtotal: reorderResult.formattedEstimatedTotal,
+              total: reorderResult.formattedEstimatedTotal,
+            },
+          },
+        },
+      };
+    }
+
+    // ── 4c. Same-Category Substitute Discovery (0 LLM Tokens) ────────────────
+    const subMatch = lower.match(/(?:substitute|alternative|replace)\s+(?:for\s+)?([a-z\s]+)/i);
+    if (subMatch && subMatch[1] && subMatch[1].trim().length >= 2) {
+      const targetQuery = subMatch[1].trim();
+      const subResult = await suggestSubstitutesTool.execute({ query: targetQuery, limit: 4 }, { userId });
+      if (subResult.substitutes && subResult.substitutes.length > 0) {
+        return {
+          handled: true,
+          content: `Here are fresh in-stock substitutes${subResult.sourceProduct ? ` in **${subResult.sourceProduct.category.replace(/_/g, ' ')}**` : ''} for **${targetQuery}**. Please confirm which item you want to add:`,
+          toolCalls: [{ toolName: 'suggestSubstitutes', arguments: { query: targetQuery }, result: subResult }],
+          cardType: 'items',
+          cardData: {
+            status: 'SUBSTITUTE_SUGGESTIONS',
+            dishName: `Substitutes for ${targetQuery}`,
+            requiresConfirmation: true,
+            items: subResult.substitutes.map((s: any) => ({
+              productId: s.productId,
+              name: s.name,
+              pricePaise: s.pricePaise,
+              unitPricePaise: s.pricePaise,
+              formattedUnitPrice: s.formattedPrice,
+              availableStock: s.availableStock,
+              packageSize: s.packageSize,
+              packageUnit: s.packageUnit,
+              packCount: 1,
+              quantity: 1,
+              status: 'AVAILABLE',
+              matchedProduct: s,
+            })),
+          },
+        };
+      }
     }
 
     // ── 5. Budget Target Setting (0 LLM Tokens) ──────────────────────────────

@@ -9,6 +9,9 @@ import { ProductCategory } from '../../catalog/product.model.js';
 import { productCategoryEnum } from '../../catalog/catalog.schema.js';
 import { BadRequestError } from '../../../common/errors/app-error.js';
 import { IngredientIntelligenceService } from '../../catalog/ingredient-intelligence.service.js';
+import { OrderModel } from '../../orders/order.model.js';
+import { ProductModel } from '../../catalog/product.model.js';
+import { findCategorySubstitutesHelper } from '../../inventory/ops-intelligence.service.js';
 
 export interface ToolDefinition<TInput = any, TOutput = any> {
   name: string;
@@ -434,6 +437,115 @@ export const resolveRecipeTool: ToolDefinition = {
   },
 };
 
+// 10. suggestSubstitutes Tool (Shopper Confirmation Required)
+const SuggestSubstitutesInputSchema = z.object({
+  productId: z.string().optional(),
+  query: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(10).default(4),
+});
+
+export const suggestSubstitutesTool: ToolDefinition = {
+  name: 'suggestSubstitutes',
+  description:
+    'Find in-stock Dark Store vegetarian substitutes in the same category when an item is out of stock or shopper requests an alternative. Always asks shopper confirmation before adding.',
+  schema: SuggestSubstitutesInputSchema,
+  parametersJsonSchema: {
+    type: 'object',
+    properties: {
+      productId: { type: 'string', description: 'Original product ID to substitute' },
+      query: { type: 'string', description: 'Product name if productId is not known' },
+      limit: { type: 'integer', default: 4 },
+    },
+  },
+  execute: async (input) => {
+    return findCategorySubstitutesHelper(input);
+  },
+};
+
+// 11. reorderFromHistory Tool (1-Tap Repeat Order with Live Stock Validation)
+const ReorderFromHistoryInputSchema = z.object({
+  orderId: z.string().optional(),
+});
+
+export const reorderFromHistoryTool: ToolDefinition = {
+  name: 'reorderFromHistory',
+  description:
+    'Retrieve items from the customer’s most recent order verified against live Dark Store stock and retail prices for 1-tap reorder confirmation.',
+  schema: ReorderFromHistoryInputSchema,
+  parametersJsonSchema: {
+    type: 'object',
+    properties: {
+      orderId: { type: 'string', description: 'Optional specific past orderId to repeat' },
+    },
+  },
+  execute: async (input, context) => {
+    const query: Record<string, any> = {
+      userId: new mongoose.Types.ObjectId(context.userId),
+      status: { $in: ['CONFIRMED', 'PAID', 'PACKED', 'OUT_FOR_DELIVERY', 'DELIVERED'] },
+    };
+    if (input.orderId && mongoose.Types.ObjectId.isValid(input.orderId)) {
+      query._id = new mongoose.Types.ObjectId(input.orderId);
+    }
+
+    const lastOrder = await OrderModel.findOne(query).sort({ createdAt: -1 }).lean();
+    if (!lastOrder) {
+      return {
+        found: false,
+        message: 'No previous completed order found to repeat yet.',
+        items: [],
+      };
+    }
+
+    const productIds = lastOrder.items.map((i) => i.productId);
+    const liveProducts = await ProductModel.find({
+      _id: { $in: productIds },
+      isActive: true,
+      approvalStatus: { $nin: ['PENDING', 'REJECTED'] },
+    }).lean();
+    const liveMap = new Map(liveProducts.map((p) => [p._id.toString(), p]));
+
+    const items = [];
+    const unavailableItems = [];
+    let estimatedTotalPaise = 0;
+
+    for (const oldItem of lastOrder.items) {
+      const live = liveMap.get(oldItem.productId.toString());
+      if (live && live.availableStock >= oldItem.quantity) {
+        const sub = live.pricePaise * oldItem.quantity;
+        estimatedTotalPaise += sub;
+        items.push({
+          productId: live._id.toString(),
+          name: live.name,
+          quantity: oldItem.quantity,
+          unitPricePaise: live.pricePaise,
+          formattedUnitPrice: PricingService.formatPaise(live.pricePaise),
+          subtotalPaise: sub,
+          availableStock: live.availableStock,
+          packageSize: live.packageSize,
+          packageUnit: live.packageUnit,
+        });
+      } else {
+        unavailableItems.push({
+          productId: oldItem.productId.toString(),
+          name: oldItem.name,
+          requestedQty: oldItem.quantity,
+          availableStock: live?.availableStock ?? 0,
+        });
+      }
+    }
+
+    return {
+      found: true,
+      requiresConfirmation: true,
+      sourceOrderNumber: lastOrder.orderNumber,
+      items,
+      unavailableItems,
+      estimatedTotalPaise,
+      formattedEstimatedTotal: PricingService.formatPaise(estimatedTotalPaise),
+    };
+  },
+};
+
 // Strict Allowlist of permitted AI tools
 export const ALLOWED_TOOLS: Record<string, ToolDefinition> = {
   matchIngredientsToCatalog: matchIngredientsToCatalogTool,
@@ -445,4 +557,6 @@ export const ALLOWED_TOOLS: Record<string, ToolDefinition> = {
   removeCartItem: removeCartItemTool,
   proposeCartItems: proposeCartItemsTool,
   getSpendingRules: getSpendingRulesTool,
+  suggestSubstitutes: suggestSubstitutesTool,
+  reorderFromHistory: reorderFromHistoryTool,
 };

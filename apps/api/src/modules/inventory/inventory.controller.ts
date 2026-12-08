@@ -1,6 +1,7 @@
 import { Response, NextFunction } from 'express';
 import { AuthenticatedRequest } from '../../common/middleware/auth.js';
 import { InventoryService } from './inventory.service.js';
+import { OpsIntelligenceService } from './ops-intelligence.service.js';
 
 export class InventoryController {
   public static async listDarkStores(
@@ -125,6 +126,20 @@ export class InventoryController {
         message: `Swept ${count} expired batch(es) out of sellable stock`,
         data: { expiredBatchCount: count },
       });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  public static async getOpsIntelligence(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const storeId = typeof req.query.storeId === 'string' ? req.query.storeId : undefined;
+      const report = await OpsIntelligenceService.generateReport(storeId, true);
+      res.status(200).json({ success: true, data: report });
     } catch (err) {
       next(err);
     }

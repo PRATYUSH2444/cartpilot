@@ -12,11 +12,12 @@ import {
   AlertTriangle,
   Truck,
   X,
+  Sparkles,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE } from '../../config/api';
 
-type DarkStoreSubTab = 'catalog' | 'receiving' | 'inventory' | 'ledger' | 'stores' | 'payouts';
+type DarkStoreSubTab = 'catalog' | 'receiving' | 'inventory' | 'ledger' | 'stores' | 'payouts' | 'intelligence';
 
 interface AdminDarkStoreOpsViewProps {
   initialSection?: DarkStoreSubTab;
@@ -71,6 +72,9 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
   const [payoutTarget, setPayoutTarget] = useState<any | null>(null);
   const [payoutForm, setPayoutForm] = useState({ amountRupees: '', referenceNumber: '', periodLabel: 'Current Cycle', notes: '' });
 
+  // 6. Ops Intelligence Report
+  const [intelReport, setIntelReport] = useState<any | null>(null);
+
   const loadSectionData = useCallback(async () => {
     if (!token) return;
     setIsLoading(true);
@@ -117,6 +121,13 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
         if (res.ok) {
           const j = await res.json();
           setStatements(j.data || []);
+        }
+      } else if (section === 'intelligence') {
+        const q = selectedStoreId ? `?storeId=${encodeURIComponent(selectedStoreId)}` : '';
+        const res = await authFetch(`${API_BASE}/inventory/intelligence${q}`);
+        if (res.ok) {
+          const j = await res.json();
+          setIntelReport(j.data || null);
         }
       }
     } catch {
@@ -335,6 +346,7 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
             { id: 'ledger', label: 'Stock Ledger', icon: History },
             { id: 'stores', label: 'Dark Stores', icon: Warehouse },
             { id: 'payouts', label: 'Supplier Payouts', icon: Coins },
+            { id: 'intelligence', label: 'AI Ops Briefing', icon: Sparkles },
           ].map((tab) => {
             const Icon = tab.icon;
             const active = section === tab.id;
@@ -356,7 +368,7 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          {(section === 'inventory' || section === 'ledger') && stores.length > 0 && (
+          {(section === 'inventory' || section === 'ledger' || section === 'intelligence') && stores.length > 0 && (
             <select
               value={selectedStoreId}
               onChange={(e) => setSelectedStoreId(e.target.value)}
@@ -1054,6 +1066,84 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
               </table>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* SECTION 7: AI OPERATIONS INTELLIGENCE BRIEFING */}
+      {section === 'intelligence' && (
+        <div className="space-y-4">
+          {intelReport ? (
+            <>
+              <div className="p-5 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                    <Sparkles className="w-4 h-4" /> Dark Store Operations Intelligence Briefing ({intelReport.storeId})
+                  </span>
+                  <span className="text-[10px] font-mono text-slate-500 uppercase">{intelReport.generatedBy}</span>
+                </div>
+                <p className="text-xs text-slate-800 dark:text-slate-100 leading-relaxed">{intelReport.narrativeSummary}</p>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                  <div className="text-slate-400">7-Day Units Sold</div>
+                  <div className="mt-1 text-xl font-black font-mono">{intelReport.summary?.totalUnitsSold7d ?? 0}</div>
+                </div>
+                <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                  <div className="text-slate-400">Out / Low Stock</div>
+                  <div className="mt-1 text-xl font-black font-mono text-rose-600">
+                    {intelReport.summary?.outOfStockSkus ?? 0} / {intelReport.summary?.lowStockSkus ?? 0}
+                  </div>
+                </div>
+                <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                  <div className="text-slate-400">Expiring Batches (&le;7d)</div>
+                  <div className="mt-1 text-xl font-black font-mono text-amber-600">
+                    {intelReport.summary?.batchesExpiringSoonCount ?? 0}
+                  </div>
+                </div>
+                <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                  <div className="text-slate-400">Value at Expiry Risk</div>
+                  <div className="mt-1 text-xl font-black font-mono">
+                    ₹{((intelReport.summary?.valueAtRiskPaise ?? 0) / 100).toFixed(0)}
+                  </div>
+                </div>
+              </div>
+
+              {intelReport.restockRecommendations?.length > 0 && (
+                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-2 text-xs">
+                  <h4 className="font-bold">Deterministic Restock Recommendations</h4>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left">
+                      <thead>
+                        <tr className="text-[11px] font-mono text-slate-400 border-b border-slate-100 dark:border-slate-800">
+                          <th className="py-2">SKU</th>
+                          <th className="py-2 text-right">Available</th>
+                          <th className="py-2 text-right">7d Sold / Velocity</th>
+                          <th className="py-2 text-right">Recommended Reorder</th>
+                          <th className="py-2 text-right">Urgency</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                        {intelReport.restockRecommendations.map((r: any) => (
+                          <tr key={r.productId}>
+                            <td className="py-2 font-semibold">{r.name}</td>
+                            <td className="py-2 text-right font-mono">{r.available}</td>
+                            <td className="py-2 text-right font-mono">{r.soldLast7Days} ({r.dailyVelocity}/day)</td>
+                            <td className="py-2 text-right font-mono font-bold text-emerald-600">+{r.recommendedReorderQty}</td>
+                            <td className="py-2 text-right font-mono font-bold">{r.urgency}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="p-10 text-center text-xs text-slate-400 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+              Computing Dark Store telemetry...
+            </div>
+          )}
         </div>
       )}
     </div>
