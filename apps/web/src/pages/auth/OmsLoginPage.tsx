@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { getRoleHomePath } from '../../config/api';
+import { DEMO_CREDENTIALS } from '../../config/demo-credentials';
 import {
   PackageCheck,
   Mail,
@@ -253,6 +254,19 @@ export const OmsLoginPage: React.FC = () => {
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setEmail(DEMO_CREDENTIALS.OMS_OPERATOR.email);
+                setPassword(DEMO_CREDENTIALS.OMS_OPERATOR.password);
+                setErrorMessage(null);
+              }}
+              className="w-full py-2 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 hover:bg-zinc-100 dark:bg-zinc-900/60 dark:hover:bg-zinc-900 text-zinc-700 dark:text-zinc-300 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <KeyRound className="w-3.5 h-3.5 text-emerald-500" />
+              <span>Fill Demo Operator ({DEMO_CREDENTIALS.OMS_OPERATOR.email})</span>
             </button>
           </form>
         </div>

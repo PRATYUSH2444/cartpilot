@@ -750,6 +750,113 @@ export async function runSeed(dropExisting = false): Promise<void> {
   logger.info('🎉 Database seeding completed cleanly!');
 }
 
+/**
+ * Idempotent production startup bootstrap.
+ * Safe to run against already-populated production databases on every deploy:
+ * - Ensures Master Admin (`admin@cartpilot.com`) & Dark Store Hub (`oms@cartpilot.com`) exist and are unblocked
+ * - Backfills `tokenNumber` (`TKN-XXX`) on legacy orders created before queue tokens existed
+ */
+export async function ensureOperationalBootstrap(): Promise<void> {
+  if (mongoose.connection.readyState !== 1) {
+    return;
+  }
+
+  // 1. Ensure Master Admin
+  const masterAdmin = await UserModel.findOne({ email: 'admin@cartpilot.com' });
+  if (!masterAdmin) {
+    const salt = await bcrypt.genSalt(10);
+    const passwordHash = await bcrypt.hash('Admin1234!', salt);
+    await UserModel.create({
+      name: 'Master System Administrator',
+      email: 'admin@cartpilot.com',
+      passwordHash,
+      role: 'ADMIN',
+      isActive: true,
+      tokenVersion: 0,
+      failedLoginAttempts: 0,
+      isSuspended: false,
+      isEmailVerified: true,
+      isPhoneVerified: true,
+      isMasterAdmin: true,
+      isMfaEnforced: true,
+    });
+    logger.info('🛡️ Master Administrator account provisioned (admin@cartpilot.com)');
+  } else {
+    masterAdmin.role = 'ADMIN';
+    masterAdmin.isActive = true;
+    masterAdmin.isSuspended = false;
+    masterAdmin.failedLoginAttempts = 0;
+    masterAdmin.lockoutUntil = null;
+    masterAdmin.isMasterAdmin = true;
+    masterAdmin.isMfaEnforced = true;
+    if (!masterAdmin.passwordHash) {
+      const salt = await bcrypt.genSalt(10);
+      masterAdmin.passwordHash = await bcrypt.hash('Admin1234!', salt);
+    }
+    await masterAdmin.save();
+  }
+
+  // 2. Ensure Dark Store Order Hub Operator (fixes existing production DB upgrades where DB isn't re-seeded)
+  const omsOperator = await UserModel.findOne({ email: 'oms@cartpilot.com' });
+  if (!omsOperator) {
+    const salt = await bcrypt.genSalt(10);
+    const passwordHash = await bcrypt.hash('Oms1234!', salt);
+    await UserModel.create({
+      name: 'Arjun Verma (Dark Store Hub)',
+      email: 'oms@cartpilot.com',
+      passwordHash,
+      role: 'OMS_OPERATOR',
+      isActive: true,
+      tokenVersion: 0,
+      failedLoginAttempts: 0,
+      isSuspended: false,
+      isEmailVerified: true,
+      isPhoneVerified: true,
+    });
+    logger.info('📦 Dark Store Order Hub Operator provisioned (oms@cartpilot.com)');
+  } else {
+    omsOperator.role = 'OMS_OPERATOR';
+    omsOperator.isActive = true;
+    omsOperator.isSuspended = false;
+    omsOperator.failedLoginAttempts = 0;
+    omsOperator.lockoutUntil = null;
+    omsOperator.isEmailVerified = true;
+    if (!omsOperator.passwordHash) {
+      const salt = await bcrypt.genSalt(10);
+      omsOperator.passwordHash = await bcrypt.hash('Oms1234!', salt);
+    }
+    await omsOperator.save();
+  }
+
+  // 3. Backfill missing TKN-XXX queue token numbers on legacy orders
+  const missingTokens = await OrderModel.find({
+    $or: [{ tokenNumber: { $exists: false } }, { tokenNumber: null }, { tokenNumber: '' }],
+  })
+    .sort({ createdAt: 1 })
+    .select('_id tokenNumber')
+    .lean();
+
+  if (missingTokens.length > 0) {
+    const existingTokens = await OrderModel.find({ tokenNumber: /^TKN-\d+$/ })
+      .select('tokenNumber')
+      .lean();
+    let maxSeq = 100;
+    for (const row of existingTokens) {
+      const n = parseInt(String(row.tokenNumber || '').replace('TKN-', ''), 10);
+      if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+    }
+
+    const ops = missingTokens.map((ord, idx) => ({
+      updateOne: {
+        filter: { _id: ord._id },
+        update: { $set: { tokenNumber: `TKN-${maxSeq + 1 + idx}` } },
+      },
+    }));
+    await OrderModel.bulkWrite(ops);
+    logger.info({ backfilledCount: ops.length }, '🏷️ Backfilled TKN-XXX queue tokens on existing orders');
+  }
+}
+
 // If executed directly from CLI: tsx src/database/seed.ts
 if (process.argv[1]?.endsWith('seed.ts') || process.argv[1]?.endsWith('seed.js')) {
   runSeed(process.argv.includes('--clean'))

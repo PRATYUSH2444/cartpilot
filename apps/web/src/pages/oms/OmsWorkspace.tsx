@@ -262,7 +262,7 @@ export const OmsWorkspace: React.FC = () => {
           authFetch(`${API_BASE}/oms/orders?${params.toString()}`),
           authFetch(summaryUrl),
           authFetch(`${API_BASE}/inventory/dark-stores`),
-          authFetch(`${API_BASE}/catalog?limit=150`),
+          authFetch(`${API_BASE}/catalog?limit=100`),
         ]);
 
         if (ordRes.ok) {

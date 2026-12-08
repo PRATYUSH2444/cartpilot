@@ -5,6 +5,8 @@ import { setupTestDatabase, teardownTestDatabase } from './setup.js';
 import { UserModel } from '../modules/users/user.model.js';
 import { ProductModel } from '../modules/catalog/product.model.js';
 import { InventoryItemModel } from '../modules/inventory/inventory-item.model.js';
+import { OrderModel } from '../modules/orders/order.model.js';
+import { ensureOperationalBootstrap } from '../database/seed.js';
 import { AuthService } from '../modules/auth/auth.service.js';
 import { resetRateLimits } from '../common/middleware/rate-limiter.js';
 
@@ -353,5 +355,35 @@ describe('Phase 05 — Company OMS: Queue, Optimistic Locking, Picking List, Han
 
     const prodAFinal = (await ProductModel.findById(productAId).lean())!;
     expect(prodAFinal.availableStock).toBe(prodABefore.availableStock);
+  });
+
+  it('6. Idempotent startup bootstrap provisions oms@cartpilot.com, clears lockouts, and backfills legacy tokenNumber', async () => {
+    // Simulate pre-upgrade production database: no oms@cartpilot.com user & order missing tokenNumber
+    await UserModel.deleteOne({ email: 'oms@cartpilot.com' });
+    await OrderModel.updateOne({ _id: manualOrderId }, { $unset: { tokenNumber: 1 } });
+
+    await ensureOperationalBootstrap();
+
+    // Login as bootstrapped OMS_OPERATOR must succeed with 200
+    const loginRes = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'oms@cartpilot.com', password: 'Oms1234!' });
+    expect(loginRes.status).toBe(200);
+    expect(loginRes.body.data.user.role).toBe('OMS_OPERATOR');
+
+    // Legacy order should now be backfilled with TKN-XXX
+    const backfilledOrder = await OrderModel.findById(manualOrderId).lean();
+    expect(backfilledOrder?.tokenNumber).toMatch(/^TKN-\d+$/);
+
+    // Simulate accidental lockout on ops account -> re-running bootstrap recovers cleanly
+    await UserModel.updateOne(
+      { email: 'oms@cartpilot.com' },
+      { $set: { failedLoginAttempts: 5, lockoutUntil: new Date(Date.now() + 60000) } }
+    );
+    await ensureOperationalBootstrap();
+    const retryLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'oms@cartpilot.com', password: 'Oms1234!' });
+    expect(retryLogin.status).toBe(200);
   });
 });
