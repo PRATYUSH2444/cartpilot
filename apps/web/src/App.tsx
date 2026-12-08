@@ -2,7 +2,7 @@ import React, { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ClerkProvider } from '@clerk/clerk-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { CLERK_PUBLISHABLE_KEY, getRoleHomePath } from './config/api';
+import { CLERK_PUBLISHABLE_KEY, getRoleHomePath, isChunkLoadError, triggerSafeChunkReload } from './config/api';
 import { LocationProvider } from './context/LocationContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { PublicRoute } from './components/PublicRoute';
@@ -18,19 +18,32 @@ import { BecomeMerchantPage } from './pages/auth/BecomeMerchantPage';
 import { AcceptStaffInvitePage } from './pages/auth/AcceptStaffInvitePage';
 import { AccountSecurityPage } from './pages/auth/AccountSecurityPage';
 
-const ShopperWorkspace = React.lazy(() =>
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  factory: () => Promise<{ default: T }>
+): React.LazyExoticComponent<T> {
+  return React.lazy(() =>
+    factory().catch((err) => {
+      if (isChunkLoadError(err) && triggerSafeChunkReload()) {
+        return new Promise<{ default: T }>(() => {});
+      }
+      throw err;
+    })
+  );
+}
+
+const ShopperWorkspace = lazyWithRetry(() =>
   import('./pages/shopper/ShopperWorkspace').then((m) => ({ default: m.ShopperWorkspace }))
 );
-const MerchantWorkspace = React.lazy(() =>
+const MerchantWorkspace = lazyWithRetry(() =>
   import('./pages/merchant/MerchantWorkspace').then((m) => ({ default: m.MerchantWorkspace }))
 );
-const AdminWorkspace = React.lazy(() =>
+const AdminWorkspace = lazyWithRetry(() =>
   import('./pages/admin/AdminWorkspace').then((m) => ({ default: m.AdminWorkspace }))
 );
-const OmsWorkspace = React.lazy(() =>
+const OmsWorkspace = lazyWithRetry(() =>
   import('./pages/oms/OmsWorkspace').then((m) => ({ default: m.OmsWorkspace }))
 );
-const FieldRunnerPage = React.lazy(() =>
+const FieldRunnerPage = lazyWithRetry(() =>
   import('./pages/field/FieldRunnerPage').then((m) => ({ default: m.FieldRunnerPage }))
 );
 

@@ -16,7 +16,7 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { API_BASE } from '../../config/api';
+import { API_BASE, getRoleHomePath } from '../../config/api';
 
 interface SessionItem {
   id: string;
@@ -83,8 +83,9 @@ export const AccountSecurityPage: React.FC = () => {
 
   const handleSignOutEverywhere = async () => {
     if (window.confirm('Are you sure you want to terminate all active sessions across all devices?')) {
+      const role = user?.role;
       await logoutAll();
-      navigate('/login', { replace: true });
+      navigate(role === 'OMS_OPERATOR' ? '/oms/login' : role === 'ADMIN' ? '/admin/login' : '/login', { replace: true });
     }
   };
 
@@ -146,7 +147,7 @@ export const AccountSecurityPage: React.FC = () => {
     }
   };
 
-  const workspaceRoute = user?.role === 'ADMIN' ? '/admin' : user?.role === 'MERCHANT' ? '/merchant' : '/shopper';
+  const workspaceRoute = getRoleHomePath(user?.role);
 
   return (
     <div className="min-h-screen bg-paper text-ink font-sans p-4 md:p-8">

@@ -64,3 +64,38 @@ export function getWsUrl(token: string): string {
   }
   return `${wsProtocol}//${wsHost}/ws?token=${encodeURIComponent(token)}`;
 }
+
+const CHUNK_RELOAD_KEY = 'cartpilot_chunk_reload_at';
+const CHUNK_RELOAD_COOLDOWN_MS = 10000;
+
+export function isChunkLoadError(err: unknown): boolean {
+  const msg =
+    err instanceof Error
+      ? err.message
+      : typeof err === 'string'
+        ? err
+        : String((err as { message?: string })?.message || '');
+  return (
+    msg.includes('Failed to fetch dynamically imported module') ||
+    msg.includes('Importing a module script failed') ||
+    msg.includes('error loading dynamically imported module') ||
+    msg.includes('ChunkLoadError')
+  );
+}
+
+/**
+ * Safely triggers at most one hard reload every 10 seconds when a stale browser tab
+ * requests an old hashed chunk filename replaced by a newer Vercel deployment.
+ */
+export function triggerSafeChunkReload(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || '0');
+    if (Date.now() - last < CHUNK_RELOAD_COOLDOWN_MS) {
+      return false;
+    }
+    sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+  } catch {}
+  window.location.reload();
+  return true;
+}

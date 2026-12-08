@@ -1,10 +1,27 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth, UserRole } from '../context/AuthContext';
+import { getRoleHomePath } from '../config/api';
 import { Loader2 } from 'lucide-react';
 
 interface PublicRouteProps {
   children: React.ReactNode;
+}
+
+const PUBLIC_AUTH_PATHS = new Set([
+  '/login',
+  '/register',
+  '/admin/login',
+  '/oms/login',
+  '/forgot-password',
+  '/reset-password',
+]);
+
+function canRoleVisitPath(role: UserRole, path: string): boolean {
+  if (role === 'ADMIN') return true;
+  if (role === 'OMS_OPERATOR') return path.startsWith('/oms') || path.startsWith('/orders-hub') || path === '/account-security';
+  if (role === 'MERCHANT') return path.startsWith('/supplier') || path.startsWith('/merchant') || path === '/account-security';
+  return path.startsWith('/shopper') || path === '/account-security';
 }
 
 /**
@@ -31,15 +48,12 @@ export const PublicRoute: React.FC<PublicRouteProps> = ({ children }) => {
   }
 
   if (isAuthenticated && token && user) {
-    const from = (location.state as any)?.from?.pathname;
-    let target = '/shopper';
-    if (from && from !== '/login' && from !== '/register' && from !== '/admin/login') {
-      target = from;
-    } else if (user.role === 'MERCHANT') {
-      target = '/merchant';
-    } else if (user.role === 'ADMIN') {
-      target = '/admin';
-    }
+    const from = (location.state as any)?.from?.pathname as string | undefined;
+    const roleHome = getRoleHomePath(user.role);
+    const target =
+      from && !PUBLIC_AUTH_PATHS.has(from) && canRoleVisitPath(user.role, from)
+        ? from
+        : roleHome;
 
     // Erase the public authentication route from browser history so back button cannot re-enter
     if (typeof window !== 'undefined') {

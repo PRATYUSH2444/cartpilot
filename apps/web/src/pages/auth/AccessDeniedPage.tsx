@@ -9,6 +9,13 @@ interface AccessDeniedPageProps {
   allowedRoles: UserRole[];
 }
 
+const ROLE_DISPLAY_NAMES: Record<UserRole, string> = {
+  CUSTOMER: 'Shopper',
+  MERCHANT: 'Merchant Hub',
+  OMS_OPERATOR: 'Order Hub',
+  ADMIN: 'Admin Governance',
+};
+
 export const AccessDeniedPage: React.FC<AccessDeniedPageProps> = ({ userRole, allowedRoles }) => {
   const { logout } = useAuth();
   const navigate = useNavigate();
@@ -21,6 +28,9 @@ export const AccessDeniedPage: React.FC<AccessDeniedPageProps> = ({ userRole, al
     await logout();
     navigate(isOms ? '/oms/login' : isAdmin ? '/admin/login' : '/login', { replace: true });
   };
+
+  const userRoleLabel = ROLE_DISPLAY_NAMES[userRole] || 'Home';
+  const allowedRoleLabels = allowedRoles.map((r) => ROLE_DISPLAY_NAMES[r] || r).join(' or ');
 
   return (
     <div className="min-h-screen flex flex-col justify-center items-center px-4 py-8 bg-paper font-sans text-ink relative overflow-hidden">
@@ -43,8 +53,8 @@ export const AccessDeniedPage: React.FC<AccessDeniedPageProps> = ({ userRole, al
         </h1>
 
         <p className="text-xs text-mut mb-6 leading-relaxed">
-          Your current session is authenticated as <strong className="text-ink font-semibold">{userRole}</strong>.
-          This workspace requires an authorized <strong className="text-ink font-semibold">{allowedRoles.join(' or ')}</strong> account.
+          Your current session is authenticated as <strong className="text-ink font-semibold">{userRoleLabel}</strong>.
+          This workspace requires an authorized <strong className="text-ink font-semibold">{allowedRoleLabels}</strong> account.
         </p>
 
         <div className="space-y-3">
@@ -53,7 +63,7 @@ export const AccessDeniedPage: React.FC<AccessDeniedPageProps> = ({ userRole, al
             className="w-full py-2.5 px-4 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 font-bold text-xs hover:opacity-90 active:scale-[0.99] transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Return to {userRole ? (userRole.charAt(0) + userRole.slice(1).toLowerCase()) : 'Home'} Workspace</span>
+            <span>Return to {userRoleLabel} Workspace</span>
           </button>
 
           <button
