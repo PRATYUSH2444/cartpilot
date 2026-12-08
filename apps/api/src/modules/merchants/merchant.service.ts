@@ -928,12 +928,15 @@ export class MerchantService {
     actorUserId: string,
     input: {
       name: string;
+      brand?: string;
       description: string;
       category: ProductCategory;
-      pricePaise: number;
+      supplyPricePaise?: number;
+      pricePaise?: number;
       packageSize: number;
       packageUnit: PackageUnit;
-      availableStock: number;
+      shelfLifeDays?: number;
+      availableStock?: number;
       aliases?: string[];
       imageUrl?: string;
     }
@@ -950,12 +953,9 @@ export class MerchantService {
       throw new BadRequestError('Product name is required');
     }
 
-    if (!Number.isInteger(input.pricePaise) || input.pricePaise <= 0) {
-      throw new BadRequestError('Product price must be a positive integer in paise (₹1.00 = 100 paise)');
-    }
-
-    if (!Number.isInteger(input.availableStock) || input.availableStock < 0) {
-      throw new BadRequestError('Available stock must be a non-negative integer');
+    const supplyPrice = Number(input.supplyPricePaise ?? input.pricePaise);
+    if (!Number.isInteger(supplyPrice) || supplyPrice <= 0) {
+      throw new BadRequestError('Supply price must be a positive integer in paise (₹1.00 = 100 paise)');
     }
 
     const baseSlug = input.name
@@ -968,20 +968,25 @@ export class MerchantService {
       .map((a) => a.toLowerCase().trim())
       .filter((a) => a.length > 0);
 
+    // Dark Store v2: supplier submissions enter as PENDING proposals with 0 stock until Admin approves & Dark Store GRN receives batches
     const product = await ProductModel.create({
       merchantId: new mongoose.Types.ObjectId(merchantId),
       name: input.name.trim(),
+      brand: input.brand?.trim() || undefined,
       slug,
       description: (input.description || input.name).trim(),
       category: input.category,
-      pricePaise: input.pricePaise,
+      supplyPricePaise: supplyPrice,
+      pricePaise: supplyPrice,
       packageSize: input.packageSize || 1,
       packageUnit: input.packageUnit || 'PIECE',
-      availableStock: input.availableStock,
+      shelfLifeDays: Number(input.shelfLifeDays) || 7,
+      availableStock: 0,
       reservedStock: 0,
+      approvalStatus: 'PENDING',
       aliases: normalizedAliases,
       isVegetarian: true, // Non-negotiable pure vegetarian invariant
-      isActive: true,
+      isActive: false,
       imageUrl: input.imageUrl || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=500',
     });
 
@@ -991,7 +996,7 @@ export class MerchantService {
       actorRole: 'MERCHANT',
       resourceId: product._id.toString(),
       resourceType: 'PRODUCT',
-      payload: { merchantId, productId: product._id.toString(), name: product.name, pricePaise: product.pricePaise },
+      payload: { merchantId, productId: product._id.toString(), name: product.name, supplyPricePaise: supplyPrice },
     });
 
     return product;
@@ -1029,11 +1034,12 @@ export class MerchantService {
       throw new NotFoundError('Product not found in your merchant store inventory');
     }
 
-    if (input.pricePaise !== undefined) {
+    if (input.pricePaise !== undefined && product.approvalStatus !== 'APPROVED') {
       if (!Number.isInteger(input.pricePaise) || input.pricePaise <= 0) {
         throw new BadRequestError('Price must be a positive integer in paise');
       }
       product.pricePaise = input.pricePaise;
+      product.supplyPricePaise = input.pricePaise;
     }
 
     if (input.name !== undefined) product.name = input.name.trim();

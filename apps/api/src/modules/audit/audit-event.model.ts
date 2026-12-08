@@ -15,6 +15,10 @@ export type AuditResourceType =
   | 'SESSION'
   | 'STAFF'
   | 'PRODUCT'
+  | 'SHIPMENT'
+  | 'GRN'
+  | 'SUPPLIER_PAYOUT'
+  | 'DARK_STORE'
   | 'SUPPORT_TICKET';
 
 export type AuditEventType =
@@ -65,7 +69,27 @@ export type AuditEventType =
   | 'ORDER_REVIEWED'
   | 'DELIVERY_STATUS_UPDATED'
   | 'SUPPORT_TICKET_UPDATED'
-  | 'SUPPORT_TICKET_DELETED';
+  | 'SUPPORT_TICKET_DELETED'
+  | 'INVENTORY_RECEIVED'
+  | 'INVENTORY_RETURNED'
+  | 'INVENTORY_DAMAGED'
+  | 'INVENTORY_EXPIRED'
+  | 'INVENTORY_ADJUSTED'
+  | 'INVENTORY_SENT_BACK'
+  | 'SUPPLIER_PRODUCT_PROPOSED'
+  | 'SUPPLIER_PRODUCT_UPDATED'
+  | 'ADMIN_PRODUCT_APPROVED'
+  | 'ADMIN_PRODUCT_REJECTED'
+  | 'SUPPLY_SHIPMENT_DRAFT'
+  | 'SUPPLY_SHIPMENT_SENT'
+  | 'SUPPLY_SHIPMENT_RECEIVING'
+  | 'SUPPLY_SHIPMENT_ACCEPTED'
+  | 'SUPPLY_SHIPMENT_PARTIALLY_ACCEPTED'
+  | 'SUPPLY_SHIPMENT_REJECTED'
+  | 'SUPPLY_SHIPMENT_CANCELLED'
+  | 'DARKSTORE_RECEIVING_STARTED'
+  | 'DARKSTORE_GRN_RECEIVED'
+  | 'SUPPLIER_PAYOUT_RECORDED';
 
 export interface IAuditEvent {
   sequenceNumber: number;
@@ -132,6 +156,11 @@ const auditEventSchema = new Schema<AuditEventDocument>(
         'SESSION',
         'STAFF',
         'PRODUCT',
+        'SHIPMENT',
+        'GRN',
+        'SUPPLIER_PAYOUT',
+        'DARK_STORE',
+        'SUPPORT_TICKET',
       ],
       required: true,
     },

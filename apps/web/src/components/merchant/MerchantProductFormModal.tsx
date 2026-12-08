@@ -49,35 +49,33 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
   const [category, setCategory] = useState('FRUITS_VEGETABLES');
   const [subcategory, setSubcategory] = useState('Vegetables');
   const [aliases, setAliases] = useState('');
-  const [priceRupees, setPriceRupees] = useState('');
-  const [originalPriceRupees, setOriginalPriceRupees] = useState('');
+  const [supplyPriceRupees, setSupplyPriceRupees] = useState('');
   const [packageSize, setPackageSize] = useState('500');
   const [packageUnit, setPackageUnit] = useState('G');
-  const [availableStock, setAvailableStock] = useState('50');
-  const [lowStockLimit, setLowStockLimit] = useState('10');
-  const [status, setStatus] = useState<'Active' | 'Draft'>('Active');
+  const [shelfLifeDays, setShelfLifeDays] = useState('7');
 
   useEffect(() => {
     if (productToEdit) {
       setName(productToEdit.name);
+      setBrand(productToEdit.brand || '');
       setDescription(productToEdit.description || '');
       setCategory(productToEdit.category || 'FRUITS_VEGETABLES');
-      setPriceRupees(((productToEdit.pricePaise || 0) / 100).toString());
+      setSupplyPriceRupees((((productToEdit.supplyPricePaise ?? productToEdit.pricePaise) || 0) / 100).toString());
       setPackageSize((productToEdit.packageSize || 500).toString());
       setPackageUnit(productToEdit.packageUnit || 'G');
-      setAvailableStock((productToEdit.availableStock || 50).toString());
+      setShelfLifeDays((productToEdit.shelfLifeDays || 7).toString());
       setImageUrl(productToEdit.imageUrl || '');
       setAliases((productToEdit.aliases || []).join(', '));
       setSku(productToEdit.slug || '');
     } else {
       setName('');
+      setBrand('');
       setDescription('');
       setCategory('FRUITS_VEGETABLES');
-      setPriceRupees('');
-      setOriginalPriceRupees('');
+      setSupplyPriceRupees('');
       setPackageSize('500');
       setPackageUnit('G');
-      setAvailableStock('50');
+      setShelfLifeDays('7');
       setImageUrl('');
       setAliases('');
       setSku('');
@@ -89,9 +87,9 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const pricePaise = Math.round(parseFloat(priceRupees || '0') * 100);
-    const stock = parseInt(availableStock || '0', 10);
+    const supplyPricePaise = Math.round(parseFloat(supplyPriceRupees || '0') * 100);
     const size = parseFloat(packageSize || '1');
+    const shelfLife = Math.max(1, parseInt(shelfLifeDays || '7', 10));
     const aliasesList = aliases
       .split(',')
       .map((a) => a.trim().toLowerCase())
@@ -99,12 +97,13 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
 
     await onSubmit({
       name,
+      brand: brand.trim() || undefined,
       description: description || name,
       category,
-      pricePaise,
+      supplyPricePaise,
       packageSize: size,
       packageUnit,
-      availableStock: stock,
+      shelfLifeDays: shelfLife,
       imageUrl,
       aliases: aliasesList,
       isVegetarian: true, // Always enforce certified vegetarian
@@ -115,10 +114,9 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
     { id: 'basic', label: '1. Basic Information', desc: 'Product name, description & brand' },
     { id: 'media', label: '2. Media & Images', desc: 'Upload product display images' },
     { id: 'category', label: '3. Category & Tags', desc: 'Classification and search keywords' },
-    { id: 'pricing', label: '4. Pricing', desc: 'Price, discounts & tax structure' },
-    { id: 'variants', label: '5. Variants & Packaging', desc: 'Weight, size & packaging units' },
-    { id: 'inventory', label: '6. Inventory', desc: 'Stock level & low stock limit' },
-    { id: 'additional', label: '7. Additional Details', desc: 'Dietary assurance & visibility' },
+    { id: 'pricing', label: '4. Consignment Supply Price', desc: 'Wholesale rate & admin approval policy' },
+    { id: 'variants', label: '5. Packaging & Shelf Life', desc: 'Weight, unit size & expiry window' },
+    { id: 'inventory', label: '6. Dark Store Governance', desc: 'GRN intake & approval status' },
   ];
 
   if (!isOpen) return null;
@@ -138,10 +136,10 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
           <div className="modal-header px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-white dark:bg-slate-900">
             <div>
               <h2 className="text-lg font-bold font-display text-slate-900 dark:text-white">
-                {productToEdit ? 'Edit Product' : 'Add New Product'}
+                {productToEdit ? 'Edit SKU Proposal' : 'Propose New SKU'}
               </h2>
               <p className="text-xs text-slate-400">
-                Create and manage products for your retail catalog
+                CartPilot Admin sets live retail pricing upon approval; stock enters via Dark Store GRN
               </p>
             </div>
 
@@ -156,15 +154,15 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
               <button
                 type="button"
                 onClick={handleSubmit}
-                disabled={isSubmitting || !name || !priceRupees}
+                disabled={isSubmitting || !name || !supplyPriceRupees}
                 className="px-5 py-2 rounded-xl text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 shadow-xs flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 {isSubmitting ? (
-                  <span>Saving...</span>
+                  <span>Submitting...</span>
                 ) : (
                   <>
                     <Check className="w-3.5 h-3.5" />
-                    <span>Save Product</span>
+                    <span>{productToEdit ? 'Save Proposal' : 'Submit Proposal'}</span>
                   </>
                 )}
               </button>
@@ -412,13 +410,13 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
             {activeSection === 'pricing' && (
               <div className="space-y-4 animate-in fade-in duration-150">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white pb-2 border-b border-slate-100 dark:border-slate-800">
-                  Pricing & Discounts
+                  Consignment Supply Rate
                 </h3>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Selling Price (₹) *
+                      Wholesale Supply Price (₹) *
                     </label>
                     <div className="relative">
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-mono">
@@ -428,9 +426,9 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
                         type="number"
                         step="0.01"
                         required
-                        value={priceRupees}
-                        onChange={(e) => setPriceRupees(e.target.value)}
-                        placeholder="40.00"
+                        value={supplyPriceRupees}
+                        onChange={(e) => setSupplyPriceRupees(e.target.value)}
+                        placeholder="32.00"
                         className="w-full pl-7 pr-3 py-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono font-bold"
                       />
                     </div>
@@ -438,26 +436,18 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
 
                   <div>
                     <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      MRP / Original Price (₹)
+                      Shopper Selling Price (Admin Controlled)
                     </label>
-                    <div className="relative">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-mono">
-                        ₹
-                      </span>
-                      <input
-                        type="number"
-                        step="0.01"
-                        value={originalPriceRupees}
-                        onChange={(e) => setOriginalPriceRupees(e.target.value)}
-                        placeholder="50.00"
-                        className="w-full pl-7 pr-3 py-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono"
-                      />
+                    <div className="p-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 font-mono text-slate-500 dark:text-slate-300">
+                      {productToEdit?.approvalStatus === 'APPROVED'
+                        ? `₹${((productToEdit.pricePaise || 0) / 100).toFixed(2)} (Live Retail Rate)`
+                        : 'Set by CartPilot Admin upon SKU approval'}
                     </div>
                   </div>
                 </div>
 
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 text-[11px] text-slate-500">
-                  Prices are stored as exact integer paise in MongoDB to prevent floating-point rounding errors across checkout & payouts.
+                  Under CartPilot consignment, your earnings are credited per sold unit at the agreed wholesale supply rate minus verified customer returns.
                 </div>
               </div>
             )}
@@ -466,10 +456,10 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
             {activeSection === 'variants' && (
               <div className="space-y-4 animate-in fade-in duration-150">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white pb-2 border-b border-slate-100 dark:border-slate-800">
-                  Packaging & Unit Size
+                  Packaging, Unit Size &amp; Shelf Life
                 </h3>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
                     <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
                       Package Size *
@@ -500,42 +490,17 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
                       <option value="PIECE">Pieces / Bunch (pc)</option>
                     </select>
                   </div>
-                </div>
-              </div>
-            )}
-
-            {/* 6. Inventory */}
-            {activeSection === 'inventory' && (
-              <div className="space-y-4 animate-in fade-in duration-150">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white pb-2 border-b border-slate-100 dark:border-slate-800">
-                  Stock & Inventory Tracking
-                </h3>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Available Stock Units *
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={availableStock}
-                      onChange={(e) => setAvailableStock(e.target.value)}
-                      placeholder="50"
-                      className="w-full p-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono font-bold"
-                    />
-                  </div>
 
                   <div>
                     <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Low Stock Threshold
+                      Expected Shelf Life (Days)
                     </label>
                     <input
                       type="number"
                       min="1"
-                      value={lowStockLimit}
-                      onChange={(e) => setLowStockLimit(e.target.value)}
-                      placeholder="10"
+                      value={shelfLifeDays}
+                      onChange={(e) => setShelfLifeDays(e.target.value)}
+                      placeholder="7"
                       className="w-full p-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono"
                     />
                   </div>
@@ -543,25 +508,24 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
               </div>
             )}
 
-            {/* 7. Additional Details */}
-            {activeSection === 'additional' && (
+            {/* 6. Dark Store Governance */}
+            {activeSection === 'inventory' && (
               <div className="space-y-4 animate-in fade-in duration-150">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white pb-2 border-b border-slate-100 dark:border-slate-800">
-                  Visibility & Publication
+                  Dark Store Governance &amp; Stock Intake
                 </h3>
 
-                <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Catalog Status
-                  </label>
-                  <select
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value as any)}
-                    className="w-full p-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                  >
-                    <option value="Active">Active (Visible in Shopper catalog)</option>
-                    <option value="Draft">Draft (Hidden from shoppers)</option>
-                  </select>
+                <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 space-y-2 text-xs text-slate-700 dark:text-slate-200">
+                  <p className="font-bold">How stock enters CartPilot Dark Stores:</p>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                    New SKU proposals start in <strong>PENDING</strong> status with <strong>0 sellable stock</strong>. Once CartPilot Admin approves the SKU and sets its live retail price, dispatch batches using <strong>Dark Store Shipments</strong>. Stock becomes live for shoppers immediately upon GRN receiving dock verification.
+                  </p>
+                  {productToEdit && (
+                    <div className="pt-2 border-t border-emerald-200/70 dark:border-emerald-800/50 flex flex-wrap gap-3 text-[11px] font-mono">
+                      <span>Approval: <strong>{productToEdit.approvalStatus || 'APPROVED'}</strong></span>
+                      <span>Dark Store On-Hand: <strong>{productToEdit.availableStock}</strong></span>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

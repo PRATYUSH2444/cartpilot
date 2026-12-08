@@ -7,6 +7,11 @@ export interface Product {
   description: string;
   category: string;
   pricePaise: number;
+  supplyPricePaise?: number;
+  shelfLifeDays?: number;
+  approvalStatus?: 'PENDING' | 'APPROVED' | 'REJECTED';
+  rejectionReason?: string;
+  lowStockThreshold?: number;
   packageSize: number;
   packageUnit: string;
   availableStock: number;

@@ -16,6 +16,7 @@ export class CatalogService {
     const filter: FilterQuery<IProduct> = {
       isActive: true,
       isVegetarian: true, // Non-negotiable vegetarian constraint
+      approvalStatus: { $nin: ['PENDING', 'REJECTED'] },
     };
 
     if (params.category) {
@@ -80,7 +81,11 @@ export class CatalogService {
       throw new BadRequestError('Invalid product ID format');
     }
 
-    const product = await ProductModel.findOne({ _id: id, isActive: true }).populate(
+    const product = await ProductModel.findOne({
+      _id: id,
+      isActive: true,
+      approvalStatus: { $nin: ['PENDING', 'REJECTED'] },
+    }).populate(
       'merchantId',
       'businessName slug rating contactEmail'
     );
@@ -94,7 +99,13 @@ export class CatalogService {
 
   static async getCategories(): Promise<Array<{ category: string; count: number }>> {
     const aggregate = await ProductModel.aggregate([
-      { $match: { isActive: true, isVegetarian: true } },
+      {
+        $match: {
+          isActive: true,
+          isVegetarian: true,
+          approvalStatus: { $nin: ['PENDING', 'REJECTED'] },
+        },
+      },
       { $group: { _id: '$category', count: { $sum: 1 } } },
       { $sort: { count: -1 } },
     ]);

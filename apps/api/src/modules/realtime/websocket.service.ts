@@ -219,6 +219,20 @@ export class RealtimeService {
     });
   }
 
+  /**
+   * Sends realtime events strictly to non-supplier customers (never leaks across suppliers).
+   */
+  public emitToCustomers(event: string, payload: any): void {
+    const message = JSON.stringify({ event, data: payload, timestamp: Date.now() });
+    this.userClients.forEach((clients) => {
+      clients.forEach((ws) => {
+        if (ws.readyState === WebSocket.OPEN && ws.role !== 'MERCHANT') {
+          ws.send(message);
+        }
+      });
+    });
+  }
+
   public emitToSupplier(supplierId: string, event: string, payload: any): void {
     const clients = this.supplierClients.get(supplierId.toString());
     if (!clients || clients.size === 0) return;
@@ -228,6 +242,62 @@ export class RealtimeService {
         ws.send(message);
       }
     });
+  }
+
+  public emitShipmentSent(shipment: any): void {
+    this.emitToAdmins('shipment:sent', {
+      type: 'SHIPMENT_SENT',
+      shipment,
+    });
+  }
+
+  public emitShipmentReceived(supplierId: string, grn: any, shipment: any): void {
+    const payload = {
+      type: 'SHIPMENT_RECEIVED',
+      grn,
+      shipment,
+    };
+    this.emitToAdmins('shipment:received', payload);
+    this.emitToSupplier(supplierId, 'shipment:received', payload);
+  }
+
+  public emitStockChanged(payload: {
+    storeId: string;
+    productId: string;
+    onHand: number;
+    reserved: number;
+    availableStock: number;
+    supplierId?: string;
+  }): void {
+    this.emitToCustomers('stock:changed', {
+      type: 'STOCK_CHANGED',
+      storeId: payload.storeId,
+      productId: payload.productId,
+      availableStock: payload.availableStock,
+    });
+    this.emitToAdmins('stock:changed', {
+      type: 'STOCK_CHANGED',
+      ...payload,
+    });
+    if (payload.supplierId) {
+      this.emitToSupplier(payload.supplierId, 'stock:changed', {
+        type: 'STOCK_CHANGED',
+        storeId: payload.storeId,
+        productId: payload.productId,
+        onHand: payload.onHand,
+        availableStock: payload.availableStock,
+      });
+    }
+  }
+
+  public emitPriceChanged(payload: {
+    productId: string;
+    pricePaise: number;
+    mrpPaise?: number;
+    approvalStatus?: string;
+  }): void {
+    this.emitToCustomers('price:changed', { type: 'PRICE_CHANGED', ...payload });
+    this.emitToAdmins('price:changed', { type: 'PRICE_CHANGED', ...payload });
   }
 
   /**

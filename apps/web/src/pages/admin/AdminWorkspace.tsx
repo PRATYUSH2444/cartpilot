@@ -47,6 +47,7 @@ import {
   FileText,
   Copy,
   Headphones,
+  Warehouse,
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
 import {
@@ -56,6 +57,7 @@ import {
 } from '../../components/admin/AdminFulfilmentViews';
 import { AdminServiceAreasView } from '../../components/admin/AdminServiceAreasView';
 import { AdminSupportTicketsView } from '../../components/admin/AdminSupportTicketsView';
+import { AdminDarkStoreOpsView } from '../../components/admin/AdminDarkStoreOpsView';
 import { NotificationsModal, NotificationItem } from '../../components/shopper/NotificationsModal';
 
 interface PendingApprovalData {
@@ -93,6 +95,7 @@ type AdminTab =
   | 'today'
   | 'orders'
   | 'fulfilment'
+  | 'supply'
   | 'merchants'
   | 'policy'
   | 'approvals'
@@ -115,6 +118,11 @@ const TAB_META: Record<AdminTab, { title: string; subtitle: string; group: strin
   fulfilment: {
     title: 'Fulfilment Hub',
     subtitle: 'Merchant pickup lots, cross-dock packing bins & dispatch manifests',
+    group: 'Operations',
+  },
+  supply: {
+    title: 'Dark Store & Supply Ops',
+    subtitle: 'Catalog approvals, retail pricing, GRN receiving, FEFO inventory, ledger & consignment payouts',
     group: 'Operations',
   },
   merchants: {
@@ -836,6 +844,7 @@ export const AdminWorkspace: React.FC = () => {
         { id: 'today', label: 'Today Board', icon: <LayoutDashboard className="w-4 h-4" /> },
         { id: 'orders', label: 'Consolidated Orders', icon: <ShoppingBag className="w-4 h-4" /> },
         { id: 'fulfilment', label: 'Fulfilment Hub', icon: <Truck className="w-4 h-4" /> },
+        { id: 'supply', label: 'Dark Store & Supply', icon: <Warehouse className="w-4 h-4" /> },
       ],
     },
     {
@@ -1339,6 +1348,10 @@ export const AdminWorkspace: React.FC = () => {
               authFetch={authFetch}
               showBanner={showBanner}
             />
+          )}
+
+          {activeTab === 'supply' && (
+            <AdminDarkStoreOpsView showBanner={showBanner} />
           )}
 
           {/* Audit Ledger */}

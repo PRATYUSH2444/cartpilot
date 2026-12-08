@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Calendar,
   Download,
   RefreshCw,
   Loader2,
   Wallet,
+  CheckCircle2,
 } from 'lucide-react';
 import { MerchantStoreData } from './types';
 import { useAuth } from '../../context/AuthContext';
@@ -14,95 +14,101 @@ interface MerchantFinanceViewProps {
   store?: MerchantStoreData | null;
 }
 
-interface FinanceTransaction {
+interface ConsignmentMovement {
   id: string;
   date: string;
-  transactionId: string;
-  type: string;
-  unitsSold?: number;
-  grossAmountPaise: number;
-  commissionPaise: number;
-  gatewayFeePaise: number;
-  netAmountPaise: number;
-  isCredit: boolean;
-  settlementStatus: string;
+  productName: string;
+  type: 'SOLD' | 'RETURNED' | 'SENT_BACK';
+  units: number;
+  unitSupplyPricePaise: number;
+  amountPaise: number;
+  storeId: string;
+  batchNumber?: string;
 }
 
-interface FinanceLedgerResponse {
+interface SupplierPayoutRecord {
+  _id: string;
+  payoutNumber: string;
+  amountPaise: number;
+  referenceNumber: string;
+  periodLabel: string;
+  paidAt: string;
+  notes?: string;
+}
+
+interface ConsignmentStatementResponse {
+  commercialModel: 'CONSIGNMENT';
   summary: {
-    grossSalesPaise: number;
-    refundedPaise: number;
-    platformCommissionPaise: number;
-    gatewayFeePaise: number;
-    netPayablePaise: number;
-    settledPaise: number;
-    pendingSettlementPaise: number;
-    orderCount: number;
+    earnedSoldPaise: number;
+    returnsDeductionPaise: number;
+    netEarnedPaise: number;
+    totalPaidPaise: number;
+    amountOwedPaise: number;
+    totalUnitsSold: number;
+    totalUnitsReturned: number;
+    totalUnitsOnHand: number;
   };
-  transactions: FinanceTransaction[];
+  movements: ConsignmentMovement[];
+  payouts: SupplierPayoutRecord[];
 }
 
-export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({
-  store,
-}) => {
+export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({ store }) => {
   const { authFetch, token } = useAuth();
-  const [dateRange, setDateRange] = useState<'this_week' | 'this_month' | 'last_quarter' | 'all_time'>('this_month');
-  const [ledgerData, setLedgerData] = useState<FinanceLedgerResponse | null>(null);
+  const [statement, setStatement] = useState<ConsignmentStatementResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  const loadFinanceLedger = useCallback(async () => {
+  const loadConsignmentStatement = useCallback(async () => {
     if (!token) return;
     setIsLoading(true);
     try {
-      const res = await authFetch(`${API_BASE}/merchants/my-store/finance?range=${dateRange}`);
+      const res = await authFetch(`${API_BASE}/supply/statement`);
       if (res.ok) {
         const json = await res.json();
         if (json.success && json.data) {
-          setLedgerData(json.data);
+          setStatement(json.data);
         }
       }
-    } catch {
-      // Fallback to client-side derived summary below if offline
     } finally {
       setIsLoading(false);
     }
-  }, [authFetch, token, dateRange]);
+  }, [authFetch, token]);
 
   useEffect(() => {
-    loadFinanceLedger();
-  }, [loadFinanceLedger]);
+    loadConsignmentStatement();
+  }, [loadConsignmentStatement]);
 
-  const activeLedger: FinanceLedgerResponse = ledgerData || {
+  const activeStatement: ConsignmentStatementResponse = statement || {
+    commercialModel: 'CONSIGNMENT',
     summary: {
-      grossSalesPaise: 0,
-      refundedPaise: 0,
-      platformCommissionPaise: 0,
-      gatewayFeePaise: 0,
-      netPayablePaise: 0,
-      settledPaise: 0,
-      pendingSettlementPaise: 0,
-      orderCount: 0,
+      earnedSoldPaise: 0,
+      returnsDeductionPaise: 0,
+      netEarnedPaise: 0,
+      totalPaidPaise: 0,
+      amountOwedPaise: 0,
+      totalUnitsSold: 0,
+      totalUnitsReturned: 0,
+      totalUnitsOnHand: 0,
     },
-    transactions: [],
+    movements: [],
+    payouts: [],
   };
-  const { summary, transactions } = activeLedger;
+  const { summary, movements, payouts } = activeStatement;
 
   const handleDownloadStatement = () => {
     const csv =
-      'Date,Statement Ref,Type,Gross (INR),Deductions (INR),Net Payable (INR),Settlement Status\n' +
-      transactions
-        .map((t) => {
-          const d = t.date ? new Date(t.date).toLocaleString('en-IN') : 'Recent';
-          const fees = (t.commissionPaise || 0) + (t.gatewayFeePaise || 0);
-          return `"${d}","${t.transactionId}","${t.type}",${(
-            t.grossAmountPaise / 100
-          ).toFixed(2)},${(fees / 100).toFixed(2)},${(t.netAmountPaise / 100).toFixed(2)},"${t.settlementStatus}"`;
+      'Date,Product,Movement Type,Units,Supply Rate (INR),Amount (INR),Hub,Batch\n' +
+      movements
+        .map((m) => {
+          const d = m.date ? new Date(m.date).toLocaleString('en-IN') : '';
+          return `"${d}","${m.productName}","${m.type}",${m.units},${(
+            m.unitSupplyPricePaise / 100
+          ).toFixed(2)},${(m.amountPaise / 100).toFixed(2)},"${m.storeId}","${m.batchNumber || ''}"`;
         })
         .join('\n');
     const encoded = encodeURI('data:text/csv;charset=utf-8,' + csv);
     const a = document.createElement('a');
     a.href = encoded;
-    a.download = `supplier-consignment-statement-${dateRange}-${Date.now()}.csv`;
+    a.download = `consignment-statement-${Date.now()}.csv`;
     a.click();
   };
 
@@ -112,31 +118,17 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold font-display text-slate-900 dark:text-white tracking-tight">
-            Finance &amp; Payout Ledger
+            Consignment Statements &amp; Payouts
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Live database commission accounting, refunds, escrow balances &amp; store settlements
+            Live consignment accounting: sold units credited at wholesale supply rate minus verified returns &amp; recorded Admin payouts
           </p>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800">
-            <Calendar className="w-3.5 h-3.5 text-slate-400" />
-            <select
-              value={dateRange}
-              onChange={(e) => setDateRange(e.target.value as any)}
-              className="bg-transparent focus:outline-none cursor-pointer"
-            >
-              <option value="this_week">This Week</option>
-              <option value="this_month">This Month</option>
-              <option value="last_quarter">Last 90 Days</option>
-              <option value="all_time">All Time</option>
-            </select>
-          </div>
-
           <button
             type="button"
-            onClick={loadFinanceLedger}
+            onClick={loadConsignmentStatement}
             disabled={isLoading}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50"
           >
@@ -155,46 +147,50 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({
         </div>
       </div>
 
-      {/* 4 Financial KPI Cards */}
+      {/* 4 Consignment Financial KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs">
-          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">Gross Sales</span>
+          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">Earned on Sold Units</span>
           <div className="mt-2 text-2xl font-bold font-mono text-slate-900 dark:text-white">
-            ₹{(summary.grossSalesPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+            ₹{(summary.earnedSoldPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
           </div>
           <span className="text-[11px] text-slate-400 mt-1 inline-block">
-            {summary.orderCount} orders • ₹{(summary.refundedPaise / 100).toFixed(0)} reversed
+            {summary.totalUnitsSold} units sold across Dark Stores
           </span>
         </div>
 
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs">
-          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">Platform Commission</span>
-          <div className="mt-2 text-2xl font-bold font-mono text-slate-900 dark:text-white">
-            ₹{(summary.platformCommissionPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">Returns Deduction</span>
+          <div className="mt-2 text-2xl font-bold font-mono text-rose-600 dark:text-rose-400">
+            -₹{(summary.returnsDeductionPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
           </div>
-          <span className="text-[11px] text-slate-400 mt-1 inline-block">Order-level take rate</span>
+          <span className="text-[11px] text-slate-400 mt-1 inline-block">
+            {summary.totalUnitsReturned} unit(s) returned / sent back
+          </span>
         </div>
 
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs">
-          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">Gateway Fees</span>
+          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">Paid to Date</span>
           <div className="mt-2 text-2xl font-bold font-mono text-slate-900 dark:text-white">
-            ₹{(summary.gatewayFeePaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+            ₹{(summary.totalPaidPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
           </div>
-          <span className="text-[11px] text-slate-400 mt-1 inline-block">2% Razorpay/UPI clearing</span>
+          <span className="text-[11px] text-slate-400 mt-1 inline-block">
+            {payouts.length} payout transfer(s) recorded
+          </span>
         </div>
 
         <div className="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/60 shadow-2xs">
-          <span className="text-emerald-700 dark:text-emerald-300 text-xs font-semibold">Net Payable</span>
+          <span className="text-emerald-700 dark:text-emerald-300 text-xs font-semibold">Amount Owed (Receivable)</span>
           <div className="mt-2 text-2xl font-bold font-mono text-emerald-700 dark:text-emerald-300">
-            ₹{(summary.netPayablePaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+            ₹{(summary.amountOwedPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
           </div>
           <span className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-1 inline-block font-medium">
-            ₹{(summary.settledPaise / 100).toFixed(0)} settled • ₹{(summary.pendingSettlementPaise / 100).toFixed(0)} escrow
+            Net Consignment Earned: ₹{(summary.netEarnedPaise / 100).toFixed(0)}
           </span>
         </div>
       </div>
 
-      {/* Store Settlement Info (Derived from live store profile) */}
+      {/* Store Settlement Entity Info */}
       {store && (
         <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="flex items-start gap-3">
@@ -203,89 +199,112 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({
             </div>
             <div>
               <h3 className="text-xs font-bold text-slate-900 dark:text-white">
-                Settlement Entity: {store.businessName}
+                Consignment Supplier: {store.businessName}
               </h3>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                Payout notifications &amp; reconciliation statements sent to <span className="font-mono text-slate-700 dark:text-slate-300">{store.email}</span>
+                Reconciliation notices dispatched to <span className="font-mono text-slate-700 dark:text-slate-300">{store.email}</span> • Ownership remains yours until sold.
               </p>
             </div>
           </div>
           <span className="px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 self-start sm:self-center">
-            T+1 Verified Hub Settlement
+            Consignment Ledger Live
           </span>
         </div>
       )}
 
-      {/* Transaction Ledger Table */}
+      {/* Recorded Admin Payouts */}
+      {payouts.length > 0 && (
+        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs space-y-3">
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white">Recorded Settlements &amp; Payouts</h3>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-400 font-medium">
+                  <th className="pb-2.5">Payout #</th>
+                  <th className="pb-2.5">Period</th>
+                  <th className="pb-2.5">Bank / UTR Reference</th>
+                  <th className="pb-2.5">Paid On</th>
+                  <th className="pb-2.5 text-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                {payouts.map((p) => (
+                  <tr key={p._id}>
+                    <td className="py-2.5 font-mono font-bold text-emerald-600">{p.payoutNumber}</td>
+                    <td className="py-2.5 text-slate-700 dark:text-slate-300">{p.periodLabel}</td>
+                    <td className="py-2.5 font-mono text-slate-500">{p.referenceNumber}</td>
+                    <td className="py-2.5 text-slate-500">{new Date(p.paidAt).toLocaleDateString('en-IN')}</td>
+                    <td className="py-2.5 text-right font-mono font-bold text-slate-900 dark:text-white">
+                      <span className="inline-flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                        ₹{(p.amountPaise / 100).toFixed(2)}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Consignment Movement Ledger Table */}
       <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs space-y-4">
-        <h3 className="text-sm font-bold text-slate-900 dark:text-white">Live Settlement Ledger</h3>
+        <h3 className="text-sm font-bold text-slate-900 dark:text-white">Immutable Stock-to-Payout Movements</h3>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-400 font-medium">
-                <th className="pb-3 font-normal">Date &amp; Time</th>
-                <th className="pb-3 font-normal">Statement Ref</th>
-                <th className="pb-3 font-normal">Type</th>
-                <th className="pb-3 font-normal text-right">Gross</th>
-                <th className="pb-3 font-normal text-right">Fees</th>
-                <th className="pb-3 font-normal text-right">Net Payable</th>
-                <th className="pb-3 font-normal text-right">Status</th>
+                <th className="pb-3 font-normal">Date</th>
+                <th className="pb-3 font-normal">SKU</th>
+                <th className="pb-3 font-normal">Dark Store / Batch</th>
+                <th className="pb-3 font-normal">Event</th>
+                <th className="pb-3 font-normal text-right">Units</th>
+                <th className="pb-3 font-normal text-right">Supply Rate</th>
+                <th className="pb-3 font-normal text-right">Amount</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-              {transactions.map((tx) => {
-                const totalFeesPaise = (tx.commissionPaise || 0) + (tx.gatewayFeePaise || 0);
-                const formattedDate = tx.date
-                  ? new Date(tx.date).toLocaleDateString('en-IN', {
-                      day: '2-digit',
-                      month: 'short',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })
-                  : 'Recent';
-
-                return (
-                  <tr key={tx.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                    <td className="py-3 text-slate-500 font-mono text-[11px]">{formattedDate}</td>
-                    <td className="py-3 font-semibold text-emerald-600 dark:text-emerald-400 font-mono">
-                      {tx.transactionId}
-                    </td>
-                    <td className="py-3 text-slate-600 dark:text-slate-400">{tx.type}</td>
-                    <td className="py-3 font-mono text-right text-slate-600 dark:text-slate-300">
-                      ₹{(tx.grossAmountPaise / 100).toFixed(2)}
-                    </td>
-                    <td className="py-3 font-mono text-right text-slate-400">
-                      -₹{(totalFeesPaise / 100).toFixed(2)}
-                    </td>
-                    <td
-                      className={`py-3 font-mono font-bold text-right ${
-                        tx.netAmountPaise < 0
-                          ? 'text-rose-600 dark:text-rose-400'
-                          : 'text-slate-900 dark:text-white'
+              {movements.map((m) => (
+                <tr key={m.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                  <td className="py-3 text-slate-500 font-mono text-[11px]">
+                    {m.date ? new Date(m.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '—'}
+                  </td>
+                  <td className="py-3 font-semibold text-slate-900 dark:text-white">{m.productName}</td>
+                  <td className="py-3 font-mono text-[11px] text-slate-500">
+                    {m.storeId}
+                    {m.batchNumber ? ` • ${m.batchNumber}` : ''}
+                  </td>
+                  <td className="py-3">
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        m.type === 'SOLD'
+                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                          : 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
                       }`}
                     >
-                      {tx.netAmountPaise < 0 ? '-' : ''}₹{(Math.abs(tx.netAmountPaise) / 100).toFixed(2)}
-                    </td>
-                    <td className="py-3 text-right">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          tx.settlementStatus === 'Reversed'
-                            ? 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
-                            : tx.settlementStatus === 'Settled'
-                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
-                              : 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
-                        }`}
-                      >
-                        {tx.settlementStatus}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-              {transactions.length === 0 && (
+                      {m.type}
+                    </span>
+                  </td>
+                  <td className="py-3 font-mono text-right">{m.units}</td>
+                  <td className="py-3 font-mono text-right text-slate-500">
+                    ₹{(m.unitSupplyPricePaise / 100).toFixed(2)}
+                  </td>
+                  <td
+                    className={`py-3 font-mono font-bold text-right ${
+                      m.amountPaise < 0
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : 'text-emerald-700 dark:text-emerald-300'
+                    }`}
+                  >
+                    {m.amountPaise < 0 ? '-' : '+'}₹{(Math.abs(m.amountPaise) / 100).toFixed(2)}
+                  </td>
+                </tr>
+              ))}
+              {movements.length === 0 && (
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-slate-400 text-xs">
-                    No transactions recorded for this date range yet.
+                    No consignment sales or return movements recorded yet.
                   </td>
                 </tr>
               )}

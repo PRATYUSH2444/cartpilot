@@ -10,10 +10,30 @@ import { Product } from './types';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 
+export interface SupplierAlertsData {
+  lowStock: Array<{
+    productId: string;
+    name: string;
+    availableStock: number;
+    threshold: number;
+    recommendedReplenishQty: number;
+  }>;
+  nearExpiry: Array<{
+    batchId: string;
+    batchNumber: string;
+    productName: string;
+    storeId: string;
+    binLocation: string;
+    qtyRemaining: number;
+    expiryDate: string;
+  }>;
+}
+
 interface NotificationsDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   products: Product[];
+  alerts?: SupplierAlertsData | null;
 }
 
 interface NotificationItem {
@@ -41,6 +61,7 @@ export const MerchantNotificationsDrawer: React.FC<NotificationsDrawerProps> = (
   isOpen,
   onClose,
   products,
+  alerts,
 }) => {
   useScrollLock(isOpen, { onEscape: onClose });
   const [activeFilter, setActiveFilter] = useState<'all' | 'inventory' | 'system'>('all');
@@ -61,33 +82,56 @@ export const MerchantNotificationsDrawer: React.FC<NotificationsDrawerProps> = (
     }
   });
 
-  // Generate dynamic contextual supplier alerts (last 24 hours; zero customer order data)
+  // Generate dynamic contextual supplier alerts (from /api/v1/supply/alerts + local product delta)
   const notifications: NotificationItem[] = React.useMemo(() => {
     const list: NotificationItem[] = [];
-    const cutoffMs = Date.now() - 24 * 60 * 60 * 1000;
 
-    // Inventory notifications (low stock items updated within last 24 hours)
-    const lowStock = products.filter((p) => {
-      if (p.availableStock > 10 || !p.isActive) return false;
-      const updated = (p as any).updatedAt ? new Date((p as any).updatedAt).getTime() : Date.now();
-      return updated >= cutoffMs;
-    });
-    lowStock.slice(0, 8).forEach((p) => {
-      const notifId = `notif-stock-${p._id}`;
+    if (alerts?.lowStock) {
+      alerts.lowStock.forEach((ls) => {
+        const notifId = `notif-low-${ls.productId}`;
+        if (dismissedIds.has(notifId)) return;
+        list.push({
+          id: notifId,
+          type: 'inventory',
+          title: ls.availableStock === 0 ? `Out of stock: ${ls.name}` : `Low stock: ${ls.name}`,
+          description: `${ls.availableStock} left (threshold ${ls.threshold}). Recommended shipment: +${ls.recommendedReplenishQty} units`,
+          timeAgo: 'Live',
+          unread: !readIds.has(notifId),
+        });
+      });
+    }
+
+    if (alerts?.nearExpiry) {
+      alerts.nearExpiry.forEach((ex) => {
+        const notifId = `notif-exp-${ex.batchId}`;
+        if (dismissedIds.has(notifId)) return;
+        list.push({
+          id: notifId,
+          type: 'inventory',
+          title: `Near expiry batch ${ex.batchNumber}: ${ex.productName}`,
+          description: `${ex.qtyRemaining} units in ${ex.storeId} (${ex.binLocation}) expiring ${new Date(ex.expiryDate).toLocaleDateString('en-IN')}`,
+          timeAgo: 'Expiry Alert',
+          unread: !readIds.has(notifId),
+        });
+      });
+    }
+
+    const rejectedOrPending = products.filter((p) => p.approvalStatus === 'REJECTED');
+    rejectedOrPending.forEach((p) => {
+      const notifId = `notif-rej-${p._id}`;
       if (dismissedIds.has(notifId)) return;
-
       list.push({
         id: notifId,
-        type: 'inventory',
-        title: p.availableStock === 0 ? `Out of stock: ${p.name}` : `Low stock alert: ${p.name}`,
-        description: `Only ${p.availableStock} ${p.packageUnit || 'units'} remaining in Dark Store inventory`,
+        type: 'system',
+        title: `SKU Rejected: ${p.name}`,
+        description: p.rejectionReason || 'Update proposal details and re-submit for catalog review',
         timeAgo: formatTimeAgo((p as any).updatedAt),
         unread: !readIds.has(notifId),
       });
     });
 
     return list;
-  }, [products, readIds, dismissedIds]);
+  }, [products, alerts, readIds, dismissedIds]);
 
   const filtered = notifications.filter(
     (n) => activeFilter === 'all' || n.type === activeFilter

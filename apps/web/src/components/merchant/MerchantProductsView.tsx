@@ -22,18 +22,18 @@ interface ProductsViewProps {
   products: Product[];
   onOpenAddProduct: () => void;
   onEditProduct: (product: Product) => void;
-  onAdjustStock: (productId: string, delta: number) => void;
+  onSendStock: () => void;
   onArchiveProduct: (productId: string, name: string) => void;
   onQuickAddProduct?: (formData: any) => Promise<void>;
 }
 
-type ProductTabFilter = 'ALL' | 'ACTIVE' | 'DRAFT' | 'OUT_OF_STOCK' | 'ARCHIVED';
+type ProductTabFilter = 'ALL' | 'APPROVED' | 'PENDING' | 'REJECTED' | 'OUT_OF_STOCK';
 
 export const MerchantProductsView: React.FC<ProductsViewProps> = ({
   products,
   onOpenAddProduct,
   onEditProduct,
-  onAdjustStock,
+  onSendStock,
   onArchiveProduct,
   onQuickAddProduct,
 }) => {
@@ -48,9 +48,9 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [quickName, setQuickName] = useState('');
   const [quickCategory, setQuickCategory] = useState('FRUITS_VEGETABLES');
-  const [quickPriceRupees, setQuickPriceRupees] = useState('');
-  const [quickStock, setQuickStock] = useState('50');
-  const [quickUnit, setQuickUnit] = useState('1 KG');
+  const [quickSupplyPriceRupees, setQuickSupplyPriceRupees] = useState('');
+  const [quickShelfLifeDays, setQuickShelfLifeDays] = useState('7');
+  const [quickUnit, setQuickUnit] = useState('KG');
   const [isQuickSubmitting, setIsQuickSubmitting] = useState(false);
 
   // Bulk Upload Modal state
@@ -69,10 +69,10 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
   const tabCounts = useMemo(() => {
     return {
       all: products.length,
-      active: products.filter((p) => p.availableStock > 0).length,
-      draft: 0,
-      outOfStock: products.filter((p) => p.availableStock === 0).length,
-      archived: 0,
+      approved: products.filter((p) => (p.approvalStatus || 'APPROVED') === 'APPROVED').length,
+      pending: products.filter((p) => p.approvalStatus === 'PENDING').length,
+      rejected: products.filter((p) => p.approvalStatus === 'REJECTED').length,
+      outOfStock: products.filter((p) => p.availableStock === 0 && (p.approvalStatus || 'APPROVED') === 'APPROVED').length,
     };
   }, [products]);
 
@@ -85,8 +85,11 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
   // Filtered & Sorted products
   const filteredProducts = useMemo(() => {
     let result = products.filter((p) => {
-      if (activeTab === 'ACTIVE' && p.availableStock === 0) return false;
-      if (activeTab === 'OUT_OF_STOCK' && p.availableStock > 0) return false;
+      const approval = p.approvalStatus || 'APPROVED';
+      if (activeTab === 'APPROVED' && approval !== 'APPROVED') return false;
+      if (activeTab === 'PENDING' && approval !== 'PENDING') return false;
+      if (activeTab === 'REJECTED' && approval !== 'REJECTED') return false;
+      if (activeTab === 'OUT_OF_STOCK' && (p.availableStock > 0 || approval !== 'APPROVED')) return false;
       if (categoryFilter !== 'ALL' && p.category !== categoryFilter) return false;
 
       if (searchQuery.trim()) {
@@ -127,21 +130,20 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
   // Quick Add submit
   const handleQuickAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!quickName || !quickPriceRupees) return;
+    if (!quickName || !quickSupplyPriceRupees) return;
     setIsQuickSubmitting(true);
     try {
-      const pricePaise = Math.round(parseFloat(quickPriceRupees) * 100);
-      const stock = parseInt(quickStock || '10', 10);
+      const supplyPricePaise = Math.round(parseFloat(quickSupplyPriceRupees) * 100);
+      const shelfLifeDays = Math.max(1, parseInt(quickShelfLifeDays || '7', 10));
       const payload = {
         name: quickName.trim(),
         description: `Fresh ${quickName.trim()} sourced directly from verified local suppliers.`,
         category: quickCategory,
-        pricePaise,
-        availableStock: stock,
+        supplyPricePaise,
         packageSize: 1,
-        packageUnit: quickUnit,
-        isVegetarianCertified: true,
-        isOrganic: true,
+        packageUnit: quickUnit || 'KG',
+        shelfLifeDays,
+        isVegetarian: true,
       };
 
       if (onQuickAddProduct) {
@@ -149,8 +151,8 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
       }
       setIsQuickAddOpen(false);
       setQuickName('');
-      setQuickPriceRupees('');
-      setQuickStock('50');
+      setQuickSupplyPriceRupees('');
+      setQuickShelfLifeDays('7');
     } finally {
       setIsQuickSubmitting(false);
     }
@@ -167,9 +169,9 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
       if (row && row.length >= 3) {
         items.push({
           name: row[0]?.trim(),
-          category: row[1]?.trim() || 'GROCERY',
-          priceRupees: row[2]?.trim(),
-          stock: row[3]?.trim() || '50',
+          category: row[1]?.trim() || 'FRUITS_VEGETABLES',
+          supplyPriceRupees: row[2]?.trim(),
+          shelfLifeDays: row[3]?.trim() || '7',
         });
       }
     }
@@ -187,10 +189,10 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
             </div>
             <div>
               <h1 className="text-xl sm:text-2xl font-bold font-display text-slate-900 dark:text-white tracking-tight">
-                My Products Catalog
+                Supplier SKU Catalog
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {products.length} pure vegetarian items active in your online shop
+                {products.length} supplied items • Admin approves &amp; prices SKUs; stock enters via Dark Store GRN
               </p>
             </div>
           </div>
@@ -257,8 +259,10 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
       {/* ── Tabs Bar ──────────────────────────────────────────────────────────── */}
       <div className="flex items-center gap-1 border-b border-slate-200 dark:border-slate-800 overflow-x-auto pb-px">
         {[
-          { id: 'ALL', label: 'All Products', count: tabCounts.all },
-          { id: 'ACTIVE', label: 'Active', count: tabCounts.active },
+          { id: 'ALL', label: 'All SKUs', count: tabCounts.all },
+          { id: 'APPROVED', label: 'Approved', count: tabCounts.approved },
+          { id: 'PENDING', label: 'Pending Review', count: tabCounts.pending },
+          { id: 'REJECTED', label: 'Rejected', count: tabCounts.rejected },
           { id: 'OUT_OF_STOCK', label: 'Out of Stock', count: tabCounts.outOfStock },
         ].map((tab) => (
           <button
@@ -343,9 +347,9 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
                 <th className="py-3 px-3">Product Name</th>
                 <th className="py-3 px-3">SKU</th>
                 <th className="py-3 px-3">Category</th>
-                <th className="py-3 px-3">Price</th>
-                <th className="py-3 px-3">Quick Stock Adjust</th>
-                <th className="py-3 px-3">Status</th>
+                <th className="py-3 px-3">Supply / Retail Rate</th>
+                <th className="py-3 px-3">Dark Store Stock</th>
+                <th className="py-3 px-3">Review Status</th>
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
@@ -413,11 +417,18 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
                         </span>
                       </td>
 
-                      <td className="py-3 px-3 font-mono font-bold text-slate-900 dark:text-white">
-                        ₹{(p.pricePaise / 100).toFixed(2)}
+                      <td className="py-3 px-3 font-mono">
+                        <div className="font-bold text-slate-900 dark:text-white">
+                          ₹{(((p.supplyPricePaise ?? p.pricePaise) || 0) / 100).toFixed(2)}
+                        </div>
+                        <div className="text-[10px] text-slate-400">
+                          {p.approvalStatus === 'PENDING'
+                            ? 'Retail: Pending Admin'
+                            : `Retail: ₹${(p.pricePaise / 100).toFixed(2)}`}
+                        </div>
                       </td>
 
-                      {/* Fast In-line stock adjustments (+1, +5, +10) */}
+                      {/* Read-only Dark Store stock + Shipments CTA */}
                       <td className="py-3 px-3">
                         <div className="flex items-center gap-2">
                           <span
@@ -431,37 +442,35 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
                           >
                             {p.availableStock}
                           </span>
-                          <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-0.5">
+                          {(p.approvalStatus || 'APPROVED') === 'APPROVED' && (
                             <button
-                              onClick={() => onAdjustStock(p._id, 1)}
-                              className="px-1.5 py-0.5 text-[10px] font-mono font-bold hover:bg-white dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded cursor-pointer"
-                              title="Add 1 unit"
+                              onClick={onSendStock}
+                              className="px-2 py-1 text-[10px] font-bold rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 hover:bg-emerald-100 cursor-pointer"
                             >
-                              +1
+                              Send Stock
                             </button>
-                            <button
-                              onClick={() => onAdjustStock(p._id, 5)}
-                              className="px-1.5 py-0.5 text-[10px] font-mono font-bold hover:bg-white dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded cursor-pointer"
-                              title="Add 5 units"
-                            >
-                              +5
-                            </button>
-                            <button
-                              onClick={() => onAdjustStock(p._id, 10)}
-                              className="px-1.5 py-0.5 text-[10px] font-mono font-bold hover:bg-white dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded cursor-pointer"
-                              title="Add 10 units"
-                            >
-                              +10
-                            </button>
-                          </div>
+                          )}
                         </div>
                       </td>
 
                       <td className="py-3 px-3">
-                        {isOut ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
+                        {p.approvalStatus === 'PENDING' ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                            Pending Review
+                          </span>
+                        ) : p.approvalStatus === 'REJECTED' ? (
+                          <span
+                            title={p.rejectionReason || 'Rejected'}
+                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300"
+                          >
                             <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                            Out of Stock
+                            Rejected
+                          </span>
+                        ) : isOut ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                            <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                            Approved (0 Stock)
                           </span>
                         ) : isLow ? (
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
@@ -471,7 +480,7 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
                         ) : (
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                            Active
+                            Live in Store
                           </span>
                         )}
                       </td>
@@ -504,12 +513,12 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
                               <button
                                 onClick={() => {
                                   setOpenMenuId(null);
-                                  onAdjustStock(p._id, 25);
+                                  onSendStock();
                                 }}
                                 className="w-full flex items-center gap-2 px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50 cursor-pointer"
                               >
                                 <Boxes className="w-3.5 h-3.5 text-slate-400" />
-                                <span>Restock +25</span>
+                                <span>Send Stock</span>
                               </button>
                               <button
                                 onClick={() => {
@@ -583,14 +592,14 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
-                      Selling Price (₹) *
+                      Supply Rate (₹) *
                     </label>
                     <input
                       type="number"
                       step="0.01"
-                      placeholder="e.g. 85.00"
-                      value={quickPriceRupees}
-                      onChange={(e) => setQuickPriceRupees(e.target.value)}
+                      placeholder="e.g. 68.00"
+                      value={quickSupplyPriceRupees}
+                      onChange={(e) => setQuickSupplyPriceRupees(e.target.value)}
                       className="w-full px-3.5 py-2.5 rounded-xl text-xs font-mono font-bold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
                       required
                     />
@@ -598,12 +607,13 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
 
                   <div>
                     <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">
-                      Initial Stock *
+                      Shelf Life (Days) *
                     </label>
                     <input
                       type="number"
-                      value={quickStock}
-                      onChange={(e) => setQuickStock(e.target.value)}
+                      min="1"
+                      value={quickShelfLifeDays}
+                      onChange={(e) => setQuickShelfLifeDays(e.target.value)}
                       className="w-full px-3.5 py-2.5 rounded-xl text-xs font-mono font-bold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none"
                       required
                     />
@@ -649,7 +659,7 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
                   >
                     <Check className="w-4 h-4" />
                     <span>
-                      {isQuickSubmitting ? 'Listing Product...' : 'Save & Publish Immediately'}
+                      {isQuickSubmitting ? 'Submitting Proposal...' : 'Submit SKU for Review'}
                     </span>
                   </button>
                 </div>
@@ -685,14 +695,14 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
 
               <p className="text-xs text-slate-500">
                 Paste CSV data or write lines with format:{' '}
-                <code className="text-emerald-600 font-mono">Name, Category, Price, Stock</code>
+                <code className="text-emerald-600 font-mono">Name, Category, SupplyPrice, ShelfLifeDays</code>
               </p>
 
               <textarea
                 rows={6}
                 value={bulkCsvText}
                 onChange={(e) => handleParseCsv(e.target.value)}
-                placeholder="Name,Category,Price,Stock&#10;Organic Green Peas 500g,FRUITS_VEGETABLES,65.00,40&#10;Amul Cow Ghee 1L,DAIRY_BREAKFAST,620.00,25&#10;Tata Sampann Toor Dal 1kg,ATTA_RICE_DAL,185.00,30"
+                placeholder="Name,Category,SupplyPrice,ShelfLifeDays&#10;Organic Green Peas 500g,FRUITS_VEGETABLES,48.00,5&#10;Amul Cow Ghee 1L,DAIRY_BREAKFAST,510.00,180&#10;Tata Sampann Toor Dal 1kg,ATTA_RICE_DAL,142.00,120"
                 className="w-full p-3 font-mono text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none"
               />
 
@@ -704,7 +714,7 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
                   <div className="space-y-1 text-xs font-mono text-slate-600 dark:text-slate-400">
                     {bulkParsedItems.map((item, i) => (
                       <div key={i}>
-                        {i + 1}. {item.name} — ₹{item.priceRupees} ({item.stock} in stock)
+                        {i + 1}. {item.name} — ₹{item.supplyPriceRupees} supply ({item.shelfLifeDays}d shelf life)
                       </div>
                     ))}
                   </div>
@@ -728,10 +738,12 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
                         await onQuickAddProduct({
                           name: it.name,
                           description: `Fresh ${it.name} pure vegetarian`,
-                          category: it.category || 'GROCERY',
-                          pricePaise: Math.round(parseFloat(it.priceRupees || '0') * 100),
-                          availableStock: parseInt(it.stock || '50', 10),
-                          isVegetarianCertified: true,
+                          category: it.category || 'FRUITS_VEGETABLES',
+                          supplyPricePaise: Math.round(parseFloat(it.supplyPriceRupees || '0') * 100),
+                          packageSize: 1,
+                          packageUnit: 'PIECE',
+                          shelfLifeDays: parseInt(it.shelfLifeDays || '7', 10),
+                          isVegetarian: true,
                         });
                       }
                     }

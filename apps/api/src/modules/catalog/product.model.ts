@@ -43,6 +43,13 @@ export interface IProduct extends Document {
   brand?: string;
   subCategory?: string;
   mrpPaise?: number;
+  supplyPricePaise?: number;
+  shelfLifeDays?: number;
+  approvalStatus?: 'PENDING' | 'APPROVED' | 'REJECTED';
+  rejectionReason?: string;
+  approvedBy?: string;
+  approvedAt?: Date;
+  lowStockThreshold?: number;
   rating?: number;
   reviewCount?: number;
   createdAt: Date;
@@ -179,6 +186,37 @@ const ProductSchema = new Schema<IProduct>(
     mrpPaise: {
       type: Number,
       min: 0,
+    },
+    supplyPricePaise: {
+      type: Number,
+      min: 0,
+    },
+    shelfLifeDays: {
+      type: Number,
+      min: 1,
+      default: 7,
+    },
+    approvalStatus: {
+      type: String,
+      enum: ['PENDING', 'APPROVED', 'REJECTED'],
+      default: 'APPROVED',
+      index: true,
+    },
+    rejectionReason: {
+      type: String,
+      trim: true,
+    },
+    approvedBy: {
+      type: String,
+      trim: true,
+    },
+    approvedAt: {
+      type: Date,
+    },
+    lowStockThreshold: {
+      type: Number,
+      min: 0,
+      default: 10,
     },
     rating: {
       type: Number,

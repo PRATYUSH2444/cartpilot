@@ -65,11 +65,29 @@ export const ServiceAreaModel = mongoose.model<IServiceArea>(
 // ── Physical Stores / Dark Store Hubs ─────────────────────────────────────────
 export interface IStore extends Document {
   storeId: string;
+  code?: string;
   name: string;
   address: string;
+  city?: string;
+  state?: string;
   lat: number;
   lng: number;
   serviceRadiusKm: number;
+  serviceablePincodes?: string[];
+  deliveryFeePaise?: number;
+  freeDeliveryThresholdPaise?: number;
+  minOrderPaise?: number;
+  maxActiveOrders?: number;
+  operatingHours?: {
+    openTime: string;
+    closeTime: string;
+  };
+  deliverySlots?: {
+    morningLabel: string;
+    eveningLabel: string;
+    cutoffHour: number;
+  };
+  isDefault?: boolean;
   status: 'active' | 'paused' | 'closed';
   createdAt: Date;
   updatedAt: Date;
@@ -78,11 +96,29 @@ export interface IStore extends Document {
 const StoreSchema = new Schema<IStore>(
   {
     storeId: { type: String, required: true, unique: true, trim: true },
+    code: { type: String, trim: true },
     name: { type: String, required: true, trim: true },
     address: { type: String, required: true, trim: true },
-    lat: { type: Number, required: true },
-    lng: { type: Number, required: true },
-    serviceRadiusKm: { type: Number, default: 30 },
+    city: { type: String, trim: true, default: 'Bengaluru' },
+    state: { type: String, trim: true, default: 'Karnataka' },
+    lat: { type: Number, required: true, default: 12.9716 },
+    lng: { type: Number, required: true, default: 77.5946 },
+    serviceRadiusKm: { type: Number, default: 25 },
+    serviceablePincodes: { type: [String], default: [] },
+    deliveryFeePaise: { type: Number, default: 4000, min: 0 },
+    freeDeliveryThresholdPaise: { type: Number, default: 50000, min: 0 },
+    minOrderPaise: { type: Number, default: 0, min: 0 },
+    maxActiveOrders: { type: Number, default: 120, min: 1 },
+    operatingHours: {
+      openTime: { type: String, default: '06:00' },
+      closeTime: { type: String, default: '22:00' },
+    },
+    deliverySlots: {
+      morningLabel: { type: String, default: 'Morning Slot (6:00 AM – 10:00 AM)' },
+      eveningLabel: { type: String, default: 'Evening Slot (5:00 PM – 9:00 PM)' },
+      cutoffHour: { type: Number, default: 14 },
+    },
+    isDefault: { type: Boolean, default: false },
     status: {
       type: String,
       enum: ['active', 'paused', 'closed'],

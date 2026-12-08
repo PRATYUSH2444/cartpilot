@@ -9,6 +9,7 @@ export interface IStockReservationItem {
 
 export interface IStockReservation extends Document {
   _id: mongoose.Types.ObjectId;
+  storeId?: string;
   userId: mongoose.Types.ObjectId;
   cartId: mongoose.Types.ObjectId;
   items: IStockReservationItem[];
@@ -40,6 +41,11 @@ const StockReservationItemSchema = new Schema<IStockReservationItem>(
 
 const StockReservationSchema = new Schema<IStockReservation>(
   {
+    storeId: {
+      type: String,
+      trim: true,
+      index: true,
+    },
     userId: {
       type: Schema.Types.ObjectId,
       ref: 'User',

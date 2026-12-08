@@ -8,6 +8,9 @@ import { ProductModel } from '../modules/catalog/product.model.js';
 import { OrderModel } from '../modules/orders/order.model.js';
 import { RecipePlanModel } from '../modules/recipe/recipe-plan.model.js';
 import { ServiceAreaModel, StoreModel, ServiceabilitySettingsModel } from '../modules/location/models.js';
+import { InventoryItemModel } from '../modules/inventory/inventory-item.model.js';
+import { InventoryBatchModel } from '../modules/inventory/inventory-batch.model.js';
+import { InventoryLedgerModel } from '../modules/inventory/inventory-ledger.model.js';
 import { SEED_RECIPES } from '../modules/recipe/recipe-seed.data.js';
 import { SEED_MERCHANTS, SEED_PRODUCTS_FRESH_GREENS, SEED_PRODUCTS_DESI_KIRANA } from './seed-data.js';
 import { CouponService } from '../modules/coupons/coupon.service.js';
@@ -506,20 +509,20 @@ export async function runSeed(dropExisting = false): Promise<void> {
 
   const SEED_SERVICE_AREAS = [
     // NCR / Greater Noida & Noida
-    { pincode: '201308', city: 'Greater Noida', locality: 'La Residencia & Greater Noida West', state: 'Uttar Pradesh', status: 'active', type: 'pincode' },
-    { pincode: '201301', city: 'Noida', locality: 'Sector 62 / Sector 1', state: 'Uttar Pradesh', status: 'active', type: 'pincode' },
-    { pincode: '201305', city: 'Noida', locality: 'Sector 137 / Express View', state: 'Uttar Pradesh', status: 'active', type: 'pincode' },
-    { pincode: '201310', city: 'Greater Noida', locality: 'Knowledge Park / Pari Chowk', state: 'Uttar Pradesh', status: 'active', type: 'pincode' },
-    { pincode: '201009', city: 'Greater Noida', locality: 'Gaur City 2', state: 'Uttar Pradesh', status: 'active', type: 'pincode' },
+    { pincode: '201308', city: 'Greater Noida', locality: 'La Residencia & Greater Noida West', state: 'Uttar Pradesh', status: 'active', type: 'pincode', storeId: 'store_ncr_01' },
+    { pincode: '201301', city: 'Noida', locality: 'Sector 62 / Sector 1', state: 'Uttar Pradesh', status: 'active', type: 'pincode', storeId: 'store_ncr_01' },
+    { pincode: '201305', city: 'Noida', locality: 'Sector 137 / Express View', state: 'Uttar Pradesh', status: 'active', type: 'pincode', storeId: 'store_ncr_01' },
+    { pincode: '201310', city: 'Greater Noida', locality: 'Knowledge Park / Pari Chowk', state: 'Uttar Pradesh', status: 'active', type: 'pincode', storeId: 'store_ncr_01' },
+    { pincode: '201009', city: 'Greater Noida', locality: 'Gaur City 2', state: 'Uttar Pradesh', status: 'active', type: 'pincode', storeId: 'store_ncr_01' },
     // Bengaluru
-    { pincode: '560038', city: 'Bengaluru', locality: 'Indiranagar', state: 'Karnataka', status: 'active', type: 'pincode' },
-    { pincode: '560103', city: 'Bengaluru', locality: 'Bellandur & Outer Ring Road', state: 'Karnataka', status: 'active', type: 'pincode' },
-    { pincode: '560066', city: 'Bengaluru', locality: 'Whitefield', state: 'Karnataka', status: 'active', type: 'pincode' },
-    { pincode: '560034', city: 'Bengaluru', locality: 'Koramangala', state: 'Karnataka', status: 'active', type: 'pincode' },
+    { pincode: '560038', city: 'Bengaluru', locality: 'Indiranagar', state: 'Karnataka', status: 'active', type: 'pincode', storeId: 'store_blr_01' },
+    { pincode: '560103', city: 'Bengaluru', locality: 'Bellandur & Outer Ring Road', state: 'Karnataka', status: 'active', type: 'pincode', storeId: 'store_blr_01' },
+    { pincode: '560066', city: 'Bengaluru', locality: 'Whitefield', state: 'Karnataka', status: 'active', type: 'pincode', storeId: 'store_blr_01' },
+    { pincode: '560034', city: 'Bengaluru', locality: 'Koramangala', state: 'Karnataka', status: 'active', type: 'pincode', storeId: 'store_blr_01' },
     // Bihar
-    { pincode: '800001', city: 'Patna', locality: 'Boring Road & Fraser Road', state: 'Bihar', status: 'active', type: 'pincode' },
-    { pincode: '800020', city: 'Patna', locality: 'Kankarbagh', state: 'Bihar', status: 'active', type: 'pincode' },
-    { pincode: '801503', city: 'Patna', locality: 'Danapur Cantt', state: 'Bihar', status: 'active', type: 'pincode' },
+    { pincode: '800001', city: 'Patna', locality: 'Boring Road & Fraser Road', state: 'Bihar', status: 'active', type: 'pincode', storeId: 'store_patna_01' },
+    { pincode: '800020', city: 'Patna', locality: 'Kankarbagh', state: 'Bihar', status: 'active', type: 'pincode', storeId: 'store_patna_01' },
+    { pincode: '801503', city: 'Patna', locality: 'Danapur Cantt', state: 'Bihar', status: 'active', type: 'pincode', storeId: 'store_patna_01' },
   ];
 
   for (const area of SEED_SERVICE_AREAS) {
@@ -530,32 +533,70 @@ export async function runSeed(dropExisting = false): Promise<void> {
     );
   }
 
+  const DEFAULT_STORE_SLOTS = [
+    { id: 'morning', label: 'Morning Slot (6:00 AM – 10:00 AM)', cutoffTime: '00:00', startHour: 6, endHour: 10 },
+    { id: 'evening', label: 'Evening Slot (5:00 PM – 9:00 PM)', cutoffTime: '15:00', startHour: 17, endHour: 21 },
+  ];
+
   const SEED_STORES = [
     {
       storeId: 'store_ncr_01',
+      code: 'DARK-NCR-01',
       name: 'CartPilot NCR Dark-Store Hub',
       address: 'Knowledge Park III, Greater Noida, Uttar Pradesh 201310',
+      city: 'Greater Noida',
+      state: 'Uttar Pradesh',
       lat: 28.4744,
       lng: 77.504,
       serviceRadiusKm: 25,
+      serviceablePincodes: ['201308', '201301', '201305', '201310', '201009'],
+      deliveryFeePaise: 2500,
+      freeDeliveryThresholdPaise: 19900,
+      minOrderPaise: 9900,
+      maxActiveOrders: 60,
+      operatingHours: '06:00 - 22:00',
+      deliverySlots: DEFAULT_STORE_SLOTS,
+      isDefault: false,
       status: 'active' as const,
     },
     {
       storeId: 'store_blr_01',
+      code: 'DARK-BLR-01',
       name: 'CartPilot Bengaluru Tech-Corridor Hub',
       address: 'Outer Ring Road, Bellandur, Bengaluru, Karnataka 560103',
+      city: 'Bengaluru',
+      state: 'Karnataka',
       lat: 12.926,
       lng: 77.6762,
       serviceRadiusKm: 25,
+      serviceablePincodes: ['560038', '560103', '560066', '560034'],
+      deliveryFeePaise: 2500,
+      freeDeliveryThresholdPaise: 19900,
+      minOrderPaise: 9900,
+      maxActiveOrders: 80,
+      operatingHours: '06:00 - 22:00',
+      deliverySlots: DEFAULT_STORE_SLOTS,
+      isDefault: true,
       status: 'active' as const,
     },
     {
       storeId: 'store_patna_01',
+      code: 'DARK-PAT-01',
       name: 'CartPilot Central Facility Hub',
       address: 'Boring Road Crossing, Patna, Bihar 800001',
+      city: 'Patna',
+      state: 'Bihar',
       lat: 25.5941,
       lng: 85.1376,
       serviceRadiusKm: 30,
+      serviceablePincodes: ['800001', '800020', '801503'],
+      deliveryFeePaise: 2500,
+      freeDeliveryThresholdPaise: 19900,
+      minOrderPaise: 9900,
+      maxActiveOrders: 50,
+      operatingHours: '06:00 - 21:30',
+      deliverySlots: DEFAULT_STORE_SLOTS,
+      isDefault: false,
       status: 'active' as const,
     },
   ];
@@ -569,6 +610,117 @@ export async function runSeed(dropExisting = false): Promise<void> {
   }
 
   logger.info({ areaCount: SEED_SERVICE_AREAS.length, storeCount: SEED_STORES.length }, '✅ Seeded Active Service Areas and Dark Stores');
+
+  // 8. Seed baseline Central Dark Store Inventory Items, FEFO Batches & Ledger for active products (bulk-optimized)
+  const [allProducts, existingInvRows] = await Promise.all([
+    ProductModel.find({}).lean(),
+    InventoryItemModel.find({ storeId: 'store_blr_01' }).select('productId').lean(),
+  ]);
+  const existingInvSet = new Set(existingInvRows.map((i) => i.productId.toString()));
+
+  const productBulkOps: any[] = [];
+  const invToInsert: any[] = [];
+  const batchToInsert: Array<{
+    _id: mongoose.Types.ObjectId;
+    storeId: string;
+    productId: mongoose.Types.ObjectId;
+    supplierId: mongoose.Types.ObjectId;
+    batchNumber: string;
+    binLocation: string;
+    expiryDate: Date;
+    unitSupplyPricePaise: number;
+    initialQty: number;
+    qtyRemaining: number;
+    damagedQty: number;
+    status: 'ACTIVE';
+  }> = [];
+  const ledgerToInsert: any[] = [];
+
+  for (const prod of allProducts) {
+    const unitSupply = Math.max(100, Math.round(prod.pricePaise * 0.78));
+    const expiryDays = prod.shelfLifeDays || (prod.category === 'FRUITS_VEGETABLES' ? 5 : 14);
+    if (!prod.supplyPricePaise) {
+      productBulkOps.push({
+        updateOne: {
+          filter: { _id: prod._id },
+          update: {
+            $set: {
+              supplyPricePaise: unitSupply,
+              approvalStatus: prod.approvalStatus || 'APPROVED',
+              shelfLifeDays: expiryDays,
+            },
+          },
+        },
+      });
+    }
+
+    if (!existingInvSet.has(prod._id.toString())) {
+      const qty = Math.max(0, prod.availableStock || 40);
+      const binLoc = `${prod.category.slice(0, 2)}-01`;
+      const expiryDate = new Date(Date.now() + expiryDays * 24 * 60 * 60 * 1000);
+
+      invToInsert.push({
+        storeId: 'store_blr_01',
+        productId: prod._id,
+        supplierId: prod.merchantId,
+        onHand: qty,
+        reserved: 0,
+        damaged: 0,
+        expired: 0,
+        inTransit: 0,
+        returned: 0,
+        defaultBinLocation: binLoc,
+      });
+
+      if (qty > 0) {
+        const batchId = new mongoose.Types.ObjectId();
+        const batchNumber = `SEED-${prod.slug.slice(0, 8).toUpperCase()}`;
+        batchToInsert.push({
+          _id: batchId,
+          storeId: 'store_blr_01',
+          productId: prod._id,
+          supplierId: prod.merchantId,
+          batchNumber,
+          binLocation: binLoc,
+          expiryDate,
+          unitSupplyPricePaise: unitSupply,
+          initialQty: qty,
+          qtyRemaining: qty,
+          damagedQty: 0,
+          status: 'ACTIVE',
+        });
+
+        ledgerToInsert.push({
+          storeId: 'store_blr_01',
+          productId: prod._id,
+          supplierId: prod.merchantId,
+          batchId,
+          batchNumber,
+          type: 'RECEIVED',
+          quantityDelta: qty,
+          reservedDelta: 0,
+          onHandBefore: 0,
+          onHandAfter: qty,
+          reservedBefore: 0,
+          reservedAfter: 0,
+          unitSupplyPricePaise: unitSupply,
+          actorId: 'system_seed',
+          actorRole: 'SYSTEM',
+          reason: 'Initial Dark Store hub baseline inventory seed',
+          referenceType: 'SEED',
+        });
+      }
+    }
+  }
+
+  await Promise.all([
+    productBulkOps.length > 0 ? ProductModel.bulkWrite(productBulkOps) : Promise.resolve(),
+    invToInsert.length > 0 ? InventoryItemModel.insertMany(invToInsert) : Promise.resolve(),
+    batchToInsert.length > 0 ? InventoryBatchModel.insertMany(batchToInsert) : Promise.resolve(),
+    ledgerToInsert.length > 0 ? InventoryLedgerModel.insertMany(ledgerToInsert) : Promise.resolve(),
+  ]);
+  const invSeedCount = invToInsert.length;
+  logger.info({ invSeedCount }, '✅ Seeded Central Dark Store Inventory Items, FEFO Batches & Immutable Ledger');
 
   await CouponService.ensureDefaultCoupons();
   logger.info('✅ Seeded Default Promotional Coupons (WELCOME, FRESH50)');

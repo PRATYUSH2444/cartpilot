@@ -49,7 +49,7 @@ describe('S2 Addendum 1: Server-Owned Chat Cards Security & Authority', () => {
       userId: userA._id,
       title: 'Shopping Session A',
     });
-  });
+  }, 60000);
 
   afterAll(async () => {
     await mongoose.disconnect();

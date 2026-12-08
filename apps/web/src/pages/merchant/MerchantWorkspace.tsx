@@ -14,7 +14,10 @@ import {
 import { MerchantSidebar } from '../../components/merchant/MerchantSidebar';
 import { MerchantHeader } from '../../components/merchant/MerchantHeader';
 import { MerchantCommandPalette } from '../../components/merchant/MerchantCommandPalette';
-import { MerchantNotificationsDrawer } from '../../components/merchant/MerchantNotificationsDrawer';
+import {
+  MerchantNotificationsDrawer,
+  SupplierAlertsData,
+} from '../../components/merchant/MerchantNotificationsDrawer';
 import { MerchantHomeView } from '../../components/merchant/MerchantHomeView';
 import { MerchantShopView } from '../../components/merchant/MerchantShopView';
 import { MerchantFulfilmentView } from '../../components/merchant/MerchantFulfilmentView';
@@ -103,6 +106,7 @@ export const MerchantWorkspace: React.FC = () => {
   const [products, setProducts] = useState<Product[]>([]);
   const [staffList, setStaffList] = useState<StaffMemberData[]>([]);
   const [storeAnalytics, setStoreAnalytics] = useState<MerchantStoreAnalytics | null>(null);
+  const [supplyAlerts, setSupplyAlerts] = useState<SupplierAlertsData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   // Modals & Drawers
@@ -225,11 +229,18 @@ export const MerchantWorkspace: React.FC = () => {
         setStore(storeData.data);
       }
 
-      // 2. Fetch catalog products
-      const catRes = await authFetch(`${API_BASE}/catalog`);
+      // 2. Fetch Supplier's own SKU catalog & proposals (includes PENDING/REJECTED)
+      const catRes = await authFetch(`${API_BASE}/supply/products`);
       if (catRes.ok) {
         const catData = await catRes.json();
         setProducts(catData.data || []);
+      }
+
+      // 2b. Fetch supplier low-stock & near-expiry alerts
+      const alertsRes = await authFetch(`${API_BASE}/supply/alerts`);
+      if (alertsRes.ok) {
+        const alData = await alertsRes.json();
+        setSupplyAlerts(alData.data || null);
       }
 
       // 3. Fetch staff list
@@ -311,7 +322,7 @@ export const MerchantWorkspace: React.FC = () => {
     };
   }, [token, user, fetchMerchantData]);
 
-  // Handle Add / Edit Product Submit
+  // Handle Propose / Update SKU Proposal (Dark Store v2 governance)
   const handleProductSubmit = async (formData: any) => {
     if (!token) return;
     setIsSubmittingProduct(true);
@@ -319,8 +330,8 @@ export const MerchantWorkspace: React.FC = () => {
     try {
       const isEdit = !!productToEdit;
       const url = isEdit
-        ? `${API_BASE}/merchants/my-store/products/${productToEdit._id}`
-        : `${API_BASE}/merchants/my-store/products`;
+        ? `${API_BASE}/supply/products/${productToEdit._id}`
+        : `${API_BASE}/supply/products`;
       const method = isEdit ? 'PATCH' : 'POST';
 
       const res = await authFetch(url, {
@@ -333,43 +344,22 @@ export const MerchantWorkspace: React.FC = () => {
 
       const data = await res.json();
       if (res.ok) {
-        showBanner('success', `Product "${data.data.name}" ${isEdit ? 'updated' : 'added'} successfully`);
+        showBanner(
+          'success',
+          isEdit
+            ? `Proposal "${data.data.name}" updated cleanly`
+            : `SKU "${data.data.name}" submitted for Admin catalog review`
+        );
         setIsAddProductOpen(false);
         setProductToEdit(null);
         fetchMerchantData(true);
       } else {
-        showBanner('error', data.error?.message || 'Failed to save product');
+        showBanner('error', data.error?.message || 'Failed to save SKU proposal');
       }
     } catch {
-      showBanner('error', 'Network error saving product');
+      showBanner('error', 'Network error saving SKU proposal');
     } finally {
       setIsSubmittingProduct(false);
-    }
-  };
-
-  // Handle Quick Stock Adjust
-  const handleAdjustStock = async (productId: string, delta: number) => {
-    if (!token) return;
-    try {
-      const res = await authFetch(`${API_BASE}/merchants/my-store/products/${productId}/stock`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ adjustment: delta, reason: 'Merchant stock adjustment' }),
-      });
-
-      const data = await res.json();
-      if (res.ok) {
-        setProducts((prev) =>
-          prev.map((p) => (p._id === productId ? { ...p, availableStock: data.data.availableStock } : p))
-        );
-        showBanner('success', `Stock updated: ${data.data.name} now has ${data.data.availableStock} units`);
-      } else {
-        showBanner('error', data.error?.message || 'Failed to update stock');
-      }
-    } catch {
-      showBanner('error', 'Network error updating stock');
     }
   };
 
@@ -607,6 +597,7 @@ export const MerchantWorkspace: React.FC = () => {
           {(activeTab === 'fulfilment' || activeTab === 'orders') && (
             <MerchantFulfilmentView
               products={products}
+              showBanner={showBanner}
             />
           )}
 
@@ -621,7 +612,7 @@ export const MerchantWorkspace: React.FC = () => {
                 setProductToEdit(p);
                 setIsAddProductOpen(true);
               }}
-              onAdjustStock={handleAdjustStock}
+              onSendStock={() => handleSelectTab('fulfilment')}
               onArchiveProduct={handleArchiveProduct}
               onQuickAddProduct={handleProductSubmit}
             />
@@ -684,6 +675,7 @@ export const MerchantWorkspace: React.FC = () => {
         isOpen={isNotificationsOpen}
         onClose={() => setIsNotificationsOpen(false)}
         products={products}
+        alerts={supplyAlerts}
       />
 
       {/* Structured Add / Edit Product Modal */}

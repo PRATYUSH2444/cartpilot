@@ -241,7 +241,7 @@ describe('Milestone 3 (M3): Merchant Onboarding, Approval Queue & Tenant Isolati
   });
 
   describe('4. Tenant Isolation & Store Operations Boundary', () => {
-    it('should allow approved Merchant A to create a product in their own store', async () => {
+    it('should allow approved Supplier A to propose a product (starts PENDING with 0 Dark Store stock)', async () => {
       const res = await request(app)
         .post('/api/v1/merchants/my-store/products')
         .set('Authorization', `Bearer ${merchantAToken}`)
@@ -252,14 +252,17 @@ describe('Milestone 3 (M3): Merchant Onboarding, Approval Queue & Tenant Isolati
           pricePaise: 4500, // ₹45.00 in integer paise
           packageSize: 250,
           packageUnit: 'G',
-          availableStock: 100,
+          availableStock: 100, // Ignored in Dark Store v2 until GRN receiving
           aliases: ['spinach', 'palak', 'green saag'],
         });
 
       expect(res.status).toBe(201);
       expect(res.body.success).toBe(true);
       expect(res.body.data.name).toBe('Hydroponic English Spinach');
-      expect(res.body.data.pricePaise).toBe(4500);
+      expect(res.body.data.supplyPricePaise).toBe(4500);
+      expect(res.body.data.approvalStatus).toBe('PENDING');
+      expect(res.body.data.isActive).toBe(false);
+      expect(res.body.data.availableStock).toBe(0);
       expect(res.body.data.isVegetarian).toBe(true);
 
       productAId = res.body.data._id;
@@ -280,7 +283,7 @@ describe('Milestone 3 (M3): Merchant Onboarding, Approval Queue & Tenant Isolati
       expect(res.body.error.code).toBe('NOT_FOUND');
     });
 
-    it('should strictly reject Merchant B from adjusting stock on Merchant A product', async () => {
+    it('should strictly reject Merchant B from adjusting Dark Store stock directly (403 Forbidden)', async () => {
       const res = await request(app)
         .patch(`/api/v1/merchants/my-store/products/${productAId}/stock`)
         .set('Authorization', `Bearer ${pendingMerchantToken}`)
@@ -288,11 +291,11 @@ describe('Milestone 3 (M3): Merchant Onboarding, Approval Queue & Tenant Isolati
           delta: -50,
         });
 
-      expect(res.status).toBe(404);
+      expect(res.status).toBe(403);
       expect(res.body.success).toBe(false);
     });
 
-    it('should allow Merchant A to adjust stock for their own product', async () => {
+    it('should block Supplier A from mutating Dark Store stock directly (403 Forbidden - GRN required)', async () => {
       const res = await request(app)
         .patch(`/api/v1/merchants/my-store/products/${productAId}/stock`)
         .set('Authorization', `Bearer ${merchantAToken}`)
@@ -300,9 +303,8 @@ describe('Milestone 3 (M3): Merchant Onboarding, Approval Queue & Tenant Isolati
           delta: 25,
         });
 
-      expect(res.status).toBe(200);
-      expect(res.body.success).toBe(true);
-      expect(res.body.data.availableStock).toBe(125);
+      expect(res.status).toBe(403);
+      expect(res.body.success).toBe(false);
     });
 
     it('should strictly reject shoppers from invoking merchant store management (403 Forbidden)', async () => {

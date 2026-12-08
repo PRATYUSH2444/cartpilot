@@ -355,7 +355,7 @@ export async function addMyProduct(
     res.status(201).json({
       success: true,
       data: product,
-      message: 'Product added to merchant catalog successfully',
+      message: 'Product proposal submitted for Admin catalog review and Dark Store pricing.',
     });
   } catch (error) {
     next(error);
@@ -398,48 +398,17 @@ export async function updateMyProduct(
 }
 
 export async function adjustMyProductStock(
-  req: AuthenticatedRequest,
-  res: Response,
-  next: NextFunction
+  _req: AuthenticatedRequest,
+  res: Response
 ): Promise<void> {
-  try {
-    if (!req.user) {
-      res.status(401).json({ success: false, error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
-      return;
-    }
-
-    let merchantId = req.user.merchantId;
-    if (!merchantId) {
-      const { MerchantUserModel } = await import('./merchant-user.model.js');
-      const mapping = await MerchantUserModel.findOne({ userId: req.user.id });
-      merchantId = mapping?.merchantId?.toString();
-    }
-
-    if (!merchantId) {
-      res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'No merchant store linked to this user' } });
-      return;
-    }
-
-    const { productId } = req.params;
-    const { adjustment, delta, reason } = req.body;
-    const stockAdjustment = adjustment !== undefined ? Number(adjustment) : Number(delta);
-
-    const product = await MerchantService.adjustProductStock(
-      merchantId,
-      req.user.id,
-      productId as string,
-      stockAdjustment,
-      reason
-    );
-
-    res.status(200).json({
-      success: true,
-      data: product,
-      message: `Stock updated to ${product.availableStock} units`,
-    });
-  } catch (error) {
-    next(error);
-  }
+  res.status(403).json({
+    success: false,
+    error: {
+      code: 'FORBIDDEN',
+      message:
+        'Suppliers cannot directly mutate Dark Store sellable stock. Submit a Supply Shipment for Admin GRN receiving.',
+    },
+  });
 }
 
 export async function archiveMyProduct(
