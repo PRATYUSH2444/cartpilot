@@ -602,6 +602,31 @@ describe('Phase 05 — Company OMS: Queue, Optimistic Locking, Picking List, Han
     expect(bulkRes.body.data.total).toBe(2);
     expect(bulkRes.body.data.failed).toBe(2); // manualOrderId is already DELIVERED + bogus ID
 
+    // Exceptions endpoint returns structured { order, primaryType, severity, reasons } with populated order details
+    const excRes = await request(app)
+      .get('/api/v1/oms/exceptions')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(excRes.status).toBe(200);
+    expect(Array.isArray(excRes.body.data)).toBe(true);
+    expect(excRes.body.data.length).toBeGreaterThan(0);
+    const firstExc = excRes.body.data[0];
+    expect(firstExc.order?._id).toBeDefined();
+    expect(firstExc.order?.orderNumber).toBeTruthy();
+    expect(firstExc.order?.status).toBeTruthy();
+    expect(firstExc.primaryType).toBeTruthy();
+    expect(Array.isArray(firstExc.reasons)).toBe(true);
+    expect(firstExc.reasons.length).toBeGreaterThan(0);
+
+    // Catalog & /products alias both return 200 cleanly for OMS manual order & substitution drawers
+    const [catRes, prodAliasRes] = await Promise.all([
+      request(app).get('/api/v1/catalog?limit=60&storeId=store_blr_01'),
+      request(app).get('/api/v1/products?limit=60&storeId=store_hub_01'),
+    ]);
+    expect(catRes.status).toBe(200);
+    expect(Array.isArray(catRes.body.data)).toBe(true);
+    expect(prodAliasRes.status).toBe(200);
+    expect(Array.isArray(prodAliasRes.body.data)).toBe(true);
+
     // Customer and Merchant strictly blocked from OMS routes
     for (const tok of [customerToken, supplierToken]) {
       const r1 = await request(app).get('/api/v1/oms/orders').set('Authorization', `Bearer ${tok}`);

@@ -90,6 +90,8 @@ export function isChunkLoadError(err: unknown): boolean {
     msg.includes('Failed to fetch dynamically imported module') ||
     msg.includes('Importing a module script failed') ||
     msg.includes('error loading dynamically imported module') ||
+    msg.includes('Unable to preload CSS') ||
+    msg.includes('Loading CSS chunk') ||
     msg.includes('ChunkLoadError')
   );
 }

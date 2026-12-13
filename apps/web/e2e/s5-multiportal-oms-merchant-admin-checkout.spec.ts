@@ -21,9 +21,18 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
     });
   });
 
-  test('OMS Portal: dev quick login, Order Desk & Fulfilment Hub load with zero horizontal overflow', async ({
+  test('OMS Portal: dev quick login, Order Desk, Exceptions & New Order catalog load cleanly with zero 404 or runtime crashes', async ({
     page,
   }) => {
+    const pageErrors: string[] = [];
+    const notFoundUrls: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    page.on('response', (res) => {
+      if (res.status() === 404 && res.url().includes('/api/')) {
+        notFoundUrls.push(res.url());
+      }
+    });
+
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto('/oms/login');
     await expect(page.getByText('Sign In to Order Hub')).toBeVisible({ timeout: 10000 });
@@ -44,6 +53,37 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
     await expect(page.getByRole('button', { name: /Inventory & GRN/i }).first()).toBeVisible({
       timeout: 10000,
     });
+
+    // Open New Order modal and verify /api/v1/catalog loads with 200 (no /products 404)
+    const [catalogRes] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/v1/catalog')),
+      page
+        .getByRole('button', { name: /New order/i })
+        .first()
+        .click(),
+    ]);
+    expect(catalogRes.status()).toBe(200);
+    await expect(page.getByText(/Create Manual Desk Order/i)).toBeVisible({ timeout: 10000 });
+    await page.getByRole('button', { name: 'Close modal' }).click();
+
+    // Navigate to Exceptions workbench and verify rendered data & drawer resolution without crash
+    await page
+      .getByRole('button', { name: /Exceptions/i })
+      .first()
+      .click();
+    await expect(page.getByText(/Exceptions & Legacy Anomaly Workbench/i)).toBeVisible({
+      timeout: 10000,
+    });
+    const resolveBtn = page.getByRole('button', { name: /Resolve in Drawer/i }).first();
+    if (await resolveBtn.isVisible().catch(() => false)) {
+      await expect(page.getByText('UNKNOWN')).toHaveCount(0);
+      await resolveBtn.click();
+      await expect(page.getByRole('dialog')).toBeVisible({ timeout: 10000 });
+      await expect(page.getByText(/Application Workspace Encountered an Error/i)).toHaveCount(0);
+    }
+
+    expect(notFoundUrls).toEqual([]);
+    expect(pageErrors).toEqual([]);
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth

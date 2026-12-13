@@ -121,6 +121,7 @@ export function createApp(): Express {
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/merchants', merchantRouter);
   app.use('/api/v1/catalog', catalogRouter);
+  app.use('/api/v1/products', catalogRouter);
   app.use('/api/v1/cart', cartRouter);
   app.use('/api/v1/checkout', checkoutRouter);
   app.use('/api/v1/payments', paymentRouter);

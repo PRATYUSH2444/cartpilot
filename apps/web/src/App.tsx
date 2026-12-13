@@ -72,6 +72,15 @@ const RootRedirect: React.FC = () => {
 const ACTIVE_CLERK_KEY = CLERK_PUBLISHABLE_KEY;
 
 export function App() {
+  React.useEffect(() => {
+    const handlePreloadError = (event: Event) => {
+      event.preventDefault();
+      triggerSafeChunkReload();
+    };
+    window.addEventListener('vite:preloadError', handlePreloadError);
+    return () => window.removeEventListener('vite:preloadError', handlePreloadError);
+  }, []);
+
   const appContent = (
     <ErrorBoundary fallbackTitle="Application Workspace Encountered an Error">
       <AuthProvider>

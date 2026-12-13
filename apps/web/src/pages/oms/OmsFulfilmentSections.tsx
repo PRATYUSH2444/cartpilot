@@ -341,10 +341,11 @@ export const OmsPickingView: React.FC<SectionBaseProps> = ({
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           {pickQueue.map((order) => {
-            const pickedLines = order.items.filter(
+            const items = order.items || [];
+            const pickedLines = items.filter(
               (i) => i.isPicked || i.substitutionStatus === 'OUT_OF_STOCK'
             ).length;
-            const totalLines = order.items.length;
+            const totalLines = items.length;
             const allPicked = totalLines > 0 && pickedLines === totalLines;
             return (
               <div
@@ -355,7 +356,8 @@ export const OmsPickingView: React.FC<SectionBaseProps> = ({
                   <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--oms-line)]">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="px-1.5 py-0.5 rounded bg-[var(--oms-accent)] text-[var(--oms-accent-ink)] font-mono text-[10px] font-bold">
-                        {order.tokenNumber || `TKN-${order.orderNumber.slice(-3)}`}
+                        {order.tokenNumber ||
+                          (order.orderNumber ? `TKN-${order.orderNumber.slice(-3)}` : 'TKN-000')}
                       </span>
                       <button
                         type="button"

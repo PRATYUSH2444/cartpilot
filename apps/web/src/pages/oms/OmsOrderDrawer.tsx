@@ -191,13 +191,17 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
     if (!order) return;
     try {
       const storeQuery = order.storeId ? `&storeId=${encodeURIComponent(order.storeId)}` : '';
-      const res = await authFetch(`${API_BASE}/products?limit=60${storeQuery}`);
+      const res = await authFetch(`${API_BASE}/catalog?limit=60${storeQuery}`);
       if (res.ok) {
         const d = await res.json();
         setCatalogProducts(d.data || []);
+      } else {
+        onNotify('error', 'Unable to load store product catalog');
       }
-    } catch {}
-  }, [order?.storeId, authFetch]);
+    } catch {
+      onNotify('error', 'Network error loading product catalog');
+    }
+  }, [order?.storeId, authFetch, onNotify]);
 
   useEffect(() => {
     if (!order) return;
@@ -215,7 +219,7 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
     }
   }, [shortPickAction, catalogProducts.length, loadCatalog]);
 
-  if (!order) return null;
+  if (!order || !order._id) return null;
 
   const isCodCollect = order.paymentMethod === 'COD' && order.paymentStatus !== 'PAID';
   const editableStatus = ['PENDING_PAYMENT', 'CONFIRMED', 'PICKING', 'PACKING', 'ON_HOLD'].includes(
@@ -509,7 +513,7 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
         onClick={onClose}
         role="dialog"
         aria-modal="true"
-        aria-label={`Order ${order.orderNumber} details`}
+        aria-label={`Order ${order.orderNumber || order._id} details`}
       >
         <div
           className="w-full max-w-[600px] h-[100dvh] bg-[var(--oms-surface)] border-l border-[var(--oms-line)] shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-right duration-150"
@@ -520,7 +524,8 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="px-2 py-0.5 rounded bg-[var(--oms-accent)] text-[var(--oms-accent-ink)] font-mono text-xs font-bold">
-                  {order.tokenNumber || `TKN-${order.orderNumber.slice(-3)}`}
+                  {order.tokenNumber ||
+                    (order.orderNumber ? `TKN-${order.orderNumber.slice(-3)}` : 'TKN-000')}
                 </span>
                 <span className="font-mono text-sm font-bold text-[var(--oms-ink)]">
                   {order.orderNumber}

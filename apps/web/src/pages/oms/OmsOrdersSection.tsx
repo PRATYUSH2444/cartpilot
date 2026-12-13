@@ -634,7 +634,10 @@ export const OmsOrdersSection: React.FC<OmsOrdersSectionProps> = ({
                         <td className="py-2 px-2 whitespace-nowrap">
                           <div className="flex items-center gap-1.5">
                             <span className="px-1.5 py-0.5 rounded bg-[var(--oms-accent)] text-[var(--oms-accent-ink)] font-mono text-[10px] font-bold">
-                              {order.tokenNumber || `TKN-${order.orderNumber.slice(-3)}`}
+                              {order.tokenNumber ||
+                                (order.orderNumber
+                                  ? `TKN-${order.orderNumber.slice(-3)}`
+                                  : 'TKN-000')}
                             </span>
                             <span className="font-mono font-semibold text-[var(--oms-ink)]">
                               {order.orderNumber}
@@ -730,7 +733,8 @@ export const OmsOrdersSection: React.FC<OmsOrdersSectionProps> = ({
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <span className="px-1.5 py-0.5 rounded bg-[var(--oms-accent)] text-[var(--oms-accent-ink)] font-mono text-[10px] font-bold">
-                          {order.tokenNumber || `TKN-${order.orderNumber.slice(-3)}`}
+                          {order.tokenNumber ||
+                            (order.orderNumber ? `TKN-${order.orderNumber.slice(-3)}` : 'TKN-000')}
                         </span>
                         <span className="font-mono text-xs font-bold truncate">
                           {order.orderNumber}

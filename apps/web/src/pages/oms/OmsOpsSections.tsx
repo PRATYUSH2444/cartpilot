@@ -349,7 +349,7 @@ export const OmsInventoryView: React.FC<{
                   <div className="flex items-center justify-between border-b border-[var(--oms-line)] pb-2">
                     <div>
                       <div className="font-mono text-xs font-bold">
-                        {s.shipmentNumber || s._id.slice(-8)}
+                        {s.shipmentNumber || (s._id ? String(s._id).slice(-8) : 'GRN')}
                       </div>
                       <div className="text-[11px] text-[var(--oms-muted)]">
                         Store: {s.storeId || effectiveStoreId}
@@ -449,6 +449,19 @@ export const OmsInventoryView: React.FC<{
 };
 
 /* ── 2. EXCEPTIONS WORKBENCH ─────────────────────────────────────────────── */
+interface OmsExceptionReason {
+  type: string;
+  severity: 'HIGH' | 'MEDIUM';
+  message: string;
+}
+
+interface OmsExceptionRecord {
+  order: OmsOrder;
+  primaryType?: string;
+  severity?: 'HIGH' | 'MEDIUM';
+  reasons?: OmsExceptionReason[];
+}
+
 export const OmsExceptionsView: React.FC<{
   storeId: string;
   stores: OmsStoreOption[];
@@ -457,9 +470,7 @@ export const OmsExceptionsView: React.FC<{
   onRefresh: () => void;
   onNotify: (type: 'success' | 'error' | 'info', message: string) => void;
 }> = ({ storeId, stores, authFetch, onSelectOrder, onRefresh, onNotify }) => {
-  const [items, setItems] = useState<
-    Array<OmsOrder & { exceptionType?: string; exceptionReason?: string }>
-  >([]);
+  const [items, setItems] = useState<OmsExceptionRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [assignMap, setAssignMap] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -471,12 +482,27 @@ export const OmsExceptionsView: React.FC<{
       const res = await authFetch(`${API_BASE}/oms/exceptions${qs}`);
       if (res.ok) {
         const d = await res.json();
-        setItems(d.data || []);
+        const rawList = Array.isArray(d.data) ? d.data : [];
+        const normalized: OmsExceptionRecord[] = rawList
+          .map((entry: any): OmsExceptionRecord | null => {
+            const order: OmsOrder | undefined = entry?.order || (entry?._id ? entry : undefined);
+            if (!order || !order._id) return null;
+            return {
+              order,
+              primaryType: entry.primaryType || entry.exceptionType || 'EXCEPTION',
+              severity: entry.severity === 'HIGH' ? 'HIGH' : 'MEDIUM',
+              reasons: Array.isArray(entry.reasons) ? entry.reasons : [],
+            };
+          })
+          .filter((x: OmsExceptionRecord | null): x is OmsExceptionRecord => Boolean(x));
+        setItems(normalized);
+      } else {
+        onNotify('error', 'Failed to load operational exceptions');
       }
     } finally {
       setLoading(false);
     }
-  }, [storeId, authFetch]);
+  }, [storeId, authFetch, onNotify]);
 
   useEffect(() => {
     loadExceptions();
@@ -538,72 +564,85 @@ export const OmsExceptionsView: React.FC<{
           />
         ) : (
           <div className="space-y-2">
-            {items.map((o) => (
-              <div
-                key={o._id}
-                className="rounded-xl border border-[var(--oms-line)] bg-[var(--oms-surface)] p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs"
-              >
-                <div className="space-y-1 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="px-1.5 py-0.5 rounded bg-[var(--oms-late-bg)] text-[var(--oms-late)] font-mono text-[10px] font-bold uppercase">
-                      {o.exceptionType || 'EXCEPTION'}
-                    </span>
+            {items.map((entry) => {
+              const o = entry.order;
+              const tokenLabel =
+                o.tokenNumber || (o.orderNumber ? `TKN-${o.orderNumber.slice(-3)}` : 'TKN-000');
+              const reasonSummary =
+                entry.reasons && entry.reasons.length > 0
+                  ? entry.reasons.map((r) => r.message).join(' • ')
+                  : o.deliveryFailedReason || o.onHoldReason || 'Requires operator attention';
+
+              return (
+                <div
+                  key={o._id}
+                  className="rounded-xl border border-[var(--oms-line)] bg-[var(--oms-surface)] p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-bold uppercase ${
+                          entry.severity === 'HIGH'
+                            ? 'bg-[var(--oms-late-bg)] text-[var(--oms-late)]'
+                            : 'bg-[var(--oms-warn-bg)] text-[var(--oms-warn)]'
+                        }`}
+                      >
+                        {entry.primaryType || 'EXCEPTION'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onSelectOrder(o)}
+                        className="font-mono font-bold hover:underline cursor-pointer text-[var(--oms-ink)]"
+                      >
+                        {tokenLabel}
+                        {o.orderNumber ? ` · ${o.orderNumber}` : ''}
+                      </button>
+                      <OmsStatusBadge status={o.status} compact />
+                      <OmsSlaChip order={o} />
+                    </div>
+                    <div className="text-[var(--oms-ink)] font-medium">
+                      {getDisplayCustomerName(o)} ·{' '}
+                      {formatCurrencyPaiseExact(o.pricingSnapshot?.totalPaise)}
+                      {o.storeName || o.storeId ? ` · ${o.storeName || o.storeId}` : ''}
+                    </div>
+                    <div className="text-[11px] text-[var(--oms-muted)]">{reasonSummary}</div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {(o.unassignedStore || o.storeAssignmentMismatch) && stores.length > 0 && (
+                      <div className="flex items-center gap-1.5">
+                        <select
+                          value={assignMap[o._id] ?? o.storeId ?? stores[0]?.storeId ?? ''}
+                          onChange={(e) => setAssignMap((p) => ({ ...p, [o._id]: e.target.value }))}
+                          className="px-2 py-1 rounded-lg border border-[var(--oms-line)] bg-[var(--oms-canvas)] text-xs"
+                        >
+                          {stores.map((s) => (
+                            <option key={s.storeId} value={s.storeId}>
+                              {s.name}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={busyId === o._id}
+                          onClick={() => handleAssignStore(o._id)}
+                          className="px-2.5 py-1 rounded-lg bg-[var(--oms-accent)] text-[var(--oms-accent-ink)] text-xs font-semibold cursor-pointer"
+                        >
+                          Bind Store
+                        </button>
+                      </div>
+                    )}
                     <button
                       type="button"
                       onClick={() => onSelectOrder(o)}
-                      className="font-mono font-bold hover:underline cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg border border-[var(--oms-line)] bg-[var(--oms-surface-2)] hover:bg-[var(--oms-line)] font-semibold cursor-pointer"
                     >
-                      {o.tokenNumber || o.orderNumber} · {o.orderNumber}
+                      Resolve in Drawer →
                     </button>
-                    <OmsStatusBadge status={o.status} compact />
-                    <OmsSlaChip order={o} />
-                  </div>
-                  <div className="text-[var(--oms-ink)] font-medium">
-                    {getDisplayCustomerName(o)} ·{' '}
-                    {formatCurrencyPaiseExact(o.pricingSnapshot?.totalPaise)}
-                  </div>
-                  <div className="text-[11px] text-[var(--oms-muted)]">
-                    {o.exceptionReason ||
-                      o.deliveryFailedReason ||
-                      o.onHoldReason ||
-                      'Requires operator attention'}
                   </div>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  {(o.unassignedStore || o.storeAssignmentMismatch) && stores.length > 0 && (
-                    <div className="flex items-center gap-1.5">
-                      <select
-                        value={assignMap[o._id] ?? o.storeId ?? stores[0]?.storeId ?? ''}
-                        onChange={(e) => setAssignMap((p) => ({ ...p, [o._id]: e.target.value }))}
-                        className="px-2 py-1 rounded-lg border border-[var(--oms-line)] bg-[var(--oms-canvas)] text-xs"
-                      >
-                        {stores.map((s) => (
-                          <option key={s.storeId} value={s.storeId}>
-                            {s.name}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        disabled={busyId === o._id}
-                        onClick={() => handleAssignStore(o._id)}
-                        className="px-2.5 py-1 rounded-lg bg-[var(--oms-accent)] text-[var(--oms-accent-ink)] text-xs font-semibold cursor-pointer"
-                      >
-                        Bind Store
-                      </button>
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => onSelectOrder(o)}
-                    className="px-3 py-1.5 rounded-lg border border-[var(--oms-line)] bg-[var(--oms-surface-2)] hover:bg-[var(--oms-line)] font-semibold cursor-pointer"
-                  >
-                    Resolve in Drawer →
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

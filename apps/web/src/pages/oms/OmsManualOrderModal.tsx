@@ -67,12 +67,16 @@ export const OmsManualOrderModal: React.FC<OmsManualOrderModalProps> = ({
     if (!open) return;
     try {
       const qs = storeId ? `&storeId=${encodeURIComponent(storeId)}` : '';
-      const res = await authFetch(`${API_BASE}/products?limit=80${qs}`);
+      const res = await authFetch(`${API_BASE}/catalog?limit=80${qs}`);
       if (res.ok) {
         const d = await res.json();
         setCatalog(d.data || []);
+      } else {
+        setErrorMsg('Failed to load product catalog for selected Dark Store.');
       }
-    } catch {}
+    } catch {
+      setErrorMsg('Network error loading product catalog.');
+    }
   }, [open, storeId, authFetch]);
 
   useEffect(() => {
