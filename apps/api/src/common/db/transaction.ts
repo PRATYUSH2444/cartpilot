@@ -18,10 +18,13 @@ export async function withMongoTransaction<T>(
     return result;
   } catch (err: any) {
     const msg = String(err?.message || '');
+    const origMsg = String(err?.originalError?.message || err?.cause?.message || '');
     const isStandaloneTopology =
       err?.code === 20 ||
-      /Transaction numbers are only allowed on a replica set|does not support transactions/i.test(
-        msg
+      err?.originalError?.code === 20 ||
+      err?.cause?.code === 20 ||
+      /Transaction numbers are only allowed on a replica set|does not support transactions|does not support retryable writes/i.test(
+        `${msg} ${origMsg}`
       );
 
     if (isStandaloneTopology) {

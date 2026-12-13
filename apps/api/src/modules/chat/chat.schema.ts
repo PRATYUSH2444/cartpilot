@@ -27,7 +27,7 @@ export const AppendCardSchema = z.object({
   type: z.string().trim().min(1).max(40).optional(),
   cardType: z.string().trim().min(1).max(40).optional(),
   resourceId: z.string().regex(OBJECT_ID_REGEX, 'Invalid resourceId format').optional(),
-  cardData: z.record(z.any()).optional(),
+  cardData: z.record(z.string(), z.unknown()).optional(),
   sender: z.enum(['AGENT', 'SYSTEM', 'USER']).optional(),
   content: z.string().trim().max(1000).optional(),
 });

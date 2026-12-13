@@ -51,7 +51,7 @@ describe('Task S2: OrderLine Contract & Concurrency Invariants', () => {
       merchantId: merchantDoc._id,
       isActive: true,
       tokenVersion: 0,
-    });
+    } as any);
     merchantToken = AuthService.generateAccessToken(merchantUser, merchantDoc._id.toString());
     const adminUser = await UserModel.findOne({ role: 'ADMIN' });
     expect(adminUser).not.toBeNull();

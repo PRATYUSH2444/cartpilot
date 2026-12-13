@@ -1,14 +1,14 @@
 import { Request, Response, NextFunction } from 'express';
-import { AnyZodObject, ZodError } from 'zod';
+import { z, ZodError } from 'zod';
 import { ValidationError } from '../errors/app-error.js';
 
 interface RequestValidationSchema {
-  body?: AnyZodObject;
-  query?: AnyZodObject;
-  params?: AnyZodObject;
+  body?: z.ZodType<any>;
+  query?: z.ZodType<any>;
+  params?: z.ZodType<any>;
 }
 
-export function validate(schema: RequestValidationSchema | AnyZodObject) {
+export function validate(schema: RequestValidationSchema | z.ZodType<any>) {
   return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
     try {
       if ('parseAsync' in schema) {
@@ -28,7 +28,7 @@ export function validate(schema: RequestValidationSchema | AnyZodObject) {
       next();
     } catch (error) {
       if (error instanceof ZodError) {
-        const formattedErrors = error.errors.map((e) => ({
+        const formattedErrors = error.issues.map((e) => ({
           field: e.path.join('.'),
           message: e.message,
         }));
@@ -40,11 +40,11 @@ export function validate(schema: RequestValidationSchema | AnyZodObject) {
   };
 }
 
-export function validateBody(schema: AnyZodObject) {
+export function validateBody(schema: z.ZodType<any>) {
   return validate(schema);
 }
 
-export function validateParams(schema: AnyZodObject) {
+export function validateParams(schema: z.ZodType<any>) {
   return validate({ params: schema });
 }
 

@@ -809,7 +809,7 @@ export class OrderService {
       throw new ForbiddenError('You can only cancel your own orders');
     }
 
-    const cancellableStatuses = [
+    const cancellableStatuses: OrderStatus[] = [
       'PENDING_PAYMENT',
       'PAID',
       'CONFIRMED',

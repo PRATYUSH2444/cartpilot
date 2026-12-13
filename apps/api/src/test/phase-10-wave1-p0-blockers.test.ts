@@ -236,7 +236,6 @@ describe('Wave 1 (P0) — Env Coercion, Contracts, Substitutions, Supply Lock & 
         discountPaise: 0,
         totalPaise: origPrice * 4 + initTax,
       },
-      deliveryAddress: 'Test Address',
       shippingAddressSnapshot: {
         fullName: 'Test',
         phone: '+919999999999',
@@ -346,7 +345,6 @@ describe('Wave 1 (P0) — Env Coercion, Contracts, Substitutions, Supply Lock & 
         discountPaise: 0,
         totalPaise: 5000,
       },
-      deliveryAddress: 'Addr',
       shippingAddressSnapshot: {
         fullName: 'T',
         phone: '+919999999999',
@@ -393,7 +391,6 @@ describe('Wave 1 (P0) — Env Coercion, Contracts, Substitutions, Supply Lock & 
         discountPaise: 0,
         totalPaise: excessive,
       },
-      deliveryAddress: 'Addr',
       shippingAddressSnapshot: {
         fullName: 'T',
         phone: '+919999999999',
@@ -440,7 +437,6 @@ describe('Wave 1 (P0) — Env Coercion, Contracts, Substitutions, Supply Lock & 
         discountPaise: 0,
         totalPaise: 5000,
       },
-      deliveryAddress: 'Addr',
       shippingAddressSnapshot: {
         fullName: 'T',
         phone: '+919999999999',

@@ -1,4 +1,4 @@
-import mongoose, { FilterQuery } from 'mongoose';
+import mongoose from 'mongoose';
 import { ProductModel, IProduct } from './product.model.js';
 import { ProductSearchQuery } from './catalog.schema.js';
 import { NotFoundError, BadRequestError } from '../../common/errors/app-error.js';
@@ -13,7 +13,7 @@ export interface CatalogSearchResult {
 
 export class CatalogService {
   static async searchCatalog(params: ProductSearchQuery): Promise<CatalogSearchResult> {
-    const filter: FilterQuery<IProduct> = {
+    const filter: Record<string, any> = {
       isActive: true,
       isVegetarian: true, // Non-negotiable vegetarian constraint
       approvalStatus: { $nin: ['PENDING', 'REJECTED'] },

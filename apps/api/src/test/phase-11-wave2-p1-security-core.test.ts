@@ -176,7 +176,7 @@ describe('Wave 2 (P1) — Security, Auth/CSRF, Webhook, SSRF, FEFO, DailyCap & A
       binLocation: 'Z-99',
       initialQty: 5,
       qtyRemaining: 5,
-      expiryDate: null,
+      expiryDate: undefined,
       unitSupplyPricePaise: 2000,
       status: 'ACTIVE',
     });
@@ -243,7 +243,6 @@ describe('Wave 2 (P1) — Security, Auth/CSRF, Webhook, SSRF, FEFO, DailyCap & A
         discountPaise: 0,
         totalPaise: 5250,
       },
-      deliveryAddress: 'Test Addr',
       shippingAddressSnapshot: {
         fullName: 'Test',
         phone: '+919999999999',
@@ -288,7 +287,6 @@ describe('Wave 2 (P1) — Security, Auth/CSRF, Webhook, SSRF, FEFO, DailyCap & A
         discountPaise: 0,
         totalPaise: 10500,
       },
-      deliveryAddress: 'Test Addr',
       shippingAddressSnapshot: {
         fullName: 'Test',
         phone: '+919999999999',

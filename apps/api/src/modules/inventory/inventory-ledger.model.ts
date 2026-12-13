@@ -85,8 +85,8 @@ InventoryLedgerSchema.index({ supplierId: 1, type: 1, createdAt: -1 });
 InventoryLedgerSchema.index({ referenceType: 1, referenceId: 1 });
 
 // Enforce append-only immutability
-const rejectMutation = function (next: (err?: Error) => void) {
-  next(new Error('InventoryLedger entries are append-only and immutable'));
+const rejectMutation = function () {
+  throw new Error('InventoryLedger entries are append-only and immutable');
 };
 
 InventoryLedgerSchema.pre('updateOne', rejectMutation);

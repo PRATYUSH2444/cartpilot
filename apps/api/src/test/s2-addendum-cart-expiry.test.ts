@@ -49,21 +49,7 @@ describe('S2 Addendum 2: Cart Expiry Safety & TTL Scope Proof', () => {
       userId: userId1,
       status: 'ACTIVE',
       items: [],
-      pricing: {
-        subtotalPaise: 0,
-        deliveryFeePaise: 0,
-        taxPaise: 0,
-        discountPaise: 0,
-        totalPaise: 0,
-        formatted: {
-          subtotal: '₹0.00',
-          deliveryFee: '₹0.00',
-          tax: '₹0.00',
-          discount: '₹0.00',
-          total: '₹0.00',
-        },
-      },
-    });
+    } as any);
     // Manually set updatedAt to 60 days ago
     await CartModel.collection.updateOne(
       { _id: activeCart._id },
@@ -75,21 +61,7 @@ describe('S2 Addendum 2: Cart Expiry Safety & TTL Scope Proof', () => {
       userId: userId2,
       status: 'CONVERTED',
       items: [],
-      pricing: {
-        subtotalPaise: 0,
-        deliveryFeePaise: 0,
-        taxPaise: 0,
-        discountPaise: 0,
-        totalPaise: 0,
-        formatted: {
-          subtotal: '₹0.00',
-          deliveryFee: '₹0.00',
-          tax: '₹0.00',
-          discount: '₹0.00',
-          total: '₹0.00',
-        },
-      },
-    });
+    } as any);
     await CartModel.collection.updateOne(
       { _id: convertedCart._id },
       { $set: { updatedAt: sixtyDaysAgo } }
@@ -100,21 +72,7 @@ describe('S2 Addendum 2: Cart Expiry Safety & TTL Scope Proof', () => {
       userId: userId3,
       status: 'ABANDONED',
       items: [],
-      pricing: {
-        subtotalPaise: 0,
-        deliveryFeePaise: 0,
-        taxPaise: 0,
-        discountPaise: 0,
-        totalPaise: 0,
-        formatted: {
-          subtotal: '₹0.00',
-          deliveryFee: '₹0.00',
-          tax: '₹0.00',
-          discount: '₹0.00',
-          total: '₹0.00',
-        },
-      },
-    });
+    } as any);
     await CartModel.collection.updateOne(
       { _id: abandonedCart._id },
       { $set: { updatedAt: sixtyDaysAgo } }

@@ -53,11 +53,10 @@ const WalletSchema = new Schema<IWallet>(
 );
 
 // Safety validation: Balance must never be negative
-WalletSchema.pre('validate', function (next) {
+WalletSchema.pre('validate', function () {
   if (this.balancePaise < 0) {
-    return next(new Error('FATAL_LEDGER_ERROR: Wallet balance cannot drop below 0 paise'));
+    throw new Error('FATAL_LEDGER_ERROR: Wallet balance cannot drop below 0 paise');
   }
-  next();
 });
 
 export const WalletModel = mongoose.model<IWallet>('Wallet', WalletSchema);

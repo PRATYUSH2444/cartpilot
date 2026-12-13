@@ -56,7 +56,7 @@ describe('Task S2 Pipeline Reproduction & Bug Fix Verification', () => {
       merchantId: merchantDoc._id,
       isActive: true,
       tokenVersion: 0,
-    });
+    } as any);
     merchantToken = AuthService.generateAccessToken(merchantUser, merchantDoc._id.toString());
     const adminUser = await UserModel.findOne({ role: 'ADMIN' });
     expect(adminUser).not.toBeNull();

@@ -245,11 +245,10 @@ const UserSchema = new Schema<IUser>(
 );
 
 // Normalize empty phone string to undefined so sparse/partial unique index skips unset phones cleanly
-UserSchema.pre('save', function (next) {
+UserSchema.pre('save', function () {
   if (typeof this.phone === 'string' && this.phone.trim() === '') {
     this.phone = undefined;
   }
-  next();
 });
 
 UserSchema.index(

@@ -47,7 +47,7 @@ export class OtpService {
     const cleanPhone = this.normalizePhone(phone);
 
     // Support both PHONE_VERIFY and PHONE_VERIFICATION synonyms
-    const targetPurposes =
+    const targetPurposes: OtpPurpose[] =
       purpose === 'PHONE_VERIFY' || purpose === 'PHONE_VERIFICATION'
         ? ['PHONE_VERIFY', 'PHONE_VERIFICATION']
         : [purpose];
@@ -166,7 +166,7 @@ export class OtpService {
   ): Promise<{ verified: boolean; message: string }> {
     const cleanPhone = this.normalizePhone(phone);
     // Support both PHONE_VERIFY and PHONE_VERIFICATION synonyms
-    const targetPurposes =
+    const targetPurposes: OtpPurpose[] =
       purpose === 'PHONE_VERIFY' || purpose === 'PHONE_VERIFICATION'
         ? ['PHONE_VERIFY', 'PHONE_VERIFICATION']
         : [purpose];

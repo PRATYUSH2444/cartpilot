@@ -405,10 +405,15 @@ export class RealtimeService {
           void OutboxEventModel.find({
             createdAt: { $gt: new Date(auth.lastEventTs) },
             $or: [
-              { roomType: 'USER', roomKey: auth.userId },
-              ...(isOpsAdmin ? [{ roomType: 'ADMIN' }] : []),
+              { roomType: 'USER' as const, roomKey: auth.userId },
+              ...(isOpsAdmin ? [{ roomType: 'ADMIN' as const }] : []),
               ...(auth.role === 'MERCHANT'
-                ? [{ roomType: 'SUPPLIER', roomKey: (auth.merchantId || auth.userId).toString() }]
+                ? [
+                    {
+                      roomType: 'SUPPLIER' as const,
+                      roomKey: (auth.merchantId || auth.userId).toString(),
+                    },
+                  ]
                 : []),
             ],
           })

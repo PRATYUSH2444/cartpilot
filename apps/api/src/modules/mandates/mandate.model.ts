@@ -95,7 +95,7 @@ const mandateSchema = new Schema<MandateDocument>(
 );
 
 // Enforce that perOrderCapPaise <-> maxOrderAmountPaise and dailyCapPaise <-> dailyBudgetPaise can never diverge
-mandateSchema.pre('validate', function (next) {
+mandateSchema.pre('validate', function () {
   // Synchronize per-order cap fields
   if (
     this.perOrderCapPaise !== undefined &&
@@ -121,13 +121,11 @@ mandateSchema.pre('validate', function (next) {
   ) {
     this.dailyCapPaise = this.dailyBudgetPaise;
   }
-
-  next();
 });
 
-mandateSchema.pre(['updateOne', 'findOneAndUpdate'], function (next) {
+mandateSchema.pre(['updateOne', 'findOneAndUpdate'], function () {
   const update: any = this.getUpdate();
-  if (!update) return next();
+  if (!update) return;
   const set = update.$set || update;
   if (set.perOrderCapPaise !== undefined && set.maxOrderAmountPaise === undefined) {
     set.maxOrderAmountPaise = set.perOrderCapPaise;
@@ -139,7 +137,6 @@ mandateSchema.pre(['updateOne', 'findOneAndUpdate'], function (next) {
   } else if (set.dailyBudgetPaise !== undefined && set.dailyCapPaise === undefined) {
     set.dailyCapPaise = set.dailyBudgetPaise;
   }
-  next();
 });
 
 export const MandateModel = mongoose.model<MandateDocument>('Mandate', mandateSchema);
