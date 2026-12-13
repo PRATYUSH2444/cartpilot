@@ -561,7 +561,11 @@ export class LocationService {
    * Admin: Update service area
    */
   public static async updateServiceArea(id: string, data: Partial<IServiceArea>) {
-    const area = await ServiceAreaModel.findByIdAndUpdate(id, { $set: data }, { new: true });
+    const area = await ServiceAreaModel.findByIdAndUpdate(
+      id,
+      { $set: data },
+      { returnDocument: 'after' }
+    );
     if (!area) throw new NotFoundError('Service area not found');
     const publicArea = toPublicAreaBroadcast(area);
 
@@ -641,7 +645,7 @@ export class LocationService {
     const settings = await ServiceabilitySettingsModel.findOneAndUpdate(
       { key: 'GLOBAL' },
       { $set: data },
-      { new: true, upsert: true }
+      { returnDocument: 'after', upsert: true }
     );
 
     realtimeService.emitToAdmins('location.settings.updated', settings);
@@ -719,7 +723,7 @@ export class LocationService {
             type: 'pincode',
           },
         },
-        { upsert: true, new: true }
+        { upsert: true, returnDocument: 'after' }
       ).lean(),
     ]);
 

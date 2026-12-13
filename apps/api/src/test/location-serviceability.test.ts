@@ -31,7 +31,7 @@ describe('Live Geolocation, Dynamic Serviceability & Coming Soon Waitlist', () =
         isEmailVerified: true,
         isPhoneVerified: true,
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
 
     adminToken = jwt.sign(

@@ -117,7 +117,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
       isEmailVerified: true,
       isPhoneVerified: true,
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 
   await UserModel.findOneAndUpdate(
@@ -132,7 +132,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
       isEmailVerified: true,
       isPhoneVerified: true,
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 
   await UserModel.findOneAndUpdate(
@@ -147,7 +147,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
       isEmailVerified: true,
       isPhoneVerified: true,
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 
   const merchantUserPrimary = await UserModel.findOneAndUpdate(
@@ -162,7 +162,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
       isEmailVerified: true,
       isPhoneVerified: true,
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 
   const merchantUserSecondary = await UserModel.findOneAndUpdate(
@@ -177,7 +177,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
       isEmailVerified: true,
       isPhoneVerified: true,
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 
   const customerUserPrimary = await UserModel.findOneAndUpdate(
@@ -192,7 +192,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
       isEmailVerified: true,
       isPhoneVerified: true,
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 
   const customerUserSecondary = await UserModel.findOneAndUpdate(
@@ -207,7 +207,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
       isEmailVerified: true,
       isPhoneVerified: true,
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 
   logger.info('✅ Seeded Core Users across all role aliases');
@@ -219,7 +219,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
     const merchant = await MerchantModel.findOneAndUpdate(
       { slug: merchantData.slug },
       { ...merchantData },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
     createdMerchants[merchantData.slug] = merchant._id;
   }
@@ -232,12 +232,12 @@ export async function runSeed(dropExisting = false): Promise<void> {
     await MerchantUserModel.findOneAndUpdate(
       { userId: merchantUserPrimary._id, merchantId: freshGreensId },
       { role: 'OWNER' },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
     await MerchantUserModel.findOneAndUpdate(
       { userId: merchantUserSecondary._id, merchantId: freshGreensId },
       { role: 'OWNER' },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
   }
 
@@ -254,7 +254,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
         isVegetarian: true,
         isActive: true,
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
     freshGreensProductCount++;
   }
@@ -273,7 +273,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
         isVegetarian: true,
         isActive: true,
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
     desiKiranaProductCount++;
   }
@@ -302,7 +302,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
         sourceModel: 'seed',
         hits: 10,
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
     recipeSeedCount++;
   }
@@ -541,7 +541,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
         await OrderModel.findOneAndUpdate(
           { orderNumber: orderData.orderNumber },
           { ...orderData },
-          { upsert: true, new: true }
+          { upsert: true, returnDocument: 'after' }
         );
       }
       logger.info(
@@ -576,7 +576,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
         },
       ],
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 
   const SEED_SERVICE_AREAS = [
@@ -697,7 +697,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
     await ServiceAreaModel.findOneAndUpdate(
       { pincode: area.pincode },
       { ...area },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
   }
 
@@ -774,7 +774,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
     await StoreModel.findOneAndUpdate(
       { storeId: store.storeId },
       { ...store },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
   }
 

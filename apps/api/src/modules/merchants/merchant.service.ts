@@ -868,7 +868,7 @@ export class MerchantService {
         role: 'STAFF',
         permissions: invitation.permissions,
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
 
     // Mark invitation accepted

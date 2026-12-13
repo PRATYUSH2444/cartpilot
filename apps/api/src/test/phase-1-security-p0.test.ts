@@ -261,7 +261,7 @@ describe('Phase 1 — P0 Security Exploit Reproduction & Regression Suite', () =
         isSuspended: true,
         suspensionReason: 'Security audit lock',
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
     expect(suspendedAdmin).not.toBeNull();
 

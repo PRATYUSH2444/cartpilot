@@ -41,7 +41,7 @@ describe('Phase 03 — Checkout & Order Orchestration Integration Tests', () => 
         monthlyCapPaise: 1000000,
         isVegetarianEnforced: true,
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
 
     const session = AuthService.generateTokens({

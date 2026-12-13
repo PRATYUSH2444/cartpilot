@@ -557,7 +557,7 @@ export class AuthService {
     const claimedSession = await SessionModel.findOneAndUpdate(
       { _id: session._id, refreshTokenHash: tokenHash, isRevoked: false },
       { $set: { isRevoked: true, rotatedAt: new Date() } },
-      { new: false }
+      { returnDocument: 'before' }
     );
     if (!claimedSession) {
       await SessionModel.updateMany({ familyId: session.familyId }, { isRevoked: true });
@@ -645,7 +645,7 @@ export class AuthService {
         const revokedSession = await SessionModel.findOneAndUpdate(
           { refreshTokenHash: tokenHash },
           { isRevoked: true },
-          { new: true }
+          { returnDocument: 'after' }
         );
         if (!resolvedUserId && revokedSession?.userId) {
           resolvedUserId = revokedSession.userId.toString();
@@ -1701,14 +1701,14 @@ export class AuthService {
           emailVerificationAttempts: 0,
         },
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!matched) {
       const incremented = await UserModel.findOneAndUpdate(
         { _id: user._id, emailVerificationAttempts: { $lt: 5 } },
         { $inc: { emailVerificationAttempts: 1 } },
-        { new: true }
+        { returnDocument: 'after' }
       );
       if (!incremented || (incremented.emailVerificationAttempts || 0) >= 5) {
         await UserModel.updateOne(

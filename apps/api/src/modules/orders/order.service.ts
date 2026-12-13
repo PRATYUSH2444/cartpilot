@@ -207,7 +207,7 @@ export class OrderService {
     const counter = await DailyTokenCounterModel.findOneAndUpdate(
       { _id: counterId },
       { $inc: { seq: 1 } },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     ).lean();
 
     const seq = 100 + (counter?.seq || 1);
@@ -828,7 +828,7 @@ export class OrderService {
     const claimedOrder = await OrderModel.findOneAndUpdate(
       { _id: order._id, status: { $in: cancellableStatuses } },
       { $set: { status: 'CANCELLED', cancelledAt: new Date() }, $inc: { version: 1 } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!claimedOrder) {
       throw new BadRequestError('Order already cancelled or moved to a non-cancellable stage.');
@@ -900,7 +900,7 @@ export class OrderService {
           reviewedAt,
         },
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     for (const item of order.items) {
@@ -1072,7 +1072,7 @@ export class OrderService {
       const updated = await OrderModel.findOneAndUpdate(
         { _id: order._id, handoverOtpAttempts: { $lt: 5 } },
         { $inc: { handoverOtpAttempts: 1 } },
-        { new: true }
+        { returnDocument: 'after' }
       );
       if (!updated) {
         throw new AppError(
@@ -1973,7 +1973,7 @@ export class OrderService {
           tokenExpiresAt,
           status: 'NOTIFIED',
         },
-        { upsert: true, new: true }
+        { upsert: true, returnDocument: 'after' }
       );
 
       // Write lotId linkage back onto matched active Order.items[]
@@ -2070,7 +2070,7 @@ export class OrderService {
           collectedAt: new Date(),
         },
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!lot) {
       throw new AppError('LOT_ALREADY_PROCESSED', 'Lot has already been collected', 409);
@@ -2180,7 +2180,7 @@ export class OrderService {
         const updated = await InventoryItemModel.findOneAndUpdate(
           { _id: inv._id },
           { $inc: { damaged: qty, returned: qty } },
-          { new: true }
+          { returnDocument: 'after' }
         );
         const prod = await ProductModel.findById(pId)
           .select('supplyPricePaise pricePaise merchantId')

@@ -807,7 +807,7 @@ export class OmsService {
     const updated = await OrderModel.findOneAndUpdate(
       { _id: existing._id, version: input.expectedVersion },
       updateCmd,
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!updated) {
@@ -1517,7 +1517,7 @@ export class OmsService {
       {
         $set: { status: decision === 'APPROVE' ? 'APPROVED' : 'REJECTED', respondedAt: new Date() },
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!claimedSub) {
       throw new BadRequestError('Substitution request already resolved or in progress');

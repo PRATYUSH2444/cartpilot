@@ -142,7 +142,7 @@ export class RecipePlannerService {
             },
             $inc: { hits: 1 },
           },
-          { upsert: true, new: true }
+          { upsert: true, returnDocument: 'after' }
         );
         logger.info(
           { dishKey, modelUsed: planned.modelUsed },

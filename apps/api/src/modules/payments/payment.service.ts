@@ -326,7 +326,7 @@ export class PaymentService {
             : {}),
         },
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!confirmedOrder) {
       throw new BadRequestError('Order already processed or verified concurrently');

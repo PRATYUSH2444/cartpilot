@@ -149,7 +149,7 @@ export class CartService {
       const updated = await CartModel.findOneAndUpdate(
         { _id: cart._id, version: expectedVersion },
         { $set: updateFields, $inc: { version: 1 } },
-        { new: true }
+        { returnDocument: 'after' }
       );
 
       if (updated) {

@@ -736,7 +736,7 @@ export class SupplyService {
             }),
           },
         },
-        { new: true, ...sessOpt }
+        { returnDocument: 'after', ...sessOpt }
       );
 
       if (!updatedShipment) {

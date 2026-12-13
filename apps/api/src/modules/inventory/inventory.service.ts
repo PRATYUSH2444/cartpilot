@@ -75,7 +75,7 @@ export class InventoryService {
           status: 'active',
         },
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     ).lean();
     return created.storeId;
   }
@@ -230,7 +230,7 @@ export class InventoryService {
       const marked = await InventoryBatchModel.findOneAndUpdate(
         { _id: batch._id, status: 'ACTIVE', qtyRemaining: { $gt: 0 } },
         { $set: { status: 'EXPIRED' } },
-        { new: true }
+        { returnDocument: 'after' }
       );
       if (!marked) continue;
 
@@ -248,7 +248,7 @@ export class InventoryService {
             $expr: { $gte: [{ $subtract: ['$onHand', '$reserved'] }, expireQty] },
           },
           { $inc: { onHand: -expireQty, expired: expireQty } },
-          { new: true }
+          { returnDocument: 'after' }
         );
         if (updated) {
           await InventoryLedgerModel.create({
@@ -340,7 +340,7 @@ export class InventoryService {
           $inc: { qtyRemaining: -take },
           ...(batch.qtyRemaining - take === 0 ? { $set: { status: 'DEPLETED' } } : {}),
         },
-        { new: true }
+        { returnDocument: 'after' }
       );
 
       if (updated) {
@@ -409,7 +409,7 @@ export class InventoryService {
             defaultBinLocation: line.binLocation.trim() || item.defaultBinLocation,
           },
         },
-        { new: true, ...sessOpt }
+        { returnDocument: 'after', ...sessOpt }
       );
 
       if (updatedItem) {
@@ -507,7 +507,7 @@ export class InventoryService {
         $inc: { onHand: params.quantityDelta, ...extraInc },
         ...(params.binLocation ? { $set: { defaultBinLocation: params.binLocation.trim() } } : {}),
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!updatedItem) {
@@ -645,7 +645,7 @@ export class InventoryService {
             $expr: { $gte: [{ $subtract: ['$onHand', '$reserved'] }, item.quantity] },
           },
           { $inc: { reserved: item.quantity } },
-          { new: true }
+          { returnDocument: 'after' }
         );
 
         if (!updatedInv) {
@@ -756,7 +756,7 @@ export class InventoryService {
               reserved: { $gte: reserved.quantity },
             },
             { $inc: { reserved: -reserved.quantity } },
-            { new: true }
+            { returnDocument: 'after' }
           );
           if (inv) {
             await InventoryLedgerModel.create({
@@ -793,7 +793,7 @@ export class InventoryService {
     const reservation = await StockReservationModel.findOneAndUpdate(
       { _id: new mongoose.Types.ObjectId(reservationId), status: 'ACTIVE' },
       { status: 'CONSUMED' },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!reservation) {
@@ -815,7 +815,7 @@ export class InventoryService {
           reserved: { $gte: item.quantity },
         },
         { $inc: { onHand: -item.quantity, reserved: -item.quantity } },
-        { new: true }
+        { returnDocument: 'after' }
       );
 
       if (inv) {
@@ -873,7 +873,7 @@ export class InventoryService {
     const reservation = await StockReservationModel.findOneAndUpdate(
       { _id: new mongoose.Types.ObjectId(reservationId), status: 'ACTIVE' },
       { status: 'RELEASED' },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!reservation) {
@@ -896,7 +896,7 @@ export class InventoryService {
       const inv = await InventoryItemModel.findOneAndUpdate(
         { storeId, productId: item.productId, reserved: { $gte: item.quantity } },
         { $inc: { reserved: -item.quantity } },
-        { new: true }
+        { returnDocument: 'after' }
       );
       if (inv) {
         await InventoryLedgerModel.create({
@@ -951,7 +951,7 @@ export class InventoryService {
       const updatedInv = await InventoryItemModel.findOneAndUpdate(
         { _id: item._id },
         { $inc: { onHand: line.quantity } },
-        { new: true }
+        { returnDocument: 'after' }
       );
 
       if (updatedInv) {
@@ -1018,7 +1018,7 @@ export class InventoryService {
       const updated = await StockReservationModel.findOneAndUpdate(
         { _id: res._id, status: 'ACTIVE' },
         { status: 'EXPIRED' },
-        { new: true }
+        { returnDocument: 'after' }
       );
 
       if (updated) {
@@ -1036,7 +1036,7 @@ export class InventoryService {
           const inv = await InventoryItemModel.findOneAndUpdate(
             { storeId, productId: item.productId, reserved: { $gte: item.quantity } },
             { $inc: { reserved: -item.quantity } },
-            { new: true }
+            { returnDocument: 'after' }
           );
           if (inv) {
             await InventoryLedgerModel.create({
@@ -1148,7 +1148,7 @@ export class InventoryService {
             storeId: store.storeId,
             radiusKm: store.serviceRadiusKm,
           },
-          { upsert: true, new: true }
+          { upsert: true, returnDocument: 'after' }
         );
       }
     }

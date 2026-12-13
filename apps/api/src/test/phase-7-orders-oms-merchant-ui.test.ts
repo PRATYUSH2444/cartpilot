@@ -269,7 +269,7 @@ describe('Phase 7 — Orders, Field Runner, OMS, Merchant Approval & UI Hardenin
     const wallet = await WalletModel.findOneAndUpdate(
       { userId: customerId },
       { $set: { balancePaise: 50000, status: 'ACTIVE' } },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
     const initialBal = wallet!.balancePaise;
 

@@ -357,7 +357,7 @@ export class ApprovalService {
       {
         $set: { status: 'CONSUMED', consumedAt: new Date() },
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
   }
 

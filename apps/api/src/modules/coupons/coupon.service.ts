@@ -551,7 +551,7 @@ export class CouponService {
           totalAttributedSalesPaise: Math.max(0, Math.round(orderTotalPaise)),
         },
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!updated) {
       throw new BadRequestError(

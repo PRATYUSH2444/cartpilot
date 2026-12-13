@@ -57,7 +57,7 @@ notificationRouter.post(
       const updated = await NotificationModel.findOneAndUpdate(
         filter,
         { $set: { read: true } },
-        { new: true }
+        { returnDocument: 'after' }
       );
       if (updated) {
         realtimeService.emitNotificationsRead(req.user!.userId, [updated.notificationId]);
@@ -82,7 +82,7 @@ notificationRouter.delete(
       const updated = await NotificationModel.findOneAndUpdate(
         filter,
         { $set: { dismissed: true, read: true } },
-        { new: true }
+        { returnDocument: 'after' }
       );
       if (updated) {
         realtimeService.emitNotificationsDismissed(req.user!.userId, [updated.notificationId]);

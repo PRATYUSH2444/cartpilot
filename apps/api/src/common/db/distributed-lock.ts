@@ -48,7 +48,7 @@ export async function acquireDistributedLock(
           expiresAt: nextExpiry,
         },
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     ).lean();
     return Boolean(acquired && acquired.ownerId === ownerId);
   } catch (err: any) {

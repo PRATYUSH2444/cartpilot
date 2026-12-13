@@ -361,7 +361,7 @@ export class WalletService {
           gatewayPaymentId: razorpayPaymentId,
         },
       },
-      { new: false }
+      { returnDocument: 'before' }
     );
 
     if (!claimedIntent) {
@@ -419,7 +419,7 @@ export class WalletService {
         balancePaise: { $lte: Math.max(0, settings.maxBalancePaise - claimedIntent.amountPaise) },
       },
       { $inc: { balancePaise: claimedIntent.amountPaise, version: 1 } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!updatedWallet) {
       await WalletTopupIntentModel.updateOne(
@@ -564,7 +564,7 @@ export class WalletService {
         balancePaise: { $gte: amountPaise },
       },
       { $inc: { balancePaise: -amountPaise, version: 1 } },
-      { new: true, session }
+      { returnDocument: 'after', session }
     );
 
     if (!debitedWallet) {
@@ -645,7 +645,7 @@ export class WalletService {
     const updatedWallet = await WalletModel.findOneAndUpdate(
       { _id: wallet._id },
       { $inc: { balancePaise: amountPaise, version: 1 } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!updatedWallet) {
       throw new Error('Wallet not found');
@@ -737,7 +737,7 @@ export class WalletService {
     const updatedWallet = await WalletModel.findOneAndUpdate(
       { _id: wallet._id },
       { $inc: { balancePaise: finalCashbackPaise, version: 1 } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!updatedWallet) return null;
 
@@ -800,7 +800,7 @@ export class WalletService {
     const updatedWallet = await WalletModel.findOneAndUpdate(
       { _id: wallet._id, balancePaise: { $gte: debitPaise } },
       { $inc: { balancePaise: -debitPaise, version: 1 } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!updatedWallet) return null;
 
@@ -861,7 +861,7 @@ export class WalletService {
     const updatedWallet = await WalletModel.findOneAndUpdate(
       filter,
       { $inc: { balancePaise: deltaPaise, version: 1 } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!updatedWallet) {
       const current = await WalletModel.findById(wallet._id);

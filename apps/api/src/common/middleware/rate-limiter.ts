@@ -56,7 +56,7 @@ async function consumeRateLimitWindow(
       let doc = await RateLimitEntryModel.findOneAndUpdate(
         { key, resetAt: { $gt: nowDate } },
         { $inc: { count: 1 } },
-        { new: true }
+        { returnDocument: 'after' }
       ).lean();
 
       if (!doc) {
@@ -64,14 +64,14 @@ async function consumeRateLimitWindow(
           doc = await RateLimitEntryModel.findOneAndUpdate(
             { key, $or: [{ resetAt: { $lte: nowDate } }, { resetAt: { $exists: false } }] },
             { $set: { key, count: 1, resetAt: new Date(now + windowMs) } },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: 'after' }
           ).lean();
         } catch (err: any) {
           if (err?.code === 11000) {
             doc = await RateLimitEntryModel.findOneAndUpdate(
               { key, resetAt: { $gt: nowDate } },
               { $inc: { count: 1 } },
-              { new: true }
+              { returnDocument: 'after' }
             ).lean();
           } else {
             throw err;
