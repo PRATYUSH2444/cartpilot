@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { API_BASE } from '../../config/api';
+import { API_BASE, connectRealtimeSocket } from '../../config/api';
 import { ModalPortal } from '../../components/common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import {
@@ -23,7 +23,6 @@ import { MerchantShopView } from '../../components/merchant/MerchantShopView';
 import { MerchantFulfilmentView } from '../../components/merchant/MerchantFulfilmentView';
 import { MerchantProductsView } from '../../components/merchant/MerchantProductsView';
 import { MerchantProductFormModal } from '../../components/merchant/MerchantProductFormModal';
-import { IntegrationsModal } from '../../components/IntegrationsModal';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 
 export const MerchantWorkspace: React.FC = () => {
@@ -66,15 +65,18 @@ export const MerchantWorkspace: React.FC = () => {
       setActiveTab('products');
     } else if (path.includes('/support')) {
       setActiveTab('support');
+    } else if (path.includes('/finance')) {
+      setActiveTab('finance');
+    } else if (path.includes('/staff')) {
+      setActiveTab('staff');
+    } else if (path.includes('/security')) {
+      setActiveTab('security');
     } else if (
       path.includes('/shop') ||
       path.includes('/store-profile') ||
-      path.includes('/staff') ||
-      path.includes('/finance') ||
       path.includes('/analytics') ||
       path.includes('/marketing') ||
-      path.includes('/notifications') ||
-      path.includes('/security')
+      path.includes('/notifications')
     ) {
       setActiveTab('shop');
     } else {
@@ -88,11 +90,17 @@ export const MerchantWorkspace: React.FC = () => {
       let targetSubpath = '';
       if (tab === 'home' || tab === 'overview') targetSubpath = '';
       else if (tab === 'fulfilment' || tab === 'orders') targetSubpath = '/shipments';
-      else if (tab === 'products' || tab === 'inventory' || tab === 'categories') targetSubpath = '/products';
+      else if (tab === 'products' || tab === 'inventory' || tab === 'categories')
+        targetSubpath = '/products';
       else if (tab === 'support') targetSubpath = '/support';
+      else if (tab === 'finance') targetSubpath = '/finance';
+      else if (tab === 'staff') targetSubpath = '/staff';
+      else if (tab === 'security') targetSubpath = '/security';
       else targetSubpath = '/shop';
 
-      const baseRoute = location.pathname.toLowerCase().startsWith('/merchant') ? '/merchant' : '/supplier';
+      const baseRoute = location.pathname.toLowerCase().startsWith('/merchant')
+        ? '/merchant'
+        : '/supplier';
       const fullPath = `${baseRoute}${targetSubpath}`;
       if (location.pathname !== fullPath) {
         navigate(fullPath);
@@ -117,7 +125,13 @@ export const MerchantWorkspace: React.FC = () => {
   const [isSubmittingProduct, setIsSubmittingProduct] = useState(false);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isInvitingStaff, setIsInvitingStaff] = useState(false);
-  const [isIntegrationsOpen, setIsIntegrationsOpen] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
+  const [isConfirmingAction, setIsConfirmingAction] = useState(false);
 
   // Banner notifications
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -152,7 +166,7 @@ export const MerchantWorkspace: React.FC = () => {
       isNotificationsOpen ||
       isAddProductOpen ||
       productToEdit ||
-      isIntegrationsOpen ||
+      confirmAction ||
       isMobileSidebarOpen
     ),
     closeAllModals: () => {
@@ -160,7 +174,7 @@ export const MerchantWorkspace: React.FC = () => {
       setIsNotificationsOpen(false);
       setIsAddProductOpen(false);
       setProductToEdit(null);
-      setIsIntegrationsOpen(false);
+      setConfirmAction(null);
       setIsMobileSidebarOpen(false);
     },
     activeTab,
@@ -172,11 +186,19 @@ export const MerchantWorkspace: React.FC = () => {
 
   useEffect(() => {
     window.history.replaceState({ cartpilotMerchant: true }, '', window.location.pathname);
-    window.history.pushState({ cartpilotMerchant: true, guard: true }, '', window.location.pathname);
+    window.history.pushState(
+      { cartpilotMerchant: true, guard: true },
+      '',
+      window.location.pathname
+    );
 
     const handlePopState = () => {
       // 1. Immediately re-arm guard on current path
-      window.history.pushState({ cartpilotMerchant: true, guard: true }, '', window.location.pathname);
+      window.history.pushState(
+        { cartpilotMerchant: true, guard: true },
+        '',
+        window.location.pathname
+      );
 
       const navState = merchantBackStateRef.current;
 
@@ -212,65 +234,68 @@ export const MerchantWorkspace: React.FC = () => {
   }, []);
 
   // Fetch real data from central backend
-  const fetchMerchantData = useCallback(async (silent = false) => {
-    if (!token || (user && user.role !== 'MERCHANT' && user.role !== 'ADMIN')) return;
-    if (!silent) setIsLoading(true);
+  const fetchMerchantData = useCallback(
+    async (silent = false) => {
+      if (!token || (user && user.role !== 'MERCHANT' && user.role !== 'ADMIN')) return;
+      if (!silent) setIsLoading(true);
 
-    try {
-      // 1. Fetch store profile
-      const storeRes = await authFetch(`${API_BASE}/merchants/my-store`);
+      try {
+        // 1. Fetch store profile
+        const storeRes = await authFetch(`${API_BASE}/merchants/my-store`);
 
-      if (storeRes.status === 401 || storeRes.status === 403) {
-        return;
-      }
+        if (storeRes.status === 401 || storeRes.status === 403) {
+          return;
+        }
 
-      if (storeRes.ok) {
-        const storeData = await storeRes.json();
-        setStore(storeData.data);
-      }
+        if (storeRes.ok) {
+          const storeData = await storeRes.json();
+          setStore(storeData.data);
+        }
 
-      // 2. Fetch Supplier's own SKU catalog & proposals (includes PENDING/REJECTED)
-      const catRes = await authFetch(`${API_BASE}/supply/products`);
-      if (catRes.ok) {
-        const catData = await catRes.json();
-        setProducts(catData.data || []);
-      }
+        // 2. Fetch Supplier's own SKU catalog & proposals (includes PENDING/REJECTED)
+        const catRes = await authFetch(`${API_BASE}/supply/products`);
+        if (catRes.ok) {
+          const catData = await catRes.json();
+          setProducts(catData.data || []);
+        }
 
-      // 2b. Fetch supplier low-stock & near-expiry alerts
-      const alertsRes = await authFetch(`${API_BASE}/supply/alerts`);
-      if (alertsRes.ok) {
-        const alData = await alertsRes.json();
-        setSupplyAlerts(alData.data || null);
-      }
+        // 2b. Fetch supplier low-stock & near-expiry alerts
+        const alertsRes = await authFetch(`${API_BASE}/supply/alerts`);
+        if (alertsRes.ok) {
+          const alData = await alertsRes.json();
+          setSupplyAlerts(alData.data || null);
+        }
 
-      // 3. Fetch staff list
-      const staffRes = await authFetch(`${API_BASE}/merchants/staff`);
-      if (staffRes.ok) {
-        const sData = await staffRes.json();
-        const list = Array.isArray(sData.data)
-          ? sData.data
-          : Array.isArray(sData.data?.staff)
-          ? sData.data.staff
-          : [];
-        setStaffList(list);
-      }
+        // 3. Fetch staff list
+        const staffRes = await authFetch(`${API_BASE}/merchants/staff`);
+        if (staffRes.ok) {
+          const sData = await staffRes.json();
+          const list = Array.isArray(sData.data)
+            ? sData.data
+            : Array.isArray(sData.data?.staff)
+              ? sData.data.staff
+              : [];
+          setStaffList(list);
+        }
 
-      // 5. Fetch store aggregated analytics
-      const analyticsRes = await authFetch(`${API_BASE}/merchants/my-store/analytics`);
-      if (analyticsRes.ok) {
-        const aData = await analyticsRes.json();
-        setStoreAnalytics(aData.data);
+        // 5. Fetch store aggregated analytics
+        const analyticsRes = await authFetch(`${API_BASE}/merchants/my-store/analytics`);
+        if (analyticsRes.ok) {
+          const aData = await analyticsRes.json();
+          setStoreAnalytics(aData.data);
+        }
+      } catch {
+        if (!silent) {
+          showBanner('error', 'Failed to synchronize merchant portal data');
+        }
+      } finally {
+        if (!silent) {
+          setIsLoading(false);
+        }
       }
-    } catch {
-      if (!silent) {
-        showBanner('error', 'Failed to synchronize merchant portal data');
-      }
-    } finally {
-      if (!silent) {
-        setIsLoading(false);
-      }
-    }
-  }, [token, user, authFetch]);
+    },
+    [token, user, authFetch]
+  );
 
   useEffect(() => {
     fetchMerchantData();
@@ -284,35 +309,46 @@ export const MerchantWorkspace: React.FC = () => {
     }, 15000);
 
     let ws: WebSocket | null = null;
-    try {
-      let wsHost = window.location.host;
-      let wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const explicitWsUrl = import.meta.env.VITE_WS_URL as string | undefined;
-      if (explicitWsUrl && explicitWsUrl.trim()) {
-        const url = new URL(explicitWsUrl.trim());
-        wsHost = url.host;
-        wsProtocol = url.protocol;
-      } else if (API_BASE && API_BASE.startsWith('http')) {
-        const url = new URL(API_BASE);
-        wsHost = url.host;
-        wsProtocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-      }
-      ws = new WebSocket(`${wsProtocol}//${wsHost}/ws?token=${encodeURIComponent(token)}`);
-      ws.onmessage = (evt) => {
-        try {
-          const msg = JSON.parse(evt.data);
-          if (
-            msg.event === 'stock:changed' ||
-            msg.event === 'shipment:received' ||
-            msg.event === 'notification:new'
-          ) {
-            fetchMerchantData(true);
-          }
-        } catch {}
-      };
-    } catch {}
+    let isMounted = true;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let attempt = 0;
+    let lastEventTs = 0;
+
+    const connectWs = () => {
+      if (!isMounted) return;
+      try {
+        ws = connectRealtimeSocket(token, lastEventTs);
+        ws.onopen = () => {
+          attempt = 0;
+        };
+        ws.onmessage = (evt) => {
+          try {
+            const msg = JSON.parse(evt.data);
+            if (typeof msg.timestamp === 'number') {
+              lastEventTs = Math.max(lastEventTs, msg.timestamp);
+            }
+            if (
+              msg.event === 'stock:changed' ||
+              msg.event === 'shipment:received' ||
+              msg.event === 'notification:new'
+            ) {
+              fetchMerchantData(true);
+            }
+          } catch {}
+        };
+        ws.onclose = () => {
+          if (!isMounted) return;
+          attempt += 1;
+          retryTimer = setTimeout(connectWs, Math.min(15000, 1500 * attempt));
+        };
+      } catch {}
+    };
+
+    connectWs();
 
     return () => {
+      isMounted = false;
+      if (retryTimer) clearTimeout(retryTimer);
       clearInterval(pollInterval);
       if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
         try {
@@ -365,22 +401,28 @@ export const MerchantWorkspace: React.FC = () => {
 
   // Handle Archive Product
   const handleArchiveProduct = async (productId: string, productName: string) => {
-    if (!token || !window.confirm(`Archive "${productName}" from your active store catalogue?`)) return;
-    try {
-      const res = await authFetch(`${API_BASE}/merchants/my-store/products/${productId}`, {
-        method: 'DELETE',
-      });
-
-      if (res.ok) {
-        setProducts((prev) => prev.filter((p) => p._id !== productId));
-        showBanner('success', `Product "${productName}" archived`);
-      } else {
-        const err = await res.json();
-        showBanner('error', err.error?.message || 'Failed to archive product');
-      }
-    } catch {
-      showBanner('error', 'Network error archiving product');
-    }
+    if (!token) return;
+    setConfirmAction({
+      title: 'Archive Product',
+      message: `Archive "${productName}" from your active store catalogue?`,
+      confirmLabel: 'Archive Product',
+      onConfirm: async () => {
+        try {
+          const res = await authFetch(`${API_BASE}/merchants/my-store/products/${productId}`, {
+            method: 'DELETE',
+          });
+          if (res.ok) {
+            setProducts((prev) => prev.filter((p) => p._id !== productId));
+            showBanner('success', `Product "${productName}" archived`);
+          } else {
+            const err = await res.json();
+            showBanner('error', err.error?.message || 'Failed to archive product');
+          }
+        } catch {
+          showBanner('error', 'Network error archiving product');
+        }
+      },
+    });
   };
 
   // Handle Save Store Profile
@@ -419,7 +461,12 @@ export const MerchantWorkspace: React.FC = () => {
   };
 
   // Handle Staff Invitation
-  const handleInviteStaff = async (name: string, email: string, permissions: string[], role?: string) => {
+  const handleInviteStaff = async (
+    name: string,
+    email: string,
+    permissions: string[],
+    role?: string
+  ) => {
     if (!token) return null;
     setIsInvitingStaff(true);
 
@@ -455,22 +502,28 @@ export const MerchantWorkspace: React.FC = () => {
 
   // Handle Revoke Staff
   const handleRevokeStaff = async (staffUserId: string) => {
-    if (!token || !window.confirm('Revoke store access for this employee?')) return;
-    try {
-      const res = await authFetch(`${API_BASE}/merchants/staff/${staffUserId}`, {
-        method: 'DELETE',
-      });
-
-      if (res.ok) {
-        setStaffList((prev) => prev.filter((s) => s.userId !== staffUserId));
-        showBanner('success', 'Staff access revoked');
-      } else {
-        const err = await res.json();
-        showBanner('error', err.error?.message || 'Failed to revoke staff');
-      }
-    } catch {
-      showBanner('error', 'Network error revoking staff access');
-    }
+    if (!token) return;
+    setConfirmAction({
+      title: 'Revoke Staff Access',
+      message: 'Revoke store portal access for this team member?',
+      confirmLabel: 'Revoke Access',
+      onConfirm: async () => {
+        try {
+          const res = await authFetch(`${API_BASE}/merchants/staff/${staffUserId}`, {
+            method: 'DELETE',
+          });
+          if (res.ok) {
+            setStaffList((prev) => prev.filter((s) => s.userId !== staffUserId));
+            showBanner('success', 'Staff access revoked');
+          } else {
+            const err = await res.json();
+            showBanner('error', err.error?.message || 'Failed to revoke staff');
+          }
+        } catch {
+          showBanner('error', 'Network error revoking staff access');
+        }
+      },
+    });
   };
 
   const lowStockCount = products.filter((p) => p.availableStock <= 10).length;
@@ -480,7 +533,7 @@ export const MerchantWorkspace: React.FC = () => {
     isAddProductOpen ||
     isCommandPaletteOpen ||
     isNotificationsOpen ||
-    isIntegrationsOpen ||
+    Boolean(confirmAction) ||
     isMobileSidebarOpen;
 
   useScrollLock(isAnyModalOpen);
@@ -488,7 +541,9 @@ export const MerchantWorkspace: React.FC = () => {
   return (
     <div
       className="merchant-app-shell font-sans text-slate-800 dark:text-slate-100 transition-colors duration-150"
-      style={{ '--sidebar-col-width': isSidebarCollapsed ? '72px' : '250px' } as React.CSSProperties}
+      style={
+        { '--sidebar-col-width': isSidebarCollapsed ? '72px' : '250px' } as React.CSSProperties
+      }
     >
       {/* Banner Notification */}
       {banner && (
@@ -595,13 +650,12 @@ export const MerchantWorkspace: React.FC = () => {
           )}
 
           {(activeTab === 'fulfilment' || activeTab === 'orders') && (
-            <MerchantFulfilmentView
-              products={products}
-              showBanner={showBanner}
-            />
+            <MerchantFulfilmentView products={products} showBanner={showBanner} />
           )}
 
-          {(activeTab === 'products' || activeTab === 'inventory' || activeTab === 'categories') && (
+          {(activeTab === 'products' ||
+            activeTab === 'inventory' ||
+            activeTab === 'categories') && (
             <MerchantProductsView
               products={products}
               onOpenAddProduct={() => {
@@ -638,12 +692,12 @@ export const MerchantWorkspace: React.FC = () => {
                 activeTab === 'finance'
                   ? 'earnings'
                   : activeTab === 'staff'
-                  ? 'staff'
-                  : activeTab === 'security'
-                  ? 'security'
-                  : activeTab === 'support'
-                  ? 'support'
-                  : 'business'
+                    ? 'staff'
+                    : activeTab === 'security'
+                      ? 'security'
+                      : activeTab === 'support'
+                        ? 'support'
+                        : 'business'
               }
               onSaveProfile={handleSaveStoreProfile}
               isSavingProfile={isSavingProfile}
@@ -667,7 +721,6 @@ export const MerchantWorkspace: React.FC = () => {
         }}
         onToggleTheme={toggleTheme}
         onToggleStoreOnline={handleToggleStoreOnline}
-        onOpenIntegrations={() => setIsIntegrationsOpen(true)}
       />
 
       {/* Slide-over Notification Center */}
@@ -690,12 +743,48 @@ export const MerchantWorkspace: React.FC = () => {
         isSubmitting={isSubmittingProduct}
       />
 
-      {/* External Cloud Integrations & Real AI Engine Modal */}
-      <IntegrationsModal
-        isOpen={isIntegrationsOpen}
-        onClose={() => setIsIntegrationsOpen(false)}
-        token={token}
-      />
+      {confirmAction && (
+        <ModalPortal>
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+            <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-2xl space-y-4">
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  {confirmAction.title}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {confirmAction.message}
+                </p>
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={isConfirmingAction}
+                  onClick={() => setConfirmAction(null)}
+                  className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isConfirmingAction}
+                  onClick={async () => {
+                    setIsConfirmingAction(true);
+                    try {
+                      await confirmAction.onConfirm();
+                    } finally {
+                      setIsConfirmingAction(false);
+                      setConfirmAction(null);
+                    }
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  {isConfirmingAction ? 'Processing...' : confirmAction.confirmLabel}
+                </button>
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
     </div>
   );
 };

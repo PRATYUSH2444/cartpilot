@@ -8,6 +8,7 @@ import {
 import { logger } from '../../common/logging/logger.js';
 import { env } from '../../config/env.config.js';
 import { AppError } from '../../common/errors/app-error.js';
+import { httpRequest } from '../../common/http/http-client.js';
 
 export class GeminiProvider implements LLMProvider {
   private readonly apiKey: string;
@@ -15,7 +16,7 @@ export class GeminiProvider implements LLMProvider {
 
   constructor(apiKey?: string, model?: string) {
     this.apiKey = apiKey || env.GEMINI_API_KEY || '';
-    this.model = model || env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+    this.model = model || env.GEMINI_MODEL || 'gemini-2.5-flash';
   }
 
   public async generateResponse(
@@ -23,7 +24,11 @@ export class GeminiProvider implements LLMProvider {
     tools: AgentToolDeclaration[],
     systemPrompt: string
   ): Promise<LLMResponse> {
-    if (!this.apiKey || this.apiKey.trim().length === 0 || this.apiKey === 'your_gemini_api_key_here') {
+    if (
+      !this.apiKey ||
+      this.apiKey.trim().length === 0 ||
+      this.apiKey === 'your_gemini_api_key_here'
+    ) {
       logger.warn(
         'Live Gemini inference is unconfigured: GEMINI_API_KEY is missing or placeholder. Return customer-friendly maintenance notice.'
       );
@@ -59,7 +64,9 @@ export class GeminiProvider implements LLMProvider {
 
         if (m.role === 'tool') {
           const resp =
-            typeof m.toolResult === 'object' && m.toolResult !== null && !Array.isArray(m.toolResult)
+            typeof m.toolResult === 'object' &&
+            m.toolResult !== null &&
+            !Array.isArray(m.toolResult)
               ? m.toolResult
               : { result: m.toolResult };
 
@@ -137,15 +144,12 @@ export class GeminiProvider implements LLMProvider {
         },
       };
 
-      // Minimal-token lightweight models with multi-tier fallback (No heavy pro models)
+      // Minimal-token lightweight models with configured model primary
       const candidateModels = [
         this.model,
-        'gemini-3.5-flash-lite',
-        'gemini-flash-lite-latest',
-        'gemini-3.1-flash-lite-preview',
-        'gemini-3-flash-preview',
-        'gemini-3.5-flash',
         'gemini-2.5-flash',
+        'gemini-2.5-flash-lite',
+        'gemini-2.0-flash',
       ].filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
 
       let response: Response | null = null;
@@ -154,11 +158,12 @@ export class GeminiProvider implements LLMProvider {
       for (const modelCandidate of candidateModels) {
         try {
           const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelCandidate}:generateContent?key=${this.apiKey}`;
-          const res = await fetch(url, {
+          const res = await httpRequest(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(requestBody),
-            signal: AbortSignal.timeout(12000),
+            timeoutMs: env.AI_TIMEOUT_MS || 12000,
+            serviceName: 'gemini-llm',
           });
 
           if (res.ok) {

@@ -67,7 +67,6 @@ interface AccountScreenProps {
   onOpenNotifications?: () => void;
   unreadNotificationsCount?: number;
   onOpenCoupons?: () => void;
-  onOpenIntegrations?: () => void;
   onLogout: () => void;
   isDark: boolean;
   onToggleTheme: () => void;
@@ -125,7 +124,12 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
     return raw;
   })();
 
-  const { authFetch, sendEmailVerification, verifyEmail: verifyEmailAction, setUserProfile } = useAuth();
+  const {
+    authFetch,
+    sendEmailVerification,
+    verifyEmail: verifyEmailAction,
+    setUserProfile,
+  } = useAuth();
 
   // Persistent User Rating state (read from user profile and local storage)
   const [savedRating, setSavedRating] = useState<number | null>(() => {
@@ -169,7 +173,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
       const isPlaceholder = isPlaceholderEmail(user.email);
       setUserProfile({
         id: user.id || 'usr_current',
-        email: isPlaceholder ? '' : (user.email || ''),
+        email: isPlaceholder ? '' : user.email || '',
         name: user.name || 'Shopper',
         role: (user.role as any) || 'CUSTOMER',
         ...user,
@@ -220,10 +224,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
 
   // Lock body scroll when any submodal in Account screen is open
   const isAnyAccountModalOpen = Boolean(
-    isHelpCenterOpen ||
-    isRatingModalOpen ||
-    activeInfoModal ||
-    isEmailModalOpen
+    isHelpCenterOpen || isRatingModalOpen || activeInfoModal || isEmailModalOpen
   );
   useScrollLock(isAnyAccountModalOpen, {
     onEscape: () => {
@@ -259,7 +260,10 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
       if (res.simulatedCode) setSimulatedCode(res.simulatedCode);
       setResendTimer(60);
     } else {
-      const errMsg = typeof res.error === 'string' ? res.error : (res.error as any)?.message || 'Failed to send verification code.';
+      const errMsg =
+        typeof res.error === 'string'
+          ? res.error
+          : (res.error as any)?.message || 'Failed to send verification code.';
       setVerifyMessage(errMsg);
     }
   };
@@ -278,7 +282,10 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
         setIsEmailModalOpen(false);
       }, 1200);
     } else {
-      const errMsg = typeof res.error === 'string' ? res.error : (res.error as any)?.message || 'Invalid verification code. Please check and try again.';
+      const errMsg =
+        typeof res.error === 'string'
+          ? res.error
+          : (res.error as any)?.message || 'Invalid verification code. Please check and try again.';
       setVerifyMessage(errMsg);
     }
   };
@@ -322,7 +329,8 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
   ).length;
 
   const hasRealEmail = Boolean(user?.email && !isPlaceholderEmail(user.email));
-  const displayName = user?.name || (hasRealEmail && user?.email ? user.email.split('@')[0] : 'Shopper');
+  const displayName =
+    user?.name || (hasRealEmail && user?.email ? user.email.split('@')[0] : 'Shopper');
   const displayPhone = user?.phone || '';
   const displayLocality = selectedAddress
     ? selectedAddress.areaLocality || selectedAddress.apartmentStreet || selectedAddress.city
@@ -553,6 +561,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
 
             {/* Daily Spending Limits Card */}
             <div
+              data-testid="account-rules-card"
               onClick={onOpenRules}
               className="rounded-2xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 p-3.5 sm:p-4 shadow-xs flex items-center justify-between cursor-pointer hover:border-stone-400 dark:hover:border-stone-600 hover:shadow-xs transition-all group"
             >
@@ -598,13 +607,16 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
                 {/* 1. Orders */}
                 <button
                   type="button"
+                  data-testid="account-orders-btn"
                   onClick={onOpenOrders}
                   className="p-2 sm:p-2.5 flex flex-col items-center text-center hover:bg-stone-50 dark:hover:bg-stone-850/60 rounded-xl transition-all cursor-pointer group active:scale-95"
                 >
                   <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 flex items-center justify-center mb-1 group-hover:scale-105 transition-transform shadow-2xs">
                     <ShoppingBag className="w-5 h-5 fill-emerald-600 text-emerald-600" />
                   </div>
-                  <h4 className="font-bold text-xs sm:text-sm text-stone-900 dark:text-white">Orders</h4>
+                  <h4 className="font-bold text-xs sm:text-sm text-stone-900 dark:text-white">
+                    Orders
+                  </h4>
                   <p className="text-[10px] sm:text-xs text-stone-500 dark:text-stone-400 mt-0.5 font-medium">
                     {orders.length} placed
                   </p>
@@ -619,7 +631,9 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
                   <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-blue-50 dark:bg-blue-950/70 text-blue-600 flex items-center justify-center mb-1 group-hover:scale-105 transition-transform shadow-2xs">
                     <MapPin className="w-5 h-5 fill-blue-500 text-blue-500" />
                   </div>
-                  <h4 className="font-bold text-xs sm:text-sm text-stone-900 dark:text-white">Addresses</h4>
+                  <h4 className="font-bold text-xs sm:text-sm text-stone-900 dark:text-white">
+                    Addresses
+                  </h4>
                   <p className="text-[10px] sm:text-xs text-stone-500 dark:text-stone-400 mt-0.5 font-medium">
                     Delivery points
                   </p>
@@ -634,7 +648,9 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
                   <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-rose-50 dark:bg-rose-950/70 text-rose-500 flex items-center justify-center mb-1 group-hover:scale-105 transition-transform shadow-2xs">
                     <Heart className="w-5 h-5 fill-rose-500 text-rose-500" />
                   </div>
-                  <h4 className="font-bold text-xs sm:text-sm text-stone-900 dark:text-white">Wishlist</h4>
+                  <h4 className="font-bold text-xs sm:text-sm text-stone-900 dark:text-white">
+                    Wishlist
+                  </h4>
                   <p className="text-[10px] sm:text-xs text-stone-500 dark:text-stone-400 mt-0.5 font-medium">
                     {favoritesCount} saved
                   </p>
@@ -666,7 +682,9 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
                           {unreadNotificationsCount} new
                         </span>
                       ) : (
-                        <span className="text-[10px] text-stone-400 font-medium">All caught up</span>
+                        <span className="text-[10px] text-stone-400 font-medium">
+                          All caught up
+                        </span>
                       )}
                     </div>
                     <p className="text-[10px] sm:text-xs text-stone-500 dark:text-stone-400 mt-0.5">
@@ -797,7 +815,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
                     setActiveInfoModal({
                       title: 'About CartPilot',
                       content:
-                        'CartPilot is India\'s premier agentic grocery commerce platform. By combining farm-to-door direct sourcing with autonomous AI meal planning and spending mandates, CartPilot delivers fresh essentials with scheduled delivery windows without the hassle of manual reordering.',
+                        "CartPilot is India's premier agentic grocery commerce platform. By combining farm-to-door direct sourcing with autonomous AI meal planning and spending mandates, CartPilot delivers fresh essentials with scheduled delivery windows without the hassle of manual reordering.",
                     })
                   }
                   className="w-full py-3.5 flex items-center justify-between text-left hover:text-stone-900 dark:hover:text-white transition-colors cursor-pointer group"
@@ -879,7 +897,9 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
                                   : 'bg-stone-50 text-stone-900 hover:bg-stone-100 dark:bg-stone-900 dark:text-white dark:hover:bg-stone-850'
                               }`}
                             >
-                              <span className="pr-3 leading-snug text-stone-900 dark:text-white">{faq.q}</span>
+                              <span className="pr-3 leading-snug text-stone-900 dark:text-white">
+                                {faq.q}
+                              </span>
                               <ChevronDown
                                 className={`w-4 h-4 transition-transform duration-200 flex-shrink-0 ${
                                   isExpanded
@@ -929,9 +949,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
                         <span>{savedRating}.0</span>
                       </span>
                     ) : (
-                      <span className="text-xs text-stone-400 font-normal">
-                        Tap to rate
-                      </span>
+                      <span className="text-xs text-stone-400 font-normal">Tap to rate</span>
                     )}
                     <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-stone-700 dark:group-hover:text-stone-300 transition-colors flex-shrink-0" />
                   </div>
@@ -970,195 +988,201 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
               className="relative w-full max-w-lg bg-white dark:bg-stone-900 rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 p-6 sm:p-7 space-y-5 animate-in zoom-in-95 max-h-[92vh] overflow-y-auto"
               onClick={(e) => e.stopPropagation()}
             >
-            {/* Header */}
-            <div className="flex items-center justify-between border-b border-stone-200 dark:border-stone-800 pb-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 flex items-center justify-center">
-                  <Headphones className="w-5 h-5" />
+              {/* Header */}
+              <div className="flex items-center justify-between border-b border-stone-200 dark:border-stone-800 pb-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 flex items-center justify-center">
+                    <Headphones className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-extrabold text-lg text-stone-900 dark:text-white">
+                      Help & Support
+                    </h3>
+                    <p className="text-xs text-stone-400">Direct admin assistance & inquiry desk</p>
+                  </div>
                 </div>
-                <div>
-                  <h3 className="font-extrabold text-lg text-stone-900 dark:text-white">
-                    Help & Support
-                  </h3>
-                  <p className="text-xs text-stone-400">Direct admin assistance & inquiry desk</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsHelpCenterOpen(false);
-                  setSupportSubmitted(false);
-                }}
-                className="w-9 h-9 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-500 hover:text-stone-900 dark:hover:text-white flex items-center justify-center cursor-pointer transition-colors"
-                title="Close"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* CartPilot Official Support Desk Card */}
-            <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center flex-shrink-0">
-                  <Mail className="w-4.5 h-4.5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
-                    CartPilot Support Desk
-                  </p>
-                  <p className="text-xs sm:text-sm font-semibold text-stone-900 dark:text-stone-100 truncate">
-                    {supportEmail}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 flex-shrink-0">
                 <button
                   type="button"
                   onClick={() => {
-                    navigator.clipboard.writeText(supportEmail);
-                    setEmailCopied(true);
-                    setTimeout(() => setEmailCopied(false), 2000);
+                    setIsHelpCenterOpen(false);
+                    setSupportSubmitted(false);
                   }}
-                  className="px-3 py-1.5 rounded-xl bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-xs font-bold text-stone-700 dark:text-stone-200 hover:border-emerald-500 flex items-center gap-1.5 transition-colors cursor-pointer"
-                  title="Copy support email"
+                  className="w-9 h-9 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-500 hover:text-stone-900 dark:hover:text-white flex items-center justify-center cursor-pointer transition-colors"
+                  title="Close"
                 >
-                  {emailCopied ? (
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* CartPilot Official Support Desk Card */}
+              <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center flex-shrink-0">
+                    <Mail className="w-4.5 h-4.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
+                      CartPilot Support Desk
+                    </p>
+                    <p className="text-xs sm:text-sm font-semibold text-stone-900 dark:text-stone-100 truncate">
+                      {supportEmail}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(supportEmail);
+                      setEmailCopied(true);
+                      setTimeout(() => setEmailCopied(false), 2000);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-xs font-bold text-stone-700 dark:text-stone-200 hover:border-emerald-500 flex items-center gap-1.5 transition-colors cursor-pointer"
+                    title="Copy support email"
+                  >
+                    {emailCopied ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        <span className="text-emerald-600">Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5 text-stone-400" />
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {/* Quick Crisp Support Form */}
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!supportMessage.trim() || isSubmittingSupport) return;
+
+                  setIsSubmittingSupport(true);
+                  setSupportError(null);
+                  setSupportSubmitted(false);
+
+                  try {
+                    const res = await authFetch(`${API_BASE}/support`, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        topic: supportCategory,
+                        message: supportMessage.trim(),
+                        name: user?.name,
+                        email: user?.email,
+                        phone: user?.phone || displayPhone,
+                      }),
+                    });
+
+                    const data = await res.json();
+                    if (!res.ok) {
+                      throw new Error(
+                        data?.message || 'Failed to submit support inquiry. Please try again.'
+                      );
+                    }
+
+                    setSupportTicketId(data?.data?.ticketId || 'TICK-RECEIVED');
+                    setSupportSubmitted(true);
+                    setSupportMessage('');
+                  } catch (err: any) {
+                    console.error('Support ticket submission error:', err);
+                    setSupportError(
+                      err?.message ||
+                        'Network error submitting inquiry. Please try again or copy the email directly.'
+                    );
+                  } finally {
+                    setIsSubmittingSupport(false);
+                  }
+                }}
+                className="space-y-3.5"
+              >
+                <div className="space-y-1.5">
+                  <label className="text-xs font-extrabold text-stone-700 dark:text-stone-300 flex items-center justify-between">
+                    <span>Inquiry Topic</span>
+                    <span className="text-[11px] font-normal text-stone-400">Select reason</span>
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      '📦 Order & Delivery',
+                      '💳 Payment & Wallet',
+                      '🥬 Item Quality',
+                      '❓ General Question',
+                    ].map((topic) => (
+                      <button
+                        key={topic}
+                        type="button"
+                        onClick={() => setSupportCategory(topic)}
+                        className={`px-3 py-2 rounded-xl text-xs font-bold text-left border transition-all cursor-pointer ${
+                          supportCategory === topic
+                            ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500 text-emerald-800 dark:text-emerald-300 shadow-2xs'
+                            : 'bg-stone-50 dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:border-stone-300'
+                        }`}
+                      >
+                        {topic}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-extrabold text-stone-700 dark:text-stone-300">
+                    Your Message or Question
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={supportMessage}
+                    onChange={(e) => setSupportMessage(e.target.value)}
+                    placeholder="Ask your question or describe your issue here..."
+                    className="w-full p-3 rounded-2xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-xs sm:text-sm text-stone-900 dark:text-white placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 resize-none transition-all"
+                    required
+                  />
+                </div>
+
+                {supportSubmitted && (
+                  <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs space-y-1.5 animate-in fade-in">
+                    <div className="flex items-center gap-2 font-bold text-emerald-800 dark:text-emerald-300">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
+                      <span>Ticket #{supportTicketId} Created Successfully!</span>
+                    </div>
+                    <p className="text-[11.5px] text-emerald-700 dark:text-emerald-300/90 leading-relaxed">
+                      Your inquiry has been submitted to the CartPilot Support Desk. Our team has
+                      received your ticket #{supportTicketId} and will review your request shortly.
+                    </p>
+                  </div>
+                )}
+
+                {supportError && (
+                  <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs flex items-center gap-2 animate-in fade-in">
+                    <X className="w-4 h-4 text-rose-600 flex-shrink-0" />
+                    <span>{supportError}</span>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={isSubmittingSupport || !supportMessage.trim()}
+                  className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm shadow-emerald-950/20 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer active:scale-98"
+                >
+                  {isSubmittingSupport ? (
                     <>
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
-                      <span className="text-emerald-600">Copied</span>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Submitting Ticket to Support...</span>
                     </>
                   ) : (
                     <>
-                      <Copy className="w-3.5 h-3.5 text-stone-400" />
-                      <span>Copy</span>
+                      <Send className="w-4 h-4" />
+                      <span>Submit Inquiry to Admin</span>
                     </>
                   )}
                 </button>
-              </div>
+              </form>
             </div>
-
-            {/* Quick Crisp Support Form */}
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!supportMessage.trim() || isSubmittingSupport) return;
-
-                setIsSubmittingSupport(true);
-                setSupportError(null);
-                setSupportSubmitted(false);
-
-                try {
-                  const res = await authFetch(`${API_BASE}/support`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                      topic: supportCategory,
-                      message: supportMessage.trim(),
-                      name: user?.name,
-                      email: user?.email,
-                      phone: user?.phone || displayPhone,
-                    }),
-                  });
-
-                  const data = await res.json();
-                  if (!res.ok) {
-                    throw new Error(data?.message || 'Failed to submit support inquiry. Please try again.');
-                  }
-
-                  setSupportTicketId(data?.data?.ticketId || 'TICK-RECEIVED');
-                  setSupportSubmitted(true);
-                  setSupportMessage('');
-                } catch (err: any) {
-                  console.error('Support ticket submission error:', err);
-                  setSupportError(err?.message || 'Network error submitting inquiry. Please try again or copy the email directly.');
-                } finally {
-                  setIsSubmittingSupport(false);
-                }
-              }}
-              className="space-y-3.5"
-            >
-              <div className="space-y-1.5">
-                <label className="text-xs font-extrabold text-stone-700 dark:text-stone-300 flex items-center justify-between">
-                  <span>Inquiry Topic</span>
-                  <span className="text-[11px] font-normal text-stone-400">Select reason</span>
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {[
-                    '📦 Order & Delivery',
-                    '💳 Payment & Wallet',
-                    '🥬 Item Quality',
-                    '❓ General Question',
-                  ].map((topic) => (
-                    <button
-                      key={topic}
-                      type="button"
-                      onClick={() => setSupportCategory(topic)}
-                      className={`px-3 py-2 rounded-xl text-xs font-bold text-left border transition-all cursor-pointer ${
-                        supportCategory === topic
-                          ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500 text-emerald-800 dark:text-emerald-300 shadow-2xs'
-                          : 'bg-stone-50 dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:border-stone-300'
-                      }`}
-                    >
-                      {topic}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-extrabold text-stone-700 dark:text-stone-300">
-                  Your Message or Question
-                </label>
-                <textarea
-                  rows={3}
-                  value={supportMessage}
-                  onChange={(e) => setSupportMessage(e.target.value)}
-                  placeholder="Ask your question or describe your issue here..."
-                  className="w-full p-3 rounded-2xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-xs sm:text-sm text-stone-900 dark:text-white placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 resize-none transition-all"
-                  required
-                />
-              </div>
-
-              {supportSubmitted && (
-                <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs space-y-1.5 animate-in fade-in">
-                  <div className="flex items-center gap-2 font-bold text-emerald-800 dark:text-emerald-300">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
-                    <span>Ticket #{supportTicketId} Created Successfully!</span>
-                  </div>
-                  <p className="text-[11.5px] text-emerald-700 dark:text-emerald-300/90 leading-relaxed">
-                    Your inquiry has been submitted to the CartPilot Support Desk. Our team has received your ticket #{supportTicketId} and will review your request shortly.
-                  </p>
-                </div>
-              )}
-
-              {supportError && (
-                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs flex items-center gap-2 animate-in fade-in">
-                  <X className="w-4 h-4 text-rose-600 flex-shrink-0" />
-                  <span>{supportError}</span>
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={isSubmittingSupport || !supportMessage.trim()}
-                className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm shadow-emerald-950/20 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer active:scale-98"
-              >
-                {isSubmittingSupport ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Submitting Ticket to Support...</span>
-                  </>
-                ) : (
-                  <>
-                    <Send className="w-4 h-4" />
-                    <span>Submit Inquiry to Admin</span>
-                  </>
-                )}
-              </button>
-            </form>
           </div>
-        </div>
         </ModalPortal>
       )}
 
@@ -1175,70 +1199,71 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
               className="relative w-full max-w-md bg-white dark:bg-stone-900 rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 p-7 text-center space-y-5 animate-in zoom-in-95"
               onClick={(e) => e.stopPropagation()}
             >
-            <div className="w-16 h-16 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-500 mx-auto flex items-center justify-center">
-              <Star className="w-8 h-8 fill-amber-500 text-amber-500" />
-            </div>
-
-            {ratingSubmitted ? (
-              <div className="space-y-3 py-4">
-                <CheckCircle2 className="w-12 h-12 text-emerald-600 mx-auto" />
-                <h4 className="font-extrabold text-lg text-stone-900 dark:text-white">
-                  Thank You for Your Feedback!
-                </h4>
-                <p className="text-sm text-stone-500">
-                  Your review directly empowers our local organic farmers and morning delivery riders.
-                </p>
+              <div className="w-16 h-16 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-500 mx-auto flex items-center justify-center">
+                <Star className="w-8 h-8 fill-amber-500 text-amber-500" />
               </div>
-            ) : (
-              <>
-                <div className="space-y-1.5">
-                  <h3 className="font-extrabold text-lg sm:text-xl text-stone-900 dark:text-white">
-                    Rate Your CartPilot Experience
-                  </h3>
+
+              {ratingSubmitted ? (
+                <div className="space-y-3 py-4">
+                  <CheckCircle2 className="w-12 h-12 text-emerald-600 mx-auto" />
+                  <h4 className="font-extrabold text-lg text-stone-900 dark:text-white">
+                    Thank You for Your Feedback!
+                  </h4>
                   <p className="text-sm text-stone-500">
-                    How satisfied are you with our morning delivery, freshness & AI agent?
+                    Your review directly empowers our local organic farmers and morning delivery
+                    riders.
                   </p>
                 </div>
+              ) : (
+                <>
+                  <div className="space-y-1.5">
+                    <h3 className="font-extrabold text-lg sm:text-xl text-stone-900 dark:text-white">
+                      Rate Your CartPilot Experience
+                    </h3>
+                    <p className="text-sm text-stone-500">
+                      How satisfied are you with our morning delivery, freshness & AI agent?
+                    </p>
+                  </div>
 
-                <div className="flex items-center justify-center gap-3 py-3">
-                  {[1, 2, 3, 4, 5].map((star) => (
+                  <div className="flex items-center justify-center gap-3 py-3">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => setSelectedRating(star)}
+                        className="p-1 cursor-pointer hover:scale-125 transition-transform"
+                      >
+                        <Star
+                          className={`w-9 h-9 ${
+                            star <= selectedRating
+                              ? 'text-amber-500 fill-amber-500'
+                              : 'text-stone-300 dark:text-stone-700'
+                          }`}
+                        />
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center gap-3 pt-2">
                     <button
-                      key={star}
                       type="button"
-                      onClick={() => setSelectedRating(star)}
-                      className="p-1 cursor-pointer hover:scale-125 transition-transform"
+                      onClick={() => setIsRatingModalOpen(false)}
+                      className="flex-1 py-3 rounded-2xl border border-stone-200 dark:border-stone-700 text-sm font-semibold text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors cursor-pointer"
                     >
-                      <Star
-                        className={`w-9 h-9 ${
-                          star <= selectedRating
-                            ? 'text-amber-500 fill-amber-500'
-                            : 'text-stone-300 dark:text-stone-700'
-                        }`}
-                      />
+                      Cancel
                     </button>
-                  ))}
-                </div>
-
-                <div className="flex items-center gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsRatingModalOpen(false)}
-                    className="flex-1 py-3 rounded-2xl border border-stone-200 dark:border-stone-700 text-sm font-semibold text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleRatingSubmit}
-                    className="flex-1 py-3 rounded-2xl bg-stone-900 hover:bg-black dark:bg-white dark:text-stone-950 dark:hover:bg-stone-100 text-white text-sm font-semibold shadow-xs transition-all cursor-pointer active:scale-98"
-                  >
-                    Submit Feedback
-                  </button>
-                </div>
-              </>
-            )}
+                    <button
+                      type="button"
+                      onClick={handleRatingSubmit}
+                      className="flex-1 py-3 rounded-2xl bg-stone-900 hover:bg-black dark:bg-white dark:text-stone-950 dark:hover:bg-stone-100 text-white text-sm font-semibold shadow-xs transition-all cursor-pointer active:scale-98"
+                    >
+                      Submit Feedback
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
-        </div>
         </ModalPortal>
       )}
 
@@ -1255,32 +1280,32 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
               className="relative w-full max-w-xl bg-white dark:bg-stone-900 rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 p-7 space-y-5 animate-in zoom-in-95"
               onClick={(e) => e.stopPropagation()}
             >
-            <div className="flex items-center justify-between border-b border-stone-200 dark:border-stone-800 pb-4">
-              <h3 className="font-extrabold text-lg text-stone-900 dark:text-white">
-                {activeInfoModal.title}
-              </h3>
+              <div className="flex items-center justify-between border-b border-stone-200 dark:border-stone-800 pb-4">
+                <h3 className="font-extrabold text-lg text-stone-900 dark:text-white">
+                  {activeInfoModal.title}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setActiveInfoModal(null)}
+                  className="w-9 h-9 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-500 flex items-center justify-center cursor-pointer hover:text-stone-900"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="text-sm text-stone-600 dark:text-stone-300 leading-relaxed max-h-96 overflow-y-auto pr-2">
+                {activeInfoModal.content}
+              </div>
+
               <button
                 type="button"
                 onClick={() => setActiveInfoModal(null)}
-                className="w-9 h-9 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-500 flex items-center justify-center cursor-pointer hover:text-stone-900"
+                className="w-full py-3.5 rounded-2xl bg-stone-900 hover:bg-black dark:bg-white dark:text-stone-950 dark:hover:bg-stone-100 text-white text-sm font-semibold cursor-pointer shadow-xs transition-colors"
               >
-                <X className="w-5 h-5" />
+                Close
               </button>
             </div>
-
-            <div className="text-sm text-stone-600 dark:text-stone-300 leading-relaxed max-h-96 overflow-y-auto pr-2">
-              {activeInfoModal.content}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setActiveInfoModal(null)}
-              className="w-full py-3.5 rounded-2xl bg-stone-900 hover:bg-black dark:bg-white dark:text-stone-950 dark:hover:bg-stone-100 text-white text-sm font-semibold cursor-pointer shadow-xs transition-colors"
-            >
-              Close
-            </button>
           </div>
-        </div>
         </ModalPortal>
       )}
 
@@ -1297,93 +1322,101 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
               className="relative w-full max-w-md bg-white dark:bg-stone-900 rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-800 p-6 sm:p-7 space-y-5 animate-in zoom-in-95"
               onClick={(e) => e.stopPropagation()}
             >
-            <div className="flex items-center justify-between border-b border-stone-100 dark:border-stone-800 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-emerald-100 dark:bg-emerald-950 text-emerald-600 flex items-center justify-center">
-                  <Mail className="w-5 h-5" />
+              <div className="flex items-center justify-between border-b border-stone-100 dark:border-stone-800 pb-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-10 h-10 rounded-2xl bg-emerald-100 dark:bg-emerald-950 text-emerald-600 flex items-center justify-center">
+                    <Mail className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-extrabold text-base text-stone-900 dark:text-white leading-tight">
+                      Verify Your Email
+                    </h3>
+                    <p className="text-xs text-stone-500">6-digit verification code</p>
+                  </div>
                 </div>
-                <div>
-                  <h3 className="font-extrabold text-base text-stone-900 dark:text-white leading-tight">
-                    Verify Your Email
-                  </h3>
-                  <p className="text-xs text-stone-500">6-digit verification code</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsEmailModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-500 flex items-center justify-center cursor-pointer hover:text-stone-900"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <p className="text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
-              We send an OTP to <span className="font-bold text-stone-900 dark:text-white">{user?.email}</span>. Verifying your email is required to checkout and protects your account.
-            </p>
-
-            {verifyMessage && (
-              <div className="p-3 rounded-xl bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 text-xs font-semibold">
-                {verifyMessage}
-              </div>
-            )}
-
-            <div className="space-y-3">
-              <div className="relative">
-                <KeyRound className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  maxLength={6}
-                  placeholder="Enter 6-digit code"
-                  value={verificationCode}
-                  onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  className="w-full pl-9 pr-3 py-3 text-sm font-mono font-bold tracking-widest rounded-xl bg-stone-50 dark:bg-stone-850 border border-stone-200 dark:border-stone-700 text-stone-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
-                />
+                <button
+                  type="button"
+                  onClick={() => setIsEmailModalOpen(false)}
+                  className="w-8 h-8 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-500 flex items-center justify-center cursor-pointer hover:text-stone-900"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
 
-              {simulatedCode && (
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] text-stone-500 font-mono">Dev code:</span>
-                  <button
-                    type="button"
-                    onClick={() => setVerificationCode(simulatedCode)}
-                    className="text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950 px-2 py-0.5 rounded-md hover:underline cursor-pointer"
-                  >
-                    Auto-fill {simulatedCode}
-                  </button>
+              <p className="text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
+                We send an OTP to{' '}
+                <span className="font-bold text-stone-900 dark:text-white">{user?.email}</span>.
+                Verifying your email is required to checkout and protects your account.
+              </p>
+
+              {verifyMessage && (
+                <div className="p-3 rounded-xl bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 text-xs font-semibold">
+                  {verifyMessage}
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={handleVerifyEmail}
-                disabled={isVerifying || verificationCode.length !== 6}
-                className="w-full py-3.5 rounded-2xl bg-stone-900 hover:bg-black dark:bg-white dark:text-stone-950 dark:hover:bg-stone-100 text-white font-bold text-sm shadow-xs transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
-              >
-                {isVerifying ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Verifying Code…</span>
-                  </>
-                ) : (
-                  <span>Verify Email Address</span>
-                )}
-              </button>
+              <div className="space-y-3">
+                <div className="relative">
+                  <KeyRound className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    maxLength={6}
+                    placeholder="Enter 6-digit code"
+                    value={verificationCode}
+                    onChange={(e) =>
+                      setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                    }
+                    className="w-full pl-9 pr-3 py-3 text-sm font-mono font-bold tracking-widest rounded-xl bg-stone-50 dark:bg-stone-850 border border-stone-200 dark:border-stone-700 text-stone-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
 
-              <div className="flex items-center justify-between text-xs pt-1 text-stone-500">
+                {simulatedCode && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] text-stone-500 font-mono">Dev code:</span>
+                    <button
+                      type="button"
+                      onClick={() => setVerificationCode(simulatedCode)}
+                      className="text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950 px-2 py-0.5 rounded-md hover:underline cursor-pointer"
+                    >
+                      Auto-fill {simulatedCode}
+                    </button>
+                  </div>
+                )}
+
                 <button
                   type="button"
-                  onClick={handleSendEmailCode}
-                  disabled={isSendingCode || resendTimer > 0}
-                  className="text-emerald-700 dark:text-emerald-400 font-bold hover:underline cursor-pointer disabled:opacity-50"
+                  onClick={handleVerifyEmail}
+                  disabled={isVerifying || verificationCode.length !== 6}
+                  className="w-full py-3.5 rounded-2xl bg-stone-900 hover:bg-black dark:bg-white dark:text-stone-950 dark:hover:bg-stone-100 text-white font-bold text-sm shadow-xs transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
                 >
-                  {isSendingCode ? 'Sending…' : resendTimer > 0 ? `Resend in ${resendTimer}s` : 'Resend Code'}
+                  {isVerifying ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Verifying Code…</span>
+                    </>
+                  ) : (
+                    <span>Verify Email Address</span>
+                  )}
                 </button>
-                <span>Code valid for 15 minutes</span>
+
+                <div className="flex items-center justify-between text-xs pt-1 text-stone-500">
+                  <button
+                    type="button"
+                    onClick={handleSendEmailCode}
+                    disabled={isSendingCode || resendTimer > 0}
+                    className="text-emerald-700 dark:text-emerald-400 font-bold hover:underline cursor-pointer disabled:opacity-50"
+                  >
+                    {isSendingCode
+                      ? 'Sending…'
+                      : resendTimer > 0
+                        ? `Resend in ${resendTimer}s`
+                        : 'Resend Code'}
+                  </button>
+                  <span>Code valid for 15 minutes</span>
+                </div>
               </div>
             </div>
           </div>
-        </div>
         </ModalPortal>
       )}
       {/* ── Avatar Upload & Photo Capture Modal ────────────────────────────── */}

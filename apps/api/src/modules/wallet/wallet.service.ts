@@ -10,7 +10,23 @@ import { WalletTopupIntentModel } from './wallet-topup-intent.model.js';
 import { paymentGateway } from '../payments/razorpay.gateway.js';
 import { realtimeService } from '../realtime/websocket.service.js';
 import { notificationService } from '../notifications/notification.service.js';
+import { getIstDayBounds } from '../orders/order.service.js';
 import { logger } from '../../common/logging/logger.js';
+
+const ALLOWED_WALLET_SETTINGS_KEYS = [
+  'minTopupPaise',
+  'maxTopupPaise',
+  'maxBalancePaise',
+  'dailyTopupLimitPaise',
+  'quickAddChipsRupees',
+  'welcomeBonusEnabled',
+  'welcomeBonusAmountPaise',
+  'cashbackEnabled',
+  'cashbackPercentage',
+  'cashbackMaxCapPaise',
+  'cashbackMinOrderPaise',
+  'topupEnabled',
+] as const;
 
 export class WalletService {
   /**
@@ -51,7 +67,14 @@ export class WalletService {
     updates: Partial<IWalletSettings>
   ): Promise<IWalletSettings> {
     const settings = await this.getSettings();
-    Object.assign(settings, updates, { updatedBy: adminId });
+    const record = settings as unknown as Record<string, unknown>;
+    const input = updates as unknown as Record<string, unknown>;
+    for (const key of ALLOWED_WALLET_SETTINGS_KEYS) {
+      if (input[key] !== undefined) {
+        record[key] = input[key];
+      }
+    }
+    settings.updatedBy = adminId;
     await settings.save();
     return settings;
   }
@@ -239,6 +262,24 @@ export class WalletService {
     if (wallet.balancePaise + amountPaise > settings.maxBalancePaise) {
       throw new Error(`Total wallet balance cannot exceed ₹${settings.maxBalancePaise / 100}`);
     }
+    if (settings.dailyTopupLimitPaise && settings.dailyTopupLimitPaise > 0) {
+      const { startUtc } = getIstDayBounds();
+      const dailyAgg = await WalletTransactionModel.aggregate([
+        {
+          $match: {
+            walletId: wallet._id,
+            type: 'TOPUP',
+            status: 'SUCCESS',
+            createdAt: { $gte: startUtc },
+          },
+        },
+        { $group: { _id: null, totalPaise: { $sum: '$amountPaise' } } },
+      ]);
+      const todayTopupPaise = dailyAgg[0]?.totalPaise || 0;
+      if (todayTopupPaise + amountPaise > settings.dailyTopupLimitPaise) {
+        throw new Error(`Daily top-up limit of ₹${settings.dailyTopupLimitPaise / 100} exceeded`);
+      }
+    }
 
     // Check for existing intent with same idempotency key
     const existingIntent = await WalletTopupIntentModel.findOne({
@@ -284,6 +325,167 @@ export class WalletService {
   }
 
   /**
+   * Atomically claims a CREATED top-up intent and credits the wallet exactly once.
+   */
+  private static async creditIntentAtomically(
+    userId: string,
+    razorpayOrderId: string,
+    razorpayPaymentId: string,
+    verifiedAmountPaise?: number
+  ): Promise<{
+    success: boolean;
+    newBalanceRupees: number;
+    newBalancePaise: number;
+    transactionId: string;
+    wallet?: {
+      id: string;
+      balancePaise: number;
+      balanceRupees: number;
+      status: string;
+    };
+  }> {
+    const userObjId = new mongoose.Types.ObjectId(userId);
+    const settings = await this.getSettings();
+    const now = new Date();
+
+    const claimedIntent = await WalletTopupIntentModel.findOneAndUpdate(
+      {
+        userId: userObjId,
+        gatewayOrderId: razorpayOrderId,
+        status: 'CREATED',
+        expiresAt: { $gt: now },
+      },
+      {
+        $set: {
+          status: 'PAID',
+          gatewayPaymentId: razorpayPaymentId,
+        },
+      },
+      { new: false }
+    );
+
+    if (!claimedIntent) {
+      const existingIntent = await WalletTopupIntentModel.findOne({
+        userId: userObjId,
+        gatewayOrderId: razorpayOrderId,
+      });
+      if (!existingIntent) {
+        throw new Error('Top-up intent not found or expired');
+      }
+      if (existingIntent.status === 'CREATED' && existingIntent.expiresAt <= now) {
+        await WalletTopupIntentModel.updateOne(
+          { _id: existingIntent._id, status: 'CREATED' },
+          { $set: { status: 'EXPIRED' } }
+        );
+        throw new Error('Top-up intent has expired');
+      }
+      if (existingIntent.status === 'PAID') {
+        const existingTxn = await WalletTransactionModel.findOne({
+          gatewayOrderId: razorpayOrderId,
+          type: 'TOPUP',
+          status: 'SUCCESS',
+        });
+        const currentWallet = await WalletModel.findById(existingIntent.walletId);
+        return {
+          success: true,
+          newBalanceRupees: (currentWallet?.balancePaise || 0) / 100,
+          newBalancePaise: currentWallet?.balancePaise || 0,
+          transactionId: existingTxn?._id.toString() || '',
+          wallet: currentWallet
+            ? {
+                id: currentWallet._id.toString(),
+                balancePaise: currentWallet.balancePaise,
+                balanceRupees: currentWallet.balancePaise / 100,
+                status: currentWallet.status,
+              }
+            : undefined,
+        };
+      }
+      throw new Error(`Top-up intent cannot be credited in status: ${existingIntent.status}`);
+    }
+
+    if (verifiedAmountPaise !== undefined && verifiedAmountPaise !== claimedIntent.amountPaise) {
+      await WalletTopupIntentModel.updateOne(
+        { _id: claimedIntent._id },
+        { $set: { status: 'CREATED' }, $unset: { gatewayPaymentId: 1 } }
+      );
+      throw new Error('Top-up payment amount does not match intent amount');
+    }
+
+    const updatedWallet = await WalletModel.findOneAndUpdate(
+      {
+        _id: claimedIntent.walletId,
+        status: 'ACTIVE',
+        balancePaise: { $lte: Math.max(0, settings.maxBalancePaise - claimedIntent.amountPaise) },
+      },
+      { $inc: { balancePaise: claimedIntent.amountPaise, version: 1 } },
+      { new: true }
+    );
+    if (!updatedWallet) {
+      await WalletTopupIntentModel.updateOne(
+        { _id: claimedIntent._id },
+        { $set: { status: 'CREATED' }, $unset: { gatewayPaymentId: 1 } }
+      );
+      const currentWallet = await WalletModel.findById(claimedIntent.walletId);
+      if (!currentWallet) {
+        throw new Error('Wallet not found');
+      }
+      if (currentWallet.status !== 'ACTIVE') {
+        throw new Error(`Wallet is ${currentWallet.status}. Cannot accept top-up.`);
+      }
+      throw new Error(
+        `Top-up would exceed maximum wallet balance of ₹${settings.maxBalancePaise / 100}`
+      );
+    }
+
+    let txn: IWalletTransaction;
+    try {
+      txn = await WalletTransactionModel.create({
+        walletId: updatedWallet._id,
+        userId: updatedWallet.userId,
+        type: 'TOPUP',
+        direction: 'CREDIT',
+        amountPaise: claimedIntent.amountPaise,
+        balanceAfterPaise: updatedWallet.balancePaise,
+        status: 'SUCCESS',
+        referenceType: 'PAYMENT',
+        referenceId: razorpayPaymentId,
+        idempotencyKey: `topup_success_${claimedIntent._id.toString()}`,
+        gateway: paymentGateway.isConfigured() ? 'RAZORPAY' : 'INTERNAL',
+        gatewayOrderId: razorpayOrderId,
+        gatewayPaymentId: razorpayPaymentId,
+        description: `Wallet Top-Up via ${paymentGateway.isConfigured() ? 'Razorpay' : 'UPI/Gateway'}`,
+        createdBy: userId,
+      });
+    } catch (txnErr) {
+      await WalletModel.updateOne(
+        { _id: updatedWallet._id },
+        { $inc: { balancePaise: -claimedIntent.amountPaise, version: 1 } }
+      );
+      await WalletTopupIntentModel.updateOne(
+        { _id: claimedIntent._id },
+        { $set: { status: 'CREATED' }, $unset: { gatewayPaymentId: 1 } }
+      );
+      throw txnErr;
+    }
+
+    realtimeService.emitWalletUpdated(userId, updatedWallet.balancePaise, txn);
+
+    return {
+      success: true,
+      newBalanceRupees: updatedWallet.balancePaise / 100,
+      newBalancePaise: updatedWallet.balancePaise,
+      transactionId: txn._id.toString(),
+      wallet: {
+        id: updatedWallet._id.toString(),
+        balancePaise: updatedWallet.balancePaise,
+        balanceRupees: updatedWallet.balancePaise / 100,
+        status: updatedWallet.status,
+      },
+    };
+  }
+
+  /**
    * Verifies topup signature and credits wallet atomically
    */
   public static async verifyAndCreditTopup(
@@ -303,7 +505,6 @@ export class WalletService {
       status: string;
     };
   }> {
-    // 1. Signature Verification
     const isValid = paymentGateway.verifyPaymentSignature(
       razorpayOrderId,
       razorpayPaymentId,
@@ -313,85 +514,24 @@ export class WalletService {
       throw new Error('Payment signature verification failed');
     }
 
-    // 2. Locate Intent
-    const intent = await WalletTopupIntentModel.findOne({
-      userId: new mongoose.Types.ObjectId(userId),
-      gatewayOrderId: razorpayOrderId,
-    });
-    if (!intent) {
-      throw new Error('Top-up intent not found or expired');
-    }
+    return this.creditIntentAtomically(userId, razorpayOrderId, razorpayPaymentId);
+  }
 
-    // Idempotency: If already credited
-    if (intent.status === 'PAID') {
-      const existingTxn = await WalletTransactionModel.findOne({
-        gatewayPaymentId: razorpayPaymentId,
-        status: 'SUCCESS',
-      });
-      const currentWallet = await WalletModel.findById(intent.walletId);
-      return {
-        success: true,
-        newBalanceRupees: (currentWallet?.balancePaise || 0) / 100,
-        newBalancePaise: currentWallet?.balancePaise || 0,
-        transactionId: existingTxn?._id.toString() || '',
-        wallet: currentWallet
-          ? {
-              id: currentWallet._id.toString(),
-              balancePaise: currentWallet.balancePaise,
-              balanceRupees: currentWallet.balancePaise / 100,
-              status: currentWallet.status,
-            }
-          : undefined,
-      };
-    }
-
-    // 3. Atomically credit wallet
-    const wallet = await WalletModel.findById(intent.walletId);
-    if (!wallet) {
-      throw new Error('Wallet not found');
-    }
-
-    const newBalance = wallet.balancePaise + intent.amountPaise;
-    wallet.balancePaise = newBalance;
-    wallet.version += 1;
-    await wallet.save();
-
-    intent.status = 'PAID';
-    intent.gatewayPaymentId = razorpayPaymentId;
-    await intent.save();
-
-    const txn = await WalletTransactionModel.create({
-      walletId: wallet._id,
-      userId: wallet.userId,
-      type: 'TOPUP',
-      direction: 'CREDIT',
-      amountPaise: intent.amountPaise,
-      balanceAfterPaise: newBalance,
-      status: 'SUCCESS',
-      referenceType: 'PAYMENT',
-      referenceId: razorpayPaymentId,
-      idempotencyKey: `topup_success_${razorpayPaymentId}`,
-      gateway: paymentGateway.isConfigured() ? 'RAZORPAY' : 'INTERNAL',
-      gatewayOrderId: razorpayOrderId,
-      gatewayPaymentId: razorpayPaymentId,
-      description: `Wallet Top-Up via ${paymentGateway.isConfigured() ? 'Razorpay' : 'UPI/Gateway'}`,
-      createdBy: userId,
-    });
-
-    realtimeService.emitWalletUpdated(userId, newBalance, txn);
-
-    return {
-      success: true,
-      newBalanceRupees: newBalance / 100,
-      newBalancePaise: newBalance,
-      transactionId: txn._id.toString(),
-      wallet: {
-        id: wallet._id.toString(),
-        balancePaise: newBalance,
-        balanceRupees: newBalance / 100,
-        status: wallet.status,
-      },
-    };
+  /**
+   * Credits a top-up intent directly from a verified Razorpay webhook event.
+   */
+  public static async creditWebhookTopup(
+    userId: string,
+    razorpayOrderId: string,
+    razorpayPaymentId: string,
+    verifiedAmountPaise?: number
+  ) {
+    return this.creditIntentAtomically(
+      userId,
+      razorpayOrderId,
+      razorpayPaymentId,
+      verifiedAmountPaise
+    );
   }
 
   /**
@@ -404,50 +544,80 @@ export class WalletService {
     idempotencyKey: string,
     session?: ClientSession
   ): Promise<IWalletTransaction> {
-    const { wallet } = await this.getOrCreateWallet(userId);
-
-    if (wallet.status !== 'ACTIVE') {
-      throw new Error(`Wallet is ${wallet.status}. Payment declined.`);
-    }
-    if (wallet.balancePaise < amountPaise) {
-      throw new Error(
-        `Insufficient wallet balance: available ₹${(wallet.balancePaise / 100).toFixed(2)}, required ₹${(amountPaise / 100).toFixed(2)}`
-      );
-    }
-
-    // Check idempotency
-    const existing = await WalletTransactionModel.findOne({ idempotencyKey }).session(session || null);
+    const existing = await WalletTransactionModel.findOne({ idempotencyKey }).session(
+      session || null
+    );
     if (existing) {
       return existing;
     }
 
-    const newBalance = wallet.balancePaise - amountPaise;
-    wallet.balancePaise = newBalance;
-    wallet.version += 1;
-    await wallet.save({ session });
+    const { wallet } = await this.getOrCreateWallet(userId);
+    if (wallet.status !== 'ACTIVE') {
+      throw new Error(`Wallet is ${wallet.status}. Payment declined.`);
+    }
 
-    const txn = await WalletTransactionModel.create(
-      [
-        {
-          walletId: wallet._id,
-          userId: wallet.userId,
-          type: 'ORDER_PAYMENT',
-          direction: 'DEBIT',
-          amountPaise,
-          balanceAfterPaise: newBalance,
-          status: 'SUCCESS',
-          referenceType: 'ORDER',
-          referenceId: orderId,
-          idempotencyKey,
-          gateway: 'INTERNAL',
-          description: `Paid for Order #${orderId.slice(-6).toUpperCase()}`,
-          createdBy: userId,
-        },
-      ],
-      { session }
+    const userObjId = new mongoose.Types.ObjectId(userId);
+    const debitedWallet = await WalletModel.findOneAndUpdate(
+      {
+        userId: userObjId,
+        status: 'ACTIVE',
+        balancePaise: { $gte: amountPaise },
+      },
+      { $inc: { balancePaise: -amountPaise, version: 1 } },
+      { new: true, session }
     );
 
-    const createdTxn = txn && txn[0] ? txn[0] : null;
+    if (!debitedWallet) {
+      const latest = await WalletModel.findOne({ userId: userObjId }).session(session || null);
+      if (latest && latest.status !== 'ACTIVE') {
+        throw new Error(`Wallet is ${latest.status}. Payment declined.`);
+      }
+      const avail = latest?.balancePaise ?? wallet.balancePaise;
+      throw new Error(
+        `Insufficient wallet balance: available ₹${(avail / 100).toFixed(2)}, required ₹${(amountPaise / 100).toFixed(2)}`
+      );
+    }
+
+    const newBalance = debitedWallet.balancePaise;
+    let createdTxn: IWalletTransaction | null = null;
+    try {
+      const txn = await WalletTransactionModel.create(
+        [
+          {
+            walletId: debitedWallet._id,
+            userId: debitedWallet.userId,
+            type: 'ORDER_PAYMENT',
+            direction: 'DEBIT',
+            amountPaise,
+            balanceAfterPaise: newBalance,
+            status: 'SUCCESS',
+            referenceType: 'ORDER',
+            referenceId: orderId,
+            idempotencyKey,
+            gateway: 'INTERNAL',
+            description: `Paid for Order #${orderId.slice(-6).toUpperCase()}`,
+            createdBy: userId,
+          },
+        ],
+        { session }
+      );
+      createdTxn = txn && txn[0] ? txn[0] : null;
+    } catch (err: any) {
+      if (err?.code === 11000) {
+        if (!session) {
+          await WalletModel.findOneAndUpdate(
+            { _id: debitedWallet._id },
+            { $inc: { balancePaise: amountPaise, version: 1 } }
+          );
+        }
+        const winner = await WalletTransactionModel.findOne({ idempotencyKey }).session(
+          session || null
+        );
+        if (winner) return winner;
+      }
+      throw err;
+    }
+
     if (!createdTxn) {
       throw new Error('Transaction creation failed');
     }
@@ -456,37 +626,60 @@ export class WalletService {
   }
 
   /**
-   * Refund to wallet for cancelled/failed order or return
+   * Refund to wallet for cancelled/failed order or return (deterministic idempotency + atomic credit)
    */
   public static async refundToWallet(
     userId: string,
     amountPaise: number,
     orderId: string,
-    reason: string = 'Order Cancellation Refund'
+    reason: string = 'Order Cancellation Refund',
+    customIdempotencyKey?: string
   ): Promise<IWalletTransaction> {
+    const idempotencyKey = customIdempotencyKey || `refund_${orderId}_${amountPaise}`;
+    const existing = await WalletTransactionModel.findOne({ idempotencyKey });
+    if (existing) {
+      return existing;
+    }
+
     const { wallet } = await this.getOrCreateWallet(userId);
-    const idempotencyKey = `refund_${orderId}_${amountPaise}_${Date.now()}`;
+    const updatedWallet = await WalletModel.findOneAndUpdate(
+      { _id: wallet._id },
+      { $inc: { balancePaise: amountPaise, version: 1 } },
+      { new: true }
+    );
+    if (!updatedWallet) {
+      throw new Error('Wallet not found');
+    }
 
-    const newBalance = wallet.balancePaise + amountPaise;
-    wallet.balancePaise = newBalance;
-    wallet.version += 1;
-    await wallet.save();
-
-    const txn = await WalletTransactionModel.create({
-      walletId: wallet._id,
-      userId: wallet.userId,
-      type: 'REFUND',
-      direction: 'CREDIT',
-      amountPaise,
-      balanceAfterPaise: newBalance,
-      status: 'SUCCESS',
-      referenceType: 'ORDER',
-      referenceId: orderId,
-      idempotencyKey,
-      gateway: 'INTERNAL',
-      description: `Refund for Order #${orderId.slice(-6).toUpperCase()}: ${reason}`,
-      createdBy: 'SYSTEM',
-    });
+    const newBalance = updatedWallet.balancePaise;
+    let txn: IWalletTransaction;
+    try {
+      txn = await WalletTransactionModel.create({
+        walletId: updatedWallet._id,
+        userId: updatedWallet.userId,
+        type: 'REFUND',
+        direction: 'CREDIT',
+        amountPaise,
+        balanceAfterPaise: newBalance,
+        status: 'SUCCESS',
+        referenceType: 'ORDER',
+        referenceId: orderId,
+        idempotencyKey,
+        gateway: 'INTERNAL',
+        description: `Refund for Order #${orderId.slice(-6).toUpperCase()}: ${reason}`,
+        createdBy: 'SYSTEM',
+      });
+    } catch (err: any) {
+      if (err?.code === 11000) {
+        await WalletModel.findOneAndUpdate(
+          { _id: updatedWallet._id },
+          { $inc: { balancePaise: -amountPaise, version: 1 } }
+        );
+        const winner = await WalletTransactionModel.findOne({ idempotencyKey });
+        if (winner) return winner;
+      }
+      throw err;
+    }
 
     realtimeService.emitWalletUpdated(userId, newBalance, txn);
 
@@ -541,26 +734,41 @@ export class WalletService {
     if (existing) return existing;
 
     const { wallet } = await this.getOrCreateWallet(userId);
-    const newBalance = wallet.balancePaise + finalCashbackPaise;
-    wallet.balancePaise = newBalance;
-    wallet.version += 1;
-    await wallet.save();
+    const updatedWallet = await WalletModel.findOneAndUpdate(
+      { _id: wallet._id },
+      { $inc: { balancePaise: finalCashbackPaise, version: 1 } },
+      { new: true }
+    );
+    if (!updatedWallet) return null;
 
-    const txn = await WalletTransactionModel.create({
-      walletId: wallet._id,
-      userId: wallet.userId,
-      type: 'CASHBACK',
-      direction: 'CREDIT',
-      amountPaise: finalCashbackPaise,
-      balanceAfterPaise: newBalance,
-      status: 'SUCCESS',
-      referenceType: 'ORDER',
-      referenceId: orderId,
-      idempotencyKey,
-      gateway: 'INTERNAL',
-      description: `Cashback Rewarded for Order #${orderId.slice(-6).toUpperCase()}`,
-      createdBy: 'SYSTEM',
-    });
+    const newBalance = updatedWallet.balancePaise;
+    let txn: IWalletTransaction;
+    try {
+      txn = await WalletTransactionModel.create({
+        walletId: updatedWallet._id,
+        userId: updatedWallet.userId,
+        type: 'CASHBACK',
+        direction: 'CREDIT',
+        amountPaise: finalCashbackPaise,
+        balanceAfterPaise: newBalance,
+        status: 'SUCCESS',
+        referenceType: 'ORDER',
+        referenceId: orderId,
+        idempotencyKey,
+        gateway: 'INTERNAL',
+        description: `Cashback Rewarded for Order #${orderId.slice(-6).toUpperCase()}`,
+        createdBy: 'SYSTEM',
+      });
+    } catch (err: any) {
+      if (err?.code === 11000) {
+        await WalletModel.findOneAndUpdate(
+          { _id: updatedWallet._id },
+          { $inc: { balancePaise: -finalCashbackPaise, version: 1 } }
+        );
+        return WalletTransactionModel.findOne({ idempotencyKey });
+      }
+      throw err;
+    }
 
     realtimeService.emitWalletUpdated(userId, newBalance, txn);
     return txn;
@@ -589,26 +797,41 @@ export class WalletService {
     const debitPaise = Math.min(wallet.balancePaise, cashbackTxn.amountPaise);
     if (debitPaise <= 0) return null;
 
-    const newBalance = wallet.balancePaise - debitPaise;
-    wallet.balancePaise = newBalance;
-    wallet.version += 1;
-    await wallet.save();
+    const updatedWallet = await WalletModel.findOneAndUpdate(
+      { _id: wallet._id, balancePaise: { $gte: debitPaise } },
+      { $inc: { balancePaise: -debitPaise, version: 1 } },
+      { new: true }
+    );
+    if (!updatedWallet) return null;
 
-    const txn = await WalletTransactionModel.create({
-      walletId: wallet._id,
-      userId: wallet.userId,
-      type: 'ADMIN_DEBIT',
-      direction: 'DEBIT',
-      amountPaise: debitPaise,
-      balanceAfterPaise: newBalance,
-      status: 'SUCCESS',
-      referenceType: 'ORDER',
-      referenceId: orderId,
-      idempotencyKey: revKey,
-      gateway: 'INTERNAL',
-      description: reason || `Cashback Reversed for Order #${orderId.slice(-6).toUpperCase()}`,
-      createdBy: 'SYSTEM',
-    });
+    const newBalance = updatedWallet.balancePaise;
+    let txn: IWalletTransaction;
+    try {
+      txn = await WalletTransactionModel.create({
+        walletId: updatedWallet._id,
+        userId: updatedWallet.userId,
+        type: 'ADMIN_DEBIT',
+        direction: 'DEBIT',
+        amountPaise: debitPaise,
+        balanceAfterPaise: newBalance,
+        status: 'SUCCESS',
+        referenceType: 'ORDER',
+        referenceId: orderId,
+        idempotencyKey: revKey,
+        gateway: 'INTERNAL',
+        description: reason || `Cashback Reversed for Order #${orderId.slice(-6).toUpperCase()}`,
+        createdBy: 'SYSTEM',
+      });
+    } catch (err: any) {
+      if (err?.code === 11000) {
+        await WalletModel.findOneAndUpdate(
+          { _id: updatedWallet._id },
+          { $inc: { balancePaise: debitPaise, version: 1 } }
+        );
+        return WalletTransactionModel.findOne({ idempotencyKey: revKey });
+      }
+      throw err;
+    }
 
     realtimeService.emitWalletUpdated(cashbackTxn.userId.toString(), newBalance, txn);
     return txn;
@@ -629,29 +852,32 @@ export class WalletService {
     }
 
     const { wallet } = await this.getOrCreateWallet(targetUserId);
+    const deltaPaise = direction === 'CREDIT' ? amountPaise : -amountPaise;
+    const filter: Record<string, unknown> = { _id: wallet._id };
+    if (direction === 'DEBIT') {
+      filter.balancePaise = { $gte: amountPaise };
+    }
 
-    if (direction === 'DEBIT' && wallet.balancePaise < amountPaise) {
+    const updatedWallet = await WalletModel.findOneAndUpdate(
+      filter,
+      { $inc: { balancePaise: deltaPaise, version: 1 } },
+      { new: true }
+    );
+    if (!updatedWallet) {
+      const current = await WalletModel.findById(wallet._id);
+      const avail = current?.balancePaise ?? wallet.balancePaise;
       throw new Error(
-        `Cannot debit ₹${(amountPaise / 100).toFixed(2)}: user only has ₹${(wallet.balancePaise / 100).toFixed(2)}`
+        `Cannot debit ₹${(amountPaise / 100).toFixed(2)}: user only has ₹${(avail / 100).toFixed(2)}`
       );
     }
 
-    const newBalance =
-      direction === 'CREDIT'
-        ? wallet.balancePaise + amountPaise
-        : wallet.balancePaise - amountPaise;
-
-    wallet.balancePaise = newBalance;
-    wallet.version += 1;
-    await wallet.save();
-
-    const txnType: WalletTransactionType =
-      direction === 'CREDIT' ? 'ADMIN_CREDIT' : 'ADMIN_DEBIT';
-    const idempotencyKey = `admin_${direction}_${targetUserId}_${Date.now()}`;
+    const newBalance = updatedWallet.balancePaise;
+    const txnType: WalletTransactionType = direction === 'CREDIT' ? 'ADMIN_CREDIT' : 'ADMIN_DEBIT';
+    const idempotencyKey = `admin_${direction}_${targetUserId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 
     const txn = await WalletTransactionModel.create({
-      walletId: wallet._id,
-      userId: wallet.userId,
+      walletId: updatedWallet._id,
+      userId: updatedWallet.userId,
       type: txnType,
       direction,
       amountPaise,
@@ -705,11 +931,10 @@ export class WalletService {
       { $group: { _id: null, total: { $sum: '$balancePaise' }, count: { $sum: 1 } } },
     ]);
 
-    const startOfDay = new Date();
-    startOfDay.setHours(0, 0, 0, 0);
+    const { startUtc } = getIstDayBounds();
 
     const todayTxns = await WalletTransactionModel.aggregate([
-      { $match: { createdAt: { $gte: startOfDay }, status: 'SUCCESS' } },
+      { $match: { createdAt: { $gte: startUtc }, status: 'SUCCESS' } },
       { $group: { _id: '$type', total: { $sum: '$amountPaise' } } },
     ]);
 
@@ -744,7 +969,12 @@ export class WalletService {
     const userObjId = new mongoose.Types.ObjectId(userId);
     const wallet = await WalletModel.findOne({ userId: userObjId });
     if (!wallet) {
-      return { isBalanced: true, walletBalancePaise: 0, ledgerBalancePaise: 0, discrepancyPaise: 0 };
+      return {
+        isBalanced: true,
+        walletBalancePaise: 0,
+        ledgerBalancePaise: 0,
+        discrepancyPaise: 0,
+      };
     }
 
     const ledgerSum = await WalletTransactionModel.aggregate([

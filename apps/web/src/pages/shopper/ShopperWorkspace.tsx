@@ -12,7 +12,7 @@ import {
   Product,
   UserAddress,
 } from '../../types';
-import { API_BASE } from '../../config/api';
+import { API_BASE, connectRealtimeSocket } from '../../config/api';
 import { BottomTabBar, TabKey } from '../../components/shopper/BottomTabBar';
 import { HomeScreen } from '../../components/shopper/HomeScreen';
 import { BrowseScreen } from '../../components/shopper/BrowseScreen';
@@ -35,7 +35,6 @@ import { OrdersSheet } from '../../components/shopper/OrdersSheet';
 import { RulesSheet } from '../../components/shopper/RulesSheet';
 import { ProfileModal } from '../../components/shopper/ProfileModal';
 import { ContextPanel } from '../../components/shopper/ContextPanel';
-import { IntegrationsModal } from '../../components/IntegrationsModal';
 import { DesktopHeader } from '../../components/shopper/DesktopHeader';
 import { WishlistModal } from '../../components/shopper/WishlistModal';
 import { WalletModal } from '../../components/shopper/WalletModal';
@@ -121,8 +120,13 @@ export const ShopperWorkspace: React.FC = () => {
   const [isExploringPreview, setIsExploringPreview] = useState(false);
 
   // Cart & Checkout configuration state
-  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discountPaise: number } | null>(null);
-  const [selectedDeliverySlot, setSelectedDeliverySlot] = useState<'morning' | 'evening'>('morning');
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    code: string;
+    discountPaise: number;
+  } | null>(null);
+  const [selectedDeliverySlot, setSelectedDeliverySlot] = useState<'morning' | 'evening'>(
+    'morning'
+  );
 
   // Chat state
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -132,6 +136,7 @@ export const ShopperWorkspace: React.FC = () => {
   const lastWsEventTsRef = useRef<number>(Date.now());
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const chatAbortControllerRef = useRef<AbortController | null>(null);
+  const hasUserMessagedRef = useRef<boolean>(false);
   const [activeChatSessionId, setActiveChatSessionId] = useState<string>('');
   const [chatSessions, setChatSessions] = useState<
     { _id: string; title: string; updatedAt?: string }[]
@@ -146,8 +151,12 @@ export const ShopperWorkspace: React.FC = () => {
   // User-scoped persistent storage keys to guarantee isolation across accounts
   const userWelcomeKey = user?.id ? `cartpilot_welcome_${user.id}` : 'cartpilot_welcome_guest';
   const userTourKey = user?.id ? `cartpilot_tour_${user.id}` : 'cartpilot_tour_guest';
-  const userFavoritesKey = user?.id ? `cartpilot_favorites_${user.id}` : 'cartpilot_favorites_guest';
-  const userReadNotificationsKey = user?.id ? `cartpilot_read_notifications_${user.id}` : 'cartpilot_read_notifications_guest';
+  const userFavoritesKey = user?.id
+    ? `cartpilot_favorites_${user.id}`
+    : 'cartpilot_favorites_guest';
+  const userReadNotificationsKey = user?.id
+    ? `cartpilot_read_notifications_${user.id}`
+    : 'cartpilot_read_notifications_guest';
 
   // Premium First-Run Flow State (Splash -> Welcome Sheet -> Guided Tour)
   const [isSplashActive, setIsSplashActive] = useState<boolean>(() => {
@@ -282,22 +291,10 @@ export const ShopperWorkspace: React.FC = () => {
     // 3. Periodic polling fallback (every 45s) for zero-latency balance accuracy
     const pollInterval = setInterval(syncWalletBalance, 45000);
 
-    // 4. Connect to backend WebSocket for instantaneous push updates
+    // 4. Connect to backend WebSocket for instantaneous push updates with exponential-backoff reconnect
     let ws: WebSocket | null = null;
-    try {
-      let wsHost = window.location.host;
-      let wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-
-      const explicitWsUrl = import.meta.env.VITE_WS_URL as string | undefined;
-      if (explicitWsUrl && explicitWsUrl.trim()) {
-        const url = new URL(explicitWsUrl.trim());
-        wsHost = url.host;
-        wsProtocol = url.protocol;
-      } else if (API_BASE && API_BASE.startsWith('http')) {
-        const url = new URL(API_BASE);
-        wsHost = url.host;
-        wsProtocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-      }
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let attempt = 0;
 
     const syncSubstitutionsAndNotifications = async () => {
       try {
@@ -315,8 +312,12 @@ export const ShopperWorkspace: React.FC = () => {
             id: n.notificationId || n._id,
             title: n.title,
             message: n.message,
-            time: new Date(n.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
-            type: n.category === 'WALLET' ? 'wallet' : n.category === 'SECURITY' ? 'mandate' : 'order',
+            time: new Date(n.createdAt).toLocaleTimeString('en-IN', {
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
+            type:
+              n.category === 'WALLET' ? 'wallet' : n.category === 'SECURITY' ? 'mandate' : 'order',
             read: Boolean(n.read),
           }));
           setPersistedNotifications(mapped);
@@ -325,101 +326,132 @@ export const ShopperWorkspace: React.FC = () => {
     };
     void syncSubstitutionsAndNotifications();
 
-    const wsUrl = `${wsProtocol}//${wsHost}/ws?token=${encodeURIComponent(token)}&lastEventTs=${lastWsEventTsRef.current}`;
-      ws = new WebSocket(wsUrl);
-
-      ws.onmessage = (event) => {
-        try {
-          const msg = JSON.parse(event.data);
-          if (typeof msg.timestamp === 'number') {
-            lastWsEventTsRef.current = Math.max(lastWsEventTsRef.current, msg.timestamp);
-          }
-          if (msg.event === 'wallet:updated' && msg.data?.balancePaise !== undefined && isMounted) {
-            const updatedRupees = msg.data.balancePaise / 100;
-            setWalletBalance(updatedRupees);
-            try {
-              localStorage.setItem('cartpilot_wallet_balance', updatedRupees.toString());
-            } catch {}
-          } else if (msg.event === 'cart:updated' && msg.data?.cart && isMounted) {
-            if (pendingQuantitiesRef.current.size === 0) {
-              lastConfirmedCartRef.current = msg.data.cart;
-              setCart(msg.data.cart);
+    const connectWs = () => {
+      if (!isMounted) return;
+      try {
+        ws = connectRealtimeSocket(token, lastWsEventTsRef.current);
+        ws.onopen = () => {
+          attempt = 0;
+        };
+        ws.onmessage = (event) => {
+          try {
+            const msg = JSON.parse(event.data);
+            if (typeof msg.timestamp === 'number') {
+              lastWsEventTsRef.current = Math.max(lastWsEventTsRef.current, msg.timestamp);
             }
-          } else if (msg.event === 'notifications:read' && msg.data?.readNotificationIds && isMounted) {
-            const incomingIds: string[] = msg.data.readNotificationIds;
-            setReadNotificationIds((prev) => {
-              const merged = Array.from(new Set([...prev, ...incomingIds]));
+            if (
+              msg.event === 'wallet:updated' &&
+              msg.data?.balancePaise !== undefined &&
+              isMounted
+            ) {
+              const updatedRupees = msg.data.balancePaise / 100;
+              setWalletBalance(updatedRupees);
               try {
-                localStorage.setItem(userReadNotificationsKey, JSON.stringify(merged));
+                localStorage.setItem('cartpilot_wallet_balance', updatedRupees.toString());
               } catch {}
-              return merged;
-            });
-          } else if (msg.event === 'notifications:dismissed' && msg.data?.dismissedNotificationIds && isMounted) {
-            const incomingIds: string[] = msg.data.dismissedNotificationIds;
-            setDismissedNotificationIds((prev) => {
-              const merged = Array.from(new Set([...prev, ...incomingIds]));
-              try {
-                localStorage.setItem(userDismissedNotificationsKey, JSON.stringify(merged));
-              } catch {}
-              return merged;
-            });
-          } else if (msg.event === 'stock:changed' && msg.data?.productId && isMounted) {
-            setProducts((prev) =>
-              prev.map((p) =>
-                p._id === msg.data.productId ? { ...p, availableStock: msg.data.availableStock } : p
-              )
-            );
-          } else if (msg.event === 'price:changed' && msg.data?.productId && isMounted) {
-            setProducts((prev) =>
-              prev.map((p) =>
-                p._id === msg.data.productId
-                  ? { ...p, pricePaise: msg.data.pricePaise, mrpPaise: msg.data.mrpPaise ?? p.mrpPaise }
-                  : p
-              )
-            );
-          } else if (msg.event === 'substitution:requested' && msg.data && isMounted) {
-            setPendingSubstitutions((prev) => {
-              const filtered = prev.filter((s) => s._id !== msg.data._id);
-              return [msg.data, ...filtered];
-            });
-          } else if (msg.event === 'substitution:decided' && msg.data?._id && isMounted) {
-            setPendingSubstitutions((prev) => prev.filter((s) => s._id !== msg.data._id));
-          } else if (msg.event === 'notification:new' && msg.data?.notification && isMounted) {
-            setActiveToastNotification(msg.data.notification);
-            setPersistedNotifications((prev) => [
-              {
-                id: msg.data.notification.id,
-                title: msg.data.notification.title,
-                message: msg.data.notification.message,
-                time: 'Just now',
-                type: msg.data.notification.category === 'WALLET' ? 'wallet' : 'order',
-                read: false,
-              },
-              ...prev.filter((x) => x.id !== msg.data.notification.id),
-            ]);
-          } else if (msg.event === 'order:updated' && msg.data?.order && isMounted) {
-            const incomingOrder: OrderData = msg.data.order;
-            setOrders((prev) => {
-              const exists = prev.some((o) => o._id === incomingOrder._id);
-              return exists
-                ? prev.map((o) => (o._id === incomingOrder._id ? incomingOrder : o))
-                : [incomingOrder, ...prev];
-            });
-            setTrackedOrder((prev) => (prev && prev._id === incomingOrder._id ? incomingOrder : prev));
-          }
-        } catch {}
-      };
+            } else if (msg.event === 'cart:updated' && msg.data?.cart && isMounted) {
+              if (pendingQuantitiesRef.current.size === 0) {
+                lastConfirmedCartRef.current = msg.data.cart;
+                setCart(msg.data.cart);
+              }
+            } else if (
+              msg.event === 'notifications:read' &&
+              msg.data?.readNotificationIds &&
+              isMounted
+            ) {
+              const incomingIds: string[] = msg.data.readNotificationIds;
+              setReadNotificationIds((prev) => {
+                const merged = Array.from(new Set([...prev, ...incomingIds]));
+                try {
+                  localStorage.setItem(userReadNotificationsKey, JSON.stringify(merged));
+                } catch {}
+                return merged;
+              });
+            } else if (
+              msg.event === 'notifications:dismissed' &&
+              msg.data?.dismissedNotificationIds &&
+              isMounted
+            ) {
+              const incomingIds: string[] = msg.data.dismissedNotificationIds;
+              setDismissedNotificationIds((prev) => {
+                const merged = Array.from(new Set([...prev, ...incomingIds]));
+                try {
+                  localStorage.setItem(userDismissedNotificationsKey, JSON.stringify(merged));
+                } catch {}
+                return merged;
+              });
+            } else if (msg.event === 'stock:changed' && msg.data?.productId && isMounted) {
+              setProducts((prev) =>
+                prev.map((p) =>
+                  p._id === msg.data.productId
+                    ? { ...p, availableStock: msg.data.availableStock }
+                    : p
+                )
+              );
+            } else if (msg.event === 'price:changed' && msg.data?.productId && isMounted) {
+              setProducts((prev) =>
+                prev.map((p) =>
+                  p._id === msg.data.productId
+                    ? {
+                        ...p,
+                        pricePaise: msg.data.pricePaise,
+                        mrpPaise: msg.data.mrpPaise ?? p.mrpPaise,
+                      }
+                    : p
+                )
+              );
+            } else if (msg.event === 'substitution:requested' && msg.data && isMounted) {
+              setPendingSubstitutions((prev) => {
+                const filtered = prev.filter((s) => s._id !== msg.data._id);
+                return [msg.data, ...filtered];
+              });
+            } else if (msg.event === 'substitution:decided' && msg.data?._id && isMounted) {
+              setPendingSubstitutions((prev) => prev.filter((s) => s._id !== msg.data._id));
+            } else if (msg.event === 'notification:new' && msg.data?.notification && isMounted) {
+              setActiveToastNotification(msg.data.notification);
+              setPersistedNotifications((prev) => [
+                {
+                  id: msg.data.notification.id,
+                  title: msg.data.notification.title,
+                  message: msg.data.notification.message,
+                  time: 'Just now',
+                  type: msg.data.notification.category === 'WALLET' ? 'wallet' : 'order',
+                  read: false,
+                },
+                ...prev.filter((x) => x.id !== msg.data.notification.id),
+              ]);
+            } else if (msg.event === 'order:updated' && msg.data?.order && isMounted) {
+              const incomingOrder: OrderData = msg.data.order;
+              setOrders((prev) => {
+                const exists = prev.some((o) => o._id === incomingOrder._id);
+                return exists
+                  ? prev.map((o) => (o._id === incomingOrder._id ? incomingOrder : o))
+                  : [incomingOrder, ...prev];
+              });
+              setTrackedOrder((prev) =>
+                prev && prev._id === incomingOrder._id ? incomingOrder : prev
+              );
+            }
+          } catch {}
+        };
 
-      ws.onerror = () => {
-        // Silent recovery: HTTP polling & window focus continue seamlessly
-      };
-      ws.onclose = () => {
-        // Handled cleanly
-      };
-    } catch {}
+        ws.onerror = () => {
+          // Silent recovery: HTTP polling & reconnect continue seamlessly
+        };
+        ws.onclose = () => {
+          if (!isMounted) return;
+          attempt += 1;
+          const delay = Math.min(15000, 1500 * attempt);
+          retryTimer = setTimeout(connectWs, delay);
+        };
+      } catch {}
+    };
+
+    connectWs();
 
     return () => {
       isMounted = false;
+      if (retryTimer) clearTimeout(retryTimer);
       window.removeEventListener('focus', handleFocus);
       clearInterval(pollInterval);
       if (ws) {
@@ -452,7 +484,9 @@ export const ShopperWorkspace: React.FC = () => {
 
   // Dynamic user-scoped notifications with full multi-device database persistence
   const userDismissedNotificationsKey = useMemo(() => {
-    return user?.id ? `cartpilot_dismissed_notifications_${user.id}` : 'cartpilot_dismissed_notifications_guest';
+    return user?.id
+      ? `cartpilot_dismissed_notifications_${user.id}`
+      : 'cartpilot_dismissed_notifications_guest';
   }, [user?.id]);
 
   const [dismissedNotificationIds, setDismissedNotificationIds] = useState<string[]>(() => {
@@ -530,7 +564,8 @@ export const ShopperWorkspace: React.FC = () => {
                 (ord.deliverySlot === 'EVENING'
                   ? 'Scheduled for Evening Dark Store delivery slot.'
                   : 'Scheduled for Morning Dark Store delivery slot.'),
-            time: ord.status === 'CONFIRMED' ? 'Confirmed' : isDelivered ? 'Delivered' : 'Active Order',
+            time:
+              ord.status === 'CONFIRMED' ? 'Confirmed' : isDelivered ? 'Delivered' : 'Active Order',
             type: 'order',
             read: readNotificationIds.includes(stableOrderId),
           });
@@ -551,7 +586,8 @@ export const ShopperWorkspace: React.FC = () => {
       if (!dismissedNotificationIds.includes(stableWalletId)) {
         list.push({
           id: stableWalletId,
-          title: walletBalance === 0 ? 'Wallet Empty' : `Low Balance: ₹${Math.round(walletBalance)}`,
+          title:
+            walletBalance === 0 ? 'Wallet Empty' : `Low Balance: ₹${Math.round(walletBalance)}`,
           message: 'Your wallet balance is low. Top up anytime for 1-tap zero-fee checkout.',
           time: 'Wallet Notice',
           type: 'wallet',
@@ -565,7 +601,7 @@ export const ShopperWorkspace: React.FC = () => {
       policyEval &&
       policyEval.dailyBudgetPaise > 0 &&
       policyEval.todaySpentPaise > 0 &&
-      (policyEval.todaySpentPaise / policyEval.dailyBudgetPaise) >= 0.8
+      policyEval.todaySpentPaise / policyEval.dailyBudgetPaise >= 0.8
     ) {
       const stableMandateId = 'mandate_budget_warning';
       if (!dismissedNotificationIds.includes(stableMandateId)) {
@@ -583,13 +619,22 @@ export const ShopperWorkspace: React.FC = () => {
     }
 
     return list;
-  }, [orders, persistedNotifications, walletBalance, policyEval, readNotificationIds, dismissedNotificationIds]);
+  }, [
+    orders,
+    persistedNotifications,
+    walletBalance,
+    policyEval,
+    readNotificationIds,
+    dismissedNotificationIds,
+  ]);
 
   const unreadNotificationsCount = useMemo(() => {
     return dynamicNotifications.filter((n: NotificationItem) => !n.read).length;
   }, [dynamicNotifications]);
 
-  const primaryNotificationType = useMemo<'order' | 'wallet' | 'mandate' | 'catalog' | 'general'>(() => {
+  const primaryNotificationType = useMemo<
+    'order' | 'wallet' | 'mandate' | 'catalog' | 'general'
+  >(() => {
     const unread = dynamicNotifications.find((n: NotificationItem) => !n.read);
     return unread ? unread.type : 'general';
   }, [dynamicNotifications]);
@@ -613,31 +658,36 @@ export const ShopperWorkspace: React.FC = () => {
     authFetch(`${API_BASE}/notifications/read-all`, { method: 'POST' }).catch(() => {});
   }, [dynamicNotifications, userReadNotificationsKey, authFetch]);
 
-  const handleDismissNotification = useCallback((id: string) => {
-    setDismissedNotificationIds((prev) => {
-      const next = Array.from(new Set([...prev, id]));
-      try {
-        localStorage.setItem(userDismissedNotificationsKey, JSON.stringify(next));
-      } catch {}
-      return next;
-    });
+  const handleDismissNotification = useCallback(
+    (id: string) => {
+      setDismissedNotificationIds((prev) => {
+        const next = Array.from(new Set([...prev, id]));
+        try {
+          localStorage.setItem(userDismissedNotificationsKey, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
 
-    // Also mark as read
-    setReadNotificationIds((prev) => {
-      const next = Array.from(new Set([...prev, id]));
-      try {
-        localStorage.setItem(userReadNotificationsKey, JSON.stringify(next));
-      } catch {}
-      return next;
-    });
+      // Also mark as read
+      setReadNotificationIds((prev) => {
+        const next = Array.from(new Set([...prev, id]));
+        try {
+          localStorage.setItem(userReadNotificationsKey, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
 
-    authFetch(`${API_BASE}/users/notifications/dismiss`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ dismissedIds: [id], notificationIds: [id] }),
-    }).catch(() => {});
-    authFetch(`${API_BASE}/notifications/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
-  }, [userDismissedNotificationsKey, userReadNotificationsKey, authFetch]);
+      authFetch(`${API_BASE}/users/notifications/dismiss`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dismissedIds: [id], notificationIds: [id] }),
+      }).catch(() => {});
+      authFetch(`${API_BASE}/notifications/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(
+        () => {}
+      );
+    },
+    [userDismissedNotificationsKey, userReadNotificationsKey, authFetch]
+  );
 
   const handleClearAllNotifications = useCallback(() => {
     const allIds = dynamicNotifications.map((n) => n.id);
@@ -665,12 +715,16 @@ export const ShopperWorkspace: React.FC = () => {
   }, [dynamicNotifications, userDismissedNotificationsKey, userReadNotificationsKey, authFetch]);
 
   // Real-time humble bottom drawer toast popup for newly arriving notifications
-  const [activeToastNotification, setActiveToastNotification] = useState<NotificationItem | null>(null);
+  const [activeToastNotification, setActiveToastNotification] = useState<NotificationItem | null>(
+    null
+  );
   const seenToastIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     // Only popup for true unread notifications that haven't been shown in toast during this session
-    const unread = dynamicNotifications.find((n) => !n.read && !dismissedNotificationIds.includes(n.id));
+    const unread = dynamicNotifications.find(
+      (n) => !n.read && !dismissedNotificationIds.includes(n.id)
+    );
     if (unread && !seenToastIdsRef.current.has(unread.id)) {
       seenToastIdsRef.current.add(unread.id);
       setActiveToastNotification(unread);
@@ -686,10 +740,9 @@ export const ShopperWorkspace: React.FC = () => {
 
   const calculateCouponDiscount = useCallback(
     (code: string, currentCart: CartData | null): number => {
-      const itemsTotal = (currentCart?.items || []).reduce(
-        (sum, i) => sum + (i.pricePaise || 0) * i.quantity,
-        0
-      ) / 100;
+      const itemsTotal =
+        (currentCart?.items || []).reduce((sum, i) => sum + (i.pricePaise || 0) * i.quantity, 0) /
+        100;
       const isFirstOrder = orders.length === 0;
       const res = validateAndComputeCoupon(code, itemsTotal, isFirstOrder);
       return res.isValid ? Math.round(res.discountAmount * 100) : 0;
@@ -719,10 +772,14 @@ export const ShopperWorkspace: React.FC = () => {
               code: json.data.coupon?.code || cleanCode,
               discountPaise,
             });
-            showBanner('success', `Coupon '${json.data.coupon?.code || cleanCode}' applied! Saved ₹${Math.round(discountPaise / 100)}`);
+            showBanner(
+              'success',
+              `Coupon '${json.data.coupon?.code || cleanCode}' applied! Saved ₹${Math.round(discountPaise / 100)}`
+            );
             return { ok: true };
           }
-          const reason = json?.data?.reason || json?.error?.message || 'Invalid or ineligible coupon';
+          const reason =
+            json?.data?.reason || json?.error?.message || 'Invalid or ineligible coupon';
           showBanner('error', reason);
           return { ok: false, error: reason };
         } catch {
@@ -731,7 +788,8 @@ export const ShopperWorkspace: React.FC = () => {
       }
 
       const itemsTotal = itemsTotalPaise / 100;
-      const isFirstOrder = orders.filter((o) => !['CANCELLED', 'REJECTED', 'FAILED'].includes(o.status)).length === 0;
+      const isFirstOrder =
+        orders.filter((o) => !['CANCELLED', 'REJECTED', 'FAILED'].includes(o.status)).length === 0;
       const res = validateAndComputeCoupon(cleanCode, itemsTotal, isFirstOrder);
       if (res.isValid) {
         setAppliedCoupon({
@@ -797,7 +855,6 @@ export const ShopperWorkspace: React.FC = () => {
   const [isOrdersSheetOpen, setIsOrdersSheetOpen] = useState(false);
   const [isRulesSheetOpen, setIsRulesSheetOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
-  const [isIntegrationsModalOpen, setIsIntegrationsModalOpen] = useState(false);
   const [isContextPanelCollapsed, setIsContextPanelCollapsed] = useState(false);
 
   // Global indicator for whether any modal, drawer, or popup surface is currently open
@@ -814,7 +871,6 @@ export const ShopperWorkspace: React.FC = () => {
     isOrdersSheetOpen ||
     isRulesSheetOpen ||
     isProfileModalOpen ||
-    isIntegrationsModalOpen ||
     isConversationDrawerOpen ||
     isPhoneLoginOpen ||
     isUnserviceableModalOpen ||
@@ -897,17 +953,20 @@ export const ShopperWorkspace: React.FC = () => {
 
   const currentLamp = deriveLampState();
 
-  const evaluatePolicy = useCallback(async (_tokenOverride?: string) => {
-    try {
-      const res = await authFetch(`${API_BASE}/policy/evaluate`);
-      if (res.ok) {
-        const data = await res.json();
-        setPolicyEval(data.data);
+  const evaluatePolicy = useCallback(
+    async (_tokenOverride?: string) => {
+      try {
+        const res = await authFetch(`${API_BASE}/policy/evaluate`);
+        if (res.ok) {
+          const data = await res.json();
+          setPolicyEval(data.data);
+        }
+      } catch (err) {
+        console.warn('Policy evaluation failed:', err);
       }
-    } catch (err) {
-      console.warn('Policy evaluation failed:', err);
-    }
-  }, [authFetch]);
+    },
+    [authFetch]
+  );
 
   // Initial load
   useEffect(() => {
@@ -991,7 +1050,8 @@ export const ShopperWorkspace: React.FC = () => {
               const saved = localStorage.getItem(userFavoritesKey);
               localIds = saved ? JSON.parse(saved) : [];
             } catch {}
-            const merged = serverIds.length > 0 ? Array.from(new Set([...serverIds, ...localIds])) : localIds;
+            const merged =
+              serverIds.length > 0 ? Array.from(new Set([...serverIds, ...localIds])) : localIds;
             if (merged.length > serverIds.length) {
               await authFetch(`${API_BASE}/users/wishlist`, {
                 method: 'PUT',
@@ -1036,27 +1096,28 @@ export const ShopperWorkspace: React.FC = () => {
           }
         }
 
-        if (session) {
+        if (session && !hasUserMessagedRef.current) {
           setActiveChatSessionId(session._id);
           localStorage.setItem('cartpilot_active_session_id', session._id);
           const detailRes = await authFetch(`${API_BASE}/chat/sessions/${session._id}`);
-          if (detailRes.ok) {
+          if (detailRes.ok && !hasUserMessagedRef.current) {
             const dData = await detailRes.json();
             if (dData.data?.messages?.length > 0) {
-              setMessages(
-                dData.data.messages.map((m: ServerChatMessage) => ({
-                  id: m._id,
-                  sender: m.sender.toLowerCase() as 'user' | 'agent' | 'system',
-                  content: m.content,
-                  timestamp: new Date(m.createdAt).toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
+              const mapped = dData.data.messages.map((m: ServerChatMessage) => ({
+                id: m._id,
+                sender: m.sender.toLowerCase() as 'user' | 'agent' | 'system',
+                content: m.content,
+                timestamp: new Date(m.createdAt).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
                 }),
                 createdAt: m.createdAt,
-                  toolCalls: m.toolCalls,
-                  cardType: m.cardType,
-                  cardData: m.cardData,
-                }))
+                toolCalls: m.toolCalls,
+                cardType: m.cardType,
+                cardData: m.cardData,
+              }));
+              setMessages((prev) =>
+                hasUserMessagedRef.current || prev.length > 0 ? prev : mapped
               );
             }
           }
@@ -1128,9 +1189,8 @@ export const ShopperWorkspace: React.FC = () => {
     }
   };
 
-  const handleRenameSession = async (sessionId: string, currentTitle: string) => {
-    const newTitle = window.prompt('Enter new session title:', currentTitle);
-    if (!newTitle || !newTitle.trim() || newTitle.trim() === currentTitle) return;
+  const handleRenameSession = async (sessionId: string, newTitle: string) => {
+    if (!newTitle || !newTitle.trim()) return;
 
     try {
       const res = await authFetch(`${API_BASE}/chat/sessions/${sessionId}`, {
@@ -1150,10 +1210,6 @@ export const ShopperWorkspace: React.FC = () => {
   };
 
   const handleDeleteSession = async (sessionId: string) => {
-    if (!window.confirm('Delete this conversation? All messages will be permanently removed.')) {
-      return;
-    }
-
     try {
       const res = await authFetch(`${API_BASE}/chat/sessions/${sessionId}`, {
         method: 'DELETE',
@@ -1194,12 +1250,9 @@ export const ShopperWorkspace: React.FC = () => {
       pendingQuantitiesRef.current.delete(productId);
 
       // 3. Roll back ONLY this item to its last confirmed quantity
-      const prod =
-        products.find((p) => p._id === productId) ||
+      const prod = products.find((p) => p._id === productId) ||
         confirmedItem || { _id: productId, pricePaise: 0 };
-      setCart((prev) =>
-        updateCartOptimistically(prev, prod, confirmedQty, user?.id || 'shopper')
-      );
+      setCart((prev) => updateCartOptimistically(prev, prod, confirmedQty, user?.id || 'shopper'));
 
       // 4. Non-blocking banner with Retry option
       showBanner('error', `${errorMsg}. Restored previous quantity.`, {
@@ -1303,7 +1356,12 @@ export const ShopperWorkspace: React.FC = () => {
                 products.find((p) => p._id === productId) ||
                 lastConfirmedCartRef.current?.items?.find((i) => i.productId === productId);
               setCart((prev) =>
-                updateCartOptimistically(prev, prod || { _id: productId }, cappedQty, user?.id || 'shopper')
+                updateCartOptimistically(
+                  prev,
+                  prod || { _id: productId },
+                  cappedQty,
+                  user?.id || 'shopper'
+                )
               );
 
               // If capped quantity > 0, sync the clamped quantity to the server
@@ -1311,7 +1369,11 @@ export const ShopperWorkspace: React.FC = () => {
                 executeBackgroundSync(productId);
               }
             } else {
-              handleRollback(productId, desiredQty, errData.error?.message || 'Failed to update item');
+              handleRollback(
+                productId,
+                desiredQty,
+                errData.error?.message || 'Failed to update item'
+              );
             }
           }
         } catch {
@@ -1526,6 +1588,7 @@ export const ShopperWorkspace: React.FC = () => {
     }
     const abortController = new AbortController();
     chatAbortControllerRef.current = abortController;
+    hasUserMessagedRef.current = true;
 
     const userMsgId = `user-${Date.now()}`;
     setMessages((prev) => [
@@ -1558,6 +1621,12 @@ export const ShopperWorkspace: React.FC = () => {
           const sData = await createRes.json();
           sessionId = sData.data._id;
           setActiveChatSessionId(sessionId);
+          if (sessionId) {
+            localStorage.setItem('cartpilot_active_session_id', sessionId);
+            setChatSessions((prev) =>
+              prev.some((s) => s._id === sessionId) ? prev : [sData.data, ...prev]
+            );
+          }
         }
       }
 
@@ -1596,7 +1665,8 @@ export const ShopperWorkspace: React.FC = () => {
           }
         } else {
           const errData = await res.json().catch(() => ({}));
-          const errMsg = errData.error?.message || 'The AI assistant is momentarily syncing. Please try again.';
+          const errMsg =
+            errData.error?.message || 'The AI assistant is momentarily syncing. Please try again.';
           setMessages((prev) => [
             ...prev,
             {
@@ -1724,7 +1794,10 @@ export const ShopperWorkspace: React.FC = () => {
       try {
         localStorage.setItem(userFavoritesKey, JSON.stringify(next));
       } catch {}
-      showBanner('success', next.includes(productId) ? 'Saved to Wishlist' : 'Removed from Wishlist');
+      showBanner(
+        'success',
+        next.includes(productId) ? 'Saved to Wishlist' : 'Removed from Wishlist'
+      );
       return next;
     });
 
@@ -1824,8 +1897,7 @@ export const ShopperWorkspace: React.FC = () => {
     const onTrack = (evt: Event) => {
       const detail = (evt as CustomEvent).detail;
       if (!detail) return;
-      const targetOrder =
-        orders.find((o) => o._id === detail.orderId) || detail.order;
+      const targetOrder = orders.find((o) => o._id === detail.orderId) || detail.order;
       if (targetOrder) {
         setTrackedOrder(targetOrder);
         setIsLiveTrackingOpen(true);
@@ -1881,7 +1953,6 @@ export const ShopperWorkspace: React.FC = () => {
       isOrdersSheetOpen ||
       isRulesSheetOpen ||
       isProfileModalOpen ||
-      isIntegrationsModalOpen ||
       isConversationDrawerOpen
     ),
     closeAllModals: () => {
@@ -1897,7 +1968,6 @@ export const ShopperWorkspace: React.FC = () => {
       setIsOrdersSheetOpen(false);
       setIsRulesSheetOpen(false);
       setIsProfileModalOpen(false);
-      setIsIntegrationsModalOpen(false);
       setIsConversationDrawerOpen(false);
     },
     activeTab: activeMobileTab,
@@ -1982,7 +2052,8 @@ export const ShopperWorkspace: React.FC = () => {
         else if (tabParam === 'cart') setActiveMobileTab('cart');
         else if (tabParam === 'orders') setActiveMobileTab('account');
         else if (tabParam === 'account') setActiveMobileTab('account');
-        else if (window.location.pathname.includes('/shopper/assistant')) setActiveMobileTab('chat');
+        else if (window.location.pathname.includes('/shopper/assistant'))
+          setActiveMobileTab('chat');
         else setActiveMobileTab('home');
       }
     };
@@ -2084,10 +2155,7 @@ export const ShopperWorkspace: React.FC = () => {
                   : wData.data?.balanceRupees;
               if (bal !== undefined) {
                 setWalletBalance(bal);
-                localStorage.setItem(
-                  'cartpilot_wallet_balance',
-                  bal.toString()
-                );
+                localStorage.setItem('cartpilot_wallet_balance', bal.toString());
               }
             }
           })
@@ -2195,7 +2263,10 @@ export const ShopperWorkspace: React.FC = () => {
         <div className="bg-emerald-600 text-white px-4 py-2.5 text-xs font-bold flex items-center justify-between shadow-md z-50 animate-pulse">
           <div className="flex items-center space-x-2">
             <span>🎉</span>
-            <span>Great news! Farm-fresh delivery is now LIVE in {currentLocation?.label || 'your area'}!</span>
+            <span>
+              Great news! Farm-fresh delivery is now LIVE in {currentLocation?.label || 'your area'}
+              !
+            </span>
           </div>
           <button
             onClick={dismissCelebrationBanner}
@@ -2209,7 +2280,10 @@ export const ShopperWorkspace: React.FC = () => {
       {/* ── Catalog Preview Mode Indicator Banner ──────────────────────────── */}
       {isExploringPreview && (
         <div className="bg-amber-500/10 border-b border-amber-500/20 text-amber-500 px-4 py-2 text-xs font-semibold flex items-center justify-between z-40">
-          <span>👁️ Preview Mode: Browsing catalog for {currentLocation?.locality || 'your area'}. Deliveries opening soon!</span>
+          <span>
+            👁️ Preview Mode: Browsing catalog for {currentLocation?.locality || 'your area'}.
+            Deliveries opening soon!
+          </span>
           <button
             onClick={() => setIsExploringPreview(false)}
             className="underline text-amber-400 font-bold ml-2 cursor-pointer"
@@ -2234,185 +2308,197 @@ export const ShopperWorkspace: React.FC = () => {
                 : ''
           }`}
         >
-        {/* Active Tab Screen */}
-        <main
-          className={`flex-1 flex flex-col min-w-0 w-full ${
-            activeMobileTab === 'chat'
-              ? 'min-h-0 overflow-hidden pb-0'
-              : activeMobileTab === 'browse'
-                ? 'min-h-0 overflow-hidden pb-16 lg:pb-0'
-                : activeMobileTab === 'cart'
-                  ? 'min-h-0 overflow-y-auto lg:overflow-hidden pb-24 lg:pb-0'
-                  : activeMobileTab === 'account'
-                    ? 'pb-[72px] lg:pb-6'
-                    : 'pb-20 lg:pb-0'
-          }`}
-        >
-          {activeMobileTab === 'home' && (
-            <HomeScreen
-              products={products}
-              cart={cart}
-              orders={orders}
-              selectedAddress={selectedAddress}
-              onSelectTab={handleSelectTab}
-              onOpenAddressModal={openAddressModal}
-              onOpenSearchModal={() => setIsGlobalSearchOpen(true)}
-              onOpenProfile={() => setActiveMobileTab('account')}
-              onOpenWallet={() => setIsWalletOpen(true)}
-              onOpenCoupons={() => handleOpenCoupons('view')}
-              onOpenWishlist={() => setIsWishlistOpen(true)}
-              onOpenNotifications={() => setIsNotificationsOpen(true)}
-              unreadNotificationsCount={unreadNotificationsCount}
-              primaryNotificationType={primaryNotificationType}
-              onOpenRules={() => setIsRulesSheetOpen(true)}
-              onSelectProduct={(p) => {
-                setSelectedProduct(p);
-                setIsProductSheetOpen(true);
-              }}
-              onAddToCart={handleAddToCart}
-              onUpdateQuantity={handleUpdateQuantity}
-              onOpenTracking={(ord) => {
-                setTrackedOrder(ord);
-                setIsLiveTrackingOpen(true);
-              }}
-              userInitial={userInitial}
-              avatarUrl={user?.avatarUrl}
-              walletBalance={walletBalance}
-              favorites={favorites}
-              onToggleFavorite={handleToggleFavorite}
-              onTriggerAIPrompt={handleTriggerCookingPrompt}
-            />
-          )}
+          {/* Active Tab Screen */}
+          <main
+            className={`flex-1 flex flex-col min-w-0 w-full ${
+              activeMobileTab === 'chat'
+                ? 'min-h-0 overflow-hidden pb-0'
+                : activeMobileTab === 'browse'
+                  ? 'min-h-0 overflow-hidden pb-16 lg:pb-0'
+                  : activeMobileTab === 'cart'
+                    ? 'min-h-0 overflow-y-auto lg:overflow-hidden pb-24 lg:pb-0'
+                    : activeMobileTab === 'account'
+                      ? 'pb-[72px] lg:pb-6'
+                      : 'pb-20 lg:pb-0'
+            }`}
+          >
+            {activeMobileTab === 'home' && (
+              <HomeScreen
+                products={products}
+                cart={cart}
+                orders={orders}
+                selectedAddress={selectedAddress}
+                onSelectTab={handleSelectTab}
+                onOpenAddressModal={openAddressModal}
+                onOpenSearchModal={() => setIsGlobalSearchOpen(true)}
+                onOpenProfile={() => setActiveMobileTab('account')}
+                onOpenWallet={() => setIsWalletOpen(true)}
+                onOpenCoupons={() => handleOpenCoupons('view')}
+                onOpenWishlist={() => setIsWishlistOpen(true)}
+                onOpenNotifications={() => setIsNotificationsOpen(true)}
+                unreadNotificationsCount={unreadNotificationsCount}
+                primaryNotificationType={primaryNotificationType}
+                onOpenRules={() => setIsRulesSheetOpen(true)}
+                onSelectProduct={(p) => {
+                  setSelectedProduct(p);
+                  setIsProductSheetOpen(true);
+                }}
+                onAddToCart={handleAddToCart}
+                onUpdateQuantity={handleUpdateQuantity}
+                onOpenTracking={(ord) => {
+                  setTrackedOrder(ord);
+                  setIsLiveTrackingOpen(true);
+                }}
+                userInitial={userInitial}
+                avatarUrl={user?.avatarUrl}
+                walletBalance={walletBalance}
+                favorites={favorites}
+                onToggleFavorite={handleToggleFavorite}
+                onTriggerAIPrompt={handleTriggerCookingPrompt}
+              />
+            )}
 
-          {activeMobileTab === 'browse' && (
-            <BrowseScreen
-              products={products}
-              cart={cart}
-              onAddToCart={handleAddToCart}
-              onUpdateQuantity={handleUpdateQuantity}
-              onSelectProduct={(p) => {
-                setSelectedProduct(p);
-                setIsProductSheetOpen(true);
-              }}
-              initialCategory={selectedBrowseCategory}
-              favorites={favorites}
-              onToggleFavorite={handleToggleFavorite}
-              selectedAddress={selectedAddress}
-              onOpenAddresses={openAddressModal}
-              selectedDeliverySlot={selectedDeliverySlot}
-              onOpenWishlist={() => setIsWishlistOpen(true)}
-              onOpenCart={() => handleSelectTab('cart')}
-              onBack={() => handleSelectTab(previousTab || 'home')}
-            />
-          )}
+            {activeMobileTab === 'browse' && (
+              <BrowseScreen
+                products={products}
+                cart={cart}
+                onAddToCart={handleAddToCart}
+                onUpdateQuantity={handleUpdateQuantity}
+                onSelectProduct={(p) => {
+                  setSelectedProduct(p);
+                  setIsProductSheetOpen(true);
+                }}
+                initialCategory={selectedBrowseCategory}
+                favorites={favorites}
+                onToggleFavorite={handleToggleFavorite}
+                selectedAddress={selectedAddress}
+                onOpenAddresses={openAddressModal}
+                selectedDeliverySlot={selectedDeliverySlot}
+                onOpenWishlist={() => setIsWishlistOpen(true)}
+                onOpenCart={() => handleSelectTab('cart')}
+                onBack={() => handleSelectTab(previousTab || 'home')}
+              />
+            )}
 
-          {activeMobileTab === 'chat' && (
-            <AIShopScreen
-              messages={messages}
-              isLoading={isLoading}
-              composerText={composerText}
-              setComposerText={setComposerText}
-              onSendMessage={handleSendMessage}
-              onStopGeneration={() => {
-                if (chatAbortControllerRef.current) {
-                  chatAbortControllerRef.current.abort();
+            {activeMobileTab === 'chat' && (
+              <AIShopScreen
+                messages={messages}
+                isLoading={isLoading}
+                composerText={composerText}
+                setComposerText={setComposerText}
+                onSendMessage={handleSendMessage}
+                onStopGeneration={() => {
+                  if (chatAbortControllerRef.current) {
+                    chatAbortControllerRef.current.abort();
+                  }
+                  setIsLoading(false);
+                }}
+                onOpenDrawer={() => setIsConversationDrawerOpen(true)}
+                onOpenCartDrawer={() => {
+                  setPreviousTab('chat');
+                  handleSelectTab('cart');
+                }}
+                onNewChat={handleNewChat}
+                cart={cart}
+                onAddToCart={handleAddToCart}
+                onUpdateQuantity={handleUpdateQuantity}
+                onAddProposedItems={handleAddProposedItems}
+                onClearCart={handleClearCart}
+                onInitiateCheckout={() => {
+                  evaluatePolicy().catch(() => {});
+                  setIsCheckoutModalOpen(true);
+                }}
+                onTrackOrder={() => setIsOrdersSheetOpen(true)}
+                lampStatus={currentLamp.status}
+                lampReasonCode={currentLamp.reasonCode}
+                lampReasonText={currentLamp.reasonText}
+              />
+            )}
+
+            {activeMobileTab === 'cart' && (
+              <CartScreen
+                cart={cart}
+                products={products}
+                onAddToCart={handleAddToCart}
+                onUpdateQuantity={handleUpdateQuantity}
+                onRemoveItem={handleRemoveItem}
+                onClearCart={handleClearCart}
+                onProceedToCheckout={() => setIsCheckoutModalOpen(true)}
+                onUpdateDeliveryNote={handleUpdateDeliveryNote}
+                onExploreProducts={() => setActiveMobileTab('browse')}
+                onOpenCoupons={() =>
+                  handleOpenCoupons((cart?.items?.length ?? 0) > 0 ? 'apply' : 'view')
                 }
-                setIsLoading(false);
-              }}
-              onOpenDrawer={() => setIsConversationDrawerOpen(true)}
-              onOpenCartDrawer={() => {
-                setPreviousTab('chat');
-                handleSelectTab('cart');
-              }}
-              onNewChat={handleNewChat}
-              cart={cart}
-              onAddToCart={handleAddToCart}
-              onUpdateQuantity={handleUpdateQuantity}
-              onAddProposedItems={handleAddProposedItems}
-              lampStatus={currentLamp.status}
-              lampReasonCode={currentLamp.reasonCode}
-              lampReasonText={currentLamp.reasonText}
-            />
-          )}
+                appliedCoupon={appliedCoupon}
+                onApplyCoupon={handleApplyCoupon}
+                onRemoveCoupon={handleRemoveCoupon}
+                selectedDeliverySlot={selectedDeliverySlot}
+                onSelectDeliverySlot={setSelectedDeliverySlot}
+                onBack={() => handleSelectTab(previousTab || 'browse')}
+                isLoading={isLoading}
+              />
+            )}
 
-          {activeMobileTab === 'cart' && (
-            <CartScreen
-              cart={cart}
-              products={products}
-              onAddToCart={handleAddToCart}
-              onUpdateQuantity={handleUpdateQuantity}
-              onRemoveItem={handleRemoveItem}
-              onClearCart={handleClearCart}
-              onProceedToCheckout={() => setIsCheckoutModalOpen(true)}
-              onUpdateDeliveryNote={handleUpdateDeliveryNote}
-              onExploreProducts={() => setActiveMobileTab('browse')}
-              onOpenCoupons={() => handleOpenCoupons((cart?.items?.length ?? 0) > 0 ? 'apply' : 'view')}
-              appliedCoupon={appliedCoupon}
-              onApplyCoupon={handleApplyCoupon}
-              onRemoveCoupon={handleRemoveCoupon}
-              selectedDeliverySlot={selectedDeliverySlot}
-              onSelectDeliverySlot={setSelectedDeliverySlot}
-              onBack={() => handleSelectTab(previousTab || 'browse')}
-              isLoading={isLoading}
-            />
-          )}
+            {activeMobileTab === 'account' && (
+              <AccountScreen
+                user={user}
+                orders={orders}
+                selectedAddress={selectedAddress}
+                walletBalance={walletBalance}
+                favoritesCount={favorites.length}
+                onOpenOrders={() => setIsOrdersSheetOpen(true)}
+                onOpenAddresses={openAddressModal}
+                onOpenRules={() => setIsRulesSheetOpen(true)}
+                onOpenProfileModal={() => setIsProfileModalOpen(true)}
+                onOpenWishlist={() => setIsWishlistOpen(true)}
+                onOpenWallet={() => setIsWalletOpen(true)}
+                onOpenNotifications={() => setIsNotificationsOpen(true)}
+                unreadNotificationsCount={unreadNotificationsCount}
+                onOpenCoupons={() => handleOpenCoupons('view')}
+                onLogout={() => logout()}
+                isDark={isDark}
+                onToggleTheme={toggleTheme}
+                onReplayTour={handleReplayTour}
+              />
+            )}
+          </main>
 
-          {activeMobileTab === 'account' && (
-            <AccountScreen
-              user={user}
-              orders={orders}
-              selectedAddress={selectedAddress}
-              walletBalance={walletBalance}
-              favoritesCount={favorites.length}
-              onOpenOrders={() => setIsOrdersSheetOpen(true)}
-              onOpenAddresses={openAddressModal}
-              onOpenRules={() => setIsRulesSheetOpen(true)}
-              onOpenProfileModal={() => setIsProfileModalOpen(true)}
-              onOpenWishlist={() => setIsWishlistOpen(true)}
-              onOpenWallet={() => setIsWalletOpen(true)}
-              onOpenNotifications={() => setIsNotificationsOpen(true)}
-              unreadNotificationsCount={unreadNotificationsCount}
-              onOpenCoupons={() => handleOpenCoupons('view')}
-              onOpenIntegrations={() => setIsIntegrationsModalOpen(true)}
-              onLogout={() => logout()}
-              isDark={isDark}
-              onToggleTheme={toggleTheme}
-              onReplayTour={handleReplayTour}
-            />
+          {/* Desktop Persistent Context Panel (on wide screens >= 1100px when on chat) */}
+          {activeMobileTab === 'chat' && (
+            <div className="hidden min-[1100px]:flex flex-col h-full min-h-0 border-l border-[--line] w-[clamp(360px,28vw,440px)] flex-shrink-0 overflow-hidden">
+              <ContextPanel
+                cart={cart}
+                mandate={mandate}
+                lampStatus={currentLamp.status}
+                lampReasonCode={currentLamp.reasonCode}
+                lampReasonText={currentLamp.reasonText}
+                isCollapsed={isContextPanelCollapsed}
+                onToggleCollapse={() => setIsContextPanelCollapsed(!isContextPanelCollapsed)}
+                onUpdateQuantity={handleUpdateQuantity}
+                onRemoveItem={handleRemoveItem}
+                onClearCart={handleClearCart}
+                onInitiateCheckout={() => {
+                  evaluatePolicy().catch(() => {});
+                  setIsCheckoutModalOpen(true);
+                }}
+                onUpdateDeliveryNote={handleUpdateDeliveryNote}
+                onOpenRules={() => setIsRulesSheetOpen(true)}
+                onOpenBrowse={() => setActiveMobileTab('browse')}
+                selectedAddress={selectedAddress}
+                onOpenAddressModal={openAddressModal}
+                isLoading={isLoading}
+              />
+            </div>
           )}
-        </main>
-
-        {/* Desktop Persistent Context Panel (on wide screens >= 1100px when on chat) */}
-        {activeMobileTab === 'chat' && (
-          <div className="hidden min-[1100px]:flex flex-col h-full min-h-0 border-l border-[--line] w-[clamp(360px,28vw,440px)] flex-shrink-0 overflow-hidden">
-            <ContextPanel
-              cart={cart}
-              mandate={mandate}
-              lampStatus={currentLamp.status}
-              lampReasonCode={currentLamp.reasonCode}
-              lampReasonText={currentLamp.reasonText}
-              isCollapsed={isContextPanelCollapsed}
-              onToggleCollapse={() => setIsContextPanelCollapsed(!isContextPanelCollapsed)}
-              onUpdateQuantity={handleUpdateQuantity}
-              onRemoveItem={handleRemoveItem}
-              onClearCart={handleClearCart}
-              onInitiateCheckout={() => { evaluatePolicy().catch(() => {}); setIsCheckoutModalOpen(true); }}
-              onUpdateDeliveryNote={handleUpdateDeliveryNote}
-              onOpenRules={() => setIsRulesSheetOpen(true)}
-              onOpenBrowse={() => setActiveMobileTab('browse')}
-              selectedAddress={selectedAddress}
-              onOpenAddressModal={openAddressModal}
-              isLoading={isLoading}
-            />
-          </div>
-        )}
-      </div>
+        </div>
       )}
 
       {/* ── Static Bottom 5-Destination Navigation Bar (Visible only on mobile/tablet) ────── */}
       <div
         className={`block lg:hidden fixed bottom-0 left-0 right-0 z-40 w-full bg-white dark:bg-stone-900 border-t border-stone-200/80 dark:border-stone-800 transition-all duration-200 ease-in-out ${
-          isAnyModalOpen ? 'translate-y-full opacity-0 pointer-events-none' : 'translate-y-0 opacity-100 pointer-events-auto'
+          isAnyModalOpen
+            ? 'translate-y-full opacity-0 pointer-events-none'
+            : 'translate-y-0 opacity-100 pointer-events-auto'
         }`}
         aria-hidden={isAnyModalOpen}
       >
@@ -2438,7 +2524,6 @@ export const ShopperWorkspace: React.FC = () => {
         onOpenAddresses={openAddressModal}
         onOpenRules={() => setIsRulesSheetOpen(true)}
         onOpenAccount={() => setActiveMobileTab('account')}
-        onOpenIntegrations={() => setIsIntegrationsModalOpen(true)}
         activeOrdersCount={
           orders.filter(
             (o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED' && o.status !== 'FAILED'
@@ -2490,9 +2575,11 @@ export const ShopperWorkspace: React.FC = () => {
         onClose={() => setIsCouponsOpen(false)}
         showApply={(cart?.items?.length ?? 0) > 0}
         itemsTotalRupees={
-          ((cart?.items || []).reduce((sum, i) => sum + (i.pricePaise || 0) * i.quantity, 0)) / 100
+          (cart?.items || []).reduce((sum, i) => sum + (i.pricePaise || 0) * i.quantity, 0) / 100
         }
-        isFirstOrder={orders.filter((o) => !['CANCELLED', 'REJECTED', 'FAILED'].includes(o.status)).length === 0}
+        isFirstOrder={
+          orders.filter((o) => !['CANCELLED', 'REJECTED', 'FAILED'].includes(o.status)).length === 0
+        }
         onApplyCoupon={(code) => {
           void handleApplyCoupon(code);
           setActiveMobileTab('cart');
@@ -2536,7 +2623,8 @@ export const ShopperWorkspace: React.FC = () => {
           </div>
           <p className="text-slate-700 dark:text-slate-200 leading-relaxed">
             <strong>{pendingSubstitutions[0].originalName}</strong> is out in the bin. Replace with{' '}
-            <strong>{pendingSubstitutions[0].substituteName}</strong> (×{pendingSubstitutions[0].substituteQty})?
+            <strong>{pendingSubstitutions[0].substituteName}</strong> (×
+            {pendingSubstitutions[0].substituteQty})?
             {pendingSubstitutions[0].priceDeltaPaise !== 0 && (
               <span className="ml-1 font-mono font-bold">
                 ({pendingSubstitutions[0].priceDeltaPaise > 0 ? '+' : ''}₹
@@ -2632,6 +2720,8 @@ export const ShopperWorkspace: React.FC = () => {
         isOpen={isProductSheetOpen}
         onClose={() => setIsProductSheetOpen(false)}
         cartItems={cart?.items}
+        isWishlisted={Boolean(selectedProduct && favorites.includes(selectedProduct._id))}
+        onToggleFavorite={handleToggleFavorite}
         onAddToCart={handleAddToCart}
         onUpdateQuantity={handleUpdateQuantity}
         onViewInChat={(p) => {
@@ -2711,24 +2801,10 @@ export const ShopperWorkspace: React.FC = () => {
         userId={user?.id}
       />
 
-      <GuidedTour
-        isOpen={isTourOpen}
-        onComplete={handleTourComplete}
-        userId={user?.id}
-      />
+      <GuidedTour isOpen={isTourOpen} onComplete={handleTourComplete} userId={user?.id} />
 
       {/* ── Phone Login Modal ──────────────────────────────────────────────── */}
-      <PhoneLoginModal
-        isOpen={isPhoneLoginOpen}
-        onClose={() => setIsPhoneLoginOpen(false)}
-      />
-
-      {/* ── Integrations & Real AI Engine Modal ────────────────────────────── */}
-      <IntegrationsModal
-        isOpen={isIntegrationsModalOpen}
-        onClose={() => setIsIntegrationsModalOpen(false)}
-        token={token}
-      />
+      <PhoneLoginModal isOpen={isPhoneLoginOpen} onClose={() => setIsPhoneLoginOpen(false)} />
 
       {/* ── Bottom Floating Dynamic Island (Unified Action Toasts & Proportional Cart Pill) ── */}
       <DynamicIsland

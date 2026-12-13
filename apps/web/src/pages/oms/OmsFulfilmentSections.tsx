@@ -79,9 +79,12 @@ export const OmsTodayView: React.FC<SectionBaseProps> = ({
     <div className="flex-1 min-h-0 oms-scroll space-y-4">
       <div className="rounded-xl border border-[var(--oms-line)] bg-[var(--oms-surface)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold text-[var(--oms-ink)]">Dark Store Today Operations</h2>
+          <h2 className="text-sm font-semibold text-[var(--oms-ink)]">
+            Dark Store Today Operations
+          </h2>
           <p className="text-xs text-[var(--oms-muted)]">
-            IST Day Window · Same-day cutoff 2:00 PM → Evening (5–9 PM), Post-2:00 PM → Next Morning (6–10 AM)
+            IST Day Window · Same-day cutoff 2:00 PM → Evening (5–9 PM), Post-2:00 PM → Next Morning
+            (6–10 AM)
           </p>
         </div>
         <button
@@ -101,7 +104,9 @@ export const OmsTodayView: React.FC<SectionBaseProps> = ({
             <span>Today Orders</span>
             <ShoppingBag className="w-4 h-4 text-[var(--oms-ok)]" />
           </div>
-          <div className="text-2xl font-bold oms-tabular mt-1">{board?.totalOrders ?? summary?.todayOrders ?? 0}</div>
+          <div className="text-2xl font-bold oms-tabular mt-1">
+            {board?.totalOrders ?? summary?.todayOrders ?? 0}
+          </div>
           <div className="text-[11px] text-[var(--oms-muted)] mt-0.5">
             {board?.delivered ?? summary?.todayDelivered ?? 0} delivered today
           </div>
@@ -126,7 +131,9 @@ export const OmsTodayView: React.FC<SectionBaseProps> = ({
             <span>SLA Breached / Late</span>
             <AlertTriangle className="w-4 h-4 text-[var(--oms-late)]" />
           </div>
-          <div className="text-2xl font-bold oms-tabular mt-1 text-[var(--oms-late)]">{summary?.lateCount ?? 0}</div>
+          <div className="text-2xl font-bold oms-tabular mt-1 text-[var(--oms-late)]">
+            {summary?.lateCount ?? 0}
+          </div>
           <div className="text-[11px] text-[var(--oms-muted)] mt-0.5">
             {summary?.exceptionsCount ?? 0} total exceptions →
           </div>
@@ -140,8 +147,12 @@ export const OmsTodayView: React.FC<SectionBaseProps> = ({
             <span>Active Pipeline</span>
             <Boxes className="w-4 h-4 text-[var(--oms-ink)]" />
           </div>
-          <div className="text-2xl font-bold oms-tabular mt-1">{summary?.activeOrders ?? orders.length}</div>
-          <div className="text-[11px] text-[var(--oms-muted)] mt-0.5">Open shelf inventory &amp; GRN →</div>
+          <div className="text-2xl font-bold oms-tabular mt-1">
+            {summary?.activeOrders ?? orders.length}
+          </div>
+          <div className="text-[11px] text-[var(--oms-muted)] mt-0.5">
+            Open shelf inventory &amp; GRN →
+          </div>
         </div>
       </div>
 
@@ -222,8 +233,12 @@ export const OmsTodayView: React.FC<SectionBaseProps> = ({
                 className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-[var(--oms-canvas)] cursor-pointer text-xs"
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="font-mono font-bold text-[var(--oms-ink)]">{o.tokenNumber || o.orderNumber}</span>
-                  <span className="truncate text-[var(--oms-muted)]">{getDisplayCustomerName(o)}</span>
+                  <span className="font-mono font-bold text-[var(--oms-ink)]">
+                    {o.tokenNumber || o.orderNumber}
+                  </span>
+                  <span className="truncate text-[var(--oms-muted)]">
+                    {getDisplayCustomerName(o)}
+                  </span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <OmsStatusBadge status={o.status} compact />
@@ -251,7 +266,12 @@ export const OmsPickingView: React.FC<SectionBaseProps> = ({
 
   const pickQueue = orders.filter((o) => ['CONFIRMED', 'PICKING', 'PACKING'].includes(o.status));
 
-  const toggleItemPicked = async (order: OmsOrder, productId: string, nextPicked: boolean, quantity: number) => {
+  const toggleItemPicked = async (
+    order: OmsOrder,
+    productId: string,
+    nextPicked: boolean,
+    quantity: number
+  ) => {
     setBusyId(`${order._id}_${productId}`);
     try {
       const res = await authFetch(`${API_BASE}/oms/orders/${order._id}/pick-items`, {
@@ -303,7 +323,8 @@ export const OmsPickingView: React.FC<SectionBaseProps> = ({
         <div>
           <h2 className="text-sm font-semibold text-[var(--oms-ink)]">Dark Store Picking Floor</h2>
           <p className="text-xs text-[var(--oms-muted)]">
-            Persisted item checks sorted by bin location. Every item must be verified or short-picked before sealing.
+            Persisted item checks sorted by bin location. Every item must be verified or
+            short-picked before sealing.
           </p>
         </div>
         <span className="px-2.5 py-1 rounded-md border border-[var(--oms-line)] bg-[var(--oms-surface)] text-xs font-mono font-bold oms-tabular">
@@ -320,7 +341,9 @@ export const OmsPickingView: React.FC<SectionBaseProps> = ({
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           {pickQueue.map((order) => {
-            const pickedLines = order.items.filter((i) => i.isPicked || i.substitutionStatus === 'OUT_OF_STOCK').length;
+            const pickedLines = order.items.filter(
+              (i) => i.isPicked || i.substitutionStatus === 'OUT_OF_STOCK'
+            ).length;
             const totalLines = order.items.length;
             const allPicked = totalLines > 0 && pickedLines === totalLines;
             return (
@@ -352,7 +375,9 @@ export const OmsPickingView: React.FC<SectionBaseProps> = ({
                     <input
                       type="text"
                       value={pickerInputs[order._id] ?? order.pickerName ?? ''}
-                      onChange={(e) => setPickerInputs((p) => ({ ...p, [order._id]: e.target.value }))}
+                      onChange={(e) =>
+                        setPickerInputs((p) => ({ ...p, [order._id]: e.target.value }))
+                      }
                       placeholder="Assign picker staff..."
                       className="flex-1 px-2.5 py-1 rounded-lg border border-[var(--oms-line)] bg-[var(--oms-canvas)] text-xs"
                     />
@@ -376,13 +401,23 @@ export const OmsPickingView: React.FC<SectionBaseProps> = ({
                             type="checkbox"
                             checked={!!item.isPicked}
                             disabled={busyId === `${order._id}_${item.productId}`}
-                            onChange={(e) => toggleItemPicked(order, item.productId, e.target.checked, item.quantity)}
+                            onChange={(e) =>
+                              toggleItemPicked(
+                                order,
+                                item.productId,
+                                e.target.checked,
+                                item.quantity
+                              )
+                            }
                             className="w-4 h-4 accent-[var(--oms-ink)] cursor-pointer shrink-0"
                           />
                           <div className="min-w-0">
-                            <div className="font-medium text-[var(--oms-ink)] truncate">{item.name}</div>
+                            <div className="font-medium text-[var(--oms-ink)] truncate">
+                              {item.name}
+                            </div>
                             <div className="text-[10px] font-mono text-[var(--oms-muted)]">
-                              Bin {item.binLocation || 'A-01'} {item.batchNumber ? `· ${item.batchNumber}` : ''}
+                              Bin {item.binLocation || 'A-01'}{' '}
+                              {item.batchNumber ? `· ${item.batchNumber}` : ''}
                             </div>
                           </div>
                         </div>
@@ -462,7 +497,10 @@ export const OmsPackingView: React.FC<SectionBaseProps> = ({
         if (res.status === 400) onSelectOrder(order);
         return;
       }
-      onNotify('success', `${order.orderNumber} packed in ${bagCount} bag${bagCount > 1 ? 's' : ''}`);
+      onNotify(
+        'success',
+        `${order.orderNumber} packed in ${bagCount} bag${bagCount > 1 ? 's' : ''}`
+      );
       onRefresh();
     } finally {
       setBusyId(null);
@@ -473,7 +511,9 @@ export const OmsPackingView: React.FC<SectionBaseProps> = ({
     <div className="flex-1 min-h-0 oms-scroll space-y-3">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-sm font-semibold text-[var(--oms-ink)]">Packing Bench &amp; Label Printing</h2>
+          <h2 className="text-sm font-semibold text-[var(--oms-ink)]">
+            Packing Bench &amp; Label Printing
+          </h2>
           <p className="text-xs text-[var(--oms-muted)]">
             Seal bags, record bag counts, and print A4/80mm packing slips or bag labels.
           </p>
@@ -493,7 +533,9 @@ export const OmsPackingView: React.FC<SectionBaseProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {packList.map((order) => {
             const bags = bagCounts[order._id] ?? order.bagCount ?? 1;
-            const pickedLines = order.items.filter((i) => i.isPicked || i.substitutionStatus === 'OUT_OF_STOCK').length;
+            const pickedLines = order.items.filter(
+              (i) => i.isPicked || i.substitutionStatus === 'OUT_OF_STOCK'
+            ).length;
             const allPicked = order.items.length > 0 && pickedLines === order.items.length;
             return (
               <div
@@ -521,8 +563,11 @@ export const OmsPackingView: React.FC<SectionBaseProps> = ({
                     {getDisplayCustomerName(order)} · {formatItemCount(order.items)}
                   </div>
                   <div className="text-[11px] text-[var(--oms-muted)]">
-                    Picked: <strong className="oms-tabular">{pickedLines}/{order.items.length}</strong> ·{' '}
-                    {getDisplaySlot(order.deliverySlot)}
+                    Picked:{' '}
+                    <strong className="oms-tabular">
+                      {pickedLines}/{order.items.length}
+                    </strong>{' '}
+                    · {getDisplaySlot(order.deliverySlot)}
                   </div>
                 </div>
 
@@ -545,7 +590,9 @@ export const OmsPackingView: React.FC<SectionBaseProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onPrint({ mode: 'BAG_LABEL', orders: [order], bagCount: bags })}
+                      onClick={() =>
+                        onPrint({ mode: 'BAG_LABEL', orders: [order], bagCount: bags })
+                      }
                       className="px-2 py-1 rounded border border-[var(--oms-line)] hover:bg-[var(--oms-surface-2)] text-[11px] font-medium cursor-pointer"
                     >
                       Bag Label
@@ -560,7 +607,10 @@ export const OmsPackingView: React.FC<SectionBaseProps> = ({
                         max={20}
                         value={bags}
                         onChange={(e) =>
-                          setBagCounts((prev) => ({ ...prev, [order._id]: Math.max(1, Number(e.target.value) || 1) }))
+                          setBagCounts((prev) => ({
+                            ...prev,
+                            [order._id]: Math.max(1, Number(e.target.value) || 1),
+                          }))
                         }
                         aria-label="Bag count"
                         className="w-12 px-1.5 py-1 rounded border border-[var(--oms-line)] bg-[var(--oms-canvas)] text-center font-mono text-xs"
@@ -641,9 +691,12 @@ export const OmsDispatchView: React.FC<SectionBaseProps> = ({
     <div className="flex-1 min-h-0 oms-scroll space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold text-[var(--oms-ink)]">Rider Dispatch &amp; Handover</h2>
+          <h2 className="text-sm font-semibold text-[var(--oms-ink)]">
+            Rider Dispatch &amp; Handover
+          </h2>
           <p className="text-xs text-[var(--oms-muted)]">
-            Assign delivery partners to packed bags, print Rider Run Sheets, and complete OTP handover.
+            Assign delivery partners to packed bags, print Rider Run Sheets, and complete OTP
+            handover.
           </p>
         </div>
         {dispatchOrders.length > 0 && (
@@ -694,7 +747,9 @@ export const OmsDispatchView: React.FC<SectionBaseProps> = ({
                   <div className="text-xs font-semibold text-[var(--oms-ink)]">
                     {getDisplayCustomerName(order)} · {getDisplayPhone(order, false)}
                   </div>
-                  <div className="text-[11px] text-[var(--oms-muted)]">{getShortAddress(order)}</div>
+                  <div className="text-[11px] text-[var(--oms-muted)]">
+                    {getShortAddress(order)}
+                  </div>
                   <div className="text-[11px] font-mono text-[var(--oms-ink)]">
                     {order.paymentMethod === 'COD' && order.paymentStatus !== 'PAID'
                       ? `COD Collect: ${formatCurrencyPaiseExact(order.pricingSnapshot?.totalPaise)}`
@@ -742,7 +797,9 @@ export const OmsDispatchView: React.FC<SectionBaseProps> = ({
                   <div className="flex items-center gap-2 shrink-0">
                     <div className="text-right text-xs mr-1">
                       <div className="font-semibold">{order.riderName || 'Rider assigned'}</div>
-                      <div className="font-mono text-[11px] text-[var(--oms-muted)]">{order.riderPhone}</div>
+                      <div className="font-mono text-[11px] text-[var(--oms-muted)]">
+                        {order.riderPhone}
+                      </div>
                     </div>
                     <button
                       type="button"

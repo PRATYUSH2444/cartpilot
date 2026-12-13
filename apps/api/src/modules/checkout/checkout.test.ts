@@ -131,7 +131,7 @@ describe('Phase 03 — Checkout & Order Orchestration Integration Tests', () => 
     const reservation = await StockReservationModel.findById(order.reservationId);
     expect(reservation).not.toBeNull();
     expect(reservation!.status).toBe('ACTIVE');
-    expect(reservation!.items[0].quantity).toBe(3);
+    expect(reservation!.items[0]!.quantity).toBe(3);
   });
 
   it('GET /api/v1/orders — should list user orders including the new pending order', async () => {

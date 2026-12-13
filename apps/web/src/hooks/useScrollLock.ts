@@ -25,7 +25,8 @@ export function useScrollLock(isLocked: boolean, options: { onEscape?: () => voi
     if (!isLocked) return;
 
     if (activeLockCount === 0) {
-      savedScrollY = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
+      savedScrollY =
+        window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
       originalBodyOverflow = document.body.style.overflow;
       originalBodyPaddingRight = document.body.style.paddingRight;
       originalBodyPosition = document.body.style.position;

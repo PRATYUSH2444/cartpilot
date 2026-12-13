@@ -72,7 +72,9 @@ export const createAdminSchema = z.object({
     .min(8, 'Password must be at least 8 characters long')
     .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
     .regex(/[0-9]/, 'Password must contain at least one number'),
-  currentAdminPassword: z.string().min(1, 'Current administrator password confirmation is required'),
+  currentAdminPassword: z
+    .string()
+    .min(1, 'Current administrator password confirmation is required'),
 });
 
 export const createOmsOperatorSchema = z.object({
@@ -101,7 +103,9 @@ export const applyMerchantSchema = z.object({
   postalCode: z.string().regex(/^[1-9][0-9]{5}$/, 'Valid 6-digit postal code is required'),
   serviceAreaPincodes: z.array(z.string().regex(/^[1-9][0-9]{5}$/)).default(['560001', '560034']),
   vegetarianDeclaration: z.literal(true, {
-    errorMap: () => ({ message: 'You must certify that the store offers strictly 100% vegetarian products' }),
+    errorMap: () => ({
+      message: 'You must certify that the store offers strictly 100% vegetarian products',
+    }),
   }),
 });
 

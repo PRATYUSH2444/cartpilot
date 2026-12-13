@@ -45,6 +45,12 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
     setIsCartPillDismissed(false);
   }, [cart?.itemCount]);
 
+  // Derive latest item in cart unconditionally before early returns (Rules of Hooks)
+  const latestCartItem = useMemo(() => {
+    if (!cart || !cart.items || cart.items.length === 0) return null;
+    return cart.items[cart.items.length - 1];
+  }, [cart]);
+
   // Hide Dynamic Island completely if any full-screen modal or sheet is open
   if (isAnyModalOpen) return null;
 
@@ -58,12 +64,6 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
 
   // If there is neither a notification nor a cart pill to display, render nothing
   if (!hasNotification && !isCartPillVisible) return null;
-
-  // Derive latest item in cart for the preview thumbnail and text
-  const latestCartItem = useMemo(() => {
-    if (!cart || !cart.items || cart.items.length === 0) return null;
-    return cart.items[cart.items.length - 1];
-  }, [cart]);
 
   const totalPaise = cart?.pricing?.totalPaise ?? 0;
   const totalPriceRupees = Math.round(totalPaise / 100);

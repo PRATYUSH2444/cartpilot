@@ -1,15 +1,6 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import {
-  ShoppingBag,
-  Sun,
-  Moon,
-  ShieldCheck,
-  User,
-  LogOut,
-  Store,
-  Bell,
-} from 'lucide-react';
+import { ShoppingBag, Sun, Moon, ShieldCheck, User, LogOut, Store, Bell } from 'lucide-react';
 import { DecisionLamp } from './DecisionLamp';
 import { LampStatus, CartData } from '../types';
 import { useAuth, isPlaceholderEmail } from '../context/AuthContext';
@@ -68,17 +59,20 @@ export const Header: React.FC<HeaderProps> = ({
     },
     MERCHANT: {
       label: 'Merchant Portal',
-      badgeClass: 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 border-zinc-200 dark:border-zinc-700',
+      badgeClass:
+        'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 border-zinc-200 dark:border-zinc-700',
       icon: <Store className="w-3.5 h-3.5 text-emerald-500" />,
     },
     ADMIN: {
       label: 'Dark-Store Admin',
-      badgeClass: 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 border-zinc-700 dark:border-white/20 shadow-xs',
+      badgeClass:
+        'bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 border-zinc-700 dark:border-white/20 shadow-xs',
       icon: <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />,
     },
     OMS_OPERATOR: {
       label: 'Dark Store Hub',
-      badgeClass: 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 border-zinc-700 dark:border-white/20 shadow-xs',
+      badgeClass:
+        'bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 border-zinc-700 dark:border-white/20 shadow-xs',
       icon: <ShieldCheck className="w-3.5 h-3.5 text-zinc-400" />,
     },
   };
@@ -168,7 +162,11 @@ export const Header: React.FC<HeaderProps> = ({
             >
               {user.avatarUrl ? (
                 <div className="w-6 h-6 rounded-full overflow-hidden border border-brd shrink-0">
-                  <img src={user.avatarUrl} alt={user.name} className="w-full h-full object-cover" />
+                  <img
+                    src={user.avatarUrl}
+                    alt={user.name}
+                    className="w-full h-full object-cover"
+                  />
                 </div>
               ) : (
                 currentMeta.icon
@@ -178,7 +176,7 @@ export const Header: React.FC<HeaderProps> = ({
                   {user.name}
                 </span>
                 <span className="text-[10px] text-mut block truncate max-w-[120px]">
-                  {isPlaceholderEmail(user.email) ? (user.phone || 'Shopper') : user.email}
+                  {isPlaceholderEmail(user.email) ? user.phone || 'Shopper' : user.email}
                 </span>
               </div>
             </Link>
@@ -205,7 +203,11 @@ export const Header: React.FC<HeaderProps> = ({
             className="p-2 rounded-xl border border-brd text-mut hover:text-ink hover:bg-paper transition-all cursor-pointer shadow-2xs"
             aria-label="Toggle theme"
           >
-            {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-zinc-600" />}
+            {isDark ? (
+              <Sun className="w-4 h-4 text-amber-400" />
+            ) : (
+              <Moon className="w-4 h-4 text-zinc-600" />
+            )}
           </button>
 
           {/* Logout button */}

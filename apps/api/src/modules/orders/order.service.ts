@@ -1,7 +1,12 @@
 import mongoose from 'mongoose';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { OrderModel, IOrder, OrderStatus } from './order.model.js';
-import { AppError, NotFoundError, ForbiddenError, BadRequestError } from '../../common/errors/app-error.js';
+import {
+  AppError,
+  NotFoundError,
+  ForbiddenError,
+  BadRequestError,
+} from '../../common/errors/app-error.js';
 import { logger } from '../../common/logging/logger.js';
 import crypto from 'crypto';
 import { MerchantLotModel } from './merchant-lot.model.js';
@@ -44,7 +49,8 @@ export function hashHandoverOtp(orderId: string, otp: string): string {
 }
 
 export function sanitizeOrderForRole<T extends Record<string, any>>(order: T, role?: string): T {
-  const plain = typeof (order as any)?.toObject === 'function' ? (order as any).toObject() : { ...order };
+  const plain =
+    typeof (order as any)?.toObject === 'function' ? (order as any).toObject() : { ...order };
   delete plain.handoverOtpHash;
   delete plain.idempotencyKeys;
   if (role !== 'CUSTOMER') {
@@ -105,8 +111,40 @@ export interface ProofVerificationResult {
 }
 
 function numberToWordsINR(amount: number): string {
-  const units = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
-  const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+  const units = [
+    '',
+    'One',
+    'Two',
+    'Three',
+    'Four',
+    'Five',
+    'Six',
+    'Seven',
+    'Eight',
+    'Nine',
+    'Ten',
+    'Eleven',
+    'Twelve',
+    'Thirteen',
+    'Fourteen',
+    'Fifteen',
+    'Sixteen',
+    'Seventeen',
+    'Eighteen',
+    'Nineteen',
+  ];
+  const tens = [
+    '',
+    '',
+    'Twenty',
+    'Thirty',
+    'Forty',
+    'Fifty',
+    'Sixty',
+    'Seventy',
+    'Eighty',
+    'Ninety',
+  ];
 
   function convertChunk(n: number): string {
     if (n === 0) return '';
@@ -144,12 +182,35 @@ export class OrderService {
    * Generates a concise human-friendly queue token number (e.g. TKN-101) for Dark Store operations.
    */
   public static async generateDailyTokenNumber(storeId?: string): Promise<string> {
-    const startOfDay = new Date();
-    startOfDay.setHours(0, 0, 0, 0);
-    const filter: Record<string, any> = { createdAt: { $gte: startOfDay } };
-    if (storeId) filter.storeId = storeId;
-    const todayCount = await OrderModel.countDocuments(filter);
-    const seq = 101 + todayCount;
+    const { istNow } = getIstDayBounds();
+    const dateKey = istNow.toISOString().slice(0, 10);
+    const counterId = `order_token:${dateKey}:${storeId || 'global'}`;
+
+    interface DailyTokenCounterDoc {
+      _id: string;
+      seq: number;
+    }
+
+    const DailyTokenCounterModel =
+      (mongoose.models.DailyTokenCounter as mongoose.Model<DailyTokenCounterDoc> | undefined) ||
+      mongoose.model<DailyTokenCounterDoc>(
+        'DailyTokenCounter',
+        new mongoose.Schema<DailyTokenCounterDoc>(
+          {
+            _id: { type: String, required: true },
+            seq: { type: Number, default: 0 },
+          },
+          { collection: 'counters', versionKey: false }
+        )
+      );
+
+    const counter = await DailyTokenCounterModel.findOneAndUpdate(
+      { _id: counterId },
+      { $inc: { seq: 1 } },
+      { upsert: true, new: true }
+    ).lean();
+
+    const seq = 100 + (counter?.seq || 1);
     return `TKN-${seq}`;
   }
 
@@ -176,7 +237,8 @@ export class OrderService {
 
       return {
         ...obj,
-        invoiceNumber: obj.invoiceNumber || `INV-${String(obj.orderNumber || '').replace(/^CP-/, '')}`,
+        invoiceNumber:
+          obj.invoiceNumber || `INV-${String(obj.orderNumber || '').replace(/^CP-/, '')}`,
         paymentMethod: resolvedMethod,
         paymentStatus: pay?.status || (obj.status === 'PENDING_PAYMENT' ? 'PENDING' : 'PAID'),
         paymentDetails: pay
@@ -204,7 +266,8 @@ export class OrderService {
     const orders = await OrderModel.find({ userId: new mongoose.Types.ObjectId(userId) }).sort({
       createdAt: -1,
     });
-    return this.attachPaymentMetadata(orders);
+    const hydrated = await this.attachPaymentMetadata(orders);
+    return hydrated.map((o) => sanitizeOrderForRole(o, 'CUSTOMER'));
   }
 
   /**
@@ -423,8 +486,8 @@ export class OrderService {
       deliverySlot:
         order.deliverySlotLabel ||
         (order.deliverySlot === 'EVENING'
-          ? (darkStore?.deliverySlots?.eveningLabel || 'Evening Slot (5:00 PM – 9:00 PM)')
-          : (darkStore?.deliverySlots?.morningLabel || 'Morning Slot (6:00 AM – 10:00 AM)')),
+          ? darkStore?.deliverySlots?.eveningLabel || 'Evening Slot (5:00 PM – 9:00 PM)'
+          : darkStore?.deliverySlots?.morningLabel || 'Morning Slot (6:00 AM – 10:00 AM)'),
       deliveryNote: order.deliveryNote || 'Standard Delivery',
       seller: {
         storeName,
@@ -529,13 +592,34 @@ export class OrderService {
    * Calculates total spend in integer paise by the user today across confirmed orders.
    */
   public static async getDailySpendForUser(userId: string): Promise<number> {
-    const startOfDay = new Date();
-    startOfDay.setUTCHours(0, 0, 0, 0);
+    const { startUtc } = getIstDayBounds();
+    const activePendingCutoff = new Date(Math.max(startUtc.getTime(), Date.now() - 15 * 60 * 1000));
 
     const orders = await OrderModel.find({
       userId: new mongoose.Types.ObjectId(userId),
-      createdAt: { $gte: startOfDay },
-      status: { $in: ['PAID', 'CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY', 'DELIVERED'] },
+      $or: [
+        {
+          createdAt: { $gte: startUtc },
+          status: {
+            $in: [
+              'PAID',
+              'CONFIRMED',
+              'ACCEPTED',
+              'PREPARING',
+              'PACKING',
+              'PACKED',
+              'READY_FOR_HANDOVER',
+              'OUT_FOR_DELIVERY',
+              'DISPATCHED',
+              'DELIVERED',
+            ],
+          },
+        },
+        {
+          status: 'PENDING_PAYMENT',
+          createdAt: { $gte: activePendingCutoff },
+        },
+      ],
     }).select('pricingSnapshot.totalPaise');
 
     return orders.reduce((sum, order) => sum + (order.pricingSnapshot?.totalPaise || 0), 0);
@@ -559,13 +643,28 @@ export class OrderService {
       try {
         released = await InventoryService.releaseReservation(order.reservationId);
       } catch (invErr) {
-        logger.warn({ invErr, orderId: order._id }, 'Inventory release skipped or already released');
+        logger.warn(
+          { invErr, orderId: order._id },
+          'Inventory release skipped or already released'
+        );
       }
     }
 
     // If reservation was already CONSUMED (order was paid/confirmed and pre-dispatch), restore stock into Dark Store batches + ledger
-    const confirmedPreDispatch = new Set(['PAID', 'CONFIRMED', 'ACCEPTED', 'PREPARING', 'PACKING', 'PACKED']);
-    if (!released && preCancelStatus && confirmedPreDispatch.has(preCancelStatus) && order.items?.length) {
+    const confirmedPreDispatch = new Set([
+      'PAID',
+      'CONFIRMED',
+      'ACCEPTED',
+      'PREPARING',
+      'PACKING',
+      'PACKED',
+    ]);
+    if (
+      !released &&
+      preCancelStatus &&
+      confirmedPreDispatch.has(preCancelStatus) &&
+      order.items?.length
+    ) {
       try {
         await InventoryService.restoreCancelledOrderStock({
           storeId: order.storeId,
@@ -576,7 +675,10 @@ export class OrderService {
           reason: reason || `Pre-dispatch cancellation restock (${order.orderNumber})`,
         });
       } catch (restockErr) {
-        logger.error({ restockErr, orderId: order._id }, 'Failed to restore cancelled pre-dispatch stock');
+        logger.error(
+          { restockErr, orderId: order._id },
+          'Failed to restore cancelled pre-dispatch stock'
+        );
       }
     }
 
@@ -588,7 +690,10 @@ export class OrderService {
           order.pricingSnapshot.totalPaise
         );
       } catch (couponErr) {
-        logger.warn({ couponErr, orderId: order._id }, 'Failed to reverse coupon stats on cancellation');
+        logger.warn(
+          { couponErr, orderId: order._id },
+          'Failed to reverse coupon stats on cancellation'
+        );
       }
     }
 
@@ -596,13 +701,24 @@ export class OrderService {
     let gatewayRefundedPaise = 0;
     let lastRefundId: string | undefined;
 
-    if (order.walletAmountPaidPaise && order.walletAmountPaidPaise > 0 && order.refundStatus !== 'PROCESSED') {
+    if (
+      order.walletAmountPaidPaise &&
+      order.walletAmountPaidPaise > 0 &&
+      order.refundStatus !== 'PROCESSED'
+    ) {
       try {
         const { WalletService } = await import('../wallet/wallet.service.js');
-        await WalletService.refundToWallet(order.userId.toString(), order.walletAmountPaidPaise, order._id.toString());
+        await WalletService.refundToWallet(
+          order.userId.toString(),
+          order.walletAmountPaidPaise,
+          order._id.toString()
+        );
         totalRefundedPaise += order.walletAmountPaidPaise;
       } catch (refundErr) {
-        logger.error({ refundErr, orderId: order._id }, 'Failed to refund to wallet on cancellation');
+        logger.error(
+          { refundErr, orderId: order._id },
+          'Failed to refund to wallet on cancellation'
+        );
       }
     }
 
@@ -622,15 +738,21 @@ export class OrderService {
         payment &&
         payment.status === 'PAID' &&
         payment.gatewayPaymentId &&
+        order.paymentMethod !== 'COD' &&
+        payment.method !== 'COD' &&
         !payment.gatewayPaymentId.startsWith('cod_') &&
         !payment.gatewayPaymentId.startsWith('wallet_') &&
         payment.method !== 'WALLET'
       ) {
-        const gatewayRefund = await paymentGateway.initiateRefund(payment.gatewayPaymentId, payment.amountPaise, {
-          orderId: order._id.toString(),
-          orderNumber: order.orderNumber,
-          reason: reason || 'Order cancelled',
-        });
+        const gatewayRefund = await paymentGateway.initiateRefund(
+          payment.gatewayPaymentId,
+          payment.amountPaise,
+          {
+            orderId: order._id.toString(),
+            orderNumber: order.orderNumber,
+            reason: reason || 'Order cancelled',
+          }
+        );
         payment.status = 'REFUNDED';
         await payment.save();
         lastRefundId = gatewayRefund.id;
@@ -638,7 +760,10 @@ export class OrderService {
         totalRefundedPaise += gatewayRefund.amountPaise || payment.amountPaise;
       }
     } catch (gwErr) {
-      logger.error({ gwErr, orderId: order._id }, 'Razorpay refund initiation error during cancellation');
+      logger.error(
+        { gwErr, orderId: order._id },
+        'Razorpay refund initiation error during cancellation'
+      );
     }
 
     order.cancelledAt = order.cancelledAt || new Date();
@@ -684,46 +809,54 @@ export class OrderService {
       throw new ForbiddenError('You can only cancel your own orders');
     }
 
-    const cancellableStatuses = new Set(['PENDING_PAYMENT', 'PAID', 'CONFIRMED', 'ACCEPTED', 'PREPARING', 'PACKING', 'PACKED']);
-    if (!cancellableStatuses.has(order.status)) {
+    const cancellableStatuses = [
+      'PENDING_PAYMENT',
+      'PAID',
+      'CONFIRMED',
+      'ACCEPTED',
+      'PREPARING',
+      'PACKING',
+      'PACKED',
+    ];
+    if (!cancellableStatuses.includes(order.status)) {
       throw new BadRequestError(
         `Order cannot be cancelled once it reaches "${order.status}". Please contact support for assistance.`
       );
     }
 
     const preCancelStatus = order.status;
-    order.status = 'CANCELLED';
-    order.version = (order.version || 1) + 1;
-    await this.handleCancellationEffects(order, reason || 'Cancelled by customer', preCancelStatus, userId);
-
-    if (typeof (order as any).save === 'function') {
-      await (order as any).save();
-    } else {
-      await OrderModel.findByIdAndUpdate(order._id, {
-        status: order.status,
-        cancelledAt: order.cancelledAt,
-        cancellationReason: order.cancellationReason,
-        refundStatus: order.refundStatus,
-        refundedAmountPaise: order.refundedAmountPaise,
-        refundId: order.refundId,
-      });
+    const claimedOrder = await OrderModel.findOneAndUpdate(
+      { _id: order._id, status: { $in: cancellableStatuses } },
+      { $set: { status: 'CANCELLED', cancelledAt: new Date() }, $inc: { version: 1 } },
+      { new: true }
+    );
+    if (!claimedOrder) {
+      throw new BadRequestError('Order already cancelled or moved to a non-cancellable stage.');
     }
+
+    await this.handleCancellationEffects(
+      claimedOrder,
+      reason || 'Cancelled by customer',
+      preCancelStatus,
+      userId
+    );
+    await claimedOrder.save();
 
     await auditService.recordEvent({
       eventType: 'ORDER_CANCELLED',
       actorId: userId,
       actorRole: (role as any) || 'CUSTOMER',
-      resourceId: order._id.toString(),
+      resourceId: claimedOrder._id.toString(),
       resourceType: 'ORDER',
       payload: {
-        orderNumber: order.orderNumber,
-        reason: order.cancellationReason,
-        refundedAmountPaise: order.refundedAmountPaise || 0,
+        orderNumber: claimedOrder.orderNumber,
+        reason: claimedOrder.cancellationReason,
+        refundedAmountPaise: claimedOrder.refundedAmountPaise || 0,
       },
     });
 
-    realtimeService.emitOrderUpdated(order.userId.toString(), order);
-    return order;
+    realtimeService.emitOrderUpdated(claimedOrder.userId.toString(), claimedOrder);
+    return claimedOrder;
   }
 
   public static async updateInternalNotes(
@@ -776,7 +909,7 @@ export class OrderService {
         const count = prod.reviewCount || 0;
         const currentRating = prod.rating || 5.0;
         const nextCount = count + 1;
-        const nextRating = Number((((currentRating * count) + cleanRating) / nextCount).toFixed(2));
+        const nextRating = Number(((currentRating * count + cleanRating) / nextCount).toFixed(2));
         prod.reviewCount = nextCount;
         prod.rating = nextRating;
         await prod.save();
@@ -787,7 +920,9 @@ export class OrderService {
       const reviewedOrders = await OrderModel.find({
         merchantId: order.merchantId,
         'review.rating': { $gte: 1 },
-      }).select('review.rating').lean();
+      })
+        .select('review.rating')
+        .lean();
       if (reviewedOrders.length > 0) {
         const avg =
           reviewedOrders.reduce((acc, o: any) => acc + Number(o.review?.rating || 5), 0) /
@@ -841,13 +976,22 @@ export class OrderService {
     reason?: string
   ): Promise<IOrder> {
     const order = await this.getOrderById(orderId, userId, role, merchantId);
-    if (order.status === 'DELIVERED' || order.status === 'CANCELLED' || order.status === 'REJECTED') {
+    if (
+      order.status === 'DELIVERED' ||
+      order.status === 'CANCELLED' ||
+      order.status === 'REJECTED'
+    ) {
       throw new BadRequestError(`Cannot reject order with current status "${order.status}"`);
     }
     const preRejectStatus = order.status;
     order.status = 'CANCELLED';
     order.version = (order.version || 1) + 1;
-    await this.handleCancellationEffects(order, reason || 'Rejected by store', preRejectStatus, userId);
+    await this.handleCancellationEffects(
+      order,
+      reason || 'Rejected by store',
+      preRejectStatus,
+      userId
+    );
     if (typeof (order as any).save === 'function') {
       await (order as any).save();
     } else {
@@ -856,7 +1000,10 @@ export class OrderService {
         ...(order.deliveredAt ? { deliveredAt: order.deliveredAt } : {}),
       });
     }
-    logger.info({ orderId: order._id, reason }, 'Merchant rejected order and released stock reservation');
+    logger.info(
+      { orderId: order._id, reason },
+      'Merchant rejected order and released stock reservation'
+    );
     realtimeService.emitOrderUpdated(order.userId.toString(), order);
     return order;
   }
@@ -865,7 +1012,7 @@ export class OrderService {
    * Generates a 4-digit OTP + SHA-256 HMAC hash + 24h expiry onto an order document.
    */
   public static assignHandoverOtp(order: any): string {
-    const otp = String(Math.floor(1000 + Math.random() * 9000));
+    const otp = String(crypto.randomInt(1000, 10000));
     order.handoverOtp = otp;
     order.handoverOtpHash = hashHandoverOtp(order._id.toString(), otp);
     order.handoverOtpExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
@@ -877,14 +1024,19 @@ export class OrderService {
   /**
    * Verifies handover OTP strictly using timing-safe hashed comparison, expiry & attempt limit (max 5).
    */
-  public static async verifyHandoverOtpStrict(orderId: string, providedOtp?: string): Promise<IOrder> {
+  public static async verifyHandoverOtpStrict(
+    orderId: string,
+    providedOtp?: string
+  ): Promise<IOrder> {
     const order = await OrderModel.findById(orderId).select('+handoverOtpHash');
     if (!order) {
       throw new NotFoundError('Order not found');
     }
     const candidate = (providedOtp || '').trim();
     if (!/^\d{4}$/.test(candidate)) {
-      throw new BadRequestError('Valid 4-digit customer handover OTP is required to confirm delivery');
+      throw new BadRequestError(
+        'Valid 4-digit customer handover OTP is required to confirm delivery'
+      );
     }
     if ((order.handoverOtpAttempts || 0) >= 5) {
       throw new AppError(
@@ -901,11 +1053,14 @@ export class OrderService {
       );
     }
 
-    const expectedHash = order.handoverOtpHash
-      || (order.handoverOtp ? hashHandoverOtp(order._id.toString(), order.handoverOtp) : '');
+    const expectedHash =
+      order.handoverOtpHash ||
+      (order.handoverOtp ? hashHandoverOtp(order._id.toString(), order.handoverOtp) : '');
 
     if (!expectedHash) {
-      throw new BadRequestError('No active handover OTP found for this order. Generate/resend OTP first.');
+      throw new BadRequestError(
+        'No active handover OTP found for this order. Generate/resend OTP first.'
+      );
     }
 
     const candidateHash = hashHandoverOtp(order._id.toString(), candidate);
@@ -914,12 +1069,19 @@ export class OrderService {
       crypto.timingSafeEqual(Buffer.from(candidateHash), Buffer.from(expectedHash));
 
     if (!matches) {
-      const updated = await OrderModel.findByIdAndUpdate(
-        order._id,
+      const updated = await OrderModel.findOneAndUpdate(
+        { _id: order._id, handoverOtpAttempts: { $lt: 5 } },
         { $inc: { handoverOtpAttempts: 1 } },
         { new: true }
       );
-      const remaining = Math.max(0, 5 - (updated?.handoverOtpAttempts || 1));
+      if (!updated) {
+        throw new AppError(
+          'OTP_ATTEMPTS_EXCEEDED',
+          'Maximum OTP attempts (5/5) reached. Resend a new handover OTP to verify delivery.',
+          429
+        );
+      }
+      const remaining = Math.max(0, 5 - (updated.handoverOtpAttempts || 1));
       throw new AppError(
         'INVALID_OTP',
         `Invalid customer handover OTP (${remaining} attempt${remaining === 1 ? '' : 's'} remaining)`,
@@ -1060,7 +1222,7 @@ export class OrderService {
     return order;
   }
 
-    public static async simulateStep(
+  public static async simulateStep(
     orderId: string,
     userId: string,
     role?: string,
@@ -1093,6 +1255,7 @@ export class OrderService {
     }
 
     order.status = nextStatus;
+    order.version = (order.version || 1) + 1;
     if (nextStatus === 'PACKED') {
       order.packedAt = order.packedAt || new Date();
       order.fulfilmentStatus = 'PACKED';
@@ -1132,9 +1295,16 @@ export class OrderService {
       })();
       try {
         const { WalletService } = await import('../wallet/wallet.service.js');
-        await WalletService.evaluateAndCreditCashback(order.userId.toString(), order.pricingSnapshot.totalPaise, order._id.toString());
+        await WalletService.evaluateAndCreditCashback(
+          order.userId.toString(),
+          order.pricingSnapshot.totalPaise,
+          order._id.toString()
+        );
       } catch (cashbackErr) {
-        logger.error({ cashbackErr, orderId: order._id }, 'Failed to evaluate cashback on simulated delivery');
+        logger.error(
+          { cashbackErr, orderId: order._id },
+          'Failed to evaluate cashback on simulated delivery'
+        );
       }
     }
 
@@ -1337,7 +1507,9 @@ export class OrderService {
     }
 
     const [allActiveAndRecent, deliveredToday] = await Promise.all([
-      OrderModel.find(storeFilter).select('status pricingSnapshot refundedAmountPaise placedAt createdAt deliveredAt').lean(),
+      OrderModel.find(storeFilter)
+        .select('status pricingSnapshot refundedAmountPaise placedAt createdAt deliveredAt')
+        .lean(),
       OrderModel.find({
         ...storeFilter,
         status: 'DELIVERED',
@@ -1353,15 +1525,23 @@ export class OrderService {
     });
 
     const totalOrders = todayPlaced.length;
-    const confirmed = allActiveAndRecent.filter((o) => ['CONFIRMED', 'PAID', 'PENDING_PAYMENT'].includes(o.status)).length;
+    const confirmed = allActiveAndRecent.filter((o) =>
+      ['CONFIRMED', 'PAID', 'PENDING_PAYMENT'].includes(o.status)
+    ).length;
     const accepted = allActiveAndRecent.filter((o) => o.status === 'ACCEPTED').length;
     const picking = allActiveAndRecent.filter((o) => o.status === 'PREPARING').length;
     const packing = allActiveAndRecent.filter((o) => o.status === 'PACKING').length;
-    const packed = allActiveAndRecent.filter((o) => ['PACKED', 'READY_FOR_HANDOVER'].includes(o.status)).length;
-    const outForDelivery = allActiveAndRecent.filter((o) => ['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(o.status)).length;
+    const packed = allActiveAndRecent.filter((o) =>
+      ['PACKED', 'READY_FOR_HANDOVER'].includes(o.status)
+    ).length;
+    const outForDelivery = allActiveAndRecent.filter((o) =>
+      ['OUT_FOR_DELIVERY', 'DISPATCHED'].includes(o.status)
+    ).length;
     const delivered = deliveredToday.length;
     const lateCount = allActiveAndRecent.filter((o) => {
-      if (['DELIVERED', 'CANCELLED', 'REJECTED', 'FAILED', 'REFUNDED', 'RETURNED'].includes(o.status)) {
+      if (
+        ['DELIVERED', 'CANCELLED', 'REJECTED', 'FAILED', 'REFUNDED', 'RETURNED'].includes(o.status)
+      ) {
         return false;
       }
       const ageMins = (Date.now() - new Date(o.placedAt || o.createdAt).getTime()) / 60000;
@@ -1369,7 +1549,8 @@ export class OrderService {
     }).length;
 
     const revenuePaise = deliveredToday.reduce(
-      (acc, o) => acc + Math.max(0, (o.pricingSnapshot?.totalPaise || 0) - (o.refundedAmountPaise || 0)),
+      (acc, o) =>
+        acc + Math.max(0, (o.pricingSnapshot?.totalPaise || 0) - (o.refundedAmountPaise || 0)),
       0
     );
 
@@ -1405,7 +1586,16 @@ export class OrderService {
     }
 
     const orders = await OrderModel.find(query);
-    const merchantMap: Map<string, { merchantId: string; merchantName: string; items: Map<string, any>; totalUnits: number; orderCount: number }> = new Map();
+    const merchantMap: Map<
+      string,
+      {
+        merchantId: string;
+        merchantName: string;
+        items: Map<string, any>;
+        totalUnits: number;
+        orderCount: number;
+      }
+    > = new Map();
 
     const allMerchants = await MerchantModel.find({}).lean();
     const merchantNameLookup = new Map<string, string>();
@@ -1503,7 +1693,16 @@ export class OrderService {
    */
   public static async getDeliveryManifest(_targetDateStr?: string, slot?: string): Promise<any[]> {
     const query: any = {
-      status: { $in: ['PACKED', 'READY_FOR_HANDOVER', 'OUT_FOR_DELIVERY', 'DISPATCHED', 'DELIVERED', 'DELIVERY_FAILED'] },
+      status: {
+        $in: [
+          'PACKED',
+          'READY_FOR_HANDOVER',
+          'OUT_FOR_DELIVERY',
+          'DISPATCHED',
+          'DELIVERED',
+          'DELIVERY_FAILED',
+        ],
+      },
     };
     if (slot) query.deliverySlot = slot;
 
@@ -1512,7 +1711,9 @@ export class OrderService {
     const orderIds = orders.map((o) => o._id);
     const [users, payments] = await Promise.all([
       userIds.length
-        ? UserModel.find({ _id: { $in: userIds } }).select('name phone').lean()
+        ? UserModel.find({ _id: { $in: userIds } })
+            .select('name phone')
+            .lean()
         : Promise.resolve([]),
       orderIds.length
         ? PaymentModel.find({ orderId: { $in: orderIds } }).lean()
@@ -1527,7 +1728,8 @@ export class OrderService {
       const rawPhone = o.shippingAddressSnapshot?.phone || u?.phone || '';
       const cleanNote =
         o.deliveryNote && !/^Paid via /i.test(o.deliveryNote.trim()) ? o.deliveryNote : undefined;
-      const method = o.paymentMethod || pay?.method || (o.walletAmountPaidPaise > 0 ? 'WALLET' : 'RAZORPAY');
+      const method =
+        o.paymentMethod || pay?.method || (o.walletAmountPaidPaise > 0 ? 'WALLET' : 'RAZORPAY');
       const isCod = method === 'COD';
       const payStatus =
         isCod && o.status !== 'DELIVERED'
@@ -1553,7 +1755,8 @@ export class OrderService {
         deliveryNote: cleanNote,
         paymentMethod: method,
         paymentStatus: payStatus,
-        collectCashPaise: isCod && o.status !== 'DELIVERED' ? o.pricingSnapshot?.totalPaise || 0 : 0,
+        collectCashPaise:
+          isCod && o.status !== 'DELIVERED' ? o.pricingSnapshot?.totalPaise || 0 : 0,
         totalPaise: o.pricingSnapshot?.totalPaise || 0,
         riderName: o.riderName,
         riderPhone: o.riderPhone,
@@ -1571,7 +1774,12 @@ export class OrderService {
     targetStage: 'PROCURED' | 'PACKED' | 'OUT_FOR_DELIVERY' | 'DELIVERED',
     actorId: string,
     actorRole: string,
-    extra?: { handoverOtp?: string; codCollectedPaise?: number; riderName?: string; riderPhone?: string }
+    extra?: {
+      handoverOtp?: string;
+      codCollectedPaise?: number;
+      riderName?: string;
+      riderPhone?: string;
+    }
   ): Promise<IOrder> {
     const order = await OrderModel.findById(new mongoose.Types.ObjectId(orderId));
     if (!order) {
@@ -1712,8 +1920,12 @@ export class OrderService {
   /**
    * Automatically groups confirmed items and creates/updates MerchantLots.
    */
-  public static async generateMerchantLots(targetDateStr?: string, slot: 'MORNING' | 'EVENING' = 'MORNING'): Promise<any[]> {
-    const targetDate = targetDateStr ? new Date(targetDateStr) : new Date();
+  public static async generateMerchantLots(
+    targetDateStr?: string,
+    slot: 'MORNING' | 'EVENING' = 'MORNING'
+  ): Promise<any[]> {
+    const { istNow } = getIstDayBounds();
+    const targetDate = targetDateStr ? new Date(targetDateStr) : new Date(istNow);
     targetDate.setHours(0, 0, 0, 0);
 
     const procurementList = await this.getProcurementList(targetDateStr, slot);
@@ -1722,7 +1934,10 @@ export class OrderService {
     for (const group of procurementList) {
       const merchantId = new mongoose.Types.ObjectId(group.merchantId);
       const dateTag = targetDate.toISOString().slice(0, 10).replace(/-/g, '');
-      const slugName = group.merchantName.toLowerCase().replace(/[^a-z0-9]/g, '-').slice(0, 15);
+      const slugName = group.merchantName
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '-')
+        .slice(0, 15);
       const lotNumber = `LOT-${dateTag}-${slugName}-${slot}`;
 
       const lotItems = group.items.map((i: any) => ({
@@ -1737,8 +1952,12 @@ export class OrderService {
         status: 'PENDING',
       }));
 
-      const totalPayoutPaise = lotItems.reduce((acc: number, item: any) => acc + item.subtotalPaise, 0);
+      const totalPayoutPaise = lotItems.reduce(
+        (acc: number, item: any) => acc + item.subtotalPaise,
+        0
+      );
       const token = crypto.randomBytes(16).toString('hex');
+      const tokenExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
       const lot = await MerchantLotModel.findOneAndUpdate(
         { lotNumber },
@@ -1751,10 +1970,25 @@ export class OrderService {
           totalUnits: group.totalUnits,
           totalPayoutPaise,
           token,
+          tokenExpiresAt,
           status: 'NOTIFIED',
         },
         { upsert: true, new: true }
       );
+
+      // Write lotId linkage back onto matched active Order.items[]
+      const productObjectIds = lotItems.map((li: any) => li.productId);
+      if (lot && productObjectIds.length > 0) {
+        await OrderModel.updateMany(
+          {
+            status: { $in: ['CONFIRMED', 'PAID', 'ACCEPTED', 'PREPARING', 'PACKING'] },
+            deliverySlot: slot,
+            'items.productId': { $in: productObjectIds },
+          },
+          { $set: { 'items.$[elem].lotId': lot._id } },
+          { arrayFilters: [{ 'elem.productId': { $in: productObjectIds } }] }
+        );
+      }
 
       createdLots.push(lot);
     }
@@ -1786,32 +2020,97 @@ export class OrderService {
   }
 
   /**
-   * Retrieves field runner run sheet by token (no login required).
+   * Retrieves field runner run sheet by token with expiry check and minimal field projection.
    */
   public static async getFieldRunByToken(token: string): Promise<any> {
-    const lot = await MerchantLotModel.findOne({ token }).populate('merchantId', 'businessName contactPhone address');
+    const lot = await MerchantLotModel.findOne({ token })
+      .populate('merchantId', 'businessName contactPhone address')
+      .lean();
     if (!lot) throw new NotFoundError('Invalid or expired field run token');
-    return lot;
+    if (lot.tokenExpiresAt && new Date(lot.tokenExpiresAt).getTime() < Date.now()) {
+      throw new AppError('TOKEN_EXPIRED', 'Field run collection link has expired', 410);
+    }
+    return {
+      _id: lot._id,
+      lotNumber: lot.lotNumber,
+      deliverySlot: lot.deliverySlot,
+      status: lot.status,
+      items: lot.items,
+      totalUnits: lot.totalUnits,
+      collectedAt: lot.collectedAt,
+      merchantId: lot.merchantId,
+    };
   }
 
   /**
-   * Marks lot collected by field runner using token.
+   * Marks lot collected by field runner using token (single-use atomic guard + safe order progression).
    */
   public static async markLotCollectedByRunner(token: string): Promise<any> {
-    const lot = await MerchantLotModel.findOne({ token });
-    if (!lot) throw new NotFoundError('Invalid or expired field run token');
+    const existing = await MerchantLotModel.findOne({ token });
+    if (!existing) throw new NotFoundError('Invalid or expired field run token');
+    if (existing.tokenExpiresAt && new Date(existing.tokenExpiresAt).getTime() < Date.now()) {
+      throw new AppError('TOKEN_EXPIRED', 'Field run collection link has expired', 410);
+    }
+    if (existing.status === 'COLLECTED' || existing.status === 'CANCELLED') {
+      throw new AppError(
+        'LOT_ALREADY_PROCESSED',
+        `Lot has already been marked as ${existing.status}`,
+        409
+      );
+    }
 
-    lot.status = 'COLLECTED';
-    lot.collectedAt = new Date();
-    await lot.save();
+    const lot = await MerchantLotModel.findOneAndUpdate(
+      {
+        _id: existing._id,
+        status: { $nin: ['COLLECTED', 'CANCELLED'] },
+      },
+      {
+        $set: {
+          status: 'COLLECTED',
+          collectedAt: new Date(),
+        },
+      },
+      { new: true }
+    );
+    if (!lot) {
+      throw new AppError('LOT_ALREADY_PROCESSED', 'Lot has already been collected', 409);
+    }
 
+    // Mark matching item lines PROCURED across active orders and advance pre-pack statuses only (never regress PACKED/DISPATCHED/DELIVERED)
     await OrderModel.updateMany(
       { 'items.lotId': lot._id },
-      { $set: { 'items.$[elem].itemStatus': 'PROCURED', status: 'PACKING' } },
+      { $set: { 'items.$[elem].itemStatus': 'PROCURED' } },
       { arrayFilters: [{ 'elem.lotId': lot._id }] }
     );
+    await OrderModel.updateMany(
+      {
+        'items.lotId': lot._id,
+        status: { $in: ['CONFIRMED', 'PAID', 'ACCEPTED', 'PREPARING'] },
+      },
+      {
+        $set: { status: 'PACKING', fulfilmentStatus: 'PROCURED' },
+        $inc: { version: 1 },
+      }
+    );
 
-    return lot;
+    await auditService.recordEvent({
+      eventType: 'FIELD_RUN_LOT_COLLECTED',
+      actorId: 'FIELD_RUNNER',
+      actorRole: 'OMS_OPERATOR',
+      resourceId: lot._id.toString(),
+      resourceType: 'MERCHANT_LOT',
+      payload: { lotNumber: lot.lotNumber, merchantId: lot.merchantId?.toString() },
+    });
+
+    return {
+      _id: lot._id,
+      lotNumber: lot.lotNumber,
+      deliverySlot: lot.deliverySlot,
+      status: lot.status,
+      items: lot.items,
+      totalUnits: lot.totalUnits,
+      collectedAt: lot.collectedAt,
+    };
   }
 
   /**
@@ -1835,12 +2134,23 @@ export class OrderService {
     if (!order) {
       throw new NotFoundError('Order not found');
     }
-    if (order.returnInspectionStatus === 'RESTOCKED' || order.returnInspectionStatus === 'DAMAGED') {
+    if (
+      order.returnInspectionStatus === 'RESTOCKED' ||
+      order.returnInspectionStatus === 'DAMAGED'
+    ) {
       throw new BadRequestError(`Return already inspected (${order.returnInspectionStatus})`);
     }
-    const inspectableStatuses = new Set(['DELIVERED', 'DISPATCHED', 'OUT_FOR_DELIVERY', 'CANCELLED', 'REJECTED']);
+    const inspectableStatuses = new Set([
+      'DELIVERED',
+      'DISPATCHED',
+      'OUT_FOR_DELIVERY',
+      'CANCELLED',
+      'REJECTED',
+    ]);
     if (!inspectableStatuses.has(order.status)) {
-      throw new BadRequestError(`Order status "${order.status}" is not eligible for return inspection`);
+      throw new BadRequestError(
+        `Order status "${order.status}" is not eligible for return inspection`
+      );
     }
 
     const storeId = order.storeId || (await InventoryService.getOrResolveDefaultStoreId());
@@ -1872,7 +2182,9 @@ export class OrderService {
           { $inc: { damaged: qty, returned: qty } },
           { new: true }
         );
-        const prod = await ProductModel.findById(pId).select('supplyPricePaise pricePaise merchantId').lean();
+        const prod = await ProductModel.findById(pId)
+          .select('supplyPricePaise pricePaise merchantId')
+          .lean();
         await InventoryLedgerModel.create({
           storeId,
           productId: pId,

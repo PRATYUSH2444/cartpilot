@@ -110,17 +110,26 @@ describe('Phase 03 — Cart & Pure Server Pricing Engine Integration Tests', () 
   });
 
   it('POST /api/v1/cart/items — should reject addition exceeding available inventory with 409', async () => {
-    const res = await request(app)
-      .post('/api/v1/cart/items')
-      .set('Authorization', `Bearer ${customerToken}`)
-      .send({
-        productId: paneerProduct._id.toString(),
-        quantity: 60, // Exceeds available stock of 50
-      });
+    const originalStock = paneerProduct.availableStock;
+    await ProductModel.updateOne({ _id: paneerProduct._id }, { $set: { availableStock: 50 } });
+    try {
+      const res = await request(app)
+        .post('/api/v1/cart/items')
+        .set('Authorization', `Bearer ${customerToken}`)
+        .send({
+          productId: paneerProduct._id.toString(),
+          quantity: 60, // Exceeds available stock of 50 (within per-request schema max 99)
+        });
 
-    expect(res.status).toBe(409);
-    expect(res.body.success).toBe(false);
-    expect(res.body.error.code).toBe('INSUFFICIENT_STOCK');
+      expect(res.status).toBe(409);
+      expect(res.body.success).toBe(false);
+      expect(res.body.error.code).toBe('INSUFFICIENT_STOCK');
+    } finally {
+      await ProductModel.updateOne(
+        { _id: paneerProduct._id },
+        { $set: { availableStock: originalStock } }
+      );
+    }
   });
 
   it('PATCH /api/v1/cart/items/:productId — should update item quantity and recalculate pricing', async () => {

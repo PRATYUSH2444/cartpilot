@@ -51,6 +51,8 @@ const SubstitutionRequestSchema = new Schema<ISubstitutionRequest>(
   { timestamps: true }
 );
 
+SubstitutionRequestSchema.index({ userId: 1, status: 1, createdAt: -1 });
+
 export const SubstitutionRequestModel: Model<ISubstitutionRequest> =
   mongoose.models.SubstitutionRequest ||
   mongoose.model<ISubstitutionRequest>('SubstitutionRequest', SubstitutionRequestSchema);

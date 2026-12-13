@@ -150,9 +150,7 @@ describe('Task S2 Pipeline Reproduction & Bug Fix Verification', () => {
 
   it('Reproduction 2: Merchant sees multi-item order as all distinct products with no single-product flattening', async () => {
     // Clear cart first
-    await request(app)
-      .delete('/api/v1/cart')
-      .set('Authorization', `Bearer ${customerToken}`);
+    await request(app).delete('/api/v1/cart').set('Authorization', `Bearer ${customerToken}`);
 
     // Add 3 different items to cart
     for (let i = 0; i < 3; i++) {
@@ -249,7 +247,11 @@ describe('Task S2 Pipeline Reproduction & Bug Fix Verification', () => {
     const platformFeePaise = pricing.platformFeePaise || 0;
     const expectedTotalPaise = Math.max(
       0,
-      pricing.subtotalPaise + pricing.deliveryFeePaise + platformFeePaise + pricing.taxPaise - pricing.discountPaise
+      pricing.subtotalPaise +
+        pricing.deliveryFeePaise +
+        platformFeePaise +
+        pricing.taxPaise -
+        pricing.discountPaise
     );
     expect(pricing.totalPaise).toBe(expectedTotalPaise);
   });

@@ -167,7 +167,7 @@ describe('Task S1: Persistent Database & Restart Survival Proof', () => {
     const rehydratedCart = await CartModel.findById(cartId);
     expect(rehydratedCart).not.toBeNull();
     expect(rehydratedCart?.items.length).toBe(1);
-    expect(rehydratedCart?.items[0].quantity).toBe(3);
+    expect(rehydratedCart?.items[0]?.quantity).toBe(3);
 
     const rehydratedOrder = await OrderModel.findById(orderId);
     expect(rehydratedOrder).not.toBeNull();

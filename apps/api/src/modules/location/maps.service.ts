@@ -3,6 +3,7 @@ import { logger } from '../../common/logging/logger.js';
 import { GeocodeCacheModel } from './models.js';
 import { buildLocalityLabel } from './label-builder.js';
 import { PricingService } from '../pricing/pricing.service.js';
+import { httpRequest } from '../../common/http/http-client.js';
 
 export interface GeocodeResult {
   latitude: number;
@@ -81,7 +82,11 @@ export class MapsService {
     if (env.GOOGLE_MAPS_API_KEY && env.GOOGLE_MAPS_API_KEY !== 'your_google_maps_key_here') {
       try {
         const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(cleanQuery)}&components=country:IN&key=${env.GOOGLE_MAPS_API_KEY}`;
-        const res = await fetch(url);
+        const res = await httpRequest(url, {
+          timeoutMs: 8000,
+          retries: 1,
+          serviceName: 'google-maps-geocode',
+        });
         if (res.ok) {
           const data = (await res.json()) as any;
           if (data.results && data.results.length > 0) {
@@ -101,7 +106,11 @@ export class MapsService {
             components.forEach((c: any) => {
               if (c.types.includes('street_number')) houseFlat = c.long_name;
               if (c.types.includes('route')) street = c.long_name;
-              if (c.types.includes('sublocality') || c.types.includes('neighborhood') || c.types.includes('sublocality_level_1')) {
+              if (
+                c.types.includes('sublocality') ||
+                c.types.includes('neighborhood') ||
+                c.types.includes('sublocality_level_1')
+              ) {
                 locality = c.long_name;
               }
               if (c.types.includes('locality')) city = c.long_name;
@@ -156,10 +165,13 @@ export class MapsService {
     if (!result) {
       try {
         const osmUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(cleanQuery)}&countrycodes=in&format=json&addressdetails=1&limit=1`;
-        const res = await fetch(osmUrl, {
+        const res = await httpRequest(osmUrl, {
           headers: {
             'User-Agent': 'CartPilot-AgenticCommerce/1.0',
           },
+          timeoutMs: 8000,
+          retries: 1,
+          serviceName: 'osm-nominatim-search',
         });
 
         if (res.ok) {
@@ -167,7 +179,13 @@ export class MapsService {
           if (list && list.length > 0) {
             const item = list[0];
             const addr = item.address || {};
-            const locality = addr.suburb || addr.neighbourhood || addr.subdivision || addr.residential || addr.road || '';
+            const locality =
+              addr.suburb ||
+              addr.neighbourhood ||
+              addr.subdivision ||
+              addr.residential ||
+              addr.road ||
+              '';
             const city = addr.city || addr.town || addr.village || addr.municipality || '';
             const district = addr.county || addr.state_district || '';
             const state = addr.state || '';
@@ -265,7 +283,11 @@ export class MapsService {
     if (env.GOOGLE_MAPS_API_KEY && env.GOOGLE_MAPS_API_KEY !== 'your_google_maps_key_here') {
       try {
         const url = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${env.GOOGLE_MAPS_API_KEY}`;
-        const res = await fetch(url);
+        const res = await httpRequest(url, {
+          timeoutMs: 8000,
+          retries: 1,
+          serviceName: 'google-maps-reverse',
+        });
         if (res.ok) {
           const data = (await res.json()) as any;
           if (data.results && data.results.length > 0) {
@@ -284,7 +306,11 @@ export class MapsService {
             components.forEach((c: any) => {
               if (c.types.includes('street_number')) houseFlat = c.long_name;
               if (c.types.includes('route')) street = c.long_name;
-              if (c.types.includes('sublocality') || c.types.includes('neighborhood') || c.types.includes('sublocality_level_1')) {
+              if (
+                c.types.includes('sublocality') ||
+                c.types.includes('neighborhood') ||
+                c.types.includes('sublocality_level_1')
+              ) {
                 locality = c.long_name;
               }
               if (c.types.includes('locality')) city = c.long_name;
@@ -339,17 +365,26 @@ export class MapsService {
     if (!result) {
       try {
         const osmUrl = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&addressdetails=1&zoom=18`;
-        const res = await fetch(osmUrl, {
+        const res = await httpRequest(osmUrl, {
           headers: {
             'User-Agent': 'CartPilot-AgenticCommerce/1.0',
           },
+          timeoutMs: 8000,
+          retries: 1,
+          serviceName: 'osm-nominatim-reverse',
         });
 
         if (res.ok) {
           const item = (await res.json()) as any;
           if (item && item.lat && item.lon) {
             const addr = item.address || {};
-            const locality = addr.suburb || addr.neighbourhood || addr.residential || addr.subdivision || addr.road || '';
+            const locality =
+              addr.suburb ||
+              addr.neighbourhood ||
+              addr.residential ||
+              addr.subdivision ||
+              addr.road ||
+              '';
             const city = addr.city || addr.town || addr.village || addr.municipality || '';
             const district = addr.county || addr.state_district || '';
             const state = addr.state || '';
@@ -445,7 +480,11 @@ export class MapsService {
     if (env.GOOGLE_MAPS_API_KEY && env.GOOGLE_MAPS_API_KEY !== 'your_google_maps_key_here') {
       try {
         const url = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(cleanQuery)}&components=country:in&key=${env.GOOGLE_MAPS_API_KEY}`;
-        const res = await fetch(url);
+        const res = await httpRequest(url, {
+          timeoutMs: 6000,
+          retries: 1,
+          serviceName: 'google-places-autocomplete',
+        });
         if (res.ok) {
           const data = (await res.json()) as any;
           if (data.predictions && data.predictions.length > 0) {
@@ -465,10 +504,13 @@ export class MapsService {
     // 2. OpenStreetMap Nominatim fallback
     try {
       const osmUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(cleanQuery)}&countrycodes=in&format=json&addressdetails=1&limit=6`;
-      const res = await fetch(osmUrl, {
+      const res = await httpRequest(osmUrl, {
         headers: {
           'User-Agent': 'CartPilot-AgenticCommerce/1.0',
         },
+        timeoutMs: 6000,
+        retries: 1,
+        serviceName: 'osm-nominatim-autocomplete',
       });
 
       if (res.ok) {
@@ -502,10 +544,18 @@ export class MapsService {
   public static async getPlaceDetails(placeId: string): Promise<GeocodeResult | null> {
     if (!placeId) return null;
 
-    if (env.GOOGLE_MAPS_API_KEY && env.GOOGLE_MAPS_API_KEY !== 'your_google_maps_key_here' && !placeId.startsWith('osm_')) {
+    if (
+      env.GOOGLE_MAPS_API_KEY &&
+      env.GOOGLE_MAPS_API_KEY !== 'your_google_maps_key_here' &&
+      !placeId.startsWith('osm_')
+    ) {
       try {
-        const url = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${placeId}&key=${env.GOOGLE_MAPS_API_KEY}`;
-        const res = await fetch(url);
+        const url = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${encodeURIComponent(placeId)}&key=${env.GOOGLE_MAPS_API_KEY}`;
+        const res = await httpRequest(url, {
+          timeoutMs: 8000,
+          retries: 1,
+          serviceName: 'google-place-details',
+        });
         if (res.ok) {
           const data = (await res.json()) as any;
           if (data.result?.geometry?.location) {
@@ -577,15 +627,19 @@ export class MapsService {
         pincode: resolved.location.pincode || pincode,
         message: resolved.serviceability.message,
       };
-    } catch {
-      // Safe fallback
+    } catch (err) {
+      logger.warn(
+        { err, customerLat, customerLng, pincode },
+        'Serviceability check failed; failing closed'
+      );
       return {
-        isServiceable: true,
+        isServiceable: false,
         distanceKm: 0,
-        estimatedMinutes: 20,
+        estimatedMinutes: 0,
         deliveryFeePaise: PricingService.STANDARD_DELIVERY_FEE_PAISE,
         freeDeliveryThresholdPaise: PricingService.FREE_DELIVERY_THRESHOLD_PAISE,
-        message: 'Delivery service operational',
+        pincode,
+        message: 'Unable to verify delivery serviceability for this location right now.',
       };
     }
   }

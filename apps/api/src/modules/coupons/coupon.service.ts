@@ -65,7 +65,11 @@ export class CouponService {
     ];
 
     for (const def of defaults) {
-      await CouponModel.findOneAndUpdate({ code: def.code }, { $setOnInsert: def }, { upsert: true });
+      await CouponModel.findOneAndUpdate(
+        { code: def.code },
+        { $setOnInsert: def },
+        { upsert: true }
+      );
     }
   }
 
@@ -111,7 +115,8 @@ export class CouponService {
       return Math.min(itemsTotalPaise, cap, rawDiscount);
     }
     const flatPaise = Math.max(0, Math.round(coupon.discountValue * 100));
-    const cap = coupon.maxDiscountPaise > 0 ? Math.min(flatPaise, coupon.maxDiscountPaise) : flatPaise;
+    const cap =
+      coupon.maxDiscountPaise > 0 ? Math.min(flatPaise, coupon.maxDiscountPaise) : flatPaise;
     return Math.min(itemsTotalPaise, cap);
   }
 
@@ -127,7 +132,12 @@ export class CouponService {
     await this.ensureDefaultCoupons();
     const cleanCode = params.code.trim().toUpperCase();
     if (!cleanCode) {
-      return { isValid: false, discountPaise: 0, discountRupees: 0, reason: 'Coupon code is required.' };
+      return {
+        isValid: false,
+        discountPaise: 0,
+        discountRupees: 0,
+        reason: 'Coupon code is required.',
+      };
     }
 
     const coupon = await CouponModel.findOne({ code: cleanCode });
@@ -196,6 +206,24 @@ export class CouponService {
       }
     }
 
+    // Single-use per user across active/completed orders (failed/cancelled orders restore eligibility)
+    if (params.userId && mongoose.Types.ObjectId.isValid(params.userId)) {
+      const alreadyRedeemedByUser = await OrderModel.exists({
+        userId: new mongoose.Types.ObjectId(params.userId),
+        couponCode: cleanCode,
+        status: { $nin: ['CANCELLED', 'REJECTED', 'FAILED', 'RETURNED'] },
+      });
+      if (alreadyRedeemedByUser) {
+        return {
+          isValid: false,
+          coupon: this.serializeCoupon(coupon),
+          discountPaise: 0,
+          discountRupees: 0,
+          reason: `You have already redeemed coupon '${coupon.code}'. Coupons are single-use per shopper.`,
+        };
+      }
+    }
+
     if (params.itemsTotalPaise < coupon.minOrderPaise) {
       const shortfallRupees = Math.ceil((coupon.minOrderPaise - params.itemsTotalPaise) / 100);
       const minRupees = Math.round(coupon.minOrderPaise / 100);
@@ -226,6 +254,19 @@ export class CouponService {
     }).sort({ firstOrderOnly: -1, createdAt: -1 });
 
     const isFirstOrder = userId ? await this.isUserFirstOrder(userId) : true;
+    const usedCodesSet = new Set<string>();
+    if (userId && mongoose.Types.ObjectId.isValid(userId)) {
+      const usedOrders = await OrderModel.find({
+        userId: new mongoose.Types.ObjectId(userId),
+        couponCode: { $ne: null },
+        status: { $nin: ['CANCELLED', 'REJECTED', 'FAILED', 'RETURNED'] },
+      })
+        .select('couponCode')
+        .lean();
+      usedOrders.forEach((o) => {
+        if (o.couponCode) usedCodesSet.add(o.couponCode.toUpperCase());
+      });
+    }
 
     const evaluated = coupons.map((c) => {
       const serialized = this.serializeCoupon(c);
@@ -235,6 +276,9 @@ export class CouponService {
       if (c.usageLimit && c.usageLimit > 0 && c.usageCount >= c.usageLimit) {
         isEligible = false;
         reason = 'Maximum redemption limit reached.';
+      } else if (usedCodesSet.has(c.code.toUpperCase())) {
+        isEligible = false;
+        reason = `You have already redeemed coupon '${c.code}'.`;
       } else if (c.firstOrderOnly && !isFirstOrder) {
         isEligible = false;
         reason = `Coupon '${c.code}' is valid on your first order only.`;
@@ -244,11 +288,12 @@ export class CouponService {
         reason = `Add ₹${shortfall} more to unlock '${c.code}' (min ₹${Math.round(c.minOrderPaise / 100)}).`;
       }
 
-      const estimatedDiscountPaise = isEligible && itemsTotalPaise > 0
-        ? this.computeDiscountPaise(c, itemsTotalPaise)
-        : c.discountType === 'FLAT'
-          ? Math.round(c.discountValue * 100)
-          : c.maxDiscountPaise || 0;
+      const estimatedDiscountPaise =
+        isEligible && itemsTotalPaise > 0
+          ? this.computeDiscountPaise(c, itemsTotalPaise)
+          : c.discountType === 'FLAT'
+            ? Math.round(c.discountValue * 100)
+            : c.maxDiscountPaise || 0;
 
       return {
         ...serialized,
@@ -281,8 +326,14 @@ export class CouponService {
     }));
 
     const totalRedemptions = serialized.reduce((sum, c) => sum + c.usageCount, 0);
-    const totalDiscountGivenPaise = serialized.reduce((sum, c) => sum + c.totalDiscountGivenPaise, 0);
-    const incrementalSalesPaise = serialized.reduce((sum, c) => sum + c.totalAttributedSalesPaise, 0);
+    const totalDiscountGivenPaise = serialized.reduce(
+      (sum, c) => sum + c.totalDiscountGivenPaise,
+      0
+    );
+    const incrementalSalesPaise = serialized.reduce(
+      (sum, c) => sum + c.totalAttributedSalesPaise,
+      0
+    );
 
     return {
       coupons: serialized,
@@ -313,7 +364,10 @@ export class CouponService {
     merchantId?: string;
     role?: string;
   }) {
-    const cleanCode = (input.code || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const cleanCode = (input.code || '')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '');
     if (cleanCode.length < 3 || cleanCode.length > 24) {
       throw new BadRequestError('Coupon code must be 3–24 alphanumeric characters');
     }
@@ -353,7 +407,11 @@ export class CouponService {
       minOrderPaise,
       maxDiscountPaise,
       firstOrderOnly: Boolean(input.firstOrderOnly),
-      badge: input.badge?.trim() || (discountType === 'PERCENT' ? `${input.discountValue}% OFF` : `₹${input.discountValue} OFF`),
+      badge:
+        input.badge?.trim() ||
+        (discountType === 'PERCENT'
+          ? `${input.discountValue}% OFF`
+          : `₹${input.discountValue} OFF`),
       merchantId:
         input.role === 'ADMIN'
           ? input.merchantId
@@ -362,12 +420,30 @@ export class CouponService {
           : input.merchantId
             ? new mongoose.Types.ObjectId(input.merchantId)
             : null,
-      validUntil: input.validUntil ? new Date(input.validUntil) : new Date('2027-12-31T23:59:59.000Z'),
+      validUntil: input.validUntil
+        ? new Date(input.validUntil)
+        : new Date('2027-12-31T23:59:59.000Z'),
       usageLimit: input.usageLimit && input.usageLimit > 0 ? input.usageLimit : null,
       isActive: true,
     });
 
-    realtimeService.emitToAll('coupon_updated', {
+    const publicCoupon = {
+      id: coupon._id.toString(),
+      code: coupon.code,
+      title: coupon.title,
+      description: coupon.description,
+      discountType: coupon.discountType,
+      discountValue: coupon.discountValue,
+      minOrderPaise: coupon.minOrderPaise,
+      maxDiscountPaise: coupon.maxDiscountPaise,
+      firstOrderOnly: coupon.firstOrderOnly,
+      isActive: coupon.isActive,
+    };
+    realtimeService.emitToCustomers('coupon_updated', {
+      action: 'created',
+      coupon: publicCoupon,
+    });
+    realtimeService.emitToAdmins('coupon_updated', {
       action: 'created',
       coupon: this.serializeCoupon(coupon),
     });
@@ -375,7 +451,11 @@ export class CouponService {
     return this.serializeCoupon(coupon);
   }
 
-  public static async toggleCoupon(couponId: string, isActive: boolean, actor: { role?: string; merchantId?: string }) {
+  public static async toggleCoupon(
+    couponId: string,
+    isActive: boolean,
+    actor: { role?: string; merchantId?: string }
+  ) {
     if (!mongoose.Types.ObjectId.isValid(couponId)) {
       throw new BadRequestError('Invalid coupon ID');
     }
@@ -390,14 +470,26 @@ export class CouponService {
 
     coupon.isActive = Boolean(isActive);
     await coupon.save();
-    realtimeService.emitToAll('coupon_updated', {
+    const serialized = this.serializeCoupon(coupon);
+    realtimeService.emitToCustomers('coupon_updated', {
       action: 'updated',
-      coupon: this.serializeCoupon(coupon),
+      coupon: {
+        id: serialized.id,
+        code: serialized.code,
+        isActive: serialized.isActive,
+      },
     });
-    return this.serializeCoupon(coupon);
+    realtimeService.emitToAdmins('coupon_updated', {
+      action: 'updated',
+      coupon: serialized,
+    });
+    return serialized;
   }
 
-  public static async deleteCoupon(couponId: string, actor: { role?: string; merchantId?: string }) {
+  public static async deleteCoupon(
+    couponId: string,
+    actor: { role?: string; merchantId?: string }
+  ) {
     if (!mongoose.Types.ObjectId.isValid(couponId)) {
       throw new BadRequestError('Invalid coupon ID');
     }
@@ -411,24 +503,69 @@ export class CouponService {
     }
 
     await CouponModel.findByIdAndDelete(couponId);
-    realtimeService.emitToAll('coupon_updated', { action: 'deleted', couponId });
+    realtimeService.emitToCustomers('coupon_updated', { action: 'deleted', couponId });
+    realtimeService.emitToAdmins('coupon_updated', { action: 'deleted', couponId });
   }
 
-  public static async recordRedemption(code: string, discountPaise: number, orderTotalPaise: number) {
+  public static async recordRedemption(
+    code: string,
+    discountPaise: number,
+    orderTotalPaise: number
+  ) {
     if (!code) return;
-    await CouponModel.updateOne(
-      { code: code.trim().toUpperCase() },
+    const cleanCode = code.trim().toUpperCase();
+    const now = new Date();
+    const updated = await CouponModel.findOneAndUpdate(
+      {
+        code: cleanCode,
+        isActive: true,
+        $and: [
+          {
+            $or: [
+              { validFrom: null },
+              { validFrom: { $exists: false } },
+              { validFrom: { $lte: now } },
+            ],
+          },
+          {
+            $or: [
+              { validUntil: null },
+              { validUntil: { $exists: false } },
+              { validUntil: { $gte: now } },
+            ],
+          },
+          {
+            $expr: {
+              $or: [
+                { $lte: [{ $ifNull: ['$usageLimit', 0] }, 0] },
+                { $lt: ['$usageCount', '$usageLimit'] },
+              ],
+            },
+          },
+        ],
+      },
       {
         $inc: {
           usageCount: 1,
           totalDiscountGivenPaise: Math.max(0, Math.round(discountPaise)),
           totalAttributedSalesPaise: Math.max(0, Math.round(orderTotalPaise)),
         },
-      }
+      },
+      { new: true }
     );
+    if (!updated) {
+      throw new BadRequestError(
+        `Coupon '${cleanCode}' is no longer available or has reached its redemption limit.`,
+        'INVALID_COUPON'
+      );
+    }
   }
 
-  public static async reverseRedemption(code: string, discountPaise: number, orderTotalPaise: number) {
+  public static async reverseRedemption(
+    code: string,
+    discountPaise: number,
+    orderTotalPaise: number
+  ) {
     if (!code) return;
     await CouponModel.updateOne(
       { code: code.trim().toUpperCase(), usageCount: { $gt: 0 } },

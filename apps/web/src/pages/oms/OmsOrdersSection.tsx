@@ -162,7 +162,10 @@ export const OmsOrdersSection: React.FC<OmsOrdersSectionProps> = ({
       });
       const d = await res.json().catch(() => null);
       if (!res.ok) {
-        onNotify('error', d?.error?.message || `Unable to move ${order.orderNumber} to ${action.targetStatus}`);
+        onNotify(
+          'error',
+          d?.error?.message || `Unable to move ${order.orderNumber} to ${action.targetStatus}`
+        );
         if (res.status === 400 || res.status === 409) {
           onSelectOrder(order);
         }
@@ -255,19 +258,61 @@ export const OmsOrdersSection: React.FC<OmsOrdersSectionProps> = ({
   };
 
   const kpis = [
-    { id: 'ALL', label: 'Active Queue', count: summary?.activeOrders ?? orders.length, filter: () => onStatusFilterChange('ALL') },
-    { id: 'PENDING_PAYMENT', label: 'New', count: (summary?.newOrders ?? 0) + (summary?.accepted ?? 0), filter: () => onStatusFilterChange('PENDING_PAYMENT') },
-    { id: 'CONFIRMED', label: 'Confirmed', count: summary?.accepted ?? 0, filter: () => onStatusFilterChange('CONFIRMED') },
-    { id: 'PICKING', label: 'Picking & Packing', count: (summary?.picking ?? 0) + (summary?.packing ?? 0), filter: () => onStatusFilterChange('PICKING') },
-    { id: 'PACKED', label: 'Ready Dispatch', count: summary?.ready ?? summary?.packed ?? 0, filter: () => onStatusFilterChange('PACKED') },
-    { id: 'OUT_FOR_DELIVERY', label: 'Dispatched', count: summary?.outForDelivery ?? 0, filter: () => onStatusFilterChange('OUT_FOR_DELIVERY') },
+    {
+      id: 'ALL',
+      label: 'Active Queue',
+      count: summary?.activeOrders ?? orders.length,
+      filter: () => onStatusFilterChange('ALL'),
+    },
+    {
+      id: 'PENDING_PAYMENT',
+      label: 'New',
+      count: (summary?.newOrders ?? 0) + (summary?.accepted ?? 0),
+      filter: () => onStatusFilterChange('PENDING_PAYMENT'),
+    },
+    {
+      id: 'CONFIRMED',
+      label: 'Confirmed',
+      count: summary?.accepted ?? 0,
+      filter: () => onStatusFilterChange('CONFIRMED'),
+    },
+    {
+      id: 'PICKING',
+      label: 'Picking & Packing',
+      count: (summary?.picking ?? 0) + (summary?.packing ?? 0),
+      filter: () => onStatusFilterChange('PICKING'),
+    },
+    {
+      id: 'PACKED',
+      label: 'Ready Dispatch',
+      count: summary?.ready ?? summary?.packed ?? 0,
+      filter: () => onStatusFilterChange('PACKED'),
+    },
+    {
+      id: 'OUT_FOR_DELIVERY',
+      label: 'Dispatched',
+      count: summary?.outForDelivery ?? 0,
+      filter: () => onStatusFilterChange('OUT_FOR_DELIVERY'),
+    },
   ];
 
   const boardColumns = [
-    { key: 'NEW', title: 'New & Confirmed', match: (o: OmsOrder) => ['PENDING_PAYMENT', 'CONFIRMED'].includes(o.status) },
-    { key: 'PICKING', title: 'Picking & Packing', match: (o: OmsOrder) => ['PICKING', 'PACKING'].includes(o.status) },
+    {
+      key: 'NEW',
+      title: 'New & Confirmed',
+      match: (o: OmsOrder) => ['PENDING_PAYMENT', 'CONFIRMED'].includes(o.status),
+    },
+    {
+      key: 'PICKING',
+      title: 'Picking & Packing',
+      match: (o: OmsOrder) => ['PICKING', 'PACKING'].includes(o.status),
+    },
     { key: 'PACKED', title: 'Ready to Dispatch', match: (o: OmsOrder) => o.status === 'PACKED' },
-    { key: 'DISPATCHED', title: 'Out for Delivery', match: (o: OmsOrder) => o.status === 'OUT_FOR_DELIVERY' },
+    {
+      key: 'DISPATCHED',
+      title: 'Out for Delivery',
+      match: (o: OmsOrder) => o.status === 'OUT_FOR_DELIVERY',
+    },
   ];
 
   return (
@@ -493,7 +538,11 @@ export const OmsOrdersSection: React.FC<OmsOrdersSectionProps> = ({
       {bulkResultBanner && (
         <div className="px-3 py-2 rounded-lg border border-[var(--oms-warn)]/35 bg-[var(--oms-warn-bg)] text-[var(--oms-warn)] text-xs flex items-center justify-between shrink-0">
           <span>{bulkResultBanner}</span>
-          <button type="button" onClick={() => setBulkResultBanner(null)} className="cursor-pointer">
+          <button
+            type="button"
+            onClick={() => setBulkResultBanner(null)}
+            className="cursor-pointer"
+          >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -506,7 +555,11 @@ export const OmsOrdersSection: React.FC<OmsOrdersSectionProps> = ({
         ) : orders.length === 0 ? (
           <OmsEmptyState
             icon={<Filter className="w-5 h-5" />}
-            title={hasActiveFilters ? 'No matching orders in active queue' : 'Active order queue is clear'}
+            title={
+              hasActiveFilters
+                ? 'No matching orders in active queue'
+                : 'Active order queue is clear'
+            }
             description={
               hasActiveFilters
                 ? 'Try clearing filters or search terms, or inspect completed orders in History.'
@@ -568,7 +621,10 @@ export const OmsOrdersSection: React.FC<OmsOrdersSectionProps> = ({
                               : 'hover:bg-[var(--oms-canvas)]'
                         }`}
                       >
-                        <td className="py-2 pl-3 pr-2" onClick={(e) => toggleSelectOne(order._id, e)}>
+                        <td
+                          className="py-2 pl-3 pr-2"
+                          onClick={(e) => toggleSelectOne(order._id, e)}
+                        >
                           {isChecked ? (
                             <CheckSquare className="w-4 h-4 text-[var(--oms-ink)]" />
                           ) : (
@@ -594,13 +650,18 @@ export const OmsOrdersSection: React.FC<OmsOrdersSectionProps> = ({
                           </div>
                         </td>
                         <td className="py-2 px-2 whitespace-nowrap oms-tabular">
-                          <div className="font-medium text-[var(--oms-ink)]">{formatItemCount(order.items)}</div>
+                          <div className="font-medium text-[var(--oms-ink)]">
+                            {formatItemCount(order.items)}
+                          </div>
                           <div className="text-[10px] text-[var(--oms-muted)]">
-                            Picked {order.items.filter((i) => i.isPicked).length}/{order.items.length}
+                            Picked {order.items.filter((i) => i.isPicked).length}/
+                            {order.items.length}
                           </div>
                         </td>
                         <td className="py-2 px-2 whitespace-nowrap">
-                          <div className="font-medium text-[var(--oms-ink)]">{order.deliverySlot || 'EXPRESS'}</div>
+                          <div className="font-medium text-[var(--oms-ink)]">
+                            {order.deliverySlot || 'EXPRESS'}
+                          </div>
                           <div className="text-[10px] text-[var(--oms-muted)] truncate max-w-[130px]">
                             {order.storeName || order.storeId || 'Unassigned'}
                           </div>
@@ -620,7 +681,10 @@ export const OmsOrdersSection: React.FC<OmsOrdersSectionProps> = ({
                           <OmsSlaChip order={order} />
                         </td>
                         <td className="py-2 pl-2 pr-3 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                          <div
+                            className="inline-flex items-center gap-1"
+                            onClick={(e) => e.stopPropagation()}
+                          >
                             <button
                               type="button"
                               onClick={() => onOpenInvoice(order)}
@@ -668,7 +732,9 @@ export const OmsOrdersSection: React.FC<OmsOrdersSectionProps> = ({
                         <span className="px-1.5 py-0.5 rounded bg-[var(--oms-accent)] text-[var(--oms-accent-ink)] font-mono text-[10px] font-bold">
                           {order.tokenNumber || `TKN-${order.orderNumber.slice(-3)}`}
                         </span>
-                        <span className="font-mono text-xs font-bold truncate">{order.orderNumber}</span>
+                        <span className="font-mono text-xs font-bold truncate">
+                          {order.orderNumber}
+                        </span>
                       </div>
                       <OmsStatusBadge status={order.status} compact />
                     </div>
@@ -729,7 +795,9 @@ export const OmsOrdersSection: React.FC<OmsOrdersSectionProps> = ({
                   </div>
                   <div className="p-2 space-y-2 flex-1 min-h-0 oms-scroll">
                     {colOrders.length === 0 ? (
-                      <div className="p-4 text-center text-[11px] text-[var(--oms-muted)]">No orders in stage</div>
+                      <div className="p-4 text-center text-[11px] text-[var(--oms-muted)]">
+                        No orders in stage
+                      </div>
                     ) : (
                       colOrders.map((order) => {
                         const nextAction = getPrimaryNextAction(order);
@@ -745,7 +813,9 @@ export const OmsOrdersSection: React.FC<OmsOrdersSectionProps> = ({
                               </span>
                               <OmsSlaChip order={order} />
                             </div>
-                            <div className="text-xs font-medium truncate">{getDisplayCustomerName(order)}</div>
+                            <div className="text-xs font-medium truncate">
+                              {getDisplayCustomerName(order)}
+                            </div>
                             <div className="text-[11px] text-[var(--oms-muted)] flex justify-between">
                               <span>{formatItemCount(order.items)}</span>
                               <span className="font-mono font-bold text-[var(--oms-ink)]">

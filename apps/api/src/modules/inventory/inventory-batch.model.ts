@@ -99,8 +99,9 @@ const InventoryBatchSchema = new Schema<IInventoryBatch>(
   }
 );
 
-// Compound FEFO index for fast earliest-expiry batch allocation
+// Compound FEFO index for fast earliest-expiry batch allocation & expiry sweeps
 InventoryBatchSchema.index({ storeId: 1, productId: 1, status: 1, expiryDate: 1 });
+InventoryBatchSchema.index({ status: 1, expiryDate: 1, qtyRemaining: 1 });
 
 export const InventoryBatchModel: Model<IInventoryBatch> =
   mongoose.models.InventoryBatch ||

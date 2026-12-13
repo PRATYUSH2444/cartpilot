@@ -14,7 +14,6 @@ import {
   Sliders,
   Moon,
   Sun,
-  Zap,
 } from 'lucide-react';
 import { MerchantTab, Product } from './types';
 import { ModalPortal } from '../common/ModalPortal';
@@ -28,7 +27,6 @@ interface CommandPaletteProps {
   onOpenAddProduct: () => void;
   onToggleTheme: () => void;
   onToggleStoreOnline: () => void;
-  onOpenIntegrations?: () => void;
 }
 
 interface CommandItem {
@@ -48,7 +46,6 @@ export const MerchantCommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenAddProduct,
   onToggleTheme,
   onToggleStoreOnline,
-  onOpenIntegrations,
 }) => {
   useScrollLock(isOpen, { onEscape: onClose });
   const [query, setQuery] = useState('');
@@ -190,21 +187,6 @@ export const MerchantCommandPalette: React.FC<CommandPaletteProps> = ({
           onClose();
         },
       },
-      ...(onOpenIntegrations
-        ? [
-            {
-              id: 'action-integrations',
-              category: 'Actions' as const,
-              title: 'External Integrations & Real AI Engine',
-              subtitle: 'Configure Google Gemini, OpenAI, database & payments',
-              icon: Zap,
-              action: () => {
-                onOpenIntegrations();
-                onClose();
-              },
-            },
-          ]
-        : []),
     ];
 
     // Append up to 6 real products matching search
@@ -244,7 +226,9 @@ export const MerchantCommandPalette: React.FC<CommandPaletteProps> = ({
       setSelectedIndex((prev) => (prev + 1) % Math.max(1, filteredCommands.length));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setSelectedIndex((prev) => (prev - 1 + filteredCommands.length) % Math.max(1, filteredCommands.length));
+      setSelectedIndex(
+        (prev) => (prev - 1 + filteredCommands.length) % Math.max(1, filteredCommands.length)
+      );
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (filteredCommands[selectedIndex]) {
@@ -289,69 +273,71 @@ export const MerchantCommandPalette: React.FC<CommandPaletteProps> = ({
 
           {/* Results List */}
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-1">
-          {filteredCommands.length === 0 ? (
-            <div className="py-12 text-center text-xs text-slate-400 dark:text-slate-500">
-              No results found for &ldquo;{query}&rdquo;
-            </div>
-          ) : (
-            filteredCommands.map((cmd, idx) => {
-              const Icon = cmd.icon;
-              const isSelected = idx === selectedIndex;
-              return (
-                <button
-                  key={cmd.id}
-                  onClick={cmd.action}
-                  onMouseEnter={() => setSelectedIndex(idx)}
-                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-left transition-colors ${
-                    isSelected
-                      ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-950 dark:text-emerald-100'
-                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className={`p-2 rounded-lg flex-shrink-0 ${
-                        isSelected
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" />
-                    </div>
-                    <div className="flex flex-col min-w-0">
-                      <span className="text-xs font-semibold truncate leading-tight">
-                        {cmd.title}
-                      </span>
-                      {cmd.subtitle && (
-                        <span className="text-[10px] text-slate-400 dark:text-slate-500 truncate">
-                          {cmd.subtitle}
+            {filteredCommands.length === 0 ? (
+              <div className="py-12 text-center text-xs text-slate-400 dark:text-slate-500">
+                No results found for &ldquo;{query}&rdquo;
+              </div>
+            ) : (
+              filteredCommands.map((cmd, idx) => {
+                const Icon = cmd.icon;
+                const isSelected = idx === selectedIndex;
+                return (
+                  <button
+                    key={cmd.id}
+                    onClick={cmd.action}
+                    onMouseEnter={() => setSelectedIndex(idx)}
+                    className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-left transition-colors ${
+                      isSelected
+                        ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-950 dark:text-emerald-100'
+                        : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`p-2 rounded-lg flex-shrink-0 ${
+                          isSelected
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <div className="flex flex-col min-w-0">
+                        <span className="text-xs font-semibold truncate leading-tight">
+                          {cmd.title}
                         </span>
+                        {cmd.subtitle && (
+                          <span className="text-[10px] text-slate-400 dark:text-slate-500 truncate">
+                            {cmd.subtitle}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-shrink-0 ml-2">
+                      <span className="text-[9px] uppercase font-mono font-bold text-slate-400 dark:text-slate-500 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800">
+                        {cmd.category}
+                      </span>
+                      {isSelected && (
+                        <ArrowRight className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                       )}
                     </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 flex-shrink-0 ml-2">
-                    <span className="text-[9px] uppercase font-mono font-bold text-slate-400 dark:text-slate-500 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800">
-                      {cmd.category}
-                    </span>
-                    {isSelected && <ArrowRight className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />}
-                  </div>
-                </button>
-              );
-            })
-          )}
-        </div>
-
-        {/* Footer hints */}
-        <div className="px-4 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 flex items-center justify-between text-[11px] text-slate-400 font-mono">
-          <div className="flex items-center gap-3">
-            <span>↑↓ Navigate</span>
-            <span>↵ Select</span>
+                  </button>
+                );
+              })
+            )}
           </div>
-          <span>Linear-Powered Command Center</span>
+
+          {/* Footer hints */}
+          <div className="px-4 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 flex items-center justify-between text-[11px] text-slate-400 font-mono">
+            <div className="flex items-center gap-3">
+              <span>↑↓ Navigate</span>
+              <span>↵ Select</span>
+            </div>
+            <span>Linear-Powered Command Center</span>
+          </div>
         </div>
       </div>
-    </div>
-  </ModalPortal>
+    </ModalPortal>
   );
 };

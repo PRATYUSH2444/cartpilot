@@ -33,7 +33,10 @@ describe('Phase 07 — AI Sandbox Extensions: Substitutes, 1-Tap Reorder & Deter
     const sup = await UserModel.findOne({ email: 'merchant@freshgrocers.com' });
     supplierToken = AuthService.generateTokens(sup!).accessToken;
 
-    sampleProduct = await ProductModel.findOne({ isActive: true, availableStock: { $gte: 5 } }).lean();
+    sampleProduct = await ProductModel.findOne({
+      isActive: true,
+      availableStock: { $gte: 5 },
+    }).lean();
     expect(sampleProduct).not.toBeNull();
   }, 60000);
 

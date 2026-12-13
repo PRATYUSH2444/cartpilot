@@ -1,6 +1,7 @@
 import mongoose, { Document, Schema, Types } from 'mongoose';
 
-export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'INVALIDATED';
+export type ApprovalStatus =
+  'PENDING' | 'APPROVED' | 'CONSUMED' | 'REJECTED' | 'EXPIRED' | 'INVALIDATED';
 
 export interface IApproval {
   userId: Types.ObjectId;
@@ -12,6 +13,8 @@ export interface IApproval {
   status: ApprovalStatus;
   expiresAt: Date;
   decidedAt?: Date;
+  consumedAt?: Date;
+  consumedOrderId?: Types.ObjectId;
   rejectionReason?: string;
   createdAt: Date;
   updatedAt: Date;
@@ -52,7 +55,7 @@ const approvalSchema = new Schema<ApprovalDocument>(
     },
     status: {
       type: String,
-      enum: ['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED', 'INVALIDATED'],
+      enum: ['PENDING', 'APPROVED', 'CONSUMED', 'REJECTED', 'EXPIRED', 'INVALIDATED'],
       default: 'PENDING',
       index: true,
     },
@@ -63,6 +66,13 @@ const approvalSchema = new Schema<ApprovalDocument>(
     },
     decidedAt: {
       type: Date,
+    },
+    consumedAt: {
+      type: Date,
+    },
+    consumedOrderId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Order',
     },
     rejectionReason: {
       type: String,

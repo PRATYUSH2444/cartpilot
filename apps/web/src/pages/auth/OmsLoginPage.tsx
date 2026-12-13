@@ -115,7 +115,8 @@ export const OmsLoginPage: React.FC = () => {
             &amp; Dispatch with Zero Clutter.
           </h1>
           <p className="text-sm text-zinc-500 dark:text-zinc-400 max-w-md leading-relaxed">
-            Dedicated operations console for Dark Store order coordinators. Token-queued workflows, step-by-step progression, FEFO bin picking, and live inventory sync.
+            Dedicated operations console for Dark Store order coordinators. Token-queued workflows,
+            step-by-step progression, FEFO bin picking, and live inventory sync.
           </p>
 
           <div className="grid grid-cols-2 gap-3 max-w-lg pt-2">
@@ -187,9 +188,12 @@ export const OmsLoginPage: React.FC = () => {
             <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-500 font-bold">
               Dark Store Hub Access
             </span>
-            <h2 className="text-2xl font-heading font-black tracking-tight">Sign In to Order Hub</h2>
+            <h2 className="text-2xl font-heading font-black tracking-tight">
+              Sign In to Order Hub
+            </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Enter your Dark Store Operator credentials to manage live orders, picking bins, and dispatches.
+              Enter your Dark Store Operator credentials to manage live orders, picking bins, and
+              dispatches.
             </p>
           </div>
 
@@ -256,18 +260,20 @@ export const OmsLoginPage: React.FC = () => {
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setEmail(DEMO_CREDENTIALS.OMS_OPERATOR.email);
-                setPassword(DEMO_CREDENTIALS.OMS_OPERATOR.password);
-                setErrorMessage(null);
-              }}
-              className="w-full py-2 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 hover:bg-zinc-100 dark:bg-zinc-900/60 dark:hover:bg-zinc-900 text-zinc-700 dark:text-zinc-300 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <KeyRound className="w-3.5 h-3.5 text-emerald-500" />
-              <span>Fill Demo Operator ({DEMO_CREDENTIALS.OMS_OPERATOR.email})</span>
-            </button>
+            {import.meta.env.DEV && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEmail(DEMO_CREDENTIALS.OMS_OPERATOR.email);
+                  setPassword(DEMO_CREDENTIALS.OMS_OPERATOR.password);
+                  setErrorMessage(null);
+                }}
+                className="w-full py-2 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 hover:bg-zinc-100 dark:bg-zinc-900/60 dark:hover:bg-zinc-900 text-zinc-700 dark:text-zinc-300 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <KeyRound className="w-3.5 h-3.5 text-emerald-500" />
+                <span>Fill Demo Operator ({DEMO_CREDENTIALS.OMS_OPERATOR.email})</span>
+              </button>
+            )}
           </form>
         </div>
 

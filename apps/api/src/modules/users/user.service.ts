@@ -1,9 +1,14 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { UserModel, UserGender, INotificationPreferences } from './user.model.js';
+import { SessionModel } from '../auth/session.model.js';
 import { AddressModel } from './address.model.js';
 import { WalletService } from '../wallet/wallet.service.js';
-import { NotFoundError, BadRequestError, UnauthorizedError } from '../../common/errors/app-error.js';
+import {
+  NotFoundError,
+  BadRequestError,
+  UnauthorizedError,
+} from '../../common/errors/app-error.js';
 
 export interface UpdateProfileDTO {
   name?: string;
@@ -36,10 +41,10 @@ export class UserService {
     const isSyntheticEmail = Boolean(
       user.email &&
       (user.email.endsWith('@cartpilot.local') ||
-       user.email.endsWith('@phone.cartpilot.com') ||
-       user.email.endsWith('.local') ||
-       user.email === 'shopper@cartpilot.local' ||
-       user.email.includes('@phone.'))
+        user.email.endsWith('@phone.cartpilot.com') ||
+        user.email.endsWith('.local') ||
+        user.email === 'shopper@cartpilot.local' ||
+        user.email.includes('@phone.'))
     );
 
     return {
@@ -82,7 +87,12 @@ export class UserService {
 
     if (input.email !== undefined) {
       const cleanEmail = input.email.trim().toLowerCase();
-      if (cleanEmail && !cleanEmail.endsWith('@cartpilot.local') && !cleanEmail.endsWith('@phone.cartpilot.com') && !cleanEmail.endsWith('.local')) {
+      if (
+        cleanEmail &&
+        !cleanEmail.endsWith('@cartpilot.local') &&
+        !cleanEmail.endsWith('@phone.cartpilot.com') &&
+        !cleanEmail.endsWith('.local')
+      ) {
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
         if (!emailRegex.test(cleanEmail)) {
           throw new BadRequestError('Please enter a valid email address');
@@ -105,7 +115,19 @@ export class UserService {
     }
 
     if (input.phone !== undefined) {
-      user.phone = input.phone.trim();
+      const cleanPhone = input.phone.trim();
+      const prevPhone = (user.phone || '').trim();
+      if (cleanPhone && cleanPhone !== prevPhone) {
+        const conflict = await UserModel.findOne({ phone: cleanPhone, _id: { $ne: user._id } });
+        if (conflict) {
+          throw new BadRequestError('This phone number is already associated with another account');
+        }
+        user.phone = cleanPhone;
+        user.isPhoneVerified = false;
+      } else if (!cleanPhone) {
+        user.phone = undefined;
+        user.isPhoneVerified = false;
+      }
     }
 
     if (input.avatarUrl !== undefined) {
@@ -169,39 +191,17 @@ export class UserService {
     user.passwordHash = await bcrypt.hash(newPass, 10);
     user.tokenVersion += 1; // Invalidate previous sessions
     await user.save();
+    await SessionModel.updateMany({ userId: user._id }, { $set: { isRevoked: true } });
   }
 
-  public static async getWallet(userId: string): Promise<{ balancePaise: number; balanceRupees: number; currency: string }> {
+  public static async getWallet(
+    userId: string
+  ): Promise<{ balancePaise: number; balanceRupees: number; currency: string }> {
     const { wallet } = await WalletService.getOrCreateWallet(userId);
     return {
       balancePaise: wallet.balancePaise,
       balanceRupees: wallet.balancePaise / 100,
       currency: wallet.currency || 'INR',
-    };
-  }
-
-  public static async topUpWallet(
-    userId: string,
-    amountPaise: number
-  ): Promise<{ balancePaise: number; balanceRupees: number; addedPaise: number; bonusPaise: number; currency: string }> {
-    if (!amountPaise || amountPaise <= 0) {
-      throw new BadRequestError('Invalid top-up amount');
-    }
-    await WalletService.adminAdjust(
-      'SYSTEM',
-      userId,
-      amountPaise,
-      'CREDIT',
-      'Wallet balance top-up'
-    );
-    const { wallet } = await WalletService.getOrCreateWallet(userId);
-
-    return {
-      balancePaise: wallet.balancePaise,
-      balanceRupees: wallet.balancePaise / 100,
-      addedPaise: amountPaise,
-      bonusPaise: 0,
-      currency: 'INR',
     };
   }
 
@@ -257,12 +257,17 @@ export class UserService {
   }
 
   public static async getWishlist(userId: string): Promise<string[]> {
-    const user = await UserModel.findById(new mongoose.Types.ObjectId(userId)).select('wishlistProductIds').lean();
+    const user = await UserModel.findById(new mongoose.Types.ObjectId(userId))
+      .select('wishlistProductIds')
+      .lean();
     if (!user) throw new NotFoundError('User not found');
     return (user.wishlistProductIds || []).map((id) => id.toString());
   }
 
-  public static async toggleWishlistProduct(userId: string, productId: string): Promise<{ wishlistProductIds: string[]; added: boolean }> {
+  public static async toggleWishlistProduct(
+    userId: string,
+    productId: string
+  ): Promise<{ wishlistProductIds: string[]; added: boolean }> {
     if (!mongoose.Types.ObjectId.isValid(productId)) {
       throw new BadRequestError('Invalid product ID format');
     }
@@ -281,7 +286,11 @@ export class UserService {
     const user = await UserModel.findById(new mongoose.Types.ObjectId(userId));
     if (!user) throw new NotFoundError('User not found');
     const uniqueValid = Array.from(
-      new Set((productIds || []).filter((id) => typeof id === 'string' && mongoose.Types.ObjectId.isValid(id)))
+      new Set(
+        (productIds || []).filter(
+          (id) => typeof id === 'string' && mongoose.Types.ObjectId.isValid(id)
+        )
+      )
     );
     user.wishlistProductIds = uniqueValid.map((id) => new mongoose.Types.ObjectId(id));
     await user.save();

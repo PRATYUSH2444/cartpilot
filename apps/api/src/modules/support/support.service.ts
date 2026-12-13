@@ -45,9 +45,7 @@ export class SupportService {
       (vt) => vt.toLowerCase() === cleanTopic.toLowerCase() || rawTopic.includes(vt)
     );
     if (!matched) {
-      throw new BadRequestError(
-        `Invalid topic. Supported topics: ${VALID_TOPICS.join(', ')}`
-      );
+      throw new BadRequestError(`Invalid topic. Supported topics: ${VALID_TOPICS.join(', ')}`);
     }
     return matched;
   }
@@ -147,7 +145,10 @@ export class SupportService {
       emailDelivered: false,
     });
 
-    logger.info({ ticketId, topic, email: resolvedEmail }, 'Support ticket created and saved to database');
+    logger.info(
+      { ticketId, topic, email: resolvedEmail },
+      'Support ticket created and saved to database'
+    );
 
     // 4. Dispatch Email to Admin via HTTPS API (Render free-tier safe, no SMTP)
     let emailDelivered = false;
@@ -207,7 +208,8 @@ export class SupportService {
       ticket,
       ticketId,
       emailDelivered,
-      message: 'Your inquiry has been received. Our support team will get back to your email shortly.',
+      message:
+        'Your inquiry has been received. Our support team will get back to your email shortly.',
     };
   }
 
@@ -221,14 +223,16 @@ export class SupportService {
   /**
    * Admin: List all support tickets with filtering and live category/status breakdown.
    */
-  async listAllTickets(filters: {
-    status?: string;
-    topic?: string;
-    senderRole?: string;
-    priority?: string;
-    search?: string;
-    limit?: number;
-  } = {}): Promise<{
+  async listAllTickets(
+    filters: {
+      status?: string;
+      topic?: string;
+      senderRole?: string;
+      priority?: string;
+      search?: string;
+      limit?: number;
+    } = {}
+  ): Promise<{
     tickets: ISupportTicket[];
     stats: {
       total: number;
@@ -387,7 +391,10 @@ export class SupportService {
   /**
    * Admin: Delete a support ticket permanently.
    */
-  async deleteTicketByAdmin(idOrTicketId: string, adminId?: string): Promise<{ deleted: boolean; ticketId: string }> {
+  async deleteTicketByAdmin(
+    idOrTicketId: string,
+    adminId?: string
+  ): Promise<{ deleted: boolean; ticketId: string }> {
     const filter = mongoose.Types.ObjectId.isValid(idOrTicketId)
       ? { _id: new mongoose.Types.ObjectId(idOrTicketId) }
       : { ticketId: idOrTicketId };

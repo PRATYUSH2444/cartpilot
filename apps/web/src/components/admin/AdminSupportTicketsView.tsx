@@ -113,6 +113,7 @@ export const AdminSupportTicketsView: React.FC<AdminSupportTicketsViewProps> = (
 
   // Selected Ticket Detail / Edit Modal
   const [selectedTicket, setSelectedTicket] = useState<SupportTicketItem | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [editStatus, setEditStatus] = useState<string>('IN_PROGRESS');
   const [editPriority, setEditPriority] = useState<string>('MEDIUM');
   const [editTopic, setEditTopic] = useState<string>('General Question');
@@ -164,7 +165,16 @@ export const AdminSupportTicketsView: React.FC<AdminSupportTicketsViewProps> = (
     } finally {
       setIsLoading(false);
     }
-  }, [token, authFetch, statusFilter, topicFilter, roleFilter, searchQuery, showBanner, onTicketsCountChange]);
+  }, [
+    token,
+    authFetch,
+    statusFilter,
+    topicFilter,
+    roleFilter,
+    searchQuery,
+    showBanner,
+    onTicketsCountChange,
+  ]);
 
   useEffect(() => {
     fetchTickets();
@@ -217,7 +227,7 @@ export const AdminSupportTicketsView: React.FC<AdminSupportTicketsViewProps> = (
 
   const handleDeleteTicket = async (ticket: SupportTicketItem) => {
     if (!token) return;
-    if (!confirm(`Permanently delete ticket #${ticket.ticketId} from ${ticket.name}?`)) return;
+    setConfirmDeleteId(null);
     try {
       const res = await authFetch(`${API_BASE}/support/admin/tickets/${ticket._id}`, {
         method: 'DELETE',
@@ -272,10 +282,24 @@ export const AdminSupportTicketsView: React.FC<AdminSupportTicketsViewProps> = (
   };
 
   const handleExportCsv = () => {
-    const headers = ['Ticket ID', 'Role', 'Name', 'Email', 'Phone', 'Topic', 'Priority', 'Status', 'Message', 'Admin Reply', 'Created At'];
+    const headers = [
+      'Ticket ID',
+      'Role',
+      'Name',
+      'Email',
+      'Phone',
+      'Topic',
+      'Priority',
+      'Status',
+      'Message',
+      'Admin Reply',
+      'Created At',
+    ];
     const esc = (v: unknown) => {
       const s = String(v ?? '');
-      return s.includes(',') || s.includes('"') || s.includes('\n') ? `"${s.replace(/"/g, '""')}"` : s;
+      return s.includes(',') || s.includes('"') || s.includes('\n')
+        ? `"${s.replace(/"/g, '""')}"`
+        : s;
     };
     const rows = tickets.map((t) => [
       t.ticketId,
@@ -323,7 +347,9 @@ export const AdminSupportTicketsView: React.FC<AdminSupportTicketsViewProps> = (
         </div>
         <div className="p-4 rounded-xl bg-surface border border-line">
           <div className="text-[11px] font-mono uppercase text-emerald-500">Resolved</div>
-          <div className="text-2xl font-heading font-bold text-ink mt-1">{stats.resolved + stats.closed}</div>
+          <div className="text-2xl font-heading font-bold text-ink mt-1">
+            {stats.resolved + stats.closed}
+          </div>
           <div className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-0.5">Completed</div>
         </div>
         <div className="p-4 rounded-xl bg-surface border border-line col-span-2 md:col-span-1">
@@ -349,7 +375,8 @@ export const AdminSupportTicketsView: React.FC<AdminSupportTicketsViewProps> = (
                   Help &amp; Support Ticket Command Desk
                 </h3>
                 <p className="text-xs text-mut">
-                  Manage, categorize, reply via Resend email, and resolve Shopper &amp; Merchant inquiries
+                  Manage, categorize, reply via Resend email, and resolve Shopper &amp; Merchant
+                  inquiries
                 </p>
               </div>
             </div>
@@ -463,7 +490,8 @@ export const AdminSupportTicketsView: React.FC<AdminSupportTicketsViewProps> = (
             <MessageSquare className="w-9 h-9 text-mut mx-auto opacity-40" />
             <div className="text-sm font-bold text-ink">No Support Tickets Found</div>
             <p className="text-xs text-mut max-w-sm mx-auto">
-              Inquiries submitted by Shoppers and Merchants via Help &amp; Support will appear here in real time.
+              Inquiries submitted by Shoppers and Merchants via Help &amp; Support will appear here
+              in real time.
             </p>
           </div>
         ) : (
@@ -562,14 +590,33 @@ export const AdminSupportTicketsView: React.FC<AdminSupportTicketsViewProps> = (
                         >
                           Manage
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteTicket(t)}
-                          className="p-1.5 rounded-lg text-mut hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer"
-                          title="Delete ticket"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {confirmDeleteId === t._id ? (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteTicket(t)}
+                              className="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold cursor-pointer"
+                            >
+                              Confirm
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-2 py-1 rounded-lg border border-line text-mut hover:text-ink text-[10px] font-semibold cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(t._id)}
+                            className="p-1.5 rounded-lg text-mut hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                            title="Delete ticket"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -631,7 +678,9 @@ export const AdminSupportTicketsView: React.FC<AdminSupportTicketsViewProps> = (
                       <User className="w-4 h-4 text-blue-500 shrink-0" />
                     )}
                     <div>
-                      <div className="text-[10px] text-mut uppercase">Sender ({selectedTicket.senderRole})</div>
+                      <div className="text-[10px] text-mut uppercase">
+                        Sender ({selectedTicket.senderRole})
+                      </div>
                       <div className="font-bold text-ink">{selectedTicket.name}</div>
                     </div>
                   </div>
@@ -654,14 +703,17 @@ export const AdminSupportTicketsView: React.FC<AdminSupportTicketsViewProps> = (
                   <div>
                     <div className="text-[10px] text-mut uppercase">User / Message ID</div>
                     <div className="font-mono text-[11px] text-mut truncate">
-                      {selectedTicket.userId || 'Guest'} • {selectedTicket.emailMessageId || 'No Resend ID'}
+                      {selectedTicket.userId || 'Guest'} •{' '}
+                      {selectedTicket.emailMessageId || 'No Resend ID'}
                     </div>
                   </div>
                 </div>
 
                 {/* Original Inquiry */}
                 <div>
-                  <div className="text-[11px] font-mono uppercase text-mut mb-1.5">Original Inquiry</div>
+                  <div className="text-[11px] font-mono uppercase text-mut mb-1.5">
+                    Original Inquiry
+                  </div>
                   <div className="p-3.5 rounded-xl bg-surface-2 border border-line text-xs text-ink whitespace-pre-wrap leading-relaxed">
                     {selectedTicket.message}
                   </div>
@@ -671,8 +723,12 @@ export const AdminSupportTicketsView: React.FC<AdminSupportTicketsViewProps> = (
                   <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs flex items-start gap-2">
                     <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                     <div>
-                      <div className="font-bold">Carrier Delivery Diagnostic ({selectedTicket.emailProvider || 'email'}):</div>
-                      <div className="text-[11px] mt-0.5 leading-relaxed">{selectedTicket.emailError}</div>
+                      <div className="font-bold">
+                        Carrier Delivery Diagnostic ({selectedTicket.emailProvider || 'email'}):
+                      </div>
+                      <div className="text-[11px] mt-0.5 leading-relaxed">
+                        {selectedTicket.emailError}
+                      </div>
                     </div>
                   </div>
                 )}
@@ -739,7 +795,9 @@ export const AdminSupportTicketsView: React.FC<AdminSupportTicketsViewProps> = (
                       onChange={(e) => setSendReplyEmail(e.target.checked)}
                       className="accent-emerald-600 rounded"
                     />
-                    <span>Dispatch this reply to <strong>{selectedTicket.email}</strong> via Email</span>
+                    <span>
+                      Dispatch this reply to <strong>{selectedTicket.email}</strong> via Email
+                    </span>
                   </label>
                 </div>
 
@@ -814,7 +872,9 @@ export const AdminSupportTicketsView: React.FC<AdminSupportTicketsViewProps> = (
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-ink mb-1">Sender Email</label>
+                    <label className="block text-xs font-semibold text-ink mb-1">
+                      Sender Email
+                    </label>
                     <input
                       type="email"
                       required
@@ -866,7 +926,9 @@ export const AdminSupportTicketsView: React.FC<AdminSupportTicketsViewProps> = (
                   </div>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-ink mb-1">Phone (optional)</label>
+                  <label className="block text-xs font-semibold text-ink mb-1">
+                    Phone (optional)
+                  </label>
                   <input
                     type="text"
                     value={newPhone}
@@ -876,7 +938,9 @@ export const AdminSupportTicketsView: React.FC<AdminSupportTicketsViewProps> = (
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-ink mb-1">Inquiry / Description</label>
+                  <label className="block text-xs font-semibold text-ink mb-1">
+                    Inquiry / Description
+                  </label>
                   <textarea
                     rows={3}
                     required

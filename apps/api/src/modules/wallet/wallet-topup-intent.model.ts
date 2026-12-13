@@ -62,10 +62,26 @@ const WalletTopupIntentSchema = new Schema<IWalletTopupIntent>(
     expiresAt: {
       type: Date,
       required: true,
-      index: { expires: 0 }, // TTL index
+      index: true,
     },
   },
   { timestamps: true }
+);
+
+WalletTopupIntentSchema.index({ userId: 1, idempotencyKey: 1 }, { unique: true });
+WalletTopupIntentSchema.index(
+  { gatewayPaymentId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { gatewayPaymentId: { $type: 'string', $gt: '' } },
+  }
+);
+WalletTopupIntentSchema.index(
+  { updatedAt: 1 },
+  {
+    expireAfterSeconds: 30 * 24 * 60 * 60,
+    partialFilterExpression: { status: { $in: ['EXPIRED', 'FAILED'] } },
+  }
 );
 
 export const WalletTopupIntentModel = mongoose.model<IWalletTopupIntent>(

@@ -30,8 +30,56 @@ jobs:
       - name: Lint Workspaces
         run: npm run lint
 
+      - name: Enforce Centralized HTTP Client (Zero Raw fetch in API Modules)
+        run: |
+          if grep -rn "fetch(" apps/api/src | grep -v "apps/api/src/common/http/http-client.ts" | grep -v "apps/api/src/test/"; then
+            echo "ERROR: Raw fetch() call found outside apps/api/src/common/http/http-client.ts"
+            exit 1
+          fi
+
+      - name: Security Audit (Production Dependencies)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Typecheck API Including Test Suite
+        run: npx tsc -p apps/api/tsconfig.test.json --noEmit
+
       - name: Run Tests
         run: npm run test
 
       - name: Build Applications
         run: npm run build
+
+  e2e:
+    name: Playwright E2E Runtime & Accessibility
+    needs: validate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx --workspace=@cartpilot/web playwright install --with-deps chromium
+
+      - name: Build Backend & Frontend
+        run: npm run build
+
+      - name: Run Playwright E2E Suite
+        run: npm run test:e2e --workspace=@cartpilot/web
+
+      - name: Upload Playwright Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report/
+          retention-days: 7

@@ -20,14 +20,7 @@ interface StoreProfileViewProps {
   isSaving: boolean;
 }
 
-type ProfileTab =
-  | 'basic'
-  | 'hours'
-  | 'address'
-  | 'delivery'
-  | 'payouts'
-  | 'documents'
-  | 'branding';
+type ProfileTab = 'basic' | 'hours' | 'address' | 'delivery' | 'payouts' | 'documents' | 'branding';
 
 export const MerchantStoreProfileView: React.FC<StoreProfileViewProps> = ({
   store,
@@ -43,7 +36,8 @@ export const MerchantStoreProfileView: React.FC<StoreProfileViewProps> = ({
   const [description, setDescription] = useState('');
   const [businessType, setBusinessType] = useState('Grocery & Organic Food');
   const [isOnline, setIsOnline] = useState(true);
-  const [fssaiLicense, setFssaiLicense] = useState('11223344556677');
+  const [fssaiLicense, setFssaiLicense] = useState('');
+  const [gstin, setGstin] = useState('');
 
   // Address
   const [street, setStreet] = useState('');
@@ -52,7 +46,12 @@ export const MerchantStoreProfileView: React.FC<StoreProfileViewProps> = ({
   const [postalCode, setPostalCode] = useState('800001');
 
   // Delivery
-  const [servicePincodes, setServicePincodes] = useState<string[]>(['800001', '800013', '800020', '800028']);
+  const [servicePincodes, setServicePincodes] = useState<string[]>([
+    '800001',
+    '800013',
+    '800020',
+    '800028',
+  ]);
   const [newPincodeInput, setNewPincodeInput] = useState('');
 
   // Bank
@@ -67,8 +66,13 @@ export const MerchantStoreProfileView: React.FC<StoreProfileViewProps> = ({
       setBusinessName(store.businessName || '');
       setContactEmail(store.email || '');
       setContactPhone(store.phone || '');
-      setDescription(store.description || 'We offer fresh, organic, and 100% vegetarian produce sourced directly from verified local farmers.');
+      setDescription(
+        store.description ||
+          'We offer fresh, organic, and 100% vegetarian produce sourced directly from verified local farmers.'
+      );
       setIsOnline(store.isActive ?? true);
+      if (store.fssaiNumber !== undefined) setFssaiLicense(store.fssaiNumber);
+      if (store.gstin !== undefined) setGstin(store.gstin);
       if (store.address) {
         setStreet(store.address.street || '');
         setCity(store.address.city || 'Bengaluru');
@@ -88,6 +92,8 @@ export const MerchantStoreProfileView: React.FC<StoreProfileViewProps> = ({
       description,
       email: contactEmail,
       phone: contactPhone,
+      fssaiNumber: fssaiLicense.trim(),
+      gstin: gstin.trim().toUpperCase(),
       isActive: isOnline,
       address: {
         street,
@@ -289,30 +295,24 @@ export const MerchantStoreProfileView: React.FC<StoreProfileViewProps> = ({
                 Weekly Operating Hours
               </h3>
               <div className="space-y-2">
-                {[
-                  'Monday',
-                  'Tuesday',
-                  'Wednesday',
-                  'Thursday',
-                  'Friday',
-                  'Saturday',
-                  'Sunday',
-                ].map((day) => (
-                  <div
-                    key={day}
-                    className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800"
-                  >
-                    <span className="font-semibold text-slate-800 dark:text-slate-200 w-28">
-                      {day}
-                    </span>
-                    <span className="font-mono text-emerald-600 font-medium">
-                      07:00 AM – 10:30 PM
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
-                      Open
-                    </span>
-                  </div>
-                ))}
+                {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(
+                  (day) => (
+                    <div
+                      key={day}
+                      className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800"
+                    >
+                      <span className="font-semibold text-slate-800 dark:text-slate-200 w-28">
+                        {day}
+                      </span>
+                      <span className="font-mono text-emerald-600 font-medium">
+                        07:00 AM – 10:30 PM
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                        Open
+                      </span>
+                    </div>
+                  )
+                )}
               </div>
             </div>
           )}
@@ -499,13 +499,40 @@ export const MerchantStoreProfileView: React.FC<StoreProfileViewProps> = ({
               <h3 className="text-sm font-bold text-slate-900 dark:text-white pb-3 border-b border-slate-100 dark:border-slate-800">
                 Statutory Compliance & FSSAI Certification
               </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    FSSAI License Number
+                  </label>
+                  <input
+                    type="text"
+                    value={fssaiLicense}
+                    onChange={(e) => setFssaiLicense(e.target.value)}
+                    placeholder="14-digit FSSAI license number"
+                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    GSTIN
+                  </label>
+                  <input
+                    type="text"
+                    value={gstin}
+                    onChange={(e) => setGstin(e.target.value)}
+                    placeholder="15-character GSTIN"
+                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono uppercase"
+                  />
+                </div>
+              </div>
               <div className="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800 space-y-2">
                 <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300 font-bold">
                   <ShieldCheck className="w-5 h-5 text-emerald-600" />
                   <span>100% Pure Vegetarian Assurance Certified</span>
                 </div>
                 <p className="text-xs text-emerald-700 dark:text-emerald-400">
-                  Your store has completed the compliance audit. Non-vegetarian SKUs are strictly blocked by system governance policy.
+                  Your store has completed the compliance audit. Non-vegetarian SKUs are strictly
+                  blocked by system governance policy.
                 </p>
               </div>
             </div>
@@ -523,7 +550,9 @@ export const MerchantStoreProfileView: React.FC<StoreProfileViewProps> = ({
                 </div>
                 <div>
                   <p className="font-semibold text-slate-900 dark:text-white">Store Logo</p>
-                  <p className="text-slate-400 text-[11px] mt-0.5">Recommended 512x512 PNG with transparent background</p>
+                  <p className="text-slate-400 text-[11px] mt-0.5">
+                    Recommended 512x512 PNG with transparent background
+                  </p>
                   <button
                     type="button"
                     className="mt-2 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50"

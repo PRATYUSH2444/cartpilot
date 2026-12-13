@@ -111,7 +111,10 @@ const CATEGORIES = [
 
 const COOKING_SUGGESTIONS = [
   { name: 'Matar Biryani', prompt: 'Recipe and grocery ingredients for Matar Biryani for 4' },
-  { name: 'Paneer Butter Masala', prompt: 'Recipe and grocery ingredients for Paneer Butter Masala for 4' },
+  {
+    name: 'Paneer Butter Masala',
+    prompt: 'Recipe and grocery ingredients for Paneer Butter Masala for 4',
+  },
   { name: 'Rajma Chawal', prompt: 'Recipe and grocery ingredients for Rajma Chawal for 4' },
   { name: 'Dal Tadka', prompt: 'Recipe and grocery ingredients for Dal Tadka for 4' },
 ];
@@ -227,7 +230,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   title="Wishlist"
                   aria-label="Wishlist"
                 >
-                  <Heart className={`w-4 h-4 ${favorites.length > 0 ? 'fill-rose-500 text-rose-500' : ''}`} />
+                  <Heart
+                    className={`w-4 h-4 ${favorites.length > 0 ? 'fill-rose-500 text-rose-500' : ''}`}
+                  />
                   {favorites.length > 0 && (
                     <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
                       {favorites.length}
@@ -364,7 +369,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </div>
 
           {/* Search / Input Box */}
-          <form onSubmit={handleCookingSubmit} className="relative flex items-center bg-white rounded-xl sm:rounded-2xl p-1.5 sm:p-2 shadow-2xs">
+          <form
+            onSubmit={handleCookingSubmit}
+            className="relative flex items-center bg-white rounded-xl sm:rounded-2xl p-1.5 sm:p-2 shadow-2xs"
+          >
             <input
               type="text"
               value={cookingInput}
@@ -513,7 +521,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 </span>
               </div>
               <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950 px-2 py-0.5 rounded-full">
-                {activeOrder.status === 'OUT_FOR_DELIVERY' ? 'Out for Delivery' : activeOrder.status}
+                {activeOrder.status === 'OUT_FOR_DELIVERY'
+                  ? 'Out for Delivery'
+                  : activeOrder.status}
               </span>
             </div>
 
@@ -565,142 +575,141 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 min-h-[360px]">
-            {products.length === 0 ? (
-              Array.from({ length: 10 }).map((_, idx) => (
-                <div
-                  key={`home-skeleton-${idx}`}
-                  className="rounded-2xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 p-3 shadow-2xs flex flex-col justify-between animate-pulse min-h-[220px]"
-                >
-                  <div className="space-y-2">
-                    <div className="w-full aspect-square rounded-xl bg-stone-100 dark:bg-stone-800" />
-                    <div className="h-4 w-3/4 rounded-md bg-stone-100 dark:bg-stone-800" />
-                    <div className="h-3 w-1/2 rounded-md bg-stone-100 dark:bg-stone-800" />
-                  </div>
-                  <div className="mt-3 pt-2 border-t border-stone-100 dark:border-stone-800 flex items-center justify-between">
-                    <div className="h-5 w-12 rounded-md bg-stone-100 dark:bg-stone-800" />
-                    <div className="w-8 h-8 rounded-lg bg-stone-100 dark:bg-stone-800" />
-                  </div>
-                </div>
-              ))
-            ) : (
-              bestSellers.map((prod) => {
-              const qty = getCartQuantity(prod._id);
-              const price = Math.round(prod.pricePaise / 100);
-              const strikethroughMrp = Math.round(price * 1.15);
-              const isFav = favorites.includes(prod._id);
-
-              return (
-                <div
-                  key={prod._id}
-                  onClick={() => onSelectProduct(prod)}
-                  className="rounded-2xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 p-3 shadow-2xs hover:shadow-md hover:border-emerald-500/40 transition-all flex flex-col justify-between cursor-pointer group"
-                >
-                  <div>
-                    {/* Top Right Wishlist Heart */}
-                    <div className="flex justify-end mb-1">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (onToggleFavorite) onToggleFavorite(prod._id);
-                        }}
-                        className="p-1 rounded-full text-stone-300 hover:text-rose-500 transition-colors"
-                        aria-label="Wishlist"
-                        title={isFav ? 'Remove from wishlist' : 'Add to wishlist'}
-                      >
-                        <Heart
-                          className={`w-4 h-4 ${
-                            isFav ? 'fill-rose-500 text-rose-500' : 'text-stone-300'
-                          }`}
-                        />
-                      </button>
+            {products.length === 0
+              ? Array.from({ length: 10 }).map((_, idx) => (
+                  <div
+                    key={`home-skeleton-${idx}`}
+                    className="rounded-2xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 p-3 shadow-2xs flex flex-col justify-between animate-pulse min-h-[220px]"
+                  >
+                    <div className="space-y-2">
+                      <div className="w-full aspect-square rounded-xl bg-stone-100 dark:bg-stone-800" />
+                      <div className="h-4 w-3/4 rounded-md bg-stone-100 dark:bg-stone-800" />
+                      <div className="h-3 w-1/2 rounded-md bg-stone-100 dark:bg-stone-800" />
                     </div>
+                    <div className="mt-3 pt-2 border-t border-stone-100 dark:border-stone-800 flex items-center justify-between">
+                      <div className="h-5 w-12 rounded-md bg-stone-100 dark:bg-stone-800" />
+                      <div className="w-8 h-8 rounded-lg bg-stone-100 dark:bg-stone-800" />
+                    </div>
+                  </div>
+                ))
+              : bestSellers.map((prod) => {
+                  const qty = getCartQuantity(prod._id);
+                  const price = Math.round(prod.pricePaise / 100);
+                  const strikethroughMrp = Math.round(price * 1.15);
+                  const isFav = favorites.includes(prod._id);
 
-                    {/* Product Photo */}
-                    <div className="relative w-full aspect-square rounded-xl bg-stone-50 dark:bg-stone-800/80 mb-2 overflow-hidden flex items-center justify-center p-2">
-                      {prod.imageUrl ? (
-                        <img
-                          src={prod.imageUrl}
-                          alt={prod.name}
-                          className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <span className="text-3xl lg:text-4xl select-none">🥗</span>
-                      )}
+                  return (
+                    <div
+                      key={prod._id}
+                      onClick={() => onSelectProduct(prod)}
+                      className="rounded-2xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 p-3 shadow-2xs hover:shadow-md hover:border-emerald-500/40 transition-all flex flex-col justify-between cursor-pointer group"
+                    >
+                      <div>
+                        {/* Top Right Wishlist Heart */}
+                        <div className="flex justify-end mb-1">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (onToggleFavorite) onToggleFavorite(prod._id);
+                            }}
+                            className="p-1 rounded-full text-stone-300 hover:text-rose-500 transition-colors"
+                            aria-label="Wishlist"
+                            title={isFav ? 'Remove from wishlist' : 'Add to wishlist'}
+                          >
+                            <Heart
+                              className={`w-4 h-4 ${
+                                isFav ? 'fill-rose-500 text-rose-500' : 'text-stone-300'
+                              }`}
+                            />
+                          </button>
+                        </div>
 
-                      {/* Pure Veg Green Badge */}
-                      <div className="absolute top-2 left-2 w-3.5 h-3.5 rounded-xs border border-emerald-600 bg-white flex items-center justify-center shadow-2xs">
-                        <div className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                        {/* Product Photo */}
+                        <div className="relative w-full aspect-square rounded-xl bg-stone-50 dark:bg-stone-800/80 mb-2 overflow-hidden flex items-center justify-center p-2">
+                          {prod.imageUrl ? (
+                            <img
+                              src={prod.imageUrl}
+                              alt={prod.name}
+                              className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
+                              loading="lazy"
+                            />
+                          ) : (
+                            <span className="text-3xl lg:text-4xl select-none">🥗</span>
+                          )}
+
+                          {/* Pure Veg Green Badge */}
+                          <div className="absolute top-2 left-2 w-3.5 h-3.5 rounded-xs border border-emerald-600 bg-white flex items-center justify-center shadow-2xs">
+                            <div className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                          </div>
+                        </div>
+
+                        {/* Title & Unit */}
+                        <div className="space-y-0.5">
+                          <h4 className="card-title font-heading font-bold text-stone-900 dark:text-stone-100 line-clamp-2 leading-snug group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
+                            {prod.name}
+                          </h4>
+                          <p className="text-[11px] text-stone-600 dark:text-stone-300">
+                            {prod.packageSize && prod.packageUnit
+                              ? `${prod.packageSize} ${prod.packageUnit}`
+                              : '1 unit'}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Price & Add to Cart Square Button */}
+                      <div className="mt-2.5 pt-2 border-t border-stone-100 dark:border-stone-800/60 flex items-center justify-between">
+                        <div className="flex items-baseline gap-1">
+                          <span className="font-heading font-black text-sm sm:text-base text-stone-900 dark:text-white">
+                            ₹{price}
+                          </span>
+                          <span className="text-[10px] text-stone-600 dark:text-stone-400 line-through">
+                            ₹{strikethroughMrp}
+                          </span>
+                        </div>
+
+                        {qty === 0 ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onAddToCart(prod._id, 1);
+                            }}
+                            className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold flex items-center justify-center shadow-xs cursor-pointer active:scale-90 transition-all"
+                            aria-label="Add to cart"
+                          >
+                            <Plus className="w-4 h-4" />
+                          </button>
+                        ) : (
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="flex items-center gap-1 bg-emerald-700 text-white rounded-lg px-1.5 py-0.5 shadow-xs"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => onUpdateQuantity(prod._id, qty - 1)}
+                              className="w-4 h-4 flex items-center justify-center rounded hover:bg-emerald-800 transition-colors cursor-pointer"
+                              aria-label="Decrease"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <span className="font-mono font-bold text-xs min-w-[14px] text-center">
+                              {qty}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => onUpdateQuantity(prod._id, qty + 1)}
+                              className="w-4 h-4 flex items-center justify-center rounded hover:bg-emerald-800 transition-colors cursor-pointer"
+                              aria-label="Increase"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
-
-                    {/* Title & Unit */}
-                    <div className="space-y-0.5">
-                      <h4 className="card-title font-heading font-bold text-stone-900 dark:text-stone-100 line-clamp-2 leading-snug group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
-                        {prod.name}
-                      </h4>
-                      <p className="text-[11px] text-stone-400">
-                        {prod.packageSize && prod.packageUnit
-                          ? `${prod.packageSize} ${prod.packageUnit}`
-                          : '1 unit'}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Price & Add to Cart Square Button */}
-                  <div className="mt-2.5 pt-2 border-t border-stone-100 dark:border-stone-800/60 flex items-center justify-between">
-                    <div className="flex items-baseline gap-1">
-                      <span className="font-heading font-black text-sm sm:text-base text-stone-900 dark:text-white">
-                        ₹{price}
-                      </span>
-                      <span className="text-[10px] text-stone-400 line-through">
-                        ₹{strikethroughMrp}
-                      </span>
-                    </div>
-
-                    {qty === 0 ? (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onAddToCart(prod._id, 1);
-                        }}
-                        className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold flex items-center justify-center shadow-xs cursor-pointer active:scale-90 transition-all"
-                        aria-label="Add to cart"
-                      >
-                        <Plus className="w-4 h-4" />
-                      </button>
-                    ) : (
-                      <div
-                        onClick={(e) => e.stopPropagation()}
-                        className="flex items-center gap-1 bg-emerald-700 text-white rounded-lg px-1.5 py-0.5 shadow-xs"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => onUpdateQuantity(prod._id, qty - 1)}
-                          className="w-4 h-4 flex items-center justify-center rounded hover:bg-emerald-800 transition-colors cursor-pointer"
-                          aria-label="Decrease"
-                        >
-                          <Minus className="w-3 h-3" />
-                        </button>
-                        <span className="font-mono font-bold text-xs min-w-[14px] text-center">
-                          {qty}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => onUpdateQuantity(prod._id, qty + 1)}
-                          className="w-4 h-4 flex items-center justify-center rounded hover:bg-emerald-800 transition-colors cursor-pointer"
-                          aria-label="Increase"
-                        >
-                          <Plus className="w-3 h-3" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            }))}
+                  );
+                })}
           </div>
         </div>
       </div>

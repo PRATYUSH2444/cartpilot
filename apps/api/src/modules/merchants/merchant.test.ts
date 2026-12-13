@@ -48,57 +48,63 @@ describe('Milestone 3 (M3): Merchant Onboarding, Approval Queue & Tenant Isolati
 
   describe('1. Merchant Application & Registration Flow', () => {
     it('should reject merchant application if vegetarianDeclaration is false or omitted', async () => {
-      const res = await request(app).post('/api/v1/merchants/apply').send({
-        storeName: 'Quick Veggies Express',
-        ownerName: 'Sunil Kumar',
-        email: 'sunil@quickveggies.test',
-        password: 'P@ssw0rdSecure!2026',
-        phone: '9876543210',
-        street: '12 80 Feet Road, Koramangala',
-        city: 'Bengaluru',
-        state: 'Karnataka',
-        postalCode: '560034',
-        serviceAreaPincodes: ['560034'],
-        vegetarianDeclaration: false, // Fails compliance check
-      });
+      const res = await request(app)
+        .post('/api/v1/merchants/apply')
+        .send({
+          storeName: 'Quick Veggies Express',
+          ownerName: 'Sunil Kumar',
+          email: 'sunil@quickveggies.test',
+          password: 'P@ssw0rdSecure!2026',
+          phone: '9876543210',
+          street: '12 80 Feet Road, Koramangala',
+          city: 'Bengaluru',
+          state: 'Karnataka',
+          postalCode: '560034',
+          serviceAreaPincodes: ['560034'],
+          vegetarianDeclaration: false, // Fails compliance check
+        });
 
       expect(res.status).toBe(400);
       expect(res.body.success).toBe(false);
     });
 
     it('should reject merchant application with weak password', async () => {
-      const res = await request(app).post('/api/v1/merchants/apply').send({
-        storeName: 'Quick Veggies Express',
-        ownerName: 'Sunil Kumar',
-        email: 'sunil@quickveggies.test',
-        password: 'weak',
-        phone: '9876543210',
-        street: '12 80 Feet Road, Koramangala',
-        city: 'Bengaluru',
-        state: 'Karnataka',
-        postalCode: '560034',
-        serviceAreaPincodes: ['560034'],
-        vegetarianDeclaration: true,
-      });
+      const res = await request(app)
+        .post('/api/v1/merchants/apply')
+        .send({
+          storeName: 'Quick Veggies Express',
+          ownerName: 'Sunil Kumar',
+          email: 'sunil@quickveggies.test',
+          password: 'weak',
+          phone: '9876543210',
+          street: '12 80 Feet Road, Koramangala',
+          city: 'Bengaluru',
+          state: 'Karnataka',
+          postalCode: '560034',
+          serviceAreaPincodes: ['560034'],
+          vegetarianDeclaration: true,
+        });
 
       expect(res.status).toBe(400);
       expect(res.body.success).toBe(false);
     });
 
     it('should successfully register a new merchant in PENDING status (isActive = false)', async () => {
-      const res = await request(app).post('/api/v1/merchants/apply').send({
-        storeName: 'Green Basket Organics',
-        ownerName: 'Sunil Kumar',
-        email: 'sunil@greenbasket.test',
-        password: 'P@ssw0rdSecure!2026',
-        phone: '9876543210',
-        street: '45 100 Feet Road, Indiranagar',
-        city: 'Bengaluru',
-        state: 'Karnataka',
-        postalCode: '560038',
-        serviceAreaPincodes: ['560038', '560008'],
-        vegetarianDeclaration: true,
-      });
+      const res = await request(app)
+        .post('/api/v1/merchants/apply')
+        .send({
+          storeName: 'Green Basket Organics',
+          ownerName: 'Sunil Kumar',
+          email: 'sunil@greenbasket.test',
+          password: 'P@ssw0rdSecure!2026',
+          phone: '9876543210',
+          street: '45 100 Feet Road, Indiranagar',
+          city: 'Bengaluru',
+          state: 'Karnataka',
+          postalCode: '560038',
+          serviceAreaPincodes: ['560038', '560008'],
+          vegetarianDeclaration: true,
+        });
 
       expect(res.status).toBe(201);
       expect(res.body.success).toBe(true);
@@ -113,19 +119,21 @@ describe('Milestone 3 (M3): Merchant Onboarding, Approval Queue & Tenant Isolati
     });
 
     it('should reject duplicate merchant application with existing email (409 Conflict)', async () => {
-      const res = await request(app).post('/api/v1/merchants/apply').send({
-        storeName: 'Duplicate Basket',
-        ownerName: 'Sunil Kumar',
-        email: 'sunil@greenbasket.test', // Already exists
-        password: 'P@ssw0rdSecure!2026',
-        phone: '9876543210',
-        street: '45 100 Feet Road',
-        city: 'Bengaluru',
-        state: 'Karnataka',
-        postalCode: '560038',
-        serviceAreaPincodes: ['560038'],
-        vegetarianDeclaration: true,
-      });
+      const res = await request(app)
+        .post('/api/v1/merchants/apply')
+        .send({
+          storeName: 'Duplicate Basket',
+          ownerName: 'Sunil Kumar',
+          email: 'sunil@greenbasket.test', // Already exists
+          password: 'P@ssw0rdSecure!2026',
+          phone: '9876543210',
+          street: '45 100 Feet Road',
+          city: 'Bengaluru',
+          state: 'Karnataka',
+          postalCode: '560038',
+          serviceAreaPincodes: ['560038'],
+          vegetarianDeclaration: true,
+        });
 
       expect(res.status).toBe(409);
       expect(res.body.success).toBe(false);

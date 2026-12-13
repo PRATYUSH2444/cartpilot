@@ -85,10 +85,7 @@ export class CatalogService {
       _id: id,
       isActive: true,
       approvalStatus: { $nin: ['PENDING', 'REJECTED'] },
-    }).populate(
-      'merchantId',
-      'businessName slug rating contactEmail'
-    );
+    }).populate('merchantId', 'businessName slug rating contactEmail');
 
     if (!product) {
       throw new NotFoundError('Product not found or inactive');

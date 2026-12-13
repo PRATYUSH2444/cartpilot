@@ -1,5 +1,10 @@
 import { logger } from '../../common/logging/logger.js';
-import { emailAdapter, OrderEmailDetails, InvoiceEmailDetails, MerchantAlertDetails } from '../../integrations/email/email-adapter.js';
+import {
+  emailAdapter,
+  OrderEmailDetails,
+  InvoiceEmailDetails,
+  MerchantAlertDetails,
+} from '../../integrations/email/email-adapter.js';
 import { realtimeService } from '../realtime/websocket.service.js';
 import { NotificationModel } from './notification.model.js';
 import mongoose from 'mongoose';
@@ -32,7 +37,8 @@ export class NotificationService {
 
   private constructor() {
     // Periodic garbage collection every 12 hours
-    setInterval(() => this.cleanupCache(), 12 * 60 * 60 * 1000);
+    const cleanupTimer = setInterval(() => this.cleanupCache(), 12 * 60 * 60 * 1000);
+    cleanupTimer.unref();
   }
 
   public static getInstance(): NotificationService {
@@ -44,6 +50,7 @@ export class NotificationService {
 
   private cleanupCache(): void {
     const now = Date.now();
+    const today = new Date().toISOString().slice(0, 10);
     for (const [key, ts] of this.eventDeduplicationCache.entries()) {
       if (now - ts > this.FIVE_MINUTES_MS) {
         this.eventDeduplicationCache.delete(key);
@@ -52,6 +59,11 @@ export class NotificationService {
     for (const [userId, ts] of this.lowBalanceEmailCooldowns.entries()) {
       if (now - ts > this.SEVEN_DAYS_MS) {
         this.lowBalanceEmailCooldowns.delete(userId);
+      }
+    }
+    for (const [email, entry] of this.dailyEmailCounters.entries()) {
+      if (entry.dateKey !== today) {
+        this.dailyEmailCounters.delete(email);
       }
     }
   }
@@ -64,7 +76,10 @@ export class NotificationService {
       return true;
     }
     if (existing.count >= this.MAX_DAILY_NON_CRITICAL_EMAILS) {
-      logger.info({ email, count: existing.count }, 'ℹ️ Non-critical email suppressed: Daily rate limit reached (anti-fatigue)');
+      logger.info(
+        { email, count: existing.count },
+        'ℹ️ Non-critical email suppressed: Daily rate limit reached (anti-fatigue)'
+      );
       return false;
     }
     existing.count += 1;
@@ -107,7 +122,10 @@ export class NotificationService {
         ).catch(() => {});
       }
       realtimeService.emitNewNotification(userId, payload);
-      logger.debug({ userId, notificationId: payload.id }, 'In-app notification persisted & emitted via WebSocket');
+      logger.debug(
+        { userId, notificationId: payload.id },
+        'In-app notification persisted & emitted via WebSocket'
+      );
     } catch (err) {
       logger.warn({ err, userId }, 'Failed to emit WebSocket notification');
     }
@@ -116,7 +134,12 @@ export class NotificationService {
   /**
    * Welcome Email for newly registered shoppers
    */
-  public async dispatchShopperWelcome(user: { id?: string; _id?: string; email: string; name?: string }): Promise<void> {
+  public async dispatchShopperWelcome(user: {
+    id?: string;
+    _id?: string;
+    email: string;
+    name?: string;
+  }): Promise<void> {
     if (!user.email) return;
     const eventKey = `welcome_${user.email}`;
     if (this.isDuplicateEvent(eventKey)) return;
@@ -143,7 +166,17 @@ export class NotificationService {
     deliveryCity: string;
     deliveryPincode: string;
   }): Promise<void> {
-    const { orderNumber, userId, email, itemsCount, totalPaise, formattedTotal, deliveryStreet, deliveryCity, deliveryPincode } = params;
+    const {
+      orderNumber,
+      userId,
+      email,
+      itemsCount,
+      totalPaise,
+      formattedTotal,
+      deliveryStreet,
+      deliveryCity,
+      deliveryPincode,
+    } = params;
 
     // 1. In-App Notification (vanishing lifecycle, deterministic ID)
     const inAppPayload: InAppNotificationPayload = {
@@ -189,7 +222,16 @@ export class NotificationService {
     deliveryCity: string;
     deliveryPincode: string;
   }): Promise<void> {
-    const { orderNumber, userId, email, itemsCount, formattedTotal, deliveryStreet, deliveryCity, deliveryPincode } = params;
+    const {
+      orderNumber,
+      userId,
+      email,
+      itemsCount,
+      formattedTotal,
+      deliveryStreet,
+      deliveryCity,
+      deliveryPincode,
+    } = params;
 
     // 1. In-App Notification
     const inAppPayload: InAppNotificationPayload = {
@@ -286,13 +328,24 @@ export class NotificationService {
           this.lowBalanceEmailCooldowns.set(userId, now);
           try {
             await emailAdapter.sendLowBalanceAlertEmail(email, balanceRupees);
-            logger.info({ userId, email, balanceRupees }, 'Low balance alert email dispatched (7-day cooldown active)');
+            logger.info(
+              { userId, email, balanceRupees },
+              'Low balance alert email dispatched (7-day cooldown active)'
+            );
           } catch (err) {
             logger.warn({ err, userId, email }, 'Low balance email dispatch failed');
           }
         }
       } else {
-        logger.debug({ userId, remainingDays: ((this.SEVEN_DAYS_MS - (now - lastSent)) / (24 * 3600 * 1000)).toFixed(1) }, 'Low balance email suppressed by 7-day cooldown');
+        logger.debug(
+          {
+            userId,
+            remainingDays: ((this.SEVEN_DAYS_MS - (now - lastSent)) / (24 * 3600 * 1000)).toFixed(
+              1
+            ),
+          },
+          'Low balance email suppressed by 7-day cooldown'
+        );
       }
     }
   }

@@ -11,6 +11,7 @@ import { GoodsReceiptNoteModel, IGoodsReceiptNote } from './grn.model.js';
 import { SupplierPayoutModel } from './supplier-payout.model.js';
 import { auditService } from '../audit/audit.service.js';
 import { realtimeService } from '../realtime/websocket.service.js';
+import { withMongoTransaction } from '../../common/db/transaction.js';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../../common/errors/app-error.js';
 
 export class SupplyService {
@@ -146,6 +147,22 @@ export class SupplyService {
       product.rejectionReason = 'Withdrawn by supplier';
       await product.save();
       return product;
+    }
+
+    if (product.approvalStatus === 'APPROVED') {
+      const locksViolated =
+        (updates.supplyPricePaise !== undefined &&
+          updates.supplyPricePaise !== product.supplyPricePaise) ||
+        (updates.name !== undefined && updates.name.trim() !== product.name) ||
+        (updates.category !== undefined && updates.category !== product.category) ||
+        (updates.packageSize !== undefined &&
+          Number(updates.packageSize) !== product.packageSize) ||
+        (updates.packageUnit !== undefined && updates.packageUnit !== product.packageUnit);
+      if (locksViolated) {
+        throw new BadRequestError(
+          'Approved catalog SKUs cannot modify supplyPricePaise or core identity fields directly. Propose a new revision or withdraw first.'
+        );
+      }
     }
 
     if (updates.name !== undefined) product.name = updates.name.trim();
@@ -290,7 +307,10 @@ export class SupplyService {
   ): Promise<ISupplyShipment> {
     await this.assertApprovedSupplier(supplierId);
 
-    const store = await StoreModel.findOne({ storeId: input.storeId, status: { $ne: 'closed' } }).lean();
+    const store = await StoreModel.findOne({
+      storeId: input.storeId,
+      status: { $ne: 'closed' },
+    }).lean();
     if (!store) {
       throw new NotFoundError(`Target Dark Store not found or closed: ${input.storeId}`);
     }
@@ -318,13 +338,19 @@ export class SupplyService {
       }).lean();
 
       if (!product) {
-        throw new NotFoundError(`Product ${reqLine.productId} not found under your supplier catalog`);
+        throw new NotFoundError(
+          `Product ${reqLine.productId} not found under your supplier catalog`
+        );
       }
 
-      const supplyPrice =
-        reqLine.supplyPricePaise !== undefined && Number.isInteger(reqLine.supplyPricePaise)
-          ? reqLine.supplyPricePaise
-          : (product.supplyPricePaise ?? product.pricePaise);
+      if (product.approvalStatus !== 'APPROVED') {
+        throw new BadRequestError(
+          `Product "${product.name}" must be APPROVED before it can be included in a shipment`
+        );
+      }
+
+      // Server-authoritative supply price (never trust client supplyPricePaise override)
+      const supplyPrice = product.supplyPricePaise ?? product.pricePaise;
 
       lines.push({
         productId: product._id,
@@ -375,17 +401,34 @@ export class SupplyService {
     return shipment;
   }
 
-  private static async markInTransitForShipment(shipment: ISupplyShipment, direction: 1 | -1) {
+  private static async markInTransitForShipment(
+    shipment: ISupplyShipment,
+    direction: 1 | -1,
+    session?: mongoose.ClientSession
+  ) {
+    const sessOpt = session ? { session } : {};
     for (const line of shipment.items) {
-      const inv = await InventoryService.ensureStoreInventoryItem(shipment.storeId, line.productId);
+      const inv = await InventoryService.ensureStoreInventoryItem(
+        shipment.storeId,
+        line.productId,
+        session
+      );
       const delta = direction * line.submittedQty;
       if (direction === -1) {
         const deduct = Math.min(inv.inTransit || 0, line.submittedQty);
         if (deduct > 0) {
-          await InventoryItemModel.updateOne({ _id: inv._id }, { $inc: { inTransit: -deduct } });
+          await InventoryItemModel.updateOne(
+            { _id: inv._id },
+            { $inc: { inTransit: -deduct } },
+            sessOpt
+          );
         }
       } else {
-        await InventoryItemModel.updateOne({ _id: inv._id }, { $inc: { inTransit: delta } });
+        await InventoryItemModel.updateOne(
+          { _id: inv._id },
+          { $inc: { inTransit: delta } },
+          sessOpt
+        );
       }
     }
   }
@@ -407,6 +450,8 @@ export class SupplyService {
       }>;
     }
   ) {
+    await this.assertApprovedSupplier(supplierId);
+
     const shipment = await SupplyShipmentModel.findOne({
       _id: new mongoose.Types.ObjectId(shipmentId),
       supplierId: new mongoose.Types.ObjectId(supplierId),
@@ -441,6 +486,13 @@ export class SupplyService {
       let totalUnits = 0;
       let totalValue = 0;
       for (const reqLine of input.items) {
+        const qty = Number(reqLine.submittedQty);
+        if (!Number.isInteger(qty) || qty <= 0) {
+          throw new BadRequestError('submittedQty must be a positive integer');
+        }
+        if (!reqLine.batchNumber || !reqLine.batchNumber.trim()) {
+          throw new BadRequestError('Each shipment line requires a batchNumber');
+        }
         const product = await ProductModel.findOne({
           _id: new mongoose.Types.ObjectId(reqLine.productId),
           merchantId: new mongoose.Types.ObjectId(supplierId),
@@ -448,18 +500,23 @@ export class SupplyService {
         if (!product) {
           throw new NotFoundError(`Product ${reqLine.productId} not found`);
         }
+        if (product.approvalStatus !== 'APPROVED') {
+          throw new BadRequestError(
+            `Product "${product.name}" must be APPROVED before shipment updates`
+          );
+        }
         const supplyPrice = product.supplyPricePaise ?? product.pricePaise;
         nextLines.push({
           productId: product._id,
           productName: product.name,
           packLabel: `${product.packageSize} ${product.packageUnit}`,
-          submittedQty: Number(reqLine.submittedQty),
+          submittedQty: qty,
           supplyPricePaise: supplyPrice,
           batchNumber: reqLine.batchNumber.trim(),
           expiryDate: reqLine.expiryDate ? new Date(reqLine.expiryDate) : undefined,
         });
-        totalUnits += Number(reqLine.submittedQty);
-        totalValue += Number(reqLine.submittedQty) * supplyPrice;
+        totalUnits += qty;
+        totalValue += qty * supplyPrice;
       }
       shipment.items = nextLines;
       shipment.totalSubmittedUnits = totalUnits;
@@ -518,7 +575,9 @@ export class SupplyService {
       throw new NotFoundError('Supply shipment not found');
     }
     if (shipment.status !== 'SENT') {
-      throw new BadRequestError(`Only SENT shipments can begin receiving (current: ${shipment.status})`);
+      throw new BadRequestError(
+        `Only SENT shipments can begin receiving (current: ${shipment.status})`
+      );
     }
     shipment.status = 'RECEIVING';
     shipment.receivingStartedAt = new Date();
@@ -559,45 +618,66 @@ export class SupplyService {
       }>;
     }
   ): Promise<{ grn: IGoodsReceiptNote; shipment: ISupplyShipment }> {
-    const shipment = await SupplyShipmentModel.findById(shipmentId);
-    if (!shipment) {
+    if (!Array.isArray(input.lines) || input.lines.length === 0) {
+      throw new BadRequestError('GRN confirmation requires at least one receiving line');
+    }
+
+    const shipmentPreview = await SupplyShipmentModel.findById(shipmentId).lean();
+    if (!shipmentPreview) {
       throw new NotFoundError('Supply shipment not found');
     }
-    if (!['SENT', 'RECEIVING'].includes(shipment.status)) {
-      throw new BadRequestError(`Shipment already processed or invalid state: ${shipment.status}`);
+    if (!['SENT', 'RECEIVING'].includes(shipmentPreview.status)) {
+      throw new BadRequestError(
+        `Shipment already processed or invalid state: ${shipmentPreview.status}`
+      );
     }
 
     const lineByProductId = new Map(input.lines.map((l) => [l.productId.toString(), l]));
 
-    const grnLines = [];
+    const grnLines: any[] = [];
     let totalSubmitted = 0;
     let totalReceived = 0;
     let totalAccepted = 0;
     let totalRejected = 0;
 
-    for (const sLine of shipment.items) {
+    for (const sLine of shipmentPreview.items) {
       const pIdStr = sLine.productId.toString();
       const rec = lineByProductId.get(pIdStr);
-      const receivedQty = rec ? Math.max(0, Number(rec.receivedQty)) : sLine.submittedQty;
-      const acceptedQty = rec ? Math.max(0, Math.min(receivedQty, Number(rec.acceptedQty))) : receivedQty;
+      const receivedQty = rec ? Number(rec.receivedQty) : sLine.submittedQty;
+      const acceptedQty = rec ? Number(rec.acceptedQty) : receivedQty;
       const rejectedQty =
         rec && rec.rejectedQty !== undefined
-          ? Math.max(0, Number(rec.rejectedQty))
-          : Math.max(0, sLine.submittedQty - acceptedQty);
+          ? Number(rec.rejectedQty)
+          : sLine.submittedQty - acceptedQty;
 
-      if (rejectedQty > 0 && !(rec?.rejectionReason?.trim())) {
+      if (!Number.isInteger(receivedQty) || receivedQty < 0) {
+        throw new BadRequestError(
+          `receivedQty for ${sLine.productName} must be a non-negative integer`
+        );
+      }
+      if (!Number.isInteger(acceptedQty) || acceptedQty < 0 || acceptedQty > receivedQty) {
+        throw new BadRequestError(
+          `acceptedQty for ${sLine.productName} must be an integer between 0 and receivedQty`
+        );
+      }
+      if (!Number.isInteger(rejectedQty) || rejectedQty < 0) {
+        throw new BadRequestError(
+          `rejectedQty for ${sLine.productName} must be a non-negative integer`
+        );
+      }
+      if (rec && rec.rejectedQty !== undefined && acceptedQty + rejectedQty !== receivedQty) {
+        throw new BadRequestError(
+          `acceptedQty (${acceptedQty}) + rejectedQty (${rejectedQty}) must equal receivedQty (${receivedQty}) for ${sLine.productName}`
+        );
+      }
+
+      if (rejectedQty > 0 && !rec?.rejectionReason?.trim()) {
         throw new BadRequestError(`Rejection/discrepancy reason required for ${sLine.productName}`);
       }
 
       const binLocation = rec?.binLocation?.trim() || 'A1-01';
       const batchNumber = rec?.batchNumber?.trim() || sLine.batchNumber;
       const expiryDate = rec?.expiryDate ? new Date(rec.expiryDate) : sLine.expiryDate;
-
-      sLine.receivedQty = receivedQty;
-      sLine.acceptedQty = acceptedQty;
-      sLine.rejectedQty = rejectedQty;
-      sLine.rejectionReason = rec?.rejectionReason?.trim();
-      sLine.binLocation = binLocation;
 
       grnLines.push({
         productId: sLine.productId,
@@ -606,7 +686,7 @@ export class SupplyService {
         receivedQty,
         acceptedQty,
         rejectedQty,
-        rejectionReason: sLine.rejectionReason,
+        rejectionReason: rec?.rejectionReason?.trim(),
         batchNumber,
         expiryDate,
         binLocation,
@@ -622,57 +702,101 @@ export class SupplyService {
     const discrepancyCount = Math.max(0, totalSubmitted - totalAccepted);
     const dateKey = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     const grnNumber = `GRN-${dateKey}-${Math.floor(1000 + Math.random() * 9000)}`;
-
-    const grn = await GoodsReceiptNoteModel.create({
-      grnNumber,
-      shipmentId: shipment._id,
-      shipmentNumber: shipment.shipmentNumber,
-      supplierId: shipment.supplierId,
-      storeId: shipment.storeId,
-      lines: grnLines,
-      totalSubmitted,
-      totalReceived,
-      totalAccepted,
-      totalRejected,
-      discrepancyCount,
-      notes: input.notes?.trim(),
-      receivedBy: adminUserId,
-      receivedAt: new Date(),
-    });
-
-    shipment.status =
+    const nextStatus =
       totalAccepted === 0
         ? 'REJECTED'
         : totalAccepted < totalSubmitted
           ? 'PARTIALLY_ACCEPTED'
           : 'ACCEPTED';
-    shipment.receivedAt = new Date();
-    shipment.grnId = grn._id;
-    await shipment.save();
 
-    // Clear in-transit count for this shipment
-    await this.markInTransitForShipment(shipment, -1);
+    const txResult = await withMongoTransaction(async (session) => {
+      const sessOpt = session ? { session } : {};
 
-    // Credit ONLY accepted quantities into Dark Store Inventory & Batches & Ledger
-    await InventoryService.receiveIntoStore({
-      storeId: shipment.storeId,
-      supplierId: shipment.supplierId,
-      grnId: grn._id,
-      grnNumber: grn.grnNumber,
-      shipmentId: shipment._id,
-      lines: grnLines.map((gl) => ({
-        productId: gl.productId,
-        acceptedQty: gl.acceptedQty,
-        batchNumber: gl.batchNumber,
-        expiryDate: gl.expiryDate,
-        binLocation: gl.binLocation,
-        supplyPricePaise: gl.supplyPricePaise,
-      })),
-      actorId: adminUserId,
+      // Atomically transition SENT/RECEIVING -> terminal received state so concurrent double-GRN fails cleanly
+      const updatedShipment = await SupplyShipmentModel.findOneAndUpdate(
+        { _id: shipmentPreview._id, status: { $in: ['SENT', 'RECEIVING'] } },
+        {
+          $set: {
+            status: nextStatus,
+            receivedAt: new Date(),
+            items: shipmentPreview.items.map((orig) => {
+              const gLine = grnLines.find(
+                (gl) => gl.productId.toString() === orig.productId.toString()
+              );
+              return gLine
+                ? {
+                    ...orig,
+                    receivedQty: gLine.receivedQty,
+                    acceptedQty: gLine.acceptedQty,
+                    rejectedQty: gLine.rejectedQty,
+                    rejectionReason: gLine.rejectionReason,
+                    binLocation: gLine.binLocation,
+                  }
+                : orig;
+            }),
+          },
+        },
+        { new: true, ...sessOpt }
+      );
+
+      if (!updatedShipment) {
+        throw new BadRequestError('Shipment has already been processed concurrently');
+      }
+
+      const grn = new GoodsReceiptNoteModel({
+        grnNumber,
+        shipmentId: updatedShipment._id,
+        shipmentNumber: updatedShipment.shipmentNumber,
+        supplierId: updatedShipment.supplierId,
+        storeId: updatedShipment.storeId,
+        lines: grnLines,
+        totalSubmitted,
+        totalReceived,
+        totalAccepted,
+        totalRejected,
+        discrepancyCount,
+        notes: input.notes?.trim(),
+        receivedBy: adminUserId,
+        receivedAt: new Date(),
+      });
+      await grn.save(sessOpt);
+
+      updatedShipment.grnId = grn._id;
+      await updatedShipment.save(sessOpt);
+
+      // Clear in-transit count for this shipment
+      await this.markInTransitForShipment(updatedShipment, -1, session);
+
+      // Credit ONLY accepted quantities into Dark Store Inventory & Batches & Ledger
+      await InventoryService.receiveIntoStore({
+        storeId: updatedShipment.storeId,
+        supplierId: updatedShipment.supplierId,
+        grnId: grn._id,
+        grnNumber: grn.grnNumber,
+        shipmentId: updatedShipment._id,
+        lines: grnLines.map((gl) => ({
+          productId: gl.productId,
+          acceptedQty: gl.acceptedQty,
+          batchNumber: gl.batchNumber,
+          expiryDate: gl.expiryDate,
+          binLocation: gl.binLocation,
+          supplyPricePaise: gl.supplyPricePaise,
+        })),
+        actorId: adminUserId,
+        session,
+      });
+
+      return { grn, shipment: updatedShipment };
     });
 
+    const { grn, shipment } = txResult;
+
     // Notify supplier + admins in real time (zero customer order PII)
-    realtimeService.emitShipmentReceived(shipment.supplierId.toString(), grn.toObject(), shipment.toObject());
+    realtimeService.emitShipmentReceived(
+      shipment.supplierId.toString(),
+      grn.toObject(),
+      shipment.toObject()
+    );
 
     await auditService.recordEvent({
       eventType: 'DARKSTORE_GRN_RECEIVED',
@@ -866,7 +990,10 @@ export class SupplyService {
         name: p.name,
         availableStock: p.availableStock || 0,
         threshold: p.lowStockThreshold ?? 10,
-        recommendedReplenishQty: Math.max(20, (p.lowStockThreshold ?? 10) * 3 - (p.availableStock || 0)),
+        recommendedReplenishQty: Math.max(
+          20,
+          (p.lowStockThreshold ?? 10) * 3 - (p.availableStock || 0)
+        ),
       }));
 
     return {

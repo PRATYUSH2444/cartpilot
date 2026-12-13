@@ -1,10 +1,5 @@
 import React, { useState } from 'react';
-import {
-  Plus,
-  ChevronRight,
-  Search,
-  X,
-} from 'lucide-react';
+import { Plus, ChevronRight, Search, X } from 'lucide-react';
 import { Product } from './types';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
@@ -46,7 +41,8 @@ export const MerchantCategoriesView: React.FC<CategoriesViewProps> = ({ products
       slug: 'DAIRY_BREAKFAST',
       icon: '🥛',
       subcategories: ['Cow Milk', 'Desi Ghee', 'Curd & Yogurt', 'Paneer & Tofu'],
-      description: 'Pure pasteurized cow milk, country butter, fresh malai paneer and artisanal curd',
+      description:
+        'Pure pasteurized cow milk, country butter, fresh malai paneer and artisanal curd',
       isActive: true,
     },
     {
@@ -54,14 +50,20 @@ export const MerchantCategoriesView: React.FC<CategoriesViewProps> = ({ products
       slug: 'ATTA_RICE_DAL',
       icon: '🌾',
       subcategories: ['Chakki Atta', 'Basmati Rice', 'Moong Dal', 'Toor & Chana Dal'],
-      description: 'Stone ground whole wheat flours, aged premium basmati rice and unpolished pulses',
+      description:
+        'Stone ground whole wheat flours, aged premium basmati rice and unpolished pulses',
       isActive: true,
     },
     {
       name: 'Snacks & Munchies',
       slug: 'SNACKS_MUNCHIES',
       icon: '🥨',
-      subcategories: ['Roasted Makhana', 'Khakhra & Namkeen', 'Digestive Biscuits', 'Healthy Chips'],
+      subcategories: [
+        'Roasted Makhana',
+        'Khakhra & Namkeen',
+        'Digestive Biscuits',
+        'Healthy Chips',
+      ],
       description: 'Guilt-free roasted snacks, traditional Gujarati khakhra and pure desi namkeen',
       isActive: true,
     },
@@ -188,9 +190,7 @@ export const MerchantCategoriesView: React.FC<CategoriesViewProps> = ({ products
               </div>
 
               <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
-                <span className="text-[11px] text-slate-400 font-mono">
-                  Slug: {cat.slug}
-                </span>
+                <span className="text-[11px] text-slate-400 font-mono">Slug: {cat.slug}</span>
                 <button className="text-emerald-600 dark:text-emerald-400 font-semibold hover:underline flex items-center gap-1">
                   Manage <ChevronRight className="w-3.5 h-3.5" />
                 </button>

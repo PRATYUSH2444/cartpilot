@@ -1,13 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import {
-  Search,
-  Download,
-  Plus,
-  Eye,
-  Receipt,
-  ChevronLeft,
-  ChevronRight,
-} from 'lucide-react';
+import { Search, Download, Plus, Eye, Receipt, ChevronLeft, ChevronRight } from 'lucide-react';
 import { OrderData } from './types';
 import { InvoiceModal } from '../shopper/InvoiceModal';
 
@@ -20,14 +12,7 @@ interface OrdersViewProps {
 }
 
 type OrderTabFilter =
-  | 'ALL'
-  | 'NEW'
-  | 'ACCEPTED'
-  | 'PREPARING'
-  | 'PACKED'
-  | 'DISPATCHED'
-  | 'DELIVERED'
-  | 'CANCELLED';
+  'ALL' | 'NEW' | 'ACCEPTED' | 'PREPARING' | 'PACKED' | 'DISPATCHED' | 'DELIVERED' | 'CANCELLED';
 
 export const MerchantOrdersView: React.FC<OrdersViewProps> = ({
   orders,
@@ -48,13 +33,20 @@ export const MerchantOrdersView: React.FC<OrdersViewProps> = ({
   const tabCounts = useMemo(() => {
     return {
       all: fullOrderList.length,
-      new: fullOrderList.filter((o) => o.status === 'CONFIRMED' || o.status === 'PENDING_PAYMENT').length,
+      new: fullOrderList.filter((o) => o.status === 'CONFIRMED' || o.status === 'PENDING_PAYMENT')
+        .length,
       accepted: fullOrderList.filter((o) => o.status === 'ACCEPTED').length,
-      preparing: fullOrderList.filter((o) => o.status === 'PREPARING' || o.status === 'PACKING').length,
-      packed: fullOrderList.filter((o) => o.status === 'PACKED' || o.status === 'READY_FOR_HANDOVER').length,
-      dispatched: fullOrderList.filter((o) => o.status === 'DISPATCHED' || o.status === 'OUT_FOR_DELIVERY').length,
+      preparing: fullOrderList.filter((o) => o.status === 'PREPARING' || o.status === 'PACKING')
+        .length,
+      packed: fullOrderList.filter(
+        (o) => o.status === 'PACKED' || o.status === 'READY_FOR_HANDOVER'
+      ).length,
+      dispatched: fullOrderList.filter(
+        (o) => o.status === 'DISPATCHED' || o.status === 'OUT_FOR_DELIVERY'
+      ).length,
       delivered: fullOrderList.filter((o) => o.status === 'DELIVERED').length,
-      cancelled: fullOrderList.filter((o) => o.status === 'CANCELLED' || o.status === 'REJECTED').length,
+      cancelled: fullOrderList.filter((o) => o.status === 'CANCELLED' || o.status === 'REJECTED')
+        .length,
     };
   }, [fullOrderList]);
 
@@ -112,37 +104,46 @@ export const MerchantOrdersView: React.FC<OrdersViewProps> = ({
     let label = status;
 
     if (status === 'CONFIRMED' || status === 'PENDING_PAYMENT') {
-      color = 'bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300 border border-sky-200 dark:border-sky-800';
+      color =
+        'bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300 border border-sky-200 dark:border-sky-800';
       dot = 'bg-sky-500';
       label = 'New';
     } else if (status === 'ACCEPTED') {
-      color = 'bg-teal-50 text-teal-700 dark:bg-teal-950/50 dark:text-teal-300 border border-teal-200 dark:border-teal-800';
+      color =
+        'bg-teal-50 text-teal-700 dark:bg-teal-950/50 dark:text-teal-300 border border-teal-200 dark:border-teal-800';
       dot = 'bg-teal-500';
       label = 'Accepted';
     } else if (status === 'PREPARING' || status === 'PACKING') {
-      color = 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200 dark:border-amber-800';
+      color =
+        'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200 dark:border-amber-800';
       dot = 'bg-amber-500';
       label = 'Preparing';
     } else if (status === 'PACKED' || status === 'READY_FOR_HANDOVER') {
-      color = 'bg-purple-50 text-purple-700 dark:bg-purple-950/50 dark:text-purple-300 border border-purple-200 dark:border-purple-800';
+      color =
+        'bg-purple-50 text-purple-700 dark:bg-purple-950/50 dark:text-purple-300 border border-purple-200 dark:border-purple-800';
       dot = 'bg-purple-500';
       label = 'Packed';
     } else if (status === 'DISPATCHED' || status === 'OUT_FOR_DELIVERY') {
-      color = 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800';
+      color =
+        'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800';
       dot = 'bg-indigo-500';
       label = 'Dispatched';
     } else if (status === 'DELIVERED') {
-      color = 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800';
+      color =
+        'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800';
       dot = 'bg-emerald-500';
       label = 'Delivered';
     } else if (status === 'CANCELLED' || status === 'REJECTED') {
-      color = 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 border border-rose-200 dark:border-rose-800';
+      color =
+        'bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 border border-rose-200 dark:border-rose-800';
       dot = 'bg-rose-500';
       label = 'Cancelled';
     }
 
     return (
-      <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${color}`}>
+      <span
+        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${color}`}
+      >
         <span className={`w-1.5 h-1.5 rounded-full ${dot}`} />
         {label}
       </span>
@@ -304,8 +305,7 @@ export const MerchantOrdersView: React.FC<OrdersViewProps> = ({
                   <input
                     type="checkbox"
                     checked={
-                      filteredOrders.length > 0 &&
-                      selectedOrders.size === filteredOrders.length
+                      filteredOrders.length > 0 && selectedOrders.size === filteredOrders.length
                     }
                     onChange={toggleSelectAll}
                     className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
@@ -330,9 +330,13 @@ export const MerchantOrdersView: React.FC<OrdersViewProps> = ({
                 </tr>
               ) : (
                 filteredOrders.map((o) => {
-                  const orderId = o.orderNumber || (o._id ? String(o._id).slice(-6).toUpperCase() : 'NEW');
+                  const orderId =
+                    o.orderNumber || (o._id ? String(o._id).slice(-6).toUpperCase() : 'NEW');
                   const totalPaise = o.pricingSnapshot?.totalPaise || 0;
-                  const custName = (o.shippingAddressSnapshot as any)?.name || o.deliveryNote?.replace(/^Merchant direct order:? */, '') || 'Verified Customer';
+                  const custName =
+                    (o.shippingAddressSnapshot as any)?.name ||
+                    o.deliveryNote?.replace(/^Merchant direct order:? */, '') ||
+                    'Verified Customer';
                   const custPhone = (o.shippingAddressSnapshot as any)?.phone || 'Direct';
                   const isChecked = selectedOrders.has(o._id);
 
@@ -372,16 +376,12 @@ export const MerchantOrdersView: React.FC<OrdersViewProps> = ({
                             <span className="text-slate-900 dark:text-white font-semibold truncate">
                               {custName}
                             </span>
-                            <span className="text-[10px] text-slate-400 truncate">
-                              {custPhone}
-                            </span>
+                            <span className="text-[10px] text-slate-400 truncate">{custPhone}</span>
                           </div>
                         </div>
                       </td>
 
-                      <td className="py-3 px-3 text-slate-500">
-                        {o.items?.length || 1} items
-                      </td>
+                      <td className="py-3 px-3 text-slate-500">{o.items?.length || 1} items</td>
 
                       <td className="py-3 px-3 font-mono font-semibold text-slate-900 dark:text-white">
                         ₹{(totalPaise / 100).toFixed(2)}
@@ -397,7 +397,7 @@ export const MerchantOrdersView: React.FC<OrdersViewProps> = ({
                       <td className="py-3 px-3">{renderStatusBadge(o.status)}</td>
 
                       <td className="py-3 px-3 text-slate-400 text-[11px] font-mono">
-                        {(o.createdAt || o.placedAt)
+                        {o.createdAt || o.placedAt
                           ? new Date(o.createdAt || o.placedAt!).toLocaleDateString('en-IN', {
                               day: '2-digit',
                               month: 'short',
@@ -407,29 +407,32 @@ export const MerchantOrdersView: React.FC<OrdersViewProps> = ({
                           : 'Recent'}
                       </td>
 
-                      <td
-                        className="py-3 px-4 text-right"
-                        onClick={(e) => e.stopPropagation()}
-                      >
+                      <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1.5">
-                          {onAcceptOrder && (o.status === 'CONFIRMED' || o.status === 'PENDING_PAYMENT') && (
-                            <button
-                              onClick={() => onAcceptOrder(o._id)}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-[11px] shadow-2xs cursor-pointer"
-                              title="Accept order"
-                            >
-                              Accept
-                            </button>
-                          )}
-                          {onAdvanceStatus && o.status !== 'DELIVERED' && o.status !== 'CANCELLED' && o.status !== 'REJECTED' && (o.status !== 'CONFIRMED' && o.status !== 'PENDING_PAYMENT') && (
-                            <button
-                              onClick={() => onAdvanceStatus(o._id)}
-                              className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium cursor-pointer"
-                              title="Advance fulfillment"
-                            >
-                              Next →
-                            </button>
-                          )}
+                          {onAcceptOrder &&
+                            (o.status === 'CONFIRMED' || o.status === 'PENDING_PAYMENT') && (
+                              <button
+                                onClick={() => onAcceptOrder(o._id)}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-[11px] shadow-2xs cursor-pointer"
+                                title="Accept order"
+                              >
+                                Accept
+                              </button>
+                            )}
+                          {onAdvanceStatus &&
+                            o.status !== 'DELIVERED' &&
+                            o.status !== 'CANCELLED' &&
+                            o.status !== 'REJECTED' &&
+                            o.status !== 'CONFIRMED' &&
+                            o.status !== 'PENDING_PAYMENT' && (
+                              <button
+                                onClick={() => onAdvanceStatus(o._id)}
+                                className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium cursor-pointer"
+                                title="Advance fulfillment"
+                              >
+                                Next →
+                              </button>
+                            )}
                           <button
                             type="button"
                             onClick={() => setInvoiceOrders([o])}

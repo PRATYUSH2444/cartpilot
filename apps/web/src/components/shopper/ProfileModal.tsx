@@ -61,7 +61,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
-  const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [statusMessage, setStatusMessage] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   // Profile Form state
   const [name, setName] = useState('');
@@ -83,7 +86,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const [otpCode, setOtpCode] = useState<string>('');
   const [isSendingOtp, setIsSendingOtp] = useState<boolean>(false);
   const [isVerifyingOtp, setIsVerifyingOtp] = useState<boolean>(false);
-  const [otpNotice, setOtpNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [otpNotice, setOtpNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(
+    null
+  );
   const [simulatedCode, setSimulatedCode] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState<number>(0);
 
@@ -151,7 +156,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           setProfile(u);
           setName(u.name || '');
           const isPlaceholder = isPlaceholderEmail(u.email);
-          setEmail(isPlaceholder ? '' : (u.displayEmail || u.email || ''));
+          setEmail(isPlaceholder ? '' : u.displayEmail || u.email || '');
           setPhone(u.phone || '');
           setIsPhoneVerified(Boolean(u.isPhoneVerified && u.phone));
           setGender(u.gender || 'PREFER_NOT_TO_SAY');
@@ -162,7 +167,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           }
         } else {
           if (res.status !== 401 || activeToken) {
-            setStatusMessage({ type: 'error', text: data.error?.message || 'Failed to load profile' });
+            setStatusMessage({
+              type: 'error',
+              text: data.error?.message || 'Failed to load profile',
+            });
           }
         }
       } catch {
@@ -181,7 +189,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       setOtpNotice({ type: 'error', text: 'Please enter a valid mobile number first.' });
       return;
     }
-    const cleanPhone = rawPhone.replace(/[\s\-\(\)]/g, '');
+    const cleanPhone = rawPhone.replace(/[\s\-()]/g, '');
     if (cleanPhone.length < 10) {
       setOtpNotice({ type: 'error', text: 'Please enter a valid 10-digit mobile number.' });
       return;
@@ -217,11 +225,17 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           });
         }
       } else {
-        const errMsg = safeErrorMessage(data, 'Failed to send verification code. Please try again.');
+        const errMsg = safeErrorMessage(
+          data,
+          'Failed to send verification code. Please try again.'
+        );
         setOtpNotice({ type: 'error', text: errMsg });
       }
     } catch {
-      setOtpNotice({ type: 'error', text: 'Network error sending verification code. Please check your connection.' });
+      setOtpNotice({
+        type: 'error',
+        text: 'Network error sending verification code. Please check your connection.',
+      });
     } finally {
       setIsSendingOtp(false);
     }
@@ -233,7 +247,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       setOtpNotice({ type: 'error', text: 'Please enter the verification code.' });
       return;
     }
-    const cleanPhone = phone.trim().replace(/[\s\-\(\)]/g, '');
+    const cleanPhone = phone.trim().replace(/[\s\-()]/g, '');
     setIsVerifyingOtp(true);
     setOtpNotice(null);
     try {
@@ -263,13 +277,21 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             hasPhone: true,
           });
         }
-        setProfile((prev) => (prev ? { ...prev, phone: cleanPhone, isPhoneVerified: true, hasPhone: true } : null));
+        setProfile((prev) =>
+          prev ? { ...prev, phone: cleanPhone, isPhoneVerified: true, hasPhone: true } : null
+        );
       } else {
-        const errMsg = safeErrorMessage(data, 'Invalid or expired OTP code. Please check and try again.');
+        const errMsg = safeErrorMessage(
+          data,
+          'Invalid or expired OTP code. Please check and try again.'
+        );
         setOtpNotice({ type: 'error', text: errMsg });
       }
     } catch {
-      setOtpNotice({ type: 'error', text: 'Network error verifying code. Please check your connection.' });
+      setOtpNotice({
+        type: 'error',
+        text: 'Network error verifying code. Please check your connection.',
+      });
     } finally {
       setIsVerifyingOtp(false);
     }
@@ -292,7 +314,12 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         notificationPreferences: notifications,
       };
 
-      if (email.trim() && (isPlaceholder || !profile?.email || email.trim().toLowerCase() !== profile.email.toLowerCase())) {
+      if (
+        email.trim() &&
+        (isPlaceholder ||
+          !profile?.email ||
+          email.trim().toLowerCase() !== profile.email.toLowerCase())
+      ) {
         payload.email = email.trim().toLowerCase();
       }
 
@@ -309,7 +336,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         const updated = data.data;
         setProfile(updated);
         const updatedIsPlaceholder = isPlaceholderEmail(updated.email);
-        setEmail(updatedIsPlaceholder ? '' : (updated.displayEmail || updated.email || ''));
+        setEmail(updatedIsPlaceholder ? '' : updated.displayEmail || updated.email || '');
         if (setUserProfile) {
           (setUserProfile as any)({
             ...(profile || {}),
@@ -322,7 +349,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         }
         setStatusMessage({ type: 'success', text: 'Profile updated successfully!' });
       } else {
-        setStatusMessage({ type: 'error', text: data.error?.message || 'Could not update profile' });
+        setStatusMessage({
+          type: 'error',
+          text: data.error?.message || 'Could not update profile',
+        });
       }
     } catch {
       setStatusMessage({ type: 'error', text: 'Network error updating profile' });
@@ -369,7 +399,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         setNewPassword('');
         setConfirmPassword('');
       } else {
-        setStatusMessage({ type: 'error', text: data.error?.message || 'Failed to change password' });
+        setStatusMessage({
+          type: 'error',
+          text: data.error?.message || 'Failed to change password',
+        });
       }
     } catch {
       setStatusMessage({ type: 'error', text: 'Network error updating password' });
@@ -395,594 +428,671 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           className="bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 rounded-3xl w-full max-w-xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col text-stone-900 dark:text-zinc-100 animate-in zoom-in-95 duration-200"
           onClick={(e) => e.stopPropagation()}
         >
-        {/* Modal Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-stone-200 dark:border-zinc-800 bg-stone-50/80 dark:bg-zinc-900/80">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-sm">
-              {profile?.name ? profile.name[0].toUpperCase() : 'U'}
+          {/* Modal Header */}
+          <div className="flex items-center justify-between px-6 py-4 border-b border-stone-200 dark:border-zinc-800 bg-stone-50/80 dark:bg-zinc-900/80">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-sm">
+                {profile?.name ? profile.name[0].toUpperCase() : 'U'}
+              </div>
+              <div>
+                <h2
+                  id="profile-modal-title"
+                  className="text-sm font-bold text-stone-900 dark:text-white"
+                >
+                  {profile?.name || 'Customer Account'}
+                </h2>
+                <p className="text-[11px] text-stone-500 dark:text-zinc-400">
+                  {profile?.email || 'Logged in shopper'}
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 id="profile-modal-title" className="text-sm font-bold text-stone-900 dark:text-white">
-                {profile?.name || 'Customer Account'}
-              </h2>
-              <p className="text-[11px] text-stone-500 dark:text-zinc-400">{profile?.email || 'Logged in shopper'}</p>
-            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-lg text-stone-400 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-zinc-900 transition-colors cursor-pointer"
+              title="Close modal"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-stone-400 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-zinc-900 transition-colors cursor-pointer"
-            title="Close modal"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
 
-        {/* Tab Navigation */}
-        <div className="flex border-b border-stone-200 dark:border-zinc-800 px-6 bg-stone-50/40 dark:bg-zinc-900/40 gap-6">
-          <button
-            type="button"
-            onClick={() => { setActiveTab('PROFILE'); setStatusMessage(null); }}
-            className={`py-3 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
-              activeTab === 'PROFILE'
-                ? 'border-emerald-600 text-emerald-600 dark:text-emerald-400 dark:border-emerald-400'
-                : 'border-transparent text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-white'
-            }`}
-          >
-            Personal Details
-          </button>
-          <button
-            type="button"
-            onClick={() => { setActiveTab('PREFERENCES'); setStatusMessage(null); }}
-            className={`py-3 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
-              activeTab === 'PREFERENCES'
-                ? 'border-emerald-600 text-emerald-600 dark:text-emerald-400 dark:border-emerald-400'
-                : 'border-transparent text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-white'
-            }`}
-          >
-            Preferences & Diet
-          </button>
-          <button
-            type="button"
-            onClick={() => { setActiveTab('SECURITY'); setStatusMessage(null); }}
-            className={`py-3 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
-              activeTab === 'SECURITY'
-                ? 'border-emerald-600 text-emerald-600 dark:text-emerald-400 dark:border-emerald-400'
-                : 'border-transparent text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-white'
-            }`}
-          >
-            Security & Login
-          </button>
-        </div>
-
-        {/* Modal Content */}
-        <div className="p-6 overflow-y-auto flex-1 space-y-6">
-          {statusMessage && (
-            <div
-              className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${
-                statusMessage.type === 'success'
-                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 text-emerald-800 dark:text-emerald-300'
-                  : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 text-rose-800 dark:text-rose-300'
+          {/* Tab Navigation */}
+          <div className="flex border-b border-stone-200 dark:border-zinc-800 px-6 bg-stone-50/40 dark:bg-zinc-900/40 gap-6">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('PROFILE');
+                setStatusMessage(null);
+              }}
+              className={`py-3 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
+                activeTab === 'PROFILE'
+                  ? 'border-emerald-600 text-emerald-600 dark:text-emerald-400 dark:border-emerald-400'
+                  : 'border-transparent text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-white'
               }`}
             >
-              {statusMessage.type === 'success' ? (
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-              ) : (
-                <AlertCircle className="w-4 h-4 shrink-0" />
-              )}
-              <span>{statusMessage.text}</span>
-            </div>
-          )}
+              Personal Details
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('PREFERENCES');
+                setStatusMessage(null);
+              }}
+              className={`py-3 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
+                activeTab === 'PREFERENCES'
+                  ? 'border-emerald-600 text-emerald-600 dark:text-emerald-400 dark:border-emerald-400'
+                  : 'border-transparent text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-white'
+              }`}
+            >
+              Preferences & Diet
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('SECURITY');
+                setStatusMessage(null);
+              }}
+              className={`py-3 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
+                activeTab === 'SECURITY'
+                  ? 'border-emerald-600 text-emerald-600 dark:text-emerald-400 dark:border-emerald-400'
+                  : 'border-transparent text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-white'
+              }`}
+            >
+              Security & Login
+            </button>
+          </div>
 
-          {isLoading ? (
-            <div className="py-12 flex flex-col items-center justify-center gap-2 text-stone-400 dark:text-zinc-400">
-              <Loader2 className="w-6 h-6 animate-spin text-emerald-600 dark:text-emerald-400" />
-              <span className="text-xs">Loading profile data...</span>
-            </div>
-          ) : activeTab === 'PROFILE' ? (
-            <form onSubmit={handleSaveProfile} className="space-y-4">
-              {/* Profile Avatar Card */}
-              <div className="flex items-center gap-3.5 p-3 rounded-2xl bg-stone-50 dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800">
-                <div className="relative w-14 h-14 rounded-full border-2 border-stone-200 dark:border-zinc-700 p-0.5 shrink-0 overflow-hidden">
-                  {profile?.avatarUrl ? (
-                    <img
-                      src={profile.avatarUrl}
-                      alt={name}
-                      className="w-full h-full rounded-full object-cover"
-                      onError={(e) => {
-                        (e.currentTarget as HTMLElement).style.display = 'none';
-                      }}
-                    />
-                  ) : null}
-                  {!profile?.avatarUrl && (
-                    <div className="w-full h-full rounded-full bg-stone-900 dark:bg-zinc-800 text-white font-bold text-lg flex items-center justify-center">
-                      {name ? name.charAt(0).toUpperCase() : 'P'}
-                    </div>
-                  )}
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-bold text-stone-900 dark:text-white">Profile Photo</div>
-                  <div className="text-[11px] text-stone-500 dark:text-zinc-400">
-                    Visible across your orders and account
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsAvatarModalOpen(true)}
-                    className="mt-1 inline-flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
-                  >
-                    <Camera className="w-3.5 h-3.5" />
-                    <span>{profile?.avatarUrl ? 'Change Photo' : 'Upload or Take Photo'}</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Full Name */}
-              <div>
-                <label className="block text-xs font-semibold text-stone-900 dark:text-white mb-1">Full Name</label>
-                <div className="relative">
-                  <User className="w-4 h-4 text-stone-400 dark:text-zinc-500 absolute left-3 top-2.5" />
-                  <input
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Enter your name"
-                    className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
-                  />
-                </div>
-              </div>
-
-              {/* Email Address */}
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-semibold text-stone-900 dark:text-white">Email Address</label>
-                  {isPlaceholderEmail(profile?.email) ? (
-                    <span className="text-[10px] text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-full border border-amber-200 dark:border-amber-800 font-semibold">
-                      + Add for Order Invoices
-                    </span>
-                  ) : profile?.isEmailVerified ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Verified
-                    </span>
-                  ) : (
-                    <span className="text-[10px] text-stone-400 dark:text-zinc-500 uppercase tracking-wider font-semibold">
-                      Primary Identifier
-                    </span>
-                  )}
-                </div>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-stone-400 dark:text-zinc-500 absolute left-3 top-2.5" />
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="Enter your email (e.g. name@example.com)"
-                    className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
-                  />
-                </div>
-                {isPlaceholderEmail(profile?.email) && (
-                  <p className="mt-1.5 text-[11px] text-stone-500 dark:text-zinc-400">
-                    You signed in via mobile OTP. Add your real email to receive order invoices, receipts, and delivery notifications.
-                  </p>
+          {/* Modal Content */}
+          <div className="p-6 overflow-y-auto flex-1 space-y-6">
+            {statusMessage && (
+              <div
+                className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${
+                  statusMessage.type === 'success'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 text-emerald-800 dark:text-emerald-300'
+                    : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 text-rose-800 dark:text-rose-300'
+                }`}
+              >
+                {statusMessage.type === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 shrink-0" />
                 )}
-              </div>
-
-              {/* Phone with Verification */}
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-semibold text-stone-900 dark:text-white">Phone Number</label>
-                  {isPhoneVerified ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Verified
-                    </span>
-                  ) : phone.trim().replace(/\D/g, '').length >= 10 ? (
-                    <button
-                      type="button"
-                      onClick={handleSendOtp}
-                      disabled={isSendingOtp}
-                      className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:underline flex items-center gap-1 disabled:opacity-50 cursor-pointer transition-colors"
-                    >
-                      {isSendingOtp && <Loader2 className="w-3 h-3 animate-spin" />}
-                      Verify via OTP
-                    </button>
-                  ) : (
-                    <span className="text-[10px] text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-full border border-amber-200 dark:border-amber-800 font-semibold">
-                      + Add 10-digit Phone
-                    </span>
-                  )}
-                </div>
-                <div className="relative">
-                  <Phone className="w-4 h-4 text-stone-400 dark:text-zinc-500 absolute left-3 top-2.5" />
-                  <input
-                    type="tel"
-                    value={phone}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setPhone(val);
-                      if (val.trim() !== (profile?.phone || '').trim()) {
-                        setIsPhoneVerified(false);
-                      }
-                    }}
-                    placeholder="+91 98765 43210"
-                    className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
-                  />
-                </div>
-
-                {/* Inline Notice when OTP box is closed */}
-                {otpNotice && !showOtpInput && (
-                  <div
-                    className={`mt-2 p-2.5 rounded-xl text-xs flex items-center gap-2 ${
-                      otpNotice.type === 'success'
-                        ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50'
-                        : 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/50'
-                    }`}
-                  >
-                    {otpNotice.type === 'success' ? (
-                      <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                    ) : (
-                      <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
-                    )}
-                    <span className="flex-1 font-medium">{otpNotice.text}</span>
-                  </div>
-                )}
-
-                {/* OTP Verification Interactive Panel */}
-                {showOtpInput && (
-                  <div className="mt-2.5 p-3.5 rounded-xl bg-gradient-to-b from-stone-50 to-stone-100 dark:from-zinc-900/90 dark:to-zinc-950 border border-emerald-500/30 dark:border-emerald-500/40 shadow-xs space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="text-xs font-semibold text-stone-900 dark:text-white flex items-center gap-1.5">
-                        <Lock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                        Verify Mobile Number
-                      </div>
-                      {resendCooldown > 0 ? (
-                        <span className="text-[10px] text-stone-400 dark:text-zinc-500 font-mono">
-                          Resend in {resendCooldown}s
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={handleSendOtp}
-                          disabled={isSendingOtp}
-                          className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline disabled:opacity-50 cursor-pointer"
-                        >
-                          Resend OTP
-                        </button>
-                      )}
-                    </div>
-
-                    <p className="text-[11px] text-stone-500 dark:text-zinc-400">
-                      Enter the 6-digit verification code sent to <strong className="text-stone-800 dark:text-zinc-200">{phone}</strong>:
-                    </p>
-
-                    {simulatedCode && (
-                      <div className="flex items-center justify-between p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs">
-                        <span className="text-emerald-800 dark:text-emerald-300 font-medium">
-                          Sandbox Dev Code: <strong className="font-mono tracking-wider font-bold">{simulatedCode}</strong>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setOtpCode(simulatedCode)}
-                          className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-900/60 px-2 py-0.5 rounded cursor-pointer hover:bg-emerald-200 dark:hover:bg-emerald-800 transition-colors"
-                        >
-                          Auto-fill
-                        </button>
-                      </div>
-                    )}
-
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        maxLength={6}
-                        value={otpCode}
-                        onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
-                        placeholder="••••••"
-                        className="w-36 px-3 py-2 text-center font-mono tracking-[0.25em] text-base font-bold bg-white dark:bg-zinc-950 border border-stone-300 dark:border-zinc-700 rounded-lg text-stone-900 dark:text-white focus:outline-hidden focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
-                      />
-                      <button
-                        type="button"
-                        onClick={handleVerifyOtp}
-                        disabled={isVerifyingOtp || otpCode.trim().length < 4}
-                        className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50 transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
-                      >
-                        {isVerifyingOtp && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                        Confirm & Verify
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowOtpInput(false);
-                          setOtpNotice(null);
-                        }}
-                        className="text-xs text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-white px-2 py-1.5 cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-
-                    {otpNotice && (
-                      <div
-                        className={`text-[11px] p-2 rounded-lg flex items-center gap-1.5 ${
-                          otpNotice.type === 'success'
-                            ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40'
-                            : 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/40'
-                        }`}
-                      >
-                        {otpNotice.type === 'success' ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                        ) : (
-                          <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-600 dark:text-rose-400" />
-                        )}
-                        <span>{otpNotice.text}</span>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* Gender and Date of Birth */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-stone-900 dark:text-white mb-1">Gender</label>
-                  <select
-                    value={gender}
-                    onChange={(e) => setGender(e.target.value as UserGender)}
-                    className="w-full px-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
-                  >
-                    <option value="PREFER_NOT_TO_SAY">Prefer not to say</option>
-                    <option value="FEMALE">Female</option>
-                    <option value="MALE">Male</option>
-                    <option value="OTHER">Other</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-stone-900 dark:text-white mb-1">Date of Birth</label>
-                  <div className="relative">
-                    <Calendar className="w-4 h-4 text-stone-400 dark:text-zinc-500 absolute left-3 top-2.5" />
-                    <input
-                      type="date"
-                      value={dateOfBirth}
-                      onChange={(e) => setDateOfBirth(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-3 border-t border-stone-200 dark:border-zinc-800 flex justify-end">
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="px-5 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-all flex items-center gap-1.5 shadow-sm disabled:opacity-50 cursor-pointer"
-                >
-                  {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
-                  Save Personal Details
-                </button>
-              </div>
-            </form>
-          ) : activeTab === 'PREFERENCES' ? (
-            <form onSubmit={handleSaveProfile} className="space-y-6">
-              {/* Dietary Invariant Display */}
-              <div>
-                <label className="block text-xs font-semibold text-stone-900 dark:text-white mb-1">Dietary Preference</label>
-                <div className="p-3 bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-500/30 rounded-xl flex items-start gap-2.5">
-                  <Leaf className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
-                  <div className="text-xs">
-                    <span className="font-semibold text-emerald-900 dark:text-emerald-200">
-                      Vegetarian Grocery Platform
-                    </span>
-                    <p className="text-emerald-700 dark:text-emerald-300 text-[11px] mt-0.5">
-                      CartPilot curates 100% pure vegetarian, fresh grocery essentials across our verified Dark Store hubs.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {['VEGETARIAN', 'VEGAN', 'JAIN', 'ORGANIC_ONLY', 'GLUTEN_FREE'].map((tag) => {
-                    const active = dietaryPrefs.includes(tag);
-                    return (
-                      <button
-                        key={tag}
-                        type="button"
-                        onClick={() => {
-                          if (tag === 'VEGETARIAN') return;
-                          setDietaryPrefs((prev) =>
-                            active ? prev.filter((p) => p !== tag) : [...prev, tag]
-                          );
-                        }}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all cursor-pointer ${
-                          active
-                            ? 'bg-emerald-500/10 border-emerald-500 text-emerald-700 dark:text-emerald-300 font-bold'
-                            : 'bg-stone-50 dark:bg-zinc-900 border-stone-200 dark:border-zinc-800 text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-white'
-                        }`}
-                      >
-                        {tag === 'VEGETARIAN' ? '🌱 100% Vegetarian (Mandatory)' : tag ? tag.replace(/_/g, ' ') : ''}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Notification Preferences */}
-              <div className="pt-4 border-t border-stone-200 dark:border-zinc-800 space-y-3">
-                <div className="flex items-center gap-2 mb-2">
-                  <Bell className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <h4 className="text-xs font-semibold text-stone-900 dark:text-white">Order & Assistant Notifications</h4>
-                </div>
-
-                <label className="flex items-center justify-between p-2.5 rounded-xl border border-stone-200 dark:border-zinc-800 hover:bg-stone-50 dark:hover:bg-zinc-900/60 cursor-pointer">
-                  <div>
-                    <div className="text-xs font-medium text-stone-900 dark:text-white">Email Notifications</div>
-                    <div className="text-[11px] text-stone-500 dark:text-zinc-400">Order invoices, dispatch updates & policy audit reports</div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={notifications.email}
-                    onChange={(e) => setNotifications({ ...notifications, email: e.target.checked })}
-                    className="w-4 h-4 accent-emerald-600 rounded"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between p-2.5 rounded-xl border border-stone-200 dark:border-zinc-800 hover:bg-stone-50 dark:hover:bg-zinc-900/60 cursor-pointer">
-                  <div>
-                    <div className="text-xs font-medium text-stone-900 dark:text-white">SMS Alerts</div>
-                    <div className="text-[11px] text-stone-500 dark:text-zinc-400">Express delivery dispatch and driver arrival OTPs</div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={notifications.sms}
-                    onChange={(e) => setNotifications({ ...notifications, sms: e.target.checked })}
-                    className="w-4 h-4 accent-emerald-600 rounded"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between p-2.5 rounded-xl border border-stone-200 dark:border-zinc-800 hover:bg-stone-50 dark:hover:bg-zinc-900/60 cursor-pointer">
-                  <div>
-                    <div className="text-xs font-medium text-stone-900 dark:text-white">Push Notifications</div>
-                    <div className="text-[11px] text-stone-500 dark:text-zinc-400">Autonomous assistant approval requests and cart alerts</div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={notifications.push}
-                    onChange={(e) => setNotifications({ ...notifications, push: e.target.checked })}
-                    className="w-4 h-4 accent-emerald-600 rounded"
-                  />
-                </label>
-              </div>
-
-              <div className="pt-3 border-t border-stone-200 dark:border-zinc-800 flex justify-end">
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="px-5 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-all flex items-center gap-1.5 shadow-sm disabled:opacity-50 cursor-pointer"
-                >
-                  {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
-                  Save Preferences
-                </button>
-              </div>
-            </form>
-          ) : (
-            <form onSubmit={handleChangePassword} className="space-y-4">
-              <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2">
-                <Lock className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
-                <span>
-                  Changing your password increments your account security version and safely revokes all existing refresh tokens across other browsers.
-                </span>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-stone-900 dark:text-white mb-1">Current Password</label>
-                <div className="relative">
-                  <Key className="w-4 h-4 text-stone-400 dark:text-zinc-500 absolute left-3 top-2.5" />
-                  <input
-                    type="password"
-                    required
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    placeholder="Enter current account password"
-                    className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-stone-900 dark:text-white mb-1">New Password</label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-stone-400 dark:text-zinc-500 absolute left-3 top-2.5" />
-                  <input
-                    type="password"
-                    required
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Minimum 8 characters"
-                    className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-stone-900 dark:text-white mb-1">Confirm New Password</label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-stone-400 dark:text-zinc-500 absolute left-3 top-2.5" />
-                  <input
-                    type="password"
-                    required
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Re-type new password"
-                    className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
-                  />
-                </div>
-              </div>
-
-              <div className="pt-3 border-t border-stone-200 dark:border-zinc-800 flex justify-end">
-                <button
-                  type="submit"
-                  disabled={isChangingPassword}
-                  className="px-5 py-2.5 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white transition-all flex items-center gap-1.5 shadow-sm disabled:opacity-50 cursor-pointer"
-                >
-                  {isChangingPassword ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
-                  Change Password & Revoke Old Sessions
-                </button>
-              </div>
-            </form>
-          )}
-
-          {/* Quick Account Navigation Links */}
-          <div className="pt-4 mt-6 border-t border-stone-200 dark:border-zinc-800">
-            <h4 className="text-[11px] font-bold text-stone-400 dark:text-zinc-500 uppercase tracking-wider mb-2">
-              Account Shortcuts
-            </h4>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {onOpenAddresses && (
-                <button
-                  type="button"
-                  onClick={() => { onClose(); onOpenAddresses(); }}
-                  className="p-2.5 rounded-xl border border-stone-200 dark:border-zinc-800 hover:border-emerald-500/50 hover:bg-emerald-50/50 dark:hover:bg-zinc-900 text-left flex items-center gap-2 text-xs text-stone-800 dark:text-zinc-200 transition-colors cursor-pointer"
-                >
-                  <MapPin className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>Addresses</span>
-                </button>
-              )}
-              {onOpenOrders && (
-                <button
-                  type="button"
-                  onClick={() => { onClose(); onOpenOrders(); }}
-                  className="p-2.5 rounded-xl border border-stone-200 dark:border-zinc-800 hover:border-emerald-500/50 hover:bg-emerald-50/50 dark:hover:bg-zinc-900 text-left flex items-center gap-2 text-xs text-stone-800 dark:text-zinc-200 transition-colors cursor-pointer"
-                >
-                  <FileText className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>Past Orders</span>
-                </button>
-              )}
-              {onOpenRules && (
-                <button
-                  type="button"
-                  onClick={() => { onClose(); onOpenRules(); }}
-                  className="p-2.5 rounded-xl border border-stone-200 dark:border-zinc-800 hover:border-purple-500/50 hover:bg-purple-50/50 dark:hover:bg-zinc-900 text-left flex items-center gap-2 text-xs text-stone-800 dark:text-zinc-200 transition-colors cursor-pointer"
-                >
-                  <Shield className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-                  <span>Rules</span>
-                </button>
-              )}
-            </div>
-
-            {onLogout && (
-              <div className="mt-4 pt-3 border-t border-stone-200/60 dark:border-zinc-800/60 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => { onClose(); onLogout(); }}
-                  className="text-xs text-rose-600 hover:text-rose-700 font-bold flex items-center gap-1.5 px-3 py-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/20 transition-colors cursor-pointer"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  Sign Out of CartPilot
-                </button>
+                <span>{statusMessage.text}</span>
               </div>
             )}
+
+            {isLoading ? (
+              <div className="py-12 flex flex-col items-center justify-center gap-2 text-stone-400 dark:text-zinc-400">
+                <Loader2 className="w-6 h-6 animate-spin text-emerald-600 dark:text-emerald-400" />
+                <span className="text-xs">Loading profile data...</span>
+              </div>
+            ) : activeTab === 'PROFILE' ? (
+              <form onSubmit={handleSaveProfile} className="space-y-4">
+                {/* Profile Avatar Card */}
+                <div className="flex items-center gap-3.5 p-3 rounded-2xl bg-stone-50 dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800">
+                  <div className="relative w-14 h-14 rounded-full border-2 border-stone-200 dark:border-zinc-700 p-0.5 shrink-0 overflow-hidden">
+                    {profile?.avatarUrl ? (
+                      <img
+                        src={profile.avatarUrl}
+                        alt={name}
+                        className="w-full h-full rounded-full object-cover"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLElement).style.display = 'none';
+                        }}
+                      />
+                    ) : null}
+                    {!profile?.avatarUrl && (
+                      <div className="w-full h-full rounded-full bg-stone-900 dark:bg-zinc-800 text-white font-bold text-lg flex items-center justify-center">
+                        {name ? name.charAt(0).toUpperCase() : 'P'}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-bold text-stone-900 dark:text-white">
+                      Profile Photo
+                    </div>
+                    <div className="text-[11px] text-stone-500 dark:text-zinc-400">
+                      Visible across your orders and account
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsAvatarModalOpen(true)}
+                      className="mt-1 inline-flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>{profile?.avatarUrl ? 'Change Photo' : 'Upload or Take Photo'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Full Name */}
+                <div>
+                  <label className="block text-xs font-semibold text-stone-900 dark:text-white mb-1">
+                    Full Name
+                  </label>
+                  <div className="relative">
+                    <User className="w-4 h-4 text-stone-400 dark:text-zinc-500 absolute left-3 top-2.5" />
+                    <input
+                      type="text"
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Enter your name"
+                      className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
+                    />
+                  </div>
+                </div>
+
+                {/* Email Address */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-semibold text-stone-900 dark:text-white">
+                      Email Address
+                    </label>
+                    {isPlaceholderEmail(profile?.email) ? (
+                      <span className="text-[10px] text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-full border border-amber-200 dark:border-amber-800 font-semibold">
+                        + Add for Order Invoices
+                      </span>
+                    ) : profile?.isEmailVerified ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Verified
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-stone-400 dark:text-zinc-500 uppercase tracking-wider font-semibold">
+                        Primary Identifier
+                      </span>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-stone-400 dark:text-zinc-500 absolute left-3 top-2.5" />
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="Enter your email (e.g. name@example.com)"
+                      className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
+                    />
+                  </div>
+                  {isPlaceholderEmail(profile?.email) && (
+                    <p className="mt-1.5 text-[11px] text-stone-500 dark:text-zinc-400">
+                      You signed in via mobile OTP. Add your real email to receive order invoices,
+                      receipts, and delivery notifications.
+                    </p>
+                  )}
+                </div>
+
+                {/* Phone with Verification */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-semibold text-stone-900 dark:text-white">
+                      Phone Number
+                    </label>
+                    {isPhoneVerified ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Verified
+                      </span>
+                    ) : phone.trim().replace(/\D/g, '').length >= 10 ? (
+                      <button
+                        type="button"
+                        onClick={handleSendOtp}
+                        disabled={isSendingOtp}
+                        className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:underline flex items-center gap-1 disabled:opacity-50 cursor-pointer transition-colors"
+                      >
+                        {isSendingOtp && <Loader2 className="w-3 h-3 animate-spin" />}
+                        Verify via OTP
+                      </button>
+                    ) : (
+                      <span className="text-[10px] text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-full border border-amber-200 dark:border-amber-800 font-semibold">
+                        + Add 10-digit Phone
+                      </span>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <Phone className="w-4 h-4 text-stone-400 dark:text-zinc-500 absolute left-3 top-2.5" />
+                    <input
+                      type="tel"
+                      value={phone}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setPhone(val);
+                        if (val.trim() !== (profile?.phone || '').trim()) {
+                          setIsPhoneVerified(false);
+                        }
+                      }}
+                      placeholder="+91 98765 43210"
+                      className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
+                    />
+                  </div>
+
+                  {/* Inline Notice when OTP box is closed */}
+                  {otpNotice && !showOtpInput && (
+                    <div
+                      className={`mt-2 p-2.5 rounded-xl text-xs flex items-center gap-2 ${
+                        otpNotice.type === 'success'
+                          ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50'
+                          : 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/50'
+                      }`}
+                    >
+                      {otpNotice.type === 'success' ? (
+                        <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                      ) : (
+                        <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                      )}
+                      <span className="flex-1 font-medium">{otpNotice.text}</span>
+                    </div>
+                  )}
+
+                  {/* OTP Verification Interactive Panel */}
+                  {showOtpInput && (
+                    <div className="mt-2.5 p-3.5 rounded-xl bg-gradient-to-b from-stone-50 to-stone-100 dark:from-zinc-900/90 dark:to-zinc-950 border border-emerald-500/30 dark:border-emerald-500/40 shadow-xs space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div className="text-xs font-semibold text-stone-900 dark:text-white flex items-center gap-1.5">
+                          <Lock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                          Verify Mobile Number
+                        </div>
+                        {resendCooldown > 0 ? (
+                          <span className="text-[10px] text-stone-400 dark:text-zinc-500 font-mono">
+                            Resend in {resendCooldown}s
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={handleSendOtp}
+                            disabled={isSendingOtp}
+                            className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline disabled:opacity-50 cursor-pointer"
+                          >
+                            Resend OTP
+                          </button>
+                        )}
+                      </div>
+
+                      <p className="text-[11px] text-stone-500 dark:text-zinc-400">
+                        Enter the 6-digit verification code sent to{' '}
+                        <strong className="text-stone-800 dark:text-zinc-200">{phone}</strong>:
+                      </p>
+
+                      {simulatedCode && (
+                        <div className="flex items-center justify-between p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs">
+                          <span className="text-emerald-800 dark:text-emerald-300 font-medium">
+                            Sandbox Dev Code:{' '}
+                            <strong className="font-mono tracking-wider font-bold">
+                              {simulatedCode}
+                            </strong>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setOtpCode(simulatedCode)}
+                            className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-900/60 px-2 py-0.5 rounded cursor-pointer hover:bg-emerald-200 dark:hover:bg-emerald-800 transition-colors"
+                          >
+                            Auto-fill
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          maxLength={6}
+                          value={otpCode}
+                          onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
+                          placeholder="••••••"
+                          className="w-36 px-3 py-2 text-center font-mono tracking-[0.25em] text-base font-bold bg-white dark:bg-zinc-950 border border-stone-300 dark:border-zinc-700 rounded-lg text-stone-900 dark:text-white focus:outline-hidden focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleVerifyOtp}
+                          disabled={isVerifyingOtp || otpCode.trim().length < 4}
+                          className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50 transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
+                        >
+                          {isVerifyingOtp && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                          Confirm & Verify
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowOtpInput(false);
+                            setOtpNotice(null);
+                          }}
+                          className="text-xs text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-white px-2 py-1.5 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+
+                      {otpNotice && (
+                        <div
+                          className={`text-[11px] p-2 rounded-lg flex items-center gap-1.5 ${
+                            otpNotice.type === 'success'
+                              ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40'
+                              : 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/40'
+                          }`}
+                        >
+                          {otpNotice.type === 'success' ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                          ) : (
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-600 dark:text-rose-400" />
+                          )}
+                          <span>{otpNotice.text}</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Gender and Date of Birth */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-stone-900 dark:text-white mb-1">
+                      Gender
+                    </label>
+                    <select
+                      value={gender}
+                      onChange={(e) => setGender(e.target.value as UserGender)}
+                      className="w-full px-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
+                    >
+                      <option value="PREFER_NOT_TO_SAY">Prefer not to say</option>
+                      <option value="FEMALE">Female</option>
+                      <option value="MALE">Male</option>
+                      <option value="OTHER">Other</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-stone-900 dark:text-white mb-1">
+                      Date of Birth
+                    </label>
+                    <div className="relative">
+                      <Calendar className="w-4 h-4 text-stone-400 dark:text-zinc-500 absolute left-3 top-2.5" />
+                      <input
+                        type="date"
+                        value={dateOfBirth}
+                        onChange={(e) => setDateOfBirth(e.target.value)}
+                        className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-stone-200 dark:border-zinc-800 flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={isSaving}
+                    className="px-5 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-all flex items-center gap-1.5 shadow-sm disabled:opacity-50 cursor-pointer"
+                  >
+                    {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+                    Save Personal Details
+                  </button>
+                </div>
+              </form>
+            ) : activeTab === 'PREFERENCES' ? (
+              <form onSubmit={handleSaveProfile} className="space-y-6">
+                {/* Dietary Invariant Display */}
+                <div>
+                  <label className="block text-xs font-semibold text-stone-900 dark:text-white mb-1">
+                    Dietary Preference
+                  </label>
+                  <div className="p-3 bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-500/30 rounded-xl flex items-start gap-2.5">
+                    <Leaf className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
+                    <div className="text-xs">
+                      <span className="font-semibold text-emerald-900 dark:text-emerald-200">
+                        Vegetarian Grocery Platform
+                      </span>
+                      <p className="text-emerald-700 dark:text-emerald-300 text-[11px] mt-0.5">
+                        CartPilot curates 100% pure vegetarian, fresh grocery essentials across our
+                        verified Dark Store hubs.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {['VEGETARIAN', 'VEGAN', 'JAIN', 'ORGANIC_ONLY', 'GLUTEN_FREE'].map((tag) => {
+                      const active = dietaryPrefs.includes(tag);
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => {
+                            if (tag === 'VEGETARIAN') return;
+                            setDietaryPrefs((prev) =>
+                              active ? prev.filter((p) => p !== tag) : [...prev, tag]
+                            );
+                          }}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all cursor-pointer ${
+                            active
+                              ? 'bg-emerald-500/10 border-emerald-500 text-emerald-700 dark:text-emerald-300 font-bold'
+                              : 'bg-stone-50 dark:bg-zinc-900 border-stone-200 dark:border-zinc-800 text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-white'
+                          }`}
+                        >
+                          {tag === 'VEGETARIAN'
+                            ? '🌱 100% Vegetarian (Mandatory)'
+                            : tag
+                              ? tag.replace(/_/g, ' ')
+                              : ''}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Notification Preferences */}
+                <div className="pt-4 border-t border-stone-200 dark:border-zinc-800 space-y-3">
+                  <div className="flex items-center gap-2 mb-2">
+                    <Bell className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    <h4 className="text-xs font-semibold text-stone-900 dark:text-white">
+                      Order & Assistant Notifications
+                    </h4>
+                  </div>
+
+                  <label className="flex items-center justify-between p-2.5 rounded-xl border border-stone-200 dark:border-zinc-800 hover:bg-stone-50 dark:hover:bg-zinc-900/60 cursor-pointer">
+                    <div>
+                      <div className="text-xs font-medium text-stone-900 dark:text-white">
+                        Email Notifications
+                      </div>
+                      <div className="text-[11px] text-stone-500 dark:text-zinc-400">
+                        Order invoices, dispatch updates & policy audit reports
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={notifications.email}
+                      onChange={(e) =>
+                        setNotifications({ ...notifications, email: e.target.checked })
+                      }
+                      className="w-4 h-4 accent-emerald-600 rounded"
+                    />
+                  </label>
+
+                  <label className="flex items-center justify-between p-2.5 rounded-xl border border-stone-200 dark:border-zinc-800 hover:bg-stone-50 dark:hover:bg-zinc-900/60 cursor-pointer">
+                    <div>
+                      <div className="text-xs font-medium text-stone-900 dark:text-white">
+                        SMS Alerts
+                      </div>
+                      <div className="text-[11px] text-stone-500 dark:text-zinc-400">
+                        Express delivery dispatch and driver arrival OTPs
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={notifications.sms}
+                      onChange={(e) =>
+                        setNotifications({ ...notifications, sms: e.target.checked })
+                      }
+                      className="w-4 h-4 accent-emerald-600 rounded"
+                    />
+                  </label>
+
+                  <label className="flex items-center justify-between p-2.5 rounded-xl border border-stone-200 dark:border-zinc-800 hover:bg-stone-50 dark:hover:bg-zinc-900/60 cursor-pointer">
+                    <div>
+                      <div className="text-xs font-medium text-stone-900 dark:text-white">
+                        Push Notifications
+                      </div>
+                      <div className="text-[11px] text-stone-500 dark:text-zinc-400">
+                        Autonomous assistant approval requests and cart alerts
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={notifications.push}
+                      onChange={(e) =>
+                        setNotifications({ ...notifications, push: e.target.checked })
+                      }
+                      className="w-4 h-4 accent-emerald-600 rounded"
+                    />
+                  </label>
+                </div>
+
+                <div className="pt-3 border-t border-stone-200 dark:border-zinc-800 flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={isSaving}
+                    className="px-5 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-all flex items-center gap-1.5 shadow-sm disabled:opacity-50 cursor-pointer"
+                  >
+                    {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+                    Save Preferences
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleChangePassword} className="space-y-4">
+                <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2">
+                  <Lock className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
+                  <span>
+                    Changing your password increments your account security version and safely
+                    revokes all existing refresh tokens across other browsers.
+                  </span>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-stone-900 dark:text-white mb-1">
+                    Current Password
+                  </label>
+                  <div className="relative">
+                    <Key className="w-4 h-4 text-stone-400 dark:text-zinc-500 absolute left-3 top-2.5" />
+                    <input
+                      type="password"
+                      required
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      placeholder="Enter current account password"
+                      className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-stone-900 dark:text-white mb-1">
+                    New Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-stone-400 dark:text-zinc-500 absolute left-3 top-2.5" />
+                    <input
+                      type="password"
+                      required
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Minimum 8 characters"
+                      className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-stone-900 dark:text-white mb-1">
+                    Confirm New Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-stone-400 dark:text-zinc-500 absolute left-3 top-2.5" />
+                    <input
+                      type="password"
+                      required
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Re-type new password"
+                      className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-stone-200 dark:border-zinc-800 flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={isChangingPassword}
+                    className="px-5 py-2.5 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white transition-all flex items-center gap-1.5 shadow-sm disabled:opacity-50 cursor-pointer"
+                  >
+                    {isChangingPassword ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+                    Change Password & Revoke Old Sessions
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* Quick Account Navigation Links */}
+            <div className="pt-4 mt-6 border-t border-stone-200 dark:border-zinc-800">
+              <h4 className="text-[11px] font-bold text-stone-400 dark:text-zinc-500 uppercase tracking-wider mb-2">
+                Account Shortcuts
+              </h4>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {onOpenAddresses && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenAddresses();
+                    }}
+                    className="p-2.5 rounded-xl border border-stone-200 dark:border-zinc-800 hover:border-emerald-500/50 hover:bg-emerald-50/50 dark:hover:bg-zinc-900 text-left flex items-center gap-2 text-xs text-stone-800 dark:text-zinc-200 transition-colors cursor-pointer"
+                  >
+                    <MapPin className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    <span>Addresses</span>
+                  </button>
+                )}
+                {onOpenOrders && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenOrders();
+                    }}
+                    className="p-2.5 rounded-xl border border-stone-200 dark:border-zinc-800 hover:border-emerald-500/50 hover:bg-emerald-50/50 dark:hover:bg-zinc-900 text-left flex items-center gap-2 text-xs text-stone-800 dark:text-zinc-200 transition-colors cursor-pointer"
+                  >
+                    <FileText className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    <span>Past Orders</span>
+                  </button>
+                )}
+                {onOpenRules && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenRules();
+                    }}
+                    className="p-2.5 rounded-xl border border-stone-200 dark:border-zinc-800 hover:border-purple-500/50 hover:bg-purple-50/50 dark:hover:bg-zinc-900 text-left flex items-center gap-2 text-xs text-stone-800 dark:text-zinc-200 transition-colors cursor-pointer"
+                  >
+                    <Shield className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                    <span>Rules</span>
+                  </button>
+                )}
+              </div>
+
+              {onLogout && (
+                <div className="mt-4 pt-3 border-t border-stone-200/60 dark:border-zinc-800/60 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onLogout();
+                    }}
+                    className="text-xs text-rose-600 hover:text-rose-700 font-bold flex items-center gap-1.5 px-3 py-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/20 transition-colors cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    Sign Out of CartPilot
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
-      </div>
       </div>
       {/* ── Avatar Modal ── */}
       <AvatarModal

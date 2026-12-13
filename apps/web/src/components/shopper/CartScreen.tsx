@@ -62,7 +62,8 @@ export const CartScreen: React.FC<CartScreenProps> = ({
       if (map.has(item.productId)) {
         const existing = map.get(item.productId)!;
         existing.quantity += item.quantity;
-        existing.itemTotalPaise = (existing.itemTotalPaise || 0) + (item.itemTotalPaise || item.pricePaise * item.quantity);
+        existing.itemTotalPaise =
+          (existing.itemTotalPaise || 0) + (item.itemTotalPaise || item.pricePaise * item.quantity);
       } else {
         map.set(item.productId, { ...item });
       }
@@ -204,7 +205,9 @@ export const CartScreen: React.FC<CartScreenProps> = ({
               <div className="w-5 h-5 rounded-full bg-emerald-700 text-white flex items-center justify-center text-[10px] font-bold shadow-xs ring-2 ring-emerald-500/20">
                 <ShoppingBag className="w-2.5 h-2.5" />
               </div>
-              <span className="text-xs font-bold text-emerald-800 dark:text-emerald-400">1. Cart</span>
+              <span className="text-xs font-bold text-emerald-800 dark:text-emerald-400">
+                1. Cart
+              </span>
             </div>
 
             <div className="flex-1 sm:w-8 sm:flex-none h-0.5 bg-emerald-500/80 mx-1 sm:mx-0 rounded-full" />
@@ -220,9 +223,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
               <div className="w-5 h-5 rounded-full bg-stone-150 dark:bg-stone-800 text-stone-500 group-hover:bg-emerald-100 group-hover:text-emerald-800 dark:group-hover:bg-emerald-950 flex items-center justify-center text-[10px] font-bold transition-all">
                 <Truck className="w-2.5 h-2.5" />
               </div>
-              <span className="text-xs font-medium group-hover:font-semibold">
-                2. Delivery
-              </span>
+              <span className="text-xs font-medium group-hover:font-semibold">2. Delivery</span>
             </button>
 
             <div className="flex-1 sm:w-8 sm:flex-none h-0.5 bg-stone-200 dark:bg-stone-800 mx-1 sm:mx-0 rounded-full" />
@@ -238,9 +239,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
               <div className="w-5 h-5 rounded-full bg-stone-150 dark:bg-stone-800 text-stone-500 group-hover:bg-emerald-100 group-hover:text-emerald-800 dark:group-hover:bg-emerald-950 flex items-center justify-center text-[10px] font-bold transition-all">
                 <CreditCard className="w-2.5 h-2.5" />
               </div>
-              <span className="text-xs font-medium group-hover:font-semibold">
-                3. Payment
-              </span>
+              <span className="text-xs font-medium group-hover:font-semibold">3. Payment</span>
             </button>
           </div>
         </div>
@@ -252,7 +251,9 @@ export const CartScreen: React.FC<CartScreenProps> = ({
               <ShoppingBag className="w-8 h-8" />
             </div>
             <div className="space-y-1">
-              <h2 className="font-bold text-lg text-stone-900 dark:text-white">Your cart is empty</h2>
+              <h2 className="font-bold text-lg text-stone-900 dark:text-white">
+                Your cart is empty
+              </h2>
               <p className="text-xs text-stone-500 dark:text-stone-400 max-w-xs mx-auto">
                 Explore our catalog or ask CartPilot AI to curate a custom shopping list.
               </p>
@@ -284,7 +285,10 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                   </span>
                 </div>
                 <span className="text-xs sm:text-sm text-stone-500 dark:text-stone-400 font-mono">
-                  Subtotal: <strong className="font-bold text-emerald-800 dark:text-emerald-300 text-sm sm:text-base">₹{pricing.itemsTotal}</strong>
+                  Subtotal:{' '}
+                  <strong className="font-bold text-emerald-800 dark:text-emerald-300 text-sm sm:text-base">
+                    ₹{pricing.itemsTotal}
+                  </strong>
                 </span>
               </div>
 
@@ -333,7 +337,9 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                               <span className="text-[11px] text-stone-500 dark:text-zinc-400 font-medium">
                                 {item.packageSize} {item.packageUnit}
                               </span>
-                              <span className="text-[10px] text-stone-300 dark:text-zinc-600">•</span>
+                              <span className="text-[10px] text-stone-300 dark:text-zinc-600">
+                                •
+                              </span>
                               <span className="text-[10px] sm:text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/70 px-1.5 py-0.5 rounded border border-emerald-200/60 dark:border-emerald-800/50">
                                 ₹{linePriceRupees} each
                               </span>
@@ -362,7 +368,9 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                                 <button
                                   type="button"
                                   disabled={item.quantity >= PRICING_CONFIG.maxQtyPerItem}
-                                  onClick={() => onUpdateQuantity(item.productId, item.quantity + 1)}
+                                  onClick={() =>
+                                    onUpdateQuantity(item.productId, item.quantity + 1)
+                                  }
                                   className="w-6.5 h-6.5 sm:w-7 sm:h-7 rounded-md bg-white dark:bg-zinc-800 text-stone-700 dark:text-zinc-200 hover:bg-emerald-50 hover:text-emerald-800 dark:hover:bg-zinc-700 flex items-center justify-center font-bold active:scale-90 transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed shadow-2xs"
                                   aria-label="Increase quantity"
                                 >
@@ -415,7 +423,14 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                       <div className="flex items-center gap-2 text-stone-700 dark:text-stone-300">
                         <Truck className="w-4 h-4 text-emerald-700 dark:text-emerald-400 flex-shrink-0" />
                         <span className="text-xs font-medium">
-                          Add <strong className="font-bold text-emerald-800 dark:text-emerald-300">₹{pricing.remainingForFree}</strong> more for <strong className="font-semibold text-stone-900 dark:text-white">Free Delivery</strong>
+                          Add{' '}
+                          <strong className="font-bold text-emerald-800 dark:text-emerald-300">
+                            ₹{pricing.remainingForFree}
+                          </strong>{' '}
+                          more for{' '}
+                          <strong className="font-semibold text-stone-900 dark:text-white">
+                            Free Delivery
+                          </strong>
                         </span>
                       </div>
                       <span className="font-mono font-bold text-emerald-800 dark:text-emerald-300 text-xs tabular-nums">
@@ -549,7 +564,9 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                     <span>Delivery Fee</span>
                     <span className="font-mono font-bold text-stone-900 dark:text-white tabular-nums">
                       {pricing.deliveryFee === 0 ? (
-                        <span className="font-bold text-emerald-700 dark:text-emerald-400">FREE</span>
+                        <span className="font-bold text-emerald-700 dark:text-emerald-400">
+                          FREE
+                        </span>
                       ) : (
                         `₹${pricing.deliveryFee}`
                       )}

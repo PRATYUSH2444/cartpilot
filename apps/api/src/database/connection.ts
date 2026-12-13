@@ -59,10 +59,10 @@ export async function connectDatabase(uriOverride?: string): Promise<typeof mong
     logger.error(
       { error },
       `❌ Could not connect to persistent MongoDB at ${maskedUri}.\n` +
-      `To ensure data survives server restarts:\n` +
-      `  1. (Recommended) Set MONGODB_URI in apps/api/.env to your MongoDB Atlas cluster URI, OR\n` +
-      `  2. Start the local replica-set container: 'docker compose up -d'.\n` +
-      `  (To use ephemeral in-memory MongoDB for testing only, set USE_IN_MEMORY_DB=true).`
+        `To ensure data survives server restarts:\n` +
+        `  1. (Recommended) Set MONGODB_URI in apps/api/.env to your MongoDB Atlas cluster URI, OR\n` +
+        `  2. Start the local replica-set container: 'docker compose up -d'.\n` +
+        `  (To use ephemeral in-memory MongoDB for testing only, set USE_IN_MEMORY_DB=true).`
     );
 
     if (env.NODE_ENV === 'production') {

@@ -42,7 +42,9 @@ async function resetDevDatabase(): Promise<void> {
   logger.info('Re-seeding reference merchants and starter accounts idempotently...');
   await runSeed(false);
 
-  logger.info('✅ Development database reset complete. Reference catalogs and default accounts restored.');
+  logger.info(
+    '✅ Development database reset complete. Reference catalogs and default accounts restored.'
+  );
   await disconnectDatabase();
   process.exit(0);
 }

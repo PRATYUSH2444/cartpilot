@@ -1,9 +1,9 @@
 export interface DeliveryWindowInfo {
-  title: string;          // e.g. "Delivery tomorrow"
-  slot: string;           // e.g. "6AM – 9AM"
+  title: string; // e.g. "Delivery tomorrow"
+  slot: string; // e.g. "6AM – 9AM"
   cutoffHeadline: string; // e.g. "Order Till Midnight"
-  cutoffSubline: string;  // e.g. "Get next day DELIVERY"
-  remainingText: string;  // e.g. "Order within 3 hrs 15 mins"
+  cutoffSubline: string; // e.g. "Get next day DELIVERY"
+  remainingText: string; // e.g. "Order within 3 hrs 15 mins"
   isLateNight: boolean;
 }
 

@@ -46,13 +46,7 @@ interface SupplyShipment {
   shipmentNumber: string;
   storeId: string;
   status:
-    | 'DRAFT'
-    | 'SENT'
-    | 'RECEIVING'
-    | 'ACCEPTED'
-    | 'PARTIALLY_ACCEPTED'
-    | 'REJECTED'
-    | 'CANCELLED';
+    'DRAFT' | 'SENT' | 'RECEIVING' | 'ACCEPTED' | 'PARTIALLY_ACCEPTED' | 'REJECTED' | 'CANCELLED';
   items: ShipmentLine[];
   totalSubmittedUnits: number;
   totalSubmittedValuePaise: number;
@@ -99,10 +93,7 @@ interface FulfilmentViewProps {
   showBanner?: (type: 'success' | 'error', msg: string) => void;
 }
 
-export const MerchantFulfilmentView: React.FC<FulfilmentViewProps> = ({
-  products,
-  showBanner,
-}) => {
+export const MerchantFulfilmentView: React.FC<FulfilmentViewProps> = ({ products, showBanner }) => {
   const { authFetch, token } = useAuth();
   const [subTab, setSubTab] = useState<'shipments' | 'stock'>('shipments');
   const [darkStores, setDarkStores] = useState<DarkStoreSummary[]>([]);
@@ -272,7 +263,9 @@ export const MerchantFulfilmentView: React.FC<FulfilmentViewProps> = ({
       CANCELLED: 'bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400',
     };
     return (
-      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${styles[status] || styles.DRAFT}`}>
+      <span
+        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${styles[status] || styles.DRAFT}`}
+      >
         {status.replace(/_/g, ' ')}
       </span>
     );
@@ -292,7 +285,8 @@ export const MerchantFulfilmentView: React.FC<FulfilmentViewProps> = ({
             </span>
           </div>
           <p className="text-xs sm:text-sm text-mut mt-1">
-            Dispatch inventory batches directly to CartPilot Dark Stores and track GRN receiving discrepancies &amp; real-time stock totals.
+            Dispatch inventory batches directly to CartPilot Dark Stores and track GRN receiving
+            discrepancies &amp; real-time stock totals.
           </p>
         </div>
 
@@ -322,7 +316,9 @@ export const MerchantFulfilmentView: React.FC<FulfilmentViewProps> = ({
       <div className="p-3.5 rounded-2xl bg-surface-2 border border-brd text-xs text-ink flex items-center gap-2.5">
         <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-500" />
         <span>
-          <strong>Strict Consignment Isolation:</strong> You track aggregate units sent, accepted, damaged/expired, returned, sold, and on-hand across Dark Store hubs — zero customer PII or order IDs are exposed.
+          <strong>Strict Consignment Isolation:</strong> You track aggregate units sent, accepted,
+          damaged/expired, returned, sold, and on-hand across Dark Store hubs — zero customer PII or
+          order IDs are exposed.
         </span>
       </div>
 
@@ -433,7 +429,9 @@ export const MerchantFulfilmentView: React.FC<FulfilmentViewProps> = ({
                 className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 text-xs items-end"
               >
                 <div className="sm:col-span-4">
-                  <label className="block text-[10px] font-semibold text-slate-400 mb-1">Approved SKU</label>
+                  <label className="block text-[10px] font-semibold text-slate-400 mb-1">
+                    Approved SKU
+                  </label>
                   <select
                     value={line.productId}
                     onChange={(e) => {
@@ -468,7 +466,9 @@ export const MerchantFulfilmentView: React.FC<FulfilmentViewProps> = ({
                 </div>
 
                 <div className="sm:col-span-3">
-                  <label className="block text-[10px] font-semibold text-slate-400 mb-1">Batch Number *</label>
+                  <label className="block text-[10px] font-semibold text-slate-400 mb-1">
+                    Batch Number *
+                  </label>
                   <input
                     type="text"
                     value={line.batchNumber}
@@ -482,7 +482,9 @@ export const MerchantFulfilmentView: React.FC<FulfilmentViewProps> = ({
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-[10px] font-semibold text-slate-400 mb-1">Expiry Date</label>
+                  <label className="block text-[10px] font-semibold text-slate-400 mb-1">
+                    Expiry Date
+                  </label>
                   <input
                     type="date"
                     value={line.expiryDate}
@@ -539,7 +541,8 @@ export const MerchantFulfilmentView: React.FC<FulfilmentViewProps> = ({
               <Package className="w-8 h-8 mx-auto text-slate-400" />
               <p className="text-sm font-bold text-ink">No supply shipments dispatched yet</p>
               <p className="text-xs text-mut">
-                Click &ldquo;Send Stock Shipment&rdquo; above once your SKU proposals are approved by Admin.
+                Click &ldquo;Send Stock Shipment&rdquo; above once your SKU proposals are approved
+                by Admin.
               </p>
             </div>
           ) : (
@@ -568,7 +571,8 @@ export const MerchantFulfilmentView: React.FC<FulfilmentViewProps> = ({
                           )}
                         </div>
                         <p className="text-[11px] text-slate-400 mt-0.5">
-                          Hub: <span className="font-mono">{sh.storeId}</span> • {sh.totalSubmittedUnits} units • Consignment value ₹
+                          Hub: <span className="font-mono">{sh.storeId}</span> •{' '}
+                          {sh.totalSubmittedUnits} units • Consignment value ₹
                           {(sh.totalSubmittedValuePaise / 100).toFixed(2)}
                         </p>
                       </div>
@@ -603,7 +607,11 @@ export const MerchantFulfilmentView: React.FC<FulfilmentViewProps> = ({
                         onClick={() => setExpandedShipmentId(isExpanded ? null : sh._id)}
                         className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                       >
-                        {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                        {isExpanded ? (
+                          <ChevronUp className="w-4 h-4" />
+                        ) : (
+                          <ChevronDown className="w-4 h-4" />
+                        )}
                       </button>
                     </div>
                   </div>
@@ -626,18 +634,23 @@ export const MerchantFulfilmentView: React.FC<FulfilmentViewProps> = ({
                             <tr key={i}>
                               <td className="py-2 font-semibold text-slate-800 dark:text-slate-200">
                                 {line.productName}{' '}
-                                <span className="text-[10px] text-slate-400 font-normal">({line.packLabel})</span>
+                                <span className="text-[10px] text-slate-400 font-normal">
+                                  ({line.packLabel})
+                                </span>
                               </td>
                               <td className="py-2 font-mono text-[11px] text-slate-500">
                                 {line.batchNumber}
-                                {line.expiryDate && ` • Exp ${new Date(line.expiryDate).toLocaleDateString('en-IN')}`}
+                                {line.expiryDate &&
+                                  ` • Exp ${new Date(line.expiryDate).toLocaleDateString('en-IN')}`}
                               </td>
                               <td className="py-2 text-right font-mono">{line.submittedQty}</td>
                               <td className="py-2 text-right font-mono text-emerald-600 font-bold">
                                 {line.acceptedQty !== undefined ? line.acceptedQty : '—'}
                               </td>
                               <td className="py-2 text-right font-mono text-rose-600 font-bold">
-                                {line.rejectedQty !== undefined && line.rejectedQty > 0 ? line.rejectedQty : '0'}
+                                {line.rejectedQty !== undefined && line.rejectedQty > 0
+                                  ? line.rejectedQty
+                                  : '0'}
                               </td>
                               <td className="py-2 text-[11px] text-slate-500">
                                 {line.binLocation && (
@@ -684,7 +697,10 @@ export const MerchantFulfilmentView: React.FC<FulfilmentViewProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
                 {stockRows.map((row) => (
-                  <tr key={row.productId} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                  <tr
+                    key={row.productId}
+                    className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                  >
                     <td className="py-3 px-4">
                       <div className="font-bold text-slate-900 dark:text-white">{row.name}</div>
                       <div className="text-[10px] text-slate-400">{row.packLabel}</div>
@@ -693,11 +709,19 @@ export const MerchantFulfilmentView: React.FC<FulfilmentViewProps> = ({
                       ₹{(row.supplyPricePaise / 100).toFixed(2)}
                     </td>
                     <td className="py-3 px-3 text-right font-mono">{row.sentQty}</td>
-                    <td className="py-3 px-3 text-right font-mono text-emerald-600">{row.acceptedQty}</td>
-                    <td className="py-3 px-3 text-right font-mono text-rose-600">{row.rejectedQty}</td>
+                    <td className="py-3 px-3 text-right font-mono text-emerald-600">
+                      {row.acceptedQty}
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono text-rose-600">
+                      {row.rejectedQty}
+                    </td>
                     <td className="py-3 px-3 text-right font-mono font-bold">{row.soldQty}</td>
-                    <td className="py-3 px-3 text-right font-mono text-amber-600">{row.damagedOrExpiredQty}</td>
-                    <td className="py-3 px-3 text-right font-mono text-slate-500">{row.returnedQty}</td>
+                    <td className="py-3 px-3 text-right font-mono text-amber-600">
+                      {row.damagedOrExpiredQty}
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono text-slate-500">
+                      {row.returnedQty}
+                    </td>
                     <td className="py-3 px-4 text-right font-mono font-black text-slate-900 dark:text-white">
                       {row.onHandQty}
                     </td>

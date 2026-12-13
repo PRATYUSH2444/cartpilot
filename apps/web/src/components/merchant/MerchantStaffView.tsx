@@ -1,18 +1,16 @@
 import React, { useState } from 'react';
-import {
-  UserPlus,
-  Trash2,
-  Copy,
-  Check,
-  X,
-} from 'lucide-react';
+import { UserPlus, Trash2, Copy, Check, X } from 'lucide-react';
 import { StaffMemberData } from './types';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 
 interface StaffViewProps {
   staffList: StaffMemberData[];
-  onInviteStaff: (name: string, email: string, permissions: string[]) => Promise<{ token: string; link: string; email: string } | null>;
+  onInviteStaff: (
+    name: string,
+    email: string,
+    permissions: string[]
+  ) => Promise<{ token: string; link: string; email: string } | null>;
   onRevokeStaff: (userId: string) => Promise<void>;
   isInviting: boolean;
 }
@@ -26,9 +24,15 @@ export const MerchantStaffView: React.FC<StaffViewProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [inviteName, setInviteName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState<'MANAGER' | 'FULFILLMENT' | 'INVENTORY'>('FULFILLMENT');
+  const [inviteRole, setInviteRole] = useState<'MANAGER' | 'FULFILLMENT' | 'INVENTORY'>(
+    'FULFILLMENT'
+  );
   const [permissions, setPermissions] = useState<string[]>(['orders.update', 'products.edit']);
-  const [inviteResult, setInviteResult] = useState<{ token: string; link: string; email: string } | null>(null);
+  const [inviteResult, setInviteResult] = useState<{
+    token: string;
+    link: string;
+    email: string;
+  } | null>(null);
   const [hasCopied, setHasCopied] = useState(false);
 
   useScrollLock(isModalOpen, {
@@ -54,7 +58,13 @@ export const MerchantStaffView: React.FC<StaffViewProps> = ({
   const handleRoleSelect = (role: 'MANAGER' | 'FULFILLMENT' | 'INVENTORY') => {
     setInviteRole(role);
     if (role === 'MANAGER') {
-      setPermissions(['orders.read', 'orders.update', 'products.edit', 'stock.adjust', 'staff.invite']);
+      setPermissions([
+        'orders.read',
+        'orders.update',
+        'products.edit',
+        'stock.adjust',
+        'staff.invite',
+      ]);
     } else if (role === 'FULFILLMENT') {
       setPermissions(['orders.read', 'orders.update']);
     } else {
@@ -121,7 +131,8 @@ export const MerchantStaffView: React.FC<StaffViewProps> = ({
               {staffList.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-16 text-center text-xs text-slate-400">
-                    No active staff members registered yet. Click &ldquo;Invite Employee&rdquo; to add your first team member.
+                    No active staff members registered yet. Click &ldquo;Invite Employee&rdquo; to
+                    add your first team member.
                   </td>
                 </tr>
               ) : (
@@ -211,138 +222,143 @@ export const MerchantStaffView: React.FC<StaffViewProps> = ({
                 </button>
               </div>
 
-            {!inviteResult ? (
-              <form onSubmit={handleInviteSubmit} className="space-y-4 text-xs">
-                <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Employee Full Name *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={inviteName}
-                    onChange={(e) => setInviteName(e.target.value)}
-                    placeholder="e.g. Rahul Sharma"
-                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Work Email Address *
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={inviteEmail}
-                    onChange={(e) => setInviteEmail(e.target.value)}
-                    placeholder="e.g. rahul@freshgreens.in"
-                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Role Preset
-                  </label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {[
-                      { id: 'FULFILLMENT', label: 'Fulfillment Staff' },
-                      { id: 'INVENTORY', label: 'Inventory Clerk' },
-                      { id: 'MANAGER', label: 'Store Manager' },
-                    ].map((r) => (
-                      <button
-                        key={r.id}
-                        type="button"
-                        onClick={() => handleRoleSelect(r.id as any)}
-                        className={`p-2 rounded-xl text-center font-semibold transition-colors ${
-                          inviteRole === r.id
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        {r.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300">
-                    Granular Access Permissions
-                  </label>
-                  <div className="space-y-1.5">
-                    {availablePermissions.map((perm) => (
-                      <label
-                        key={perm.key}
-                        className="flex items-center gap-2 p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={permissions.includes(perm.key)}
-                          onChange={() => togglePermission(perm.key)}
-                          className="rounded text-emerald-600 focus:ring-emerald-500"
-                        />
-                        <span className="text-slate-700 dark:text-slate-300 font-medium">
-                          {perm.label}
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsModalOpen(false)}
-                    className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isInviting}
-                    className="px-5 py-2 rounded-xl text-white bg-emerald-600 hover:bg-emerald-500 font-semibold"
-                  >
-                    {isInviting ? 'Generating Invitation...' : 'Send Invitation'}
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <div className="space-y-4 text-xs animate-in fade-in duration-150">
-                <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-start gap-3">
-                  <Check className="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" />
+              {!inviteResult ? (
+                <form onSubmit={handleInviteSubmit} className="space-y-4 text-xs">
                   <div>
-                    <h4 className="font-bold text-emerald-900 dark:text-emerald-200">
-                      Invitation Created Successfully!
-                    </h4>
-                    <p className="text-emerald-700 dark:text-emerald-300 mt-0.5">
-                      Share this secure invitation link with <strong>{inviteResult.email}</strong>.
-                    </p>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Employee Full Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={inviteName}
+                      onChange={(e) => setInviteName(e.target.value)}
+                      placeholder="e.g. Rahul Sharma"
+                      className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    />
                   </div>
-                </div>
 
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
-                  <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300 truncate">
-                    {inviteResult.link}
-                  </span>
+                  <div>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Work Email Address *
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={inviteEmail}
+                      onChange={(e) => setInviteEmail(e.target.value)}
+                      placeholder="e.g. rahul@freshgreens.in"
+                      className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Role Preset
+                    </label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[
+                        { id: 'FULFILLMENT', label: 'Fulfillment Staff' },
+                        { id: 'INVENTORY', label: 'Inventory Clerk' },
+                        { id: 'MANAGER', label: 'Store Manager' },
+                      ].map((r) => (
+                        <button
+                          key={r.id}
+                          type="button"
+                          onClick={() => handleRoleSelect(r.id as any)}
+                          className={`p-2 rounded-xl text-center font-semibold transition-colors ${
+                            inviteRole === r.id
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          {r.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <label className="block font-semibold text-slate-700 dark:text-slate-300">
+                      Granular Access Permissions
+                    </label>
+                    <div className="space-y-1.5">
+                      {availablePermissions.map((perm) => (
+                        <label
+                          key={perm.key}
+                          className="flex items-center gap-2 p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={permissions.includes(perm.key)}
+                            onChange={() => togglePermission(perm.key)}
+                            className="rounded text-emerald-600 focus:ring-emerald-500"
+                          />
+                          <span className="text-slate-700 dark:text-slate-300 font-medium">
+                            {perm.label}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsModalOpen(false)}
+                      className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isInviting}
+                      className="px-5 py-2 rounded-xl text-white bg-emerald-600 hover:bg-emerald-500 font-semibold"
+                    >
+                      {isInviting ? 'Generating Invitation...' : 'Send Invitation'}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="space-y-4 text-xs animate-in fade-in duration-150">
+                  <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-start gap-3">
+                    <Check className="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <h4 className="font-bold text-emerald-900 dark:text-emerald-200">
+                        Invitation Created Successfully!
+                      </h4>
+                      <p className="text-emerald-700 dark:text-emerald-300 mt-0.5">
+                        Share this secure invitation link with <strong>{inviteResult.email}</strong>
+                        .
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300 truncate">
+                      {inviteResult.link}
+                    </span>
+                    <button
+                      onClick={copyToClipboard}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold flex items-center gap-1 flex-shrink-0"
+                    >
+                      {hasCopied ? (
+                        <Check className="w-3.5 h-3.5" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                      <span>{hasCopied ? 'Copied' : 'Copy'}</span>
+                    </button>
+                  </div>
+
                   <button
-                    onClick={copyToClipboard}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold flex items-center gap-1 flex-shrink-0"
+                    onClick={() => setIsModalOpen(false)}
+                    className="w-full py-2.5 rounded-xl bg-slate-900 dark:bg-slate-700 text-white font-semibold"
                   >
-                    {hasCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{hasCopied ? 'Copied' : 'Copy'}</span>
+                    Done
                   </button>
                 </div>
-
-                <button
-                  onClick={() => setIsModalOpen(false)}
-                  className="w-full py-2.5 rounded-xl bg-slate-900 dark:bg-slate-700 text-white font-semibold"
-                >
-                  Done
-                </button>
-              </div>
-            )}
+              )}
             </div>
           </div>
         </ModalPortal>

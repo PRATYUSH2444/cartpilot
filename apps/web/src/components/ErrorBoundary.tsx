@@ -50,7 +50,11 @@ export class ErrorBoundary extends Component<Props, State> {
                     : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
                 }`}
               >
-                {isChunkError ? <RefreshCw className="w-5 h-5" /> : <AlertTriangle className="w-5 h-5" />}
+                {isChunkError ? (
+                  <RefreshCw className="w-5 h-5" />
+                ) : (
+                  <AlertTriangle className="w-5 h-5" />
+                )}
               </div>
               <div className="flex-1 min-w-0">
                 <h4 className="text-sm font-display font-bold text-ink">

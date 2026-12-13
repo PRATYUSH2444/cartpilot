@@ -115,13 +115,7 @@ export const BROWSE_CATEGORIES: CategoryDef[] = [
     emoji: '🌾',
     iconUrl: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=160',
     aliases: ['GRAINS', 'PULSES', 'ATTA_RICE_DAL', 'staples-atta'],
-    subCategories: [
-      'All',
-      'Whole Wheat Atta',
-      'Basmati Rice',
-      'Toor & Moong Dal',
-      'Grains & Poha',
-    ],
+    subCategories: ['All', 'Whole Wheat Atta', 'Basmati Rice', 'Toor & Moong Dal', 'Grains & Poha'],
   },
   {
     id: 'MASALA',
@@ -238,11 +232,7 @@ export function productMatchesCategory(p: Product, catId: string): boolean {
   }
 
   if (catId === 'STAPLES') {
-    return (
-      p.category === 'GRAINS' ||
-      p.category === 'PULSES' ||
-      p.category === 'ATTA_RICE_DAL'
-    );
+    return p.category === 'GRAINS' || p.category === 'PULSES' || p.category === 'ATTA_RICE_DAL';
   }
 
   if (catId === 'MASALA') {
@@ -272,12 +262,7 @@ export function productMatchesCategory(p: Product, catId: string): boolean {
   return false;
 }
 
-export type SortOption =
-  | 'relevance'
-  | 'price_asc'
-  | 'price_desc'
-  | 'discount'
-  | 'rating';
+export type SortOption = 'relevance' | 'price_asc' | 'price_desc' | 'discount' | 'rating';
 
 export type PriceBucket = 'all' | 'under50' | '50to100' | '100to200' | 'above200';
 
@@ -610,9 +595,7 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
       ? Math.round(prod.mrpPaise / 100)
       : Math.round(priceRupees * 1.18);
     const discountPercent =
-      origPrice > priceRupees
-        ? Math.round(((origPrice - priceRupees) / origPrice) * 100)
-        : 0;
+      origPrice > priceRupees ? Math.round(((origPrice - priceRupees) / origPrice) * 100) : 0;
     const isFav = favorites.includes(prod._id);
     const isOutOfStock = (prod.availableStock ?? 0) <= 0;
     const isLowStock = !isOutOfStock && (prod.availableStock ?? 0) < 5;
@@ -621,6 +604,7 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
     return (
       <div
         key={prod._id}
+        data-testid="product-tile"
         onClick={() => onSelectProduct(prod)}
         className="rounded-2xl bg-white dark:bg-[#16181A] border border-stone-200/90 dark:border-[#2A2D31] hover:border-emerald-500/50 dark:hover:border-[#22C55E]/50 p-2.5 sm:p-3 flex flex-col justify-between transition-all duration-200 group active:scale-[0.985] cursor-pointer shadow-2xs hover:shadow-xs relative overflow-hidden"
       >
@@ -794,7 +778,10 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
   };
 
   return (
-    <div className="flex-1 min-h-0 h-full flex flex-col overflow-hidden bg-stone-50 dark:bg-[#0E0F10] text-stone-900 dark:text-[#F2F3F4] select-none">
+    <div
+      data-testid="browse-screen"
+      className="flex-1 min-h-0 h-full flex flex-col overflow-hidden bg-stone-50 dark:bg-[#0E0F10] text-stone-900 dark:text-[#F2F3F4] select-none"
+    >
       {/* ── 1. Top Sticky Bar (Scoped Category, Search & Icons) ── */}
       <header className="shrink-0 bg-white/95 dark:bg-[#0E0F10]/95 backdrop-blur-md border-b border-stone-200 dark:border-[#2A2D31] z-20">
         <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2 space-y-2">
@@ -855,6 +842,7 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
+                data-testid="browse-search-toggle"
                 onClick={() => {
                   setIsSearchExpanded((prev) => !prev);
                   if (!isSearchExpanded) {
@@ -911,6 +899,7 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
                 <Search className="w-4 h-4 text-stone-400 dark:text-[#9AA0A6] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   ref={searchInputRef}
+                  data-testid="browse-search-input"
                   type="text"
                   placeholder={
                     searchInCurrentOnly && isSingleCategoryMode
@@ -994,7 +983,8 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
               }`}
             >
               <span>
-                Sort: {sortBy === 'price_asc'
+                Sort:{' '}
+                {sortBy === 'price_asc'
                   ? 'Price: Low'
                   : sortBy === 'price_desc'
                     ? 'Price: High'
@@ -1310,151 +1300,155 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
               className="w-full sm:max-w-md max-h-[85vh] rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#16181A] border border-stone-200 dark:border-[#2A2D31] flex flex-col shadow-2xl overflow-hidden animate-in slide-in-from-bottom duration-200"
               onClick={(e) => e.stopPropagation()}
             >
-            {/* Modal Header */}
-            <div className="p-4 border-b border-stone-200 dark:border-[#2A2D31] flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Filter className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <h3 className="font-heading font-bold text-base text-stone-900 dark:text-white">Filters</h3>
-                {activeFilterCount > 0 && (
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-400 font-mono text-xs font-bold">
-                    {activeFilterCount} active
-                  </span>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsFilterSheetOpen(false)}
-                className="w-8 h-8 rounded-full bg-stone-100 dark:bg-[#1E2124] text-stone-500 dark:text-[#9AA0A6] hover:text-stone-900 dark:hover:text-white flex items-center justify-center"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-4 overflow-y-auto space-y-5 flex-1">
-              {/* Sort Section */}
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-stone-500 dark:text-[#9AA0A6] uppercase tracking-wider">
-                  Sort Products By
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {[
-                    { id: 'relevance', label: 'Relevance' },
-                    { id: 'price_asc', label: 'Price: Low to High' },
-                    { id: 'price_desc', label: 'Price: High to Low' },
-                    { id: 'discount', label: 'Highest Discount' },
-                    { id: 'rating', label: 'Customer Rating' },
-                  ].map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setSortBy(opt.id as SortOption)}
-                      className={`px-3 py-2 rounded-xl text-xs font-semibold text-left border transition-all cursor-pointer ${
-                        sortBy === opt.id
-                          ? 'border-emerald-600 bg-emerald-50 dark:bg-[#22C55E]/15 text-emerald-800 dark:text-emerald-400 font-bold'
-                          : 'border-stone-200 dark:border-[#2A2D31] bg-stone-50 dark:bg-[#1E2124] text-stone-600 dark:text-[#9AA0A6] hover:text-stone-900 dark:hover:text-white'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
+              {/* Modal Header */}
+              <div className="p-4 border-b border-stone-200 dark:border-[#2A2D31] flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Filter className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <h3 className="font-heading font-bold text-base text-stone-900 dark:text-white">
+                    Filters
+                  </h3>
+                  {activeFilterCount > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-400 font-mono text-xs font-bold">
+                      {activeFilterCount} active
+                    </span>
+                  )}
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setIsFilterSheetOpen(false)}
+                  className="w-8 h-8 rounded-full bg-stone-100 dark:bg-[#1E2124] text-stone-500 dark:text-[#9AA0A6] hover:text-stone-900 dark:hover:text-white flex items-center justify-center"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
 
-              {/* Price Range Section */}
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-stone-500 dark:text-[#9AA0A6] uppercase tracking-wider">
-                  Price Range
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {[
-                    { id: 'all', label: 'All Prices' },
-                    { id: 'under50', label: 'Under ₹50' },
-                    { id: '50to100', label: '₹50 – ₹100' },
-                    { id: '100to200', label: '₹100 – ₹200' },
-                    { id: 'above200', label: 'Above ₹200' },
-                  ].map((bucket) => (
-                    <button
-                      key={bucket.id}
-                      type="button"
-                      onClick={() => setSelectedPriceBucket(bucket.id as PriceBucket)}
-                      className={`px-3 py-2 rounded-xl text-xs font-semibold text-left border transition-all cursor-pointer ${
-                        selectedPriceBucket === bucket.id
-                          ? 'border-emerald-600 bg-emerald-50 dark:bg-[#22C55E]/15 text-emerald-800 dark:text-emerald-400 font-bold'
-                          : 'border-stone-200 dark:border-[#2A2D31] bg-stone-50 dark:bg-[#1E2124] text-stone-600 dark:text-[#9AA0A6] hover:text-stone-900 dark:hover:text-white'
-                      }`}
-                    >
-                      {bucket.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Brands Section */}
-              {availableBrands.length > 0 && (
+              {/* Modal Body */}
+              <div className="p-4 overflow-y-auto space-y-5 flex-1">
+                {/* Sort Section */}
                 <div className="space-y-2">
                   <label className="text-xs font-bold text-stone-500 dark:text-[#9AA0A6] uppercase tracking-wider">
-                    Select Brands
+                    Sort Products By
                   </label>
-                  <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
-                    {availableBrands.map(({ name, count }) => {
-                      const isChecked = selectedBrands.includes(name);
-                      return (
-                        <button
-                          key={name}
-                          type="button"
-                          onClick={() => {
-                            setSelectedBrands((prev) =>
-                              isChecked ? prev.filter((b) => b !== name) : [...prev, name]
-                            );
-                          }}
-                          className={`w-full px-3 py-2 rounded-xl border flex items-center justify-between text-xs font-medium transition-colors cursor-pointer ${
-                            isChecked
-                              ? 'border-emerald-600 bg-emerald-50 dark:bg-[#22C55E]/10 text-emerald-800 dark:text-emerald-400 font-bold'
-                              : 'border-stone-200 dark:border-[#2A2D31] bg-stone-50 dark:bg-[#1E2124] text-stone-700 dark:text-[#F2F3F4] hover:border-stone-400'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2">
-                            <div
-                              className={`w-4 h-4 rounded border flex items-center justify-center ${
-                                isChecked
-                                  ? 'border-emerald-600 bg-emerald-600 text-white'
-                                  : 'border-stone-300 dark:border-[#2A2D31] bg-white dark:bg-black/30'
-                              }`}
-                            >
-                              {isChecked && <Check className="w-3 h-3 text-white stroke-[3]" />}
-                            </div>
-                            <span>{name}</span>
-                          </div>
-                          <span className="text-stone-400 dark:text-[#9AA0A6] font-mono text-[11px]">({count})</span>
-                        </button>
-                      );
-                    })}
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { id: 'relevance', label: 'Relevance' },
+                      { id: 'price_asc', label: 'Price: Low to High' },
+                      { id: 'price_desc', label: 'Price: High to Low' },
+                      { id: 'discount', label: 'Highest Discount' },
+                      { id: 'rating', label: 'Customer Rating' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setSortBy(opt.id as SortOption)}
+                        className={`px-3 py-2 rounded-xl text-xs font-semibold text-left border transition-all cursor-pointer ${
+                          sortBy === opt.id
+                            ? 'border-emerald-600 bg-emerald-50 dark:bg-[#22C55E]/15 text-emerald-800 dark:text-emerald-400 font-bold'
+                            : 'border-stone-200 dark:border-[#2A2D31] bg-stone-50 dark:bg-[#1E2124] text-stone-600 dark:text-[#9AA0A6] hover:text-stone-900 dark:hover:text-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
-              )}
-            </div>
 
-            {/* Modal Footer */}
-            <div className="p-4 border-t border-stone-200 dark:border-[#2A2D31] flex items-center justify-between gap-3 bg-stone-50/50 dark:bg-transparent">
-              <button
-                type="button"
-                onClick={handleResetFilters}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-rose-500 hover:text-rose-600 cursor-pointer"
-              >
-                Reset All
-              </button>
+                {/* Price Range Section */}
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-stone-500 dark:text-[#9AA0A6] uppercase tracking-wider">
+                    Price Range
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { id: 'all', label: 'All Prices' },
+                      { id: 'under50', label: 'Under ₹50' },
+                      { id: '50to100', label: '₹50 – ₹100' },
+                      { id: '100to200', label: '₹100 – ₹200' },
+                      { id: 'above200', label: 'Above ₹200' },
+                    ].map((bucket) => (
+                      <button
+                        key={bucket.id}
+                        type="button"
+                        onClick={() => setSelectedPriceBucket(bucket.id as PriceBucket)}
+                        className={`px-3 py-2 rounded-xl text-xs font-semibold text-left border transition-all cursor-pointer ${
+                          selectedPriceBucket === bucket.id
+                            ? 'border-emerald-600 bg-emerald-50 dark:bg-[#22C55E]/15 text-emerald-800 dark:text-emerald-400 font-bold'
+                            : 'border-stone-200 dark:border-[#2A2D31] bg-stone-50 dark:bg-[#1E2124] text-stone-600 dark:text-[#9AA0A6] hover:text-stone-900 dark:hover:text-white'
+                        }`}
+                      >
+                        {bucket.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
-              <button
-                type="button"
-                onClick={() => setIsFilterSheetOpen(false)}
-                className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-heading font-extrabold text-xs shadow-xs transition-all cursor-pointer"
-              >
-                Apply Filters
-              </button>
+                {/* Brands Section */}
+                {availableBrands.length > 0 && (
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-stone-500 dark:text-[#9AA0A6] uppercase tracking-wider">
+                      Select Brands
+                    </label>
+                    <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                      {availableBrands.map(({ name, count }) => {
+                        const isChecked = selectedBrands.includes(name);
+                        return (
+                          <button
+                            key={name}
+                            type="button"
+                            onClick={() => {
+                              setSelectedBrands((prev) =>
+                                isChecked ? prev.filter((b) => b !== name) : [...prev, name]
+                              );
+                            }}
+                            className={`w-full px-3 py-2 rounded-xl border flex items-center justify-between text-xs font-medium transition-colors cursor-pointer ${
+                              isChecked
+                                ? 'border-emerald-600 bg-emerald-50 dark:bg-[#22C55E]/10 text-emerald-800 dark:text-emerald-400 font-bold'
+                                : 'border-stone-200 dark:border-[#2A2D31] bg-stone-50 dark:bg-[#1E2124] text-stone-700 dark:text-[#F2F3F4] hover:border-stone-400'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2">
+                              <div
+                                className={`w-4 h-4 rounded border flex items-center justify-center ${
+                                  isChecked
+                                    ? 'border-emerald-600 bg-emerald-600 text-white'
+                                    : 'border-stone-300 dark:border-[#2A2D31] bg-white dark:bg-black/30'
+                                }`}
+                              >
+                                {isChecked && <Check className="w-3 h-3 text-white stroke-[3]" />}
+                              </div>
+                              <span>{name}</span>
+                            </div>
+                            <span className="text-stone-400 dark:text-[#9AA0A6] font-mono text-[11px]">
+                              ({count})
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Modal Footer */}
+              <div className="p-4 border-t border-stone-200 dark:border-[#2A2D31] flex items-center justify-between gap-3 bg-stone-50/50 dark:bg-transparent">
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-rose-500 hover:text-rose-600 cursor-pointer"
+                >
+                  Reset All
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsFilterSheetOpen(false)}
+                  className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-heading font-extrabold text-xs shadow-xs transition-all cursor-pointer"
+                >
+                  Apply Filters
+                </button>
+              </div>
             </div>
           </div>
-        </div>
         </ModalPortal>
       )}
 
@@ -1471,45 +1465,49 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
               className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#16181A] border border-stone-200 dark:border-[#2A2D31] p-4 space-y-3 shadow-2xl animate-in slide-in-from-bottom duration-200"
               onClick={(e) => e.stopPropagation()}
             >
-            <div className="flex items-center justify-between pb-2 border-b border-stone-200 dark:border-[#2A2D31]">
-              <h3 className="font-heading font-bold text-sm text-stone-900 dark:text-white">Sort By</h3>
-              <button
-                type="button"
-                onClick={() => setIsSortSheetOpen(false)}
-                className="w-7 h-7 rounded-full bg-stone-100 dark:bg-[#1E2124] text-stone-500 dark:text-[#9AA0A6] hover:text-stone-900 dark:hover:text-white flex items-center justify-center"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-1.5">
-              {[
-                { id: 'relevance', label: 'Relevance (Default)' },
-                { id: 'price_asc', label: 'Price: Low to High' },
-                { id: 'price_desc', label: 'Price: High to Low' },
-                { id: 'discount', label: 'Highest Discount' },
-                { id: 'rating', label: 'Top Customer Rating' },
-              ].map((opt) => (
+              <div className="flex items-center justify-between pb-2 border-b border-stone-200 dark:border-[#2A2D31]">
+                <h3 className="font-heading font-bold text-sm text-stone-900 dark:text-white">
+                  Sort By
+                </h3>
                 <button
-                  key={opt.id}
                   type="button"
-                  onClick={() => {
-                    setSortBy(opt.id as SortOption);
-                    setIsSortSheetOpen(false);
-                  }}
-                  className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold text-left border flex items-center justify-between transition-colors cursor-pointer ${
-                    sortBy === opt.id
-                      ? 'border-emerald-600 bg-emerald-50 dark:bg-[#22C55E]/15 text-emerald-800 dark:text-emerald-400 font-bold'
-                      : 'border-stone-200 dark:border-[#2A2D31] bg-stone-50 dark:bg-[#1E2124] text-stone-700 dark:text-[#F2F3F4] hover:border-stone-400'
-                  }`}
+                  onClick={() => setIsSortSheetOpen(false)}
+                  className="w-7 h-7 rounded-full bg-stone-100 dark:bg-[#1E2124] text-stone-500 dark:text-[#9AA0A6] hover:text-stone-900 dark:hover:text-white flex items-center justify-center"
                 >
-                  <span>{opt.label}</span>
-                  {sortBy === opt.id && <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 stroke-[2.5]" />}
+                  <X className="w-4 h-4" />
                 </button>
-              ))}
+              </div>
+
+              <div className="space-y-1.5">
+                {[
+                  { id: 'relevance', label: 'Relevance (Default)' },
+                  { id: 'price_asc', label: 'Price: Low to High' },
+                  { id: 'price_desc', label: 'Price: High to Low' },
+                  { id: 'discount', label: 'Highest Discount' },
+                  { id: 'rating', label: 'Top Customer Rating' },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setSortBy(opt.id as SortOption);
+                      setIsSortSheetOpen(false);
+                    }}
+                    className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold text-left border flex items-center justify-between transition-colors cursor-pointer ${
+                      sortBy === opt.id
+                        ? 'border-emerald-600 bg-emerald-50 dark:bg-[#22C55E]/15 text-emerald-800 dark:text-emerald-400 font-bold'
+                        : 'border-stone-200 dark:border-[#2A2D31] bg-stone-50 dark:bg-[#1E2124] text-stone-700 dark:text-[#F2F3F4] hover:border-stone-400'
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    {sortBy === opt.id && (
+                      <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 stroke-[2.5]" />
+                    )}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
-        </div>
         </ModalPortal>
       )}
 
@@ -1529,93 +1527,96 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
               className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#16181A] border border-stone-200 dark:border-[#2A2D31] p-4 space-y-4 shadow-2xl animate-in slide-in-from-bottom duration-200"
               onClick={(e) => e.stopPropagation()}
             >
-            <div className="flex items-center justify-between pb-2 border-b border-stone-200 dark:border-[#2A2D31]">
-              <div className="min-w-0 pr-2">
-                <h3 className="font-heading font-bold text-sm text-stone-900 dark:text-white truncate">
-                  {packSheetProduct.name}
-                </h3>
-                <p className="text-[11px] text-stone-500 dark:text-[#9AA0A6]">Select Pack Size / Quantity</p>
+              <div className="flex items-center justify-between pb-2 border-b border-stone-200 dark:border-[#2A2D31]">
+                <div className="min-w-0 pr-2">
+                  <h3 className="font-heading font-bold text-sm text-stone-900 dark:text-white truncate">
+                    {packSheetProduct.name}
+                  </h3>
+                  <p className="text-[11px] text-stone-500 dark:text-[#9AA0A6]">
+                    Select Pack Size / Quantity
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-testid="browse-search-toggle"
+                  onClick={() => {
+                    setIsPackSheetOpen(false);
+                    setPackSheetProduct(null);
+                  }}
+                  className="w-7 h-7 rounded-full bg-stone-100 dark:bg-[#1E2124] text-stone-500 dark:text-[#9AA0A6] hover:text-stone-900 dark:hover:text-white flex items-center justify-center shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsPackSheetOpen(false);
-                  setPackSheetProduct(null);
-                }}
-                className="w-7 h-7 rounded-full bg-stone-100 dark:bg-[#1E2124] text-stone-500 dark:text-[#9AA0A6] hover:text-stone-900 dark:hover:text-white flex items-center justify-center shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
 
-            {/* Default Variant */}
-            <div className="space-y-2">
-              <div className="p-3 rounded-2xl bg-stone-50 dark:bg-[#1E2124] border border-emerald-500/60 dark:border-[#22C55E]/60 flex items-center justify-between">
-                <div>
-                  <span className="font-heading font-bold text-sm text-stone-900 dark:text-white">
-                    {packSheetProduct.packageSize} {packSheetProduct.packageUnit}
-                  </span>
-                  <div className="flex items-baseline gap-1.5 mt-0.5">
-                    <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 text-sm">
-                      ₹{Math.round(packSheetProduct.pricePaise / 100)}
+              {/* Default Variant */}
+              <div className="space-y-2">
+                <div className="p-3 rounded-2xl bg-stone-50 dark:bg-[#1E2124] border border-emerald-500/60 dark:border-[#22C55E]/60 flex items-center justify-between">
+                  <div>
+                    <span className="font-heading font-bold text-sm text-stone-900 dark:text-white">
+                      {packSheetProduct.packageSize} {packSheetProduct.packageUnit}
                     </span>
-                    {packSheetProduct.mrpPaise && (
-                      <span className="text-[10px] text-stone-400 dark:text-[#9AA0A6] line-through font-mono">
-                        ₹{Math.round(packSheetProduct.mrpPaise / 100)}
+                    <div className="flex items-baseline gap-1.5 mt-0.5">
+                      <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 text-sm">
+                        ₹{Math.round(packSheetProduct.pricePaise / 100)}
                       </span>
+                      {packSheetProduct.mrpPaise && (
+                        <span className="text-[10px] text-stone-400 dark:text-[#9AA0A6] line-through font-mono">
+                          ₹{Math.round(packSheetProduct.mrpPaise / 100)}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {getCartQuantity(packSheetProduct._id) === 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => onAddToCart(packSheetProduct._id, 1)}
+                        className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-heading font-extrabold text-xs shadow-xs transition-colors cursor-pointer"
+                      >
+                        ADD
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-1.5 bg-emerald-600 text-white px-2 py-1 rounded-xl text-xs font-bold shadow-xs">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateQuantity(
+                              packSheetProduct._id,
+                              getCartQuantity(packSheetProduct._id) - 1
+                            )
+                          }
+                          className="p-0.5 cursor-pointer"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="font-mono font-extrabold px-1">
+                          {getCartQuantity(packSheetProduct._id)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateQuantity(
+                              packSheetProduct._id,
+                              getCartQuantity(packSheetProduct._id) + 1
+                            )
+                          }
+                          className="p-0.5 cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     )}
                   </div>
                 </div>
-
-                <div className="flex items-center gap-2">
-                  {getCartQuantity(packSheetProduct._id) === 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => onAddToCart(packSheetProduct._id, 1)}
-                      className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-heading font-extrabold text-xs shadow-xs transition-colors cursor-pointer"
-                    >
-                      ADD
-                    </button>
-                  ) : (
-                    <div className="flex items-center gap-1.5 bg-emerald-600 text-white px-2 py-1 rounded-xl text-xs font-bold shadow-xs">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onUpdateQuantity(
-                            packSheetProduct._id,
-                            getCartQuantity(packSheetProduct._id) - 1
-                          )
-                        }
-                        className="p-0.5 cursor-pointer"
-                      >
-                        <Minus className="w-3.5 h-3.5" />
-                      </button>
-                      <span className="font-mono font-extrabold px-1">
-                        {getCartQuantity(packSheetProduct._id)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onUpdateQuantity(
-                            packSheetProduct._id,
-                            getCartQuantity(packSheetProduct._id) + 1
-                          )
-                        }
-                        className="p-0.5 cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  )}
-                </div>
               </div>
-            </div>
 
-            <p className="text-[10px] text-stone-500 dark:text-[#9AA0A6] text-center pt-1">
-              Standard farm fresh packaging with 100% vegetarian quality guarantee.
-            </p>
+              <p className="text-[10px] text-stone-500 dark:text-[#9AA0A6] text-center pt-1">
+                Standard farm fresh packaging with 100% vegetarian quality guarantee.
+              </p>
+            </div>
           </div>
-        </div>
         </ModalPortal>
       )}
     </div>

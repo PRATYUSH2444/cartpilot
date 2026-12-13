@@ -1,6 +1,7 @@
 # CartPilot — Production Cloud Deployment Guide
 
 This guide provides step-by-step instructions to deploy CartPilot to managed cloud infrastructure:
+
 - **Frontend (Shopper, Merchant, Admin)**: [Vercel](https://vercel.com)
 - **Backend API Gateway**: [Render](https://render.com)
 - **Primary Database**: [MongoDB Atlas](https://www.mongodb.com/atlas)
@@ -59,6 +60,7 @@ This guide provides step-by-step instructions to deploy CartPilot to managed clo
 ## 2. Step 2: Render Backend API Deployment
 
 ### Option A: Automatic Blueprint Deployment (Recommended)
+
 1. Push your repository to GitHub.
 2. In [Render Dashboard](https://dashboard.render.com), click **New > Blueprint**.
 3. Select your repository. Render will automatically read `render.yaml` and configure the `cartpilot-api` service.
@@ -70,6 +72,7 @@ This guide provides step-by-step instructions to deploy CartPilot to managed clo
    - `RESEND_API_KEY`: Resend key (`re_...`).
 
 ### Option B: Manual Web Service Setup
+
 1. In Render Dashboard, click **New > Web Service**.
 2. Connect your GitHub repository.
 3. Configure the service settings:
@@ -135,7 +138,7 @@ This guide provides step-by-step instructions to deploy CartPilot to managed clo
    ```ini
    VITE_API_URL=https://cartpilot-api.onrender.com/api/v1
    ```
-   *(Replace with your actual Render URL)*.
+   _(Replace with your actual Render URL)_.
 5. Click **Deploy**.
 6. Once deployed, copy your production Vercel URL (e.g., `https://cartpilot.vercel.app`).
 7. Update `CORS_ORIGIN` in Render to match your exact Vercel domain to ensure secure credentialed requests.
@@ -145,27 +148,32 @@ This guide provides step-by-step instructions to deploy CartPilot to managed clo
 ## 4. Step 4: External Services & API Keys
 
 ### 1. Google Gemini (AI Engine)
+
 - Visit [Google AI Studio](https://aistudio.google.com/app/apikey).
 - Click **Create API Key**.
 - Copy the key (`AIzaSy...`) into `GEMINI_API_KEY` on Render or configure it directly in the app via **AI & Integrations**.
 
 ### 2. OpenAI (Alternative AI Engine)
+
 - Visit [OpenAI API Keys](https://platform.openai.com/api-keys).
 - Create a secret key (`sk-proj-...`).
 - Set `AI_PROVIDER=openai` and `OPENAI_API_KEY=sk-proj-...`.
 
 ### 3. Resend (Transactional Email)
+
 - Register at [Resend.com](https://resend.com).
 - Navigate to **API Keys** and generate a standard sending key (`re_...`).
 - Verify a custom domain (or use testing sender `onboarding@resend.dev`).
 - Set `RESEND_API_KEY` and `RESEND_FROM_EMAIL` on Render.
 
 ### 4. Twilio (Carrier Phone OTP)
+
 - Create account at [Twilio.com](https://www.twilio.com).
 - Copy **Account SID**, **Auth Token**, and obtain a phone number.
 - Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`.
 
 ### 5. Razorpay (Payments)
+
 - Create account at [Razorpay Dashboard](https://dashboard.razorpay.com).
 - Navigate to **Settings > API Keys** > Generate Test/Live Key.
 - Copy **Key ID** and **Key Secret**.
@@ -181,6 +189,6 @@ This guide provides step-by-step instructions to deploy CartPilot to managed clo
 - [ ] **Real Authentication**: Register a new user, log in, view profile at `/profile`.
 - [ ] **Phone Verification**: Test OTP generation and verification on the profile page.
 - [ ] **Catalog & Cart**: Browse products, add to cart, verify stock and pricing calculations in paise.
-- [ ] **Real AI Assistant**: Send prompts (e.g. *"I need ingredients for Paneer Butter Masala"*), verify native tool calls and dynamic item additions.
+- [ ] **Real AI Assistant**: Send prompts (e.g. _"I need ingredients for Paneer Butter Masala"_), verify native tool calls and dynamic item additions.
 - [ ] **Checkout & Payment**: Initiate checkout, confirm simulated or live Razorpay order, verify receipt email is logged or dispatched.
 - [ ] **Multi-Tenant Hub**: Sign in as merchant (`merchant@cartpilot.test`) or admin (`admin@cartpilot.test`) and test inventory management and audit ledger.

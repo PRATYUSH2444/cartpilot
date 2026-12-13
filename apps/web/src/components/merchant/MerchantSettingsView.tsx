@@ -1,19 +1,16 @@
 import React, { useState } from 'react';
-import {
-  Bell,
-  Lock,
-  HelpCircle,
-  Check,
-  Phone,
-  Mail,
-} from 'lucide-react';
+import { Bell, Lock, HelpCircle, Check, Phone, Mail } from 'lucide-react';
 
 interface SettingsViewProps {
   initialSubTab?: 'notifications' | 'security' | 'support';
 }
 
-export const MerchantSettingsView: React.FC<SettingsViewProps> = ({ initialSubTab = 'notifications' }) => {
-  const [activeTab, setActiveTab] = useState<'notifications' | 'security' | 'support'>(initialSubTab);
+export const MerchantSettingsView: React.FC<SettingsViewProps> = ({
+  initialSubTab = 'notifications',
+}) => {
+  const [activeTab, setActiveTab] = useState<'notifications' | 'security' | 'support'>(
+    initialSubTab
+  );
 
   // Notification Preferences
   const [emailNewOrders, setEmailNewOrders] = useState(true);
@@ -126,7 +123,8 @@ export const MerchantSettingsView: React.FC<SettingsViewProps> = ({ initialSubTa
                     SMS Alerts for Urgent Handover Deadlines
                   </p>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    Receive SMS notifications if a delivery partner arrives while order is still packing
+                    Receive SMS notifications if a delivery partner arrives while order is still
+                    packing
                   </p>
                 </div>
                 <input
@@ -143,7 +141,8 @@ export const MerchantSettingsView: React.FC<SettingsViewProps> = ({ initialSubTa
                     In-App Audio Chime for New Incoming Orders
                   </p>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    Play a pleasant notification chime on the merchant dashboard when an order arrives
+                    Play a pleasant notification chime on the merchant dashboard when an order
+                    arrives
                   </p>
                 </div>
                 <input

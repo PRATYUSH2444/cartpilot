@@ -1,15 +1,5 @@
 import React, { useState } from 'react';
-import {
-  X,
-  Package,
-  RotateCcw,
-  FileText,
-  Receipt,
-  Truck,
-  Ban,
-  Star,
-  Loader2,
-} from 'lucide-react';
+import { X, Package, RotateCcw, FileText, Receipt, Truck, Ban, Star, Loader2 } from 'lucide-react';
 import { OrderData } from '../../types';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
@@ -127,9 +117,7 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
         <div
           data-testid="orders-sheet"
           className={`w-full ${
-            isSlideOver
-              ? 'max-w-xl h-full'
-              : 'max-w-2xl max-h-[88dvh] rounded-3xl'
+            isSlideOver ? 'max-w-xl h-full' : 'max-w-2xl max-h-[88dvh] rounded-3xl'
           } bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-stone-900 dark:text-zinc-100 shadow-2xl flex flex-col overflow-hidden animate-in ${
             isSlideOver ? 'slide-in-from-right' : 'zoom-in-95'
           } duration-200`}
@@ -147,7 +135,10 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
                 <Package className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
               </div>
               <div>
-                <h2 id="orders-sheet-title" className="text-base sm:text-lg font-bold text-stone-900 dark:text-white">
+                <h2
+                  id="orders-sheet-title"
+                  className="text-base sm:text-lg font-bold text-stone-900 dark:text-white"
+                >
                   Your Orders &amp; Delivery Tracking
                 </h2>
                 <p className="text-xs text-stone-500 dark:text-zinc-400 font-mono">
@@ -169,9 +160,12 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
             {orders.length === 0 ? (
               <div className="py-16 text-center space-y-2.5">
                 <Package className="w-12 h-12 text-stone-300 dark:text-zinc-700 mx-auto" />
-                <h3 className="text-base font-bold text-stone-900 dark:text-white">No orders yet</h3>
+                <h3 className="text-base font-bold text-stone-900 dark:text-white">
+                  No orders yet
+                </h3>
                 <p className="text-xs text-stone-500 dark:text-zinc-400 max-w-sm mx-auto">
-                  When you place quick-commerce grocery orders, they will appear here with live tracking and official tax bills.
+                  When you place quick-commerce grocery orders, they will appear here with live
+                  tracking and official tax bills.
                 </p>
               </div>
             ) : (
@@ -182,7 +176,8 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
                   `INV-${String(order.orderNumber || '').replace(/^CP-/, '')}`;
                 const isCancellable = CANCELLABLE_STATUSES.has(order.status);
                 const isDelivered = order.status === 'DELIVERED';
-                const isRefunded = order.refundStatus === 'PROCESSED' && (order.refundedAmountPaise || 0) > 0;
+                const isRefunded =
+                  order.refundStatus === 'PROCESSED' && (order.refundedAmountPaise || 0) > 0;
 
                 return (
                   <div
@@ -212,13 +207,16 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
                         <span className="text-[11px] text-stone-500 dark:text-zinc-400 font-mono mt-0.5 block">
                           Placed:{' '}
                           {order.placedAt || (order as any).createdAt
-                            ? new Date(order.placedAt || (order as any).createdAt).toLocaleString('en-IN', {
-                                day: '2-digit',
-                                month: '2-digit',
-                                year: 'numeric',
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })
+                            ? new Date(order.placedAt || (order as any).createdAt).toLocaleString(
+                                'en-IN',
+                                {
+                                  day: '2-digit',
+                                  month: '2-digit',
+                                  year: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                }
+                              )
                             : 'Recent'}
                         </span>
                       </div>
@@ -272,7 +270,9 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
                           >
                             <option value="Changed my mind">Changed my mind</option>
                             <option value="Ordered by mistake">Ordered by mistake</option>
-                            <option value="Update delivery slot or address">Update delivery slot or address</option>
+                            <option value="Update delivery slot or address">
+                              Update delivery slot or address
+                            </option>
                           </select>
                           <div className="flex items-center gap-1.5">
                             <button
@@ -288,7 +288,9 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
                               disabled={cancellingId === order._id}
                               className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50 flex items-center gap-1"
                             >
-                              {cancellingId === order._id && <Loader2 className="w-3 h-3 animate-spin" />}
+                              {cancellingId === order._id && (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              )}
                               <span>Confirm Cancel</span>
                             </button>
                           </div>
@@ -309,7 +311,9 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
                             >
                               <Star
                                 className={`w-4 h-4 ${
-                                  star <= draftRating ? 'fill-amber-400 text-amber-500' : 'text-stone-300 dark:text-zinc-700'
+                                  star <= draftRating
+                                    ? 'fill-amber-400 text-amber-500'
+                                    : 'text-stone-300 dark:text-zinc-700'
                                 }`}
                               />
                             </button>
@@ -382,20 +386,23 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
                         </button>
                       )}
 
-                      {isDelivered && !order.review && onRateOrder && ratingOrderId !== order._id && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRatingOrderId(order._id);
-                            setDraftRating(5);
-                            setDraftComment('');
-                          }}
-                          className="py-2.5 px-3 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 font-semibold text-xs flex items-center gap-1 transition-all cursor-pointer min-h-[40px]"
-                        >
-                          <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
-                          <span>Rate</span>
-                        </button>
-                      )}
+                      {isDelivered &&
+                        !order.review &&
+                        onRateOrder &&
+                        ratingOrderId !== order._id && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRatingOrderId(order._id);
+                              setDraftRating(5);
+                              setDraftComment('');
+                            }}
+                            className="py-2.5 px-3 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 font-semibold text-xs flex items-center gap-1 transition-all cursor-pointer min-h-[40px]"
+                          >
+                            <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                            <span>Rate</span>
+                          </button>
+                        )}
 
                       {order.review && (
                         <span className="text-[11px] font-mono text-amber-700 dark:text-amber-300 font-bold px-2">

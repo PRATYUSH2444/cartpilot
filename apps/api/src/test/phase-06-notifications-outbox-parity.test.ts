@@ -48,7 +48,9 @@ describe('Phase 06 — Persistent NotificationModel, Durable Outbox & Dark Store
       .get('/api/v1/notifications')
       .set('Authorization', `Bearer ${customerToken}`);
     expect(listRes.status).toBe(200);
-    expect(listRes.body.data.some((n: any) => n.notificationId === 'notif_phase6_test_1')).toBe(true);
+    expect(listRes.body.data.some((n: any) => n.notificationId === 'notif_phase6_test_1')).toBe(
+      true
+    );
 
     const readRes = await request(app)
       .post('/api/v1/notifications/notif_phase6_test_1/read')
@@ -61,7 +63,9 @@ describe('Phase 06 — Persistent NotificationModel, Durable Outbox & Dark Store
       .set('Authorization', `Bearer ${customerToken}`);
     expect(delRes.status).toBe(200);
 
-    const afterDel = await NotificationModel.findOne({ notificationId: 'notif_phase6_test_1' }).lean();
+    const afterDel = await NotificationModel.findOne({
+      notificationId: 'notif_phase6_test_1',
+    }).lean();
     expect(afterDel?.dismissed).toBe(true);
   });
 

@@ -276,7 +276,8 @@ export class MandateService {
    * to user's active mandate, increments version, and records an audit event.
    */
   async applyPreset(userId: string, presetKey: string): Promise<MandateWithSpend> {
-    const normalizedKey = presetKey.toLowerCase() === 'family_week' ? 'family' : presetKey.toLowerCase();
+    const normalizedKey =
+      presetKey.toLowerCase() === 'family_week' ? 'family' : presetKey.toLowerCase();
     const preset = MANDATE_PRESETS[normalizedKey];
     if (!preset) {
       throw new BadRequestError(

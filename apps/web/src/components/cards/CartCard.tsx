@@ -33,7 +33,10 @@ export const CartCard: React.FC<CartCardProps> = ({
   const isFreeDelivery = pricing.deliveryFeePaise === 0 && pricing.subtotalPaise > 0;
   const neededForFreeDeliveryPaise = Math.max(0, thresholdPaise - pricing.subtotalPaise);
   const neededForFreeDeliveryRupees = (neededForFreeDeliveryPaise / 100).toFixed(2);
-  const freeDeliveryPercent = Math.min(100, Math.round((pricing.subtotalPaise / thresholdPaise) * 100));
+  const freeDeliveryPercent = Math.min(
+    100,
+    Math.round((pricing.subtotalPaise / thresholdPaise) * 100)
+  );
 
   return (
     <div className="w-full rounded-2xl border border-brd bg-card/85 dark:bg-card-top/85 backdrop-blur-xl p-5 shadow-lg shadow-black/5 transition-all">

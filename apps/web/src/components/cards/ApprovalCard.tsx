@@ -1,5 +1,15 @@
 import React from 'react';
-import { Check, X, ShieldAlert, KeyRound, CheckCircle2, AlertOctagon, CreditCard, ShoppingBag, Store } from 'lucide-react';
+import {
+  Check,
+  X,
+  ShieldAlert,
+  KeyRound,
+  CheckCircle2,
+  AlertOctagon,
+  CreditCard,
+  ShoppingBag,
+  Store,
+} from 'lucide-react';
 
 interface ApprovalItem {
   name: string;
@@ -132,7 +142,12 @@ export const ApprovalCard: React.FC<ApprovalCardProps> = ({
                   {it.name} <span className="text-mut font-mono">× {it.quantity}</span>
                 </span>
                 <span className="font-mono text-[11px] text-ink flex-shrink-0">
-                  ₹{(((it.subtotalPaise || it.itemTotalPaise || (it.unitPricePaise || it.pricePaise || 0) * it.quantity)) / 100).toFixed(2)}
+                  ₹
+                  {(
+                    (it.subtotalPaise ||
+                      it.itemTotalPaise ||
+                      (it.unitPricePaise || it.pricePaise || 0) * it.quantity) / 100
+                  ).toFixed(2)}
                 </span>
               </div>
             ))}

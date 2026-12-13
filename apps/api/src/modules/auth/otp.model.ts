@@ -1,6 +1,12 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
-export type OtpPurpose = 'PHONE_VERIFICATION' | 'LOGIN_2FA' | 'PASSWORD_RESET' | 'PHONE_LOGIN' | 'ADMIN_MFA' | 'PHONE_VERIFY';
+export type OtpPurpose =
+  | 'PHONE_VERIFICATION'
+  | 'LOGIN_2FA'
+  | 'PASSWORD_RESET'
+  | 'PHONE_LOGIN'
+  | 'ADMIN_MFA'
+  | 'PHONE_VERIFY';
 
 export interface IOtpVerification extends Document {
   phone: string;
@@ -31,7 +37,14 @@ const OtpVerificationSchema = new Schema<IOtpVerification>(
     },
     purpose: {
       type: String,
-      enum: ['PHONE_VERIFICATION', 'LOGIN_2FA', 'PASSWORD_RESET', 'PHONE_LOGIN', 'ADMIN_MFA', 'PHONE_VERIFY'],
+      enum: [
+        'PHONE_VERIFICATION',
+        'LOGIN_2FA',
+        'PASSWORD_RESET',
+        'PHONE_LOGIN',
+        'ADMIN_MFA',
+        'PHONE_VERIFY',
+      ],
       default: 'PHONE_VERIFICATION',
     },
     attempts: {
@@ -52,6 +65,8 @@ const OtpVerificationSchema = new Schema<IOtpVerification>(
     timestamps: true,
   }
 );
+
+OtpVerificationSchema.index({ phone: 1, purpose: 1, isVerified: 1, createdAt: -1 });
 
 export const OtpVerificationModel = mongoose.model<IOtpVerification>(
   'OtpVerification',

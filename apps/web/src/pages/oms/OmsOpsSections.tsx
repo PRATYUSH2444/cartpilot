@@ -39,7 +39,8 @@ export const OmsInventoryView: React.FC<{
   authFetch: (url: string, options?: RequestInit) => Promise<Response>;
   onNotify: (type: 'success' | 'error' | 'info', message: string) => void;
 }> = ({ storeId, stores, authFetch, onNotify }) => {
-  const effectiveStoreId = storeId && storeId !== 'ALL' ? storeId : stores[0]?.storeId || 'store_blr_01';
+  const effectiveStoreId =
+    storeId && storeId !== 'ALL' ? storeId : stores[0]?.storeId || 'store_blr_01';
   const [subTab, setSubTab] = useState<'stock' | 'inbound' | 'ledger'>('stock');
   const [stockItems, setStockItems] = useState<any[]>([]);
   const [shipments, setShipments] = useState<any[]>([]);
@@ -52,7 +53,9 @@ export const OmsInventoryView: React.FC<{
     setLoading(true);
     try {
       if (subTab === 'stock') {
-        const res = await authFetch(`${API_BASE}/inventory/stock?storeId=${encodeURIComponent(effectiveStoreId)}`);
+        const res = await authFetch(
+          `${API_BASE}/inventory/stock?storeId=${encodeURIComponent(effectiveStoreId)}`
+        );
         if (res.ok) {
           const d = await res.json();
           setStockItems(d.data || []);
@@ -64,7 +67,9 @@ export const OmsInventoryView: React.FC<{
           setShipments(d.data || []);
         }
       } else {
-        const res = await authFetch(`${API_BASE}/inventory/ledger?storeId=${encodeURIComponent(effectiveStoreId)}`);
+        const res = await authFetch(
+          `${API_BASE}/inventory/ledger?storeId=${encodeURIComponent(effectiveStoreId)}`
+        );
         if (res.ok) {
           const d = await res.json();
           setLedger(d.data || []);
@@ -82,14 +87,16 @@ export const OmsInventoryView: React.FC<{
   const adjustStock = async (item: any, delta: number, reason: string) => {
     setBusyId(`${item.productId}_${delta}`);
     try {
+      const pid =
+        typeof item.productId === 'string' ? item.productId : item.productId?._id || item.productId;
       const res = await authFetch(`${API_BASE}/inventory/adjust`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           storeId: effectiveStoreId,
-          productId: item.productId,
-          delta,
-          type: delta >= 0 ? 'MANUAL_ADD' : 'DAMAGED_SPOILAGE',
+          productId: pid,
+          quantityDelta: delta,
+          type: delta >= 0 ? 'ADJUSTED' : 'DAMAGED',
           reason,
         }),
       });
@@ -98,7 +105,10 @@ export const OmsInventoryView: React.FC<{
         onNotify('error', d?.error?.message || 'Stock adjustment failed');
         return;
       }
-      onNotify('success', `Adjusted ${item.name || item.productName || 'SKU'} by ${delta > 0 ? `+${delta}` : delta}`);
+      onNotify(
+        'success',
+        `Adjusted ${item.name || item.productName || 'SKU'} by ${delta > 0 ? `+${delta}` : delta}`
+      );
       loadData();
     } finally {
       setBusyId(null);
@@ -135,10 +145,21 @@ export const OmsInventoryView: React.FC<{
       const body =
         action === 'receive'
           ? {
-              receivedItems: (shipment.items || []).map((i: any) => ({
-                productId: i.productId,
-                receivedQuantity: i.dispatchedQuantity ?? i.requestedQuantity ?? i.quantity ?? 0,
-              })),
+              lines: (shipment.items || []).map((i: any) => {
+                const pid =
+                  typeof i.productId === 'string' ? i.productId : i.productId?._id || i.productId;
+                const qty = Number(
+                  i.submittedQty ?? i.dispatchedQuantity ?? i.requestedQuantity ?? i.quantity ?? 0
+                );
+                return {
+                  productId: pid,
+                  receivedQty: qty,
+                  acceptedQty: qty,
+                  rejectedQty: 0,
+                  binLocation: i.binLocation || 'A1-01',
+                  batchNumber: i.batchNumber,
+                };
+              }),
             }
           : {};
       const res = await authFetch(url, {
@@ -151,7 +172,10 @@ export const OmsInventoryView: React.FC<{
         onNotify('error', d?.error?.message || 'GRN action failed');
         return;
       }
-      onNotify('success', action === 'start' ? 'Receiving started' : 'Consignment received into dark store stock');
+      onNotify(
+        'success',
+        action === 'start' ? 'Receiving started' : 'Consignment received into dark store stock'
+      );
       loadData();
     } finally {
       setBusyId(null);
@@ -162,8 +186,12 @@ export const OmsInventoryView: React.FC<{
     if (!search.trim()) return true;
     const q = search.toLowerCase();
     return (
-      String(i.productName || i.name || '').toLowerCase().includes(q) ||
-      String(i.binLocation || '').toLowerCase().includes(q)
+      String(i.productName || i.name || '')
+        .toLowerCase()
+        .includes(q) ||
+      String(i.binLocation || '')
+        .toLowerCase()
+        .includes(q)
     );
   });
 
@@ -267,7 +295,9 @@ export const OmsInventoryView: React.FC<{
                         </td>
                         <td className="py-2 px-3 font-mono">{item.binLocation || 'A-01'}</td>
                         <td className="py-2 px-3 text-right font-mono font-bold oms-tabular">
-                          <span className={low ? 'text-[var(--oms-late)]' : 'text-[var(--oms-ok)]'}>{available}</span>
+                          <span className={low ? 'text-[var(--oms-late)]' : 'text-[var(--oms-ok)]'}>
+                            {available}
+                          </span>
                         </td>
                         <td className="py-2 px-3 text-right font-mono oms-tabular text-[var(--oms-muted)]">
                           {reserved}
@@ -312,11 +342,18 @@ export const OmsInventoryView: React.FC<{
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {shipments.map((s) => (
-                <div key={s._id} className="rounded-xl border border-[var(--oms-line)] bg-[var(--oms-surface)] p-4 space-y-2.5">
+                <div
+                  key={s._id}
+                  className="rounded-xl border border-[var(--oms-line)] bg-[var(--oms-surface)] p-4 space-y-2.5"
+                >
                   <div className="flex items-center justify-between border-b border-[var(--oms-line)] pb-2">
                     <div>
-                      <div className="font-mono text-xs font-bold">{s.shipmentNumber || s._id.slice(-8)}</div>
-                      <div className="text-[11px] text-[var(--oms-muted)]">Store: {s.storeId || effectiveStoreId}</div>
+                      <div className="font-mono text-xs font-bold">
+                        {s.shipmentNumber || s._id.slice(-8)}
+                      </div>
+                      <div className="text-[11px] text-[var(--oms-muted)]">
+                        Store: {s.storeId || effectiveStoreId}
+                      </div>
                     </div>
                     <OmsStatusBadge status={s.status} compact />
                   </div>
@@ -325,13 +362,19 @@ export const OmsInventoryView: React.FC<{
                       <div key={idx} className="flex justify-between">
                         <span className="truncate">{i.productName || i.name || i.productId}</span>
                         <span className="font-mono font-bold">
-                          x{i.dispatchedQuantity ?? i.requestedQuantity ?? i.quantity}
+                          x
+                          {i.submittedQty ??
+                            i.receivedQty ??
+                            i.dispatchedQuantity ??
+                            i.requestedQuantity ??
+                            i.quantity ??
+                            0}
                         </span>
                       </div>
                     ))}
                   </div>
                   <div className="pt-2 border-t border-[var(--oms-line)] flex justify-end gap-2">
-                    {s.status === 'DISPATCHED' && (
+                    {s.status === 'SENT' && (
                       <button
                         type="button"
                         disabled={busyId === s._id}
@@ -341,7 +384,7 @@ export const OmsInventoryView: React.FC<{
                         Start Receiving
                       </button>
                     )}
-                    {(s.status === 'RECEIVING' || s.status === 'DISPATCHED') && (
+                    {(s.status === 'RECEIVING' || s.status === 'SENT') && (
                       <button
                         type="button"
                         disabled={busyId === s._id}
@@ -380,7 +423,9 @@ export const OmsInventoryView: React.FC<{
                     <td className="py-2 px-3 whitespace-nowrap text-[var(--oms-muted)]">
                       {formatIstTimestamp(entry.createdAt || entry.timestamp)}
                     </td>
-                    <td className="py-2 px-3 font-mono font-semibold">{entry.type || entry.eventType}</td>
+                    <td className="py-2 px-3 font-mono font-semibold">
+                      {entry.type || entry.eventType}
+                    </td>
                     <td className="py-2 px-3 font-mono">{entry.productName || entry.productId}</td>
                     <td
                       className={`py-2 px-3 text-right font-mono font-bold ${
@@ -389,7 +434,9 @@ export const OmsInventoryView: React.FC<{
                     >
                       {(entry.delta ?? 0) >= 0 ? `+${entry.delta ?? 0}` : entry.delta}
                     </td>
-                    <td className="py-2 px-3 text-[var(--oms-muted)] truncate max-w-[260px]">{entry.reason || '—'}</td>
+                    <td className="py-2 px-3 text-[var(--oms-muted)] truncate max-w-[260px]">
+                      {entry.reason || '—'}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -410,7 +457,9 @@ export const OmsExceptionsView: React.FC<{
   onRefresh: () => void;
   onNotify: (type: 'success' | 'error' | 'info', message: string) => void;
 }> = ({ storeId, stores, authFetch, onSelectOrder, onRefresh, onNotify }) => {
-  const [items, setItems] = useState<Array<OmsOrder & { exceptionType?: string; exceptionReason?: string }>>([]);
+  const [items, setItems] = useState<
+    Array<OmsOrder & { exceptionType?: string; exceptionReason?: string }>
+  >([]);
   const [loading, setLoading] = useState(true);
   const [assignMap, setAssignMap] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -460,9 +509,12 @@ export const OmsExceptionsView: React.FC<{
     <div className="flex-1 min-h-0 flex flex-col gap-3">
       <div className="flex items-center justify-between shrink-0">
         <div>
-          <h2 className="text-sm font-semibold text-[var(--oms-ink)]">Exceptions &amp; Legacy Anomaly Workbench</h2>
+          <h2 className="text-sm font-semibold text-[var(--oms-ink)]">
+            Exceptions &amp; Legacy Anomaly Workbench
+          </h2>
           <p className="text-xs text-[var(--oms-muted)]">
-            Late orders, unassigned stores, on-hold orders, failed deliveries, and returns requiring manual resolution.
+            Late orders, unassigned stores, on-hold orders, failed deliveries, and returns requiring
+            manual resolution.
           </p>
         </div>
         <button
@@ -507,10 +559,14 @@ export const OmsExceptionsView: React.FC<{
                     <OmsSlaChip order={o} />
                   </div>
                   <div className="text-[var(--oms-ink)] font-medium">
-                    {getDisplayCustomerName(o)} · {formatCurrencyPaiseExact(o.pricingSnapshot?.totalPaise)}
+                    {getDisplayCustomerName(o)} ·{' '}
+                    {formatCurrencyPaiseExact(o.pricingSnapshot?.totalPaise)}
                   </div>
                   <div className="text-[11px] text-[var(--oms-muted)]">
-                    {o.exceptionReason || o.deliveryFailedReason || o.onHoldReason || 'Requires operator attention'}
+                    {o.exceptionReason ||
+                      o.deliveryFailedReason ||
+                      o.onHoldReason ||
+                      'Requires operator attention'}
                   </div>
                 </div>
 
@@ -604,7 +660,15 @@ export const OmsHistoryView: React.FC<{
   }, [loadHistory]);
 
   const exportCsv = () => {
-    const header = ['Token', 'OrderNumber', 'PlacedAt', 'Customer', 'Status', 'Payment', 'TotalINR'];
+    const header = [
+      'Token',
+      'OrderNumber',
+      'PlacedAt',
+      'Customer',
+      'Status',
+      'Payment',
+      'TotalINR',
+    ];
     const lines = rows.map((r) => [
       r.tokenNumber || '',
       r.orderNumber,
@@ -811,7 +875,9 @@ export const OmsReportsView: React.FC<{
     <div className="flex-1 min-h-0 oms-scroll space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-sm font-semibold text-[var(--oms-ink)]">Dark Store Operational Reports</h2>
+          <h2 className="text-sm font-semibold text-[var(--oms-ink)]">
+            Dark Store Operational Reports
+          </h2>
           <p className="text-xs text-[var(--oms-muted)]">
             Live database aggregations (IST day boundary). Zero synthetic projections.
           </p>
@@ -836,11 +902,17 @@ export const OmsReportsView: React.FC<{
               { label: 'Orders in Window', value: report?.totalOrders ?? 0 },
               { label: 'Delivered', value: report?.deliveredCount ?? 0 },
               { label: 'Cancelled', value: report?.cancelledCount ?? 0 },
-              { label: 'Net Revenue', value: formatCurrencyPaiseExact(report?.netRevenuePaise ?? 0) },
+              {
+                label: 'Net Revenue',
+                value: formatCurrencyPaiseExact(report?.netRevenuePaise ?? 0),
+              },
               { label: 'SLA On-Time', value: `${report?.slaCompliancePct ?? 100}%` },
               { label: 'Avg Fulfilment', value: `${report?.avgFulfilmentMinutes ?? 0}m` },
             ].map((m) => (
-              <div key={m.label} className="rounded-xl border border-[var(--oms-line)] bg-[var(--oms-surface)] p-3.5">
+              <div
+                key={m.label}
+                className="rounded-xl border border-[var(--oms-line)] bg-[var(--oms-surface)] p-3.5"
+              >
                 <div className="text-[11px] text-[var(--oms-muted)]">{m.label}</div>
                 <div className="text-lg font-bold oms-tabular mt-1">{m.value}</div>
               </div>
@@ -864,9 +936,14 @@ export const OmsReportsView: React.FC<{
                   {Array.from({ length: 24 }).map((_, hr) => {
                     const found = hourly.find((h) => h.hour === hr);
                     const count = found?.count ?? 0;
-                    const pct = count === 0 ? 4 : Math.max(10, Math.round((count / maxHourCount) * 100));
+                    const pct =
+                      count === 0 ? 4 : Math.max(10, Math.round((count / maxHourCount) * 100));
                     return (
-                      <div key={hr} className="flex-1 flex flex-col items-center gap-1 group" title={`${hr}:00 IST — ${count} orders`}>
+                      <div
+                        key={hr}
+                        className="flex-1 flex flex-col items-center gap-1 group"
+                        title={`${hr}:00 IST — ${count} orders`}
+                      >
                         <div
                           className={`w-full rounded-t transition-all ${
                             count > 0 ? 'bg-[var(--oms-accent)]' : 'bg-[var(--oms-surface-2)]'
@@ -874,7 +951,9 @@ export const OmsReportsView: React.FC<{
                           style={{ height: `${pct}%` }}
                         />
                         {hr % 4 === 0 && (
-                          <span className="text-[9px] font-mono text-[var(--oms-muted)]">{hr}h</span>
+                          <span className="text-[9px] font-mono text-[var(--oms-muted)]">
+                            {hr}h
+                          </span>
                         )}
                       </div>
                     );
@@ -884,7 +963,9 @@ export const OmsReportsView: React.FC<{
             </div>
 
             <div className="rounded-xl border border-[var(--oms-line)] bg-[var(--oms-surface)] p-4 space-y-3">
-              <div className="text-xs font-semibold text-[var(--oms-ink)]">Top Moved SKUs ({days}d)</div>
+              <div className="text-xs font-semibold text-[var(--oms-ink)]">
+                Top Moved SKUs ({days}d)
+              </div>
               {!report?.topSkus?.length ? (
                 <div className="py-10 text-center text-xs text-[var(--oms-muted)]">
                   No completed order SKUs recorded in this window.
@@ -894,7 +975,9 @@ export const OmsReportsView: React.FC<{
                   {report.topSkus.slice(0, 6).map((s: any, idx: number) => (
                     <div key={idx} className="py-2 flex items-center justify-between gap-2">
                       <span className="truncate font-medium">{s.name}</span>
-                      <span className="font-mono font-bold oms-tabular shrink-0">{s.units} units</span>
+                      <span className="font-mono font-bold oms-tabular shrink-0">
+                        {s.units} units
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -944,7 +1027,9 @@ export const OmsSettingsView: React.FC<{
       <div className="p-4 flex items-center justify-between gap-4">
         <div>
           <div className="font-semibold text-[var(--oms-ink)]">Appearance Theme</div>
-          <div className="text-[var(--oms-muted)]">High-contrast daylight surface or low-glare dark mode</div>
+          <div className="text-[var(--oms-muted)]">
+            High-contrast daylight surface or low-glare dark mode
+          </div>
         </div>
         <button
           type="button"
@@ -960,7 +1045,9 @@ export const OmsSettingsView: React.FC<{
         <div className="flex items-center justify-between gap-4">
           <div>
             <div className="font-semibold text-[var(--oms-ink)]">Live Order Audio Alerts</div>
-            <div className="text-[var(--oms-muted)]">Chime when a new paid customer order arrives over WebSocket</div>
+            <div className="text-[var(--oms-muted)]">
+              Chime when a new paid customer order arrives over WebSocket
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -979,7 +1066,11 @@ export const OmsSettingsView: React.FC<{
                   : 'bg-[var(--oms-surface-2)] text-[var(--oms-muted)] border border-[var(--oms-line)]'
               }`}
             >
-              {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+              {soundEnabled ? (
+                <Volume2 className="w-3.5 h-3.5" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5" />
+              )}
               <span>{soundEnabled ? 'Enabled' : 'Muted'}</span>
             </button>
           </div>
@@ -1033,12 +1124,42 @@ export const OmsSettingsView: React.FC<{
         Keyboard Shortcuts
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[var(--oms-muted)]">
-        <div><kbd className="px-1.5 py-0.5 rounded border border-[var(--oms-line)] font-mono text-[var(--oms-ink)]">/ or Ctrl+K</kbd> Focus global search</div>
-        <div><kbd className="px-1.5 py-0.5 rounded border border-[var(--oms-line)] font-mono text-[var(--oms-ink)]">J / K</kbd> Move row selection down / up</div>
-        <div><kbd className="px-1.5 py-0.5 rounded border border-[var(--oms-line)] font-mono text-[var(--oms-ink)]">Enter</kbd> Open focused order drawer</div>
-        <div><kbd className="px-1.5 py-0.5 rounded border border-[var(--oms-line)] font-mono text-[var(--oms-ink)]">A</kbd> Advance focused order stage</div>
-        <div><kbd className="px-1.5 py-0.5 rounded border border-[var(--oms-line)] font-mono text-[var(--oms-ink)]">N</kbd> Open manual New Order modal</div>
-        <div><kbd className="px-1.5 py-0.5 rounded border border-[var(--oms-line)] font-mono text-[var(--oms-ink)]">Esc</kbd> Close open drawer or modal</div>
+        <div>
+          <kbd className="px-1.5 py-0.5 rounded border border-[var(--oms-line)] font-mono text-[var(--oms-ink)]">
+            / or Ctrl+K
+          </kbd>{' '}
+          Focus global search
+        </div>
+        <div>
+          <kbd className="px-1.5 py-0.5 rounded border border-[var(--oms-line)] font-mono text-[var(--oms-ink)]">
+            J / K
+          </kbd>{' '}
+          Move row selection down / up
+        </div>
+        <div>
+          <kbd className="px-1.5 py-0.5 rounded border border-[var(--oms-line)] font-mono text-[var(--oms-ink)]">
+            Enter
+          </kbd>{' '}
+          Open focused order drawer
+        </div>
+        <div>
+          <kbd className="px-1.5 py-0.5 rounded border border-[var(--oms-line)] font-mono text-[var(--oms-ink)]">
+            A
+          </kbd>{' '}
+          Advance focused order stage
+        </div>
+        <div>
+          <kbd className="px-1.5 py-0.5 rounded border border-[var(--oms-line)] font-mono text-[var(--oms-ink)]">
+            N
+          </kbd>{' '}
+          Open manual New Order modal
+        </div>
+        <div>
+          <kbd className="px-1.5 py-0.5 rounded border border-[var(--oms-line)] font-mono text-[var(--oms-ink)]">
+            Esc
+          </kbd>{' '}
+          Close open drawer or modal
+        </div>
       </div>
     </div>
   </div>

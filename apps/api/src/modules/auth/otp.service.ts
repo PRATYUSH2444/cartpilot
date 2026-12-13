@@ -2,8 +2,13 @@ import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { OtpVerificationModel, OtpPurpose } from './otp.model.js';
 import { UserModel } from '../users/user.model.js';
-import { BadRequestError, ForbiddenError, TooManyRequestsError } from '../../common/errors/app-error.js';
+import {
+  BadRequestError,
+  ForbiddenError,
+  TooManyRequestsError,
+} from '../../common/errors/app-error.js';
 import { logger } from '../../common/logging/logger.js';
+import { env } from '../../config/env.config.js';
 import type { AuthResult, ClientContext } from './auth.service.js';
 
 export class OtpService {
@@ -11,7 +16,7 @@ export class OtpService {
    * Normalizes an Indian or international mobile number to standard E.164 (+91XXXXXXXXXX) format.
    */
   public static normalizePhone(phone: string): string {
-    const clean = phone.trim().replace(/[\s\-\(\)]/g, '');
+    const clean = phone.trim().replace(/[\s\-()]/g, '');
     if (/^\d{10}$/.test(clean)) {
       return `+91${clean}`;
     }
@@ -97,17 +102,26 @@ export class OtpService {
         // Real carrier was configured but failed (e.g. unverified trial number or credential issue)
         // Throw real carrier error directly so user/developer gets true feedback instead of fake fallback
         throw new BadRequestError(
-          smsResult.error || 'Twilio carrier rejected SMS dispatch. Please verify your phone number or Twilio settings.'
+          smsResult.error ||
+            'Twilio carrier rejected SMS dispatch. Please verify your phone number or Twilio settings.'
         );
       }
     } else {
+      const allowDevOtp = !env.isProduction && (env.ALLOW_DEV_OTP || env.NODE_ENV === 'test');
+      if (!allowDevOtp) {
+        throw new BadRequestError(
+          'SMS OTP carrier is not configured. Unable to dispatch verification code.'
+        );
+      }
       logger.info(
-        { phone: cleanPhone, rawOtp, purpose },
-        '📱 [SMS Service Notice] Twilio credentials not configured in environment. Development OTP fallback active.'
+        { phone: cleanPhone, purpose },
+        '📱 [DEV/TEST OTP] Twilio credentials not configured; local test OTP active.'
       );
     }
 
     const expiresInSeconds = Math.max(1, Math.round((expiresAt.getTime() - Date.now()) / 1000));
+    const exposeDevCode =
+      !dispatchedViaCarrier && !env.isProduction && (env.ALLOW_DEV_OTP || env.NODE_ENV === 'test');
 
     return {
       success: true,
@@ -115,9 +129,11 @@ export class OtpService {
       expiresInSeconds,
       message: dispatchedViaCarrier
         ? `Real verification code dispatched via Twilio SMS to ${cleanPhone}`
-        : `OTP dispatched to ${cleanPhone}. (Dev fallback: ${rawOtp})`,
+        : exposeDevCode
+          ? `OTP dispatched to ${cleanPhone}. (Dev fallback: ${rawOtp})`
+          : `Verification code dispatched to ${cleanPhone}`,
       simulated: !dispatchedViaCarrier,
-      simulatedCode: !dispatchedViaCarrier ? rawOtp : undefined,
+      ...(exposeDevCode ? { simulatedCode: rawOtp } : {}),
       expiresAt,
     };
   }
@@ -167,14 +183,22 @@ export class OtpService {
 
     if (record.attempts >= 3) {
       await OtpVerificationModel.findByIdAndDelete(record._id);
-      throw new BadRequestError('Too many failed attempts. This OTP has been invalidated. Please request a new code.');
+      throw new BadRequestError(
+        'Too many failed attempts. This OTP has been invalidated. Please request a new code.'
+      );
     }
 
-    const { matches, errorMessage } = await this.verifyCodeAgainstProvider(cleanPhone, code, record.hashedOtp);
+    const { matches, errorMessage } = await this.verifyCodeAgainstProvider(
+      cleanPhone,
+      code,
+      record.hashedOtp
+    );
     if (!matches) {
       record.attempts += 1;
       await record.save();
-      throw new BadRequestError(errorMessage || `Incorrect OTP code. ${3 - record.attempts} attempts remaining.`);
+      throw new BadRequestError(
+        errorMessage || `Incorrect OTP code. ${3 - record.attempts} attempts remaining.`
+      );
     }
 
     record.isVerified = true;
@@ -215,14 +239,22 @@ export class OtpService {
 
     if (record.attempts >= 3) {
       await OtpVerificationModel.findByIdAndDelete(record._id);
-      throw new BadRequestError('Too many failed attempts. This OTP has been invalidated. Please request a new code.');
+      throw new BadRequestError(
+        'Too many failed attempts. This OTP has been invalidated. Please request a new code.'
+      );
     }
 
-    const { matches, errorMessage } = await this.verifyCodeAgainstProvider(cleanPhone, code, record.hashedOtp);
+    const { matches, errorMessage } = await this.verifyCodeAgainstProvider(
+      cleanPhone,
+      code,
+      record.hashedOtp
+    );
     if (!matches) {
       record.attempts += 1;
       await record.save();
-      throw new BadRequestError(errorMessage || `Incorrect OTP code. ${3 - record.attempts} attempts remaining.`);
+      throw new BadRequestError(
+        errorMessage || `Incorrect OTP code. ${3 - record.attempts} attempts remaining.`
+      );
     }
 
     record.isVerified = true;
@@ -248,14 +280,19 @@ export class OtpService {
         tokenVersion: 0,
       });
 
-      logger.info({ userId: user._id, phone: cleanPhone }, '✨ New customer account registered via phone OTP');
+      logger.info(
+        { userId: user._id, phone: cleanPhone },
+        '✨ New customer account registered via phone OTP'
+      );
     } else {
       if (!user.isPhoneVerified) {
         user.isPhoneVerified = true;
         await user.save();
       }
       if (user.isSuspended) {
-        throw new ForbiddenError(`Your account has been suspended: ${user.suspensionReason || 'Contact support'}`);
+        throw new ForbiddenError(
+          `Your account has been suspended: ${user.suspensionReason || 'Contact support'}`
+        );
       }
       if (user.lockoutUntil && user.lockoutUntil > new Date()) {
         throw new ForbiddenError('Account is temporarily locked. Please try again later.');
@@ -268,10 +305,10 @@ export class OtpService {
     const isSyntheticEmail = Boolean(
       user.email &&
       (user.email.endsWith('@cartpilot.local') ||
-       user.email.endsWith('@phone.cartpilot.com') ||
-       user.email.endsWith('.local') ||
-       user.email === 'shopper@cartpilot.local' ||
-       user.email.includes('@phone.'))
+        user.email.endsWith('@phone.cartpilot.com') ||
+        user.email.endsWith('.local') ||
+        user.email === 'shopper@cartpilot.local' ||
+        user.email.includes('@phone.'))
     );
 
     return {

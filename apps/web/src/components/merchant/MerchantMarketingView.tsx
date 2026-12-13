@@ -101,7 +101,9 @@ export const MerchantMarketingView: React.FC = () => {
               ? Math.round(parseFloat(newMaxCap || '150') * 100)
               : Math.round(parseFloat(newDiscount || '0') * 100),
           firstOrderOnly: newFirstOrderOnly,
-          validUntil: newValidUntil ? new Date(`${newValidUntil}T23:59:59.000Z`).toISOString() : null,
+          validUntil: newValidUntil
+            ? new Date(`${newValidUntil}T23:59:59.000Z`).toISOString()
+            : null,
         }),
       });
       const json = await res.json();
@@ -196,7 +198,11 @@ export const MerchantMarketingView: React.FC = () => {
       {error && (
         <div className="px-4 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs font-medium text-rose-700 dark:text-rose-300 flex items-center justify-between">
           <span>{error}</span>
-          <button type="button" onClick={() => setError(null)} className="text-rose-500 hover:text-rose-700">
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            className="text-rose-500 hover:text-rose-700"
+          >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -205,7 +211,9 @@ export const MerchantMarketingView: React.FC = () => {
       {/* Promotional Campaign Cards (100% Live Database Metrics) */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs">
-          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">Total Redemptions</span>
+          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">
+            Total Redemptions
+          </span>
           <div className="mt-2 text-2xl font-bold font-mono text-slate-900 dark:text-white">
             {stats.totalRedemptions.toLocaleString('en-IN')}
           </div>
@@ -215,7 +223,9 @@ export const MerchantMarketingView: React.FC = () => {
         </div>
 
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs">
-          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">Discount Given</span>
+          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">
+            Discount Given
+          </span>
           <div className="mt-2 text-2xl font-bold font-mono text-slate-900 dark:text-white">
             ₹{Math.round(stats.totalDiscountGivenPaise / 100).toLocaleString('en-IN')}
           </div>
@@ -225,7 +235,9 @@ export const MerchantMarketingView: React.FC = () => {
         </div>
 
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs">
-          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">Attributed Sales</span>
+          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">
+            Attributed Sales
+          </span>
           <div className="mt-2 text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
             ₹{Math.round(stats.incrementalSalesPaise / 100).toLocaleString('en-IN')}
           </div>
@@ -247,7 +259,11 @@ export const MerchantMarketingView: React.FC = () => {
             const isPercent = c.discountType === 'PERCENT';
             const valueNum = c.discountValue ?? c.discountPercent ?? 0;
             const expiryText = c.validUntil
-              ? new Date(c.validUntil).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+              ? new Date(c.validUntil).toLocaleDateString('en-IN', {
+                  day: '2-digit',
+                  month: 'short',
+                  year: 'numeric',
+                })
               : 'No Expiry';
             const isPlatform = c.scope === 'PLATFORM';
 

@@ -31,7 +31,9 @@ export const AcceptStaffInvitePage: React.FC = () => {
     setErrorMessage(null);
 
     if (!token) {
-      setErrorMessage('Invitation token is missing from the URL. Please verify your invitation link.');
+      setErrorMessage(
+        'Invitation token is missing from the URL. Please verify your invitation link.'
+      );
       return;
     }
 
@@ -110,7 +112,9 @@ export const AcceptStaffInvitePage: React.FC = () => {
         {!token && (
           <div className="mb-5 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-300 text-xs flex items-center gap-2.5">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
-            <span>Invitation token is missing. Please click the full link sent by your store manager.</span>
+            <span>
+              Invitation token is missing. Please click the full link sent by your store manager.
+            </span>
           </div>
         )}
 

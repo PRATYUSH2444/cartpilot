@@ -2,6 +2,19 @@ import { Request, Response } from 'express';
 import { auditService, GENESIS_HASH } from './audit.service.js';
 import { AuditEventModel } from './audit-event.model.js';
 
+const activeAuditStreams = new Set<Response>();
+
+export function closeAllAuditStreams(): void {
+  activeAuditStreams.forEach((streamRes) => {
+    try {
+      streamRes.end();
+    } catch {
+      // Ignore already-closed stream
+    }
+  });
+  activeAuditStreams.clear();
+}
+
 export class AuditController {
   async getEvents(req: Request, res: Response): Promise<void> {
     const page = req.query.page ? parseInt(req.query.page as string, 10) : 1;
@@ -42,6 +55,7 @@ export class AuditController {
     if (typeof (res as any).flushHeaders === 'function') {
       (res as any).flushHeaders();
     }
+    activeAuditStreams.add(res);
 
     const lastEvent = await AuditEventModel.findOne().sort({ sequenceNumber: -1 }).lean();
     const initialPayload = JSON.stringify({
@@ -64,6 +78,7 @@ export class AuditController {
     }, 15000);
 
     req.on('close', () => {
+      activeAuditStreams.delete(res);
       clearInterval(heartbeat);
       auditService.streamEmitter.off('audit_event', onEvent);
       res.end();

@@ -69,6 +69,7 @@ export const AdminLoginPage: React.FC = () => {
     try {
       const res = await fetch(`${API_BASE}/auth/admin/login`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: email.trim(), password: password.trim() }),
       });
@@ -179,6 +180,7 @@ export const AdminLoginPage: React.FC = () => {
     try {
       const res = await fetch(`${API_BASE}/auth/admin/mfa/verify`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mfaToken, code }),
       });
@@ -226,7 +228,6 @@ export const AdminLoginPage: React.FC = () => {
 
       {/* Glassmorphic Security Operations Card */}
       <div className="w-full max-w-[450px] bg-slate-900/80 backdrop-blur-3xl border border-slate-700/60 rounded-[32px] shadow-[0_25px_60px_-15px_rgba(0,0,0,0.7),0_0_0_1px_rgba(255,255,255,0.08)_inset] p-7 sm:p-9 relative z-10 transition-all duration-300">
-        
         {/* Top Header */}
         <div className="flex flex-col items-center text-center">
           <div className="w-13 h-13 rounded-2xl bg-gradient-to-br from-emerald-600 to-emerald-800 text-white flex items-center justify-center shadow-lg shadow-emerald-950/50 mb-3 border border-emerald-400/30">

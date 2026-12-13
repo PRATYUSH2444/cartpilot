@@ -34,7 +34,9 @@ export const OmsManualOrderModal: React.FC<OmsManualOrderModalProps> = ({
   onNotify,
 }) => {
   const [storeId, setStoreId] = useState(
-    defaultStoreId && defaultStoreId !== 'ALL' ? defaultStoreId : stores[0]?.storeId || 'store_blr_01'
+    defaultStoreId && defaultStoreId !== 'ALL'
+      ? defaultStoreId
+      : stores[0]?.storeId || 'store_blr_01'
   );
   const [customerSearch, setCustomerSearch] = useState('');
   const [customerResults, setCustomerResults] = useState<any[]>([]);
@@ -85,7 +87,9 @@ export const OmsManualOrderModal: React.FC<OmsManualOrderModalProps> = ({
     }
     const t = setTimeout(async () => {
       try {
-        const res = await authFetch(`${API_BASE}/oms/customers?q=${encodeURIComponent(customerSearch.trim())}`);
+        const res = await authFetch(
+          `${API_BASE}/oms/customers?q=${encodeURIComponent(customerSearch.trim())}`
+        );
         if (res.ok) {
           const d = await res.json();
           setCustomerResults(d.data || []);
@@ -133,13 +137,25 @@ export const OmsManualOrderModal: React.FC<OmsManualOrderModalProps> = ({
   const filteredCatalog = catalog.filter((p) => {
     if (!skuSearch.trim()) return true;
     const q = skuSearch.toLowerCase();
-    return String(p.name || '').toLowerCase().includes(q) || String(p.category || '').toLowerCase().includes(q);
+    return (
+      String(p.name || '')
+        .toLowerCase()
+        .includes(q) ||
+      String(p.category || '')
+        .toLowerCase()
+        .includes(q)
+    );
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
-    if (!customerName.trim() || customerPhone.trim().length < 8 || !street.trim() || postalCode.trim().length !== 6) {
+    if (
+      !customerName.trim() ||
+      customerPhone.trim().length < 8 ||
+      !street.trim() ||
+      postalCode.trim().length !== 6
+    ) {
       setErrorMsg('Enter customer name, phone, street address, and valid 6-digit PIN code');
       return;
     }
@@ -203,7 +219,8 @@ export const OmsManualOrderModal: React.FC<OmsManualOrderModalProps> = ({
               Create Manual Desk Order
             </h2>
             <p className="text-[11px] text-[var(--oms-muted)]">
-              Phone / walk-in order backed by live dark-store stock reservation and server pricing quote
+              Phone / walk-in order backed by live dark-store stock reservation and server pricing
+              quote
             </p>
           </div>
           <button
@@ -275,7 +292,9 @@ export const OmsManualOrderModal: React.FC<OmsManualOrderModalProps> = ({
                         className="w-full px-3 py-2 text-left hover:bg-[var(--oms-surface-2)] flex items-center justify-between cursor-pointer"
                       >
                         <span className="font-semibold">{c.name}</span>
-                        <span className="font-mono text-[11px] text-[var(--oms-muted)]">{c.phone || c.email}</span>
+                        <span className="font-mono text-[11px] text-[var(--oms-muted)]">
+                          {c.phone || c.email}
+                        </span>
                       </button>
                     ))}
                   </div>
@@ -315,7 +334,9 @@ export const OmsManualOrderModal: React.FC<OmsManualOrderModalProps> = ({
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-[var(--oms-muted)] mb-1">Street Address *</label>
+                <label className="block text-[11px] font-semibold text-[var(--oms-muted)] mb-1">
+                  Street Address *
+                </label>
                 <div className="relative">
                   <MapPin className="w-3.5 h-3.5 text-[var(--oms-muted)] absolute left-2.5 top-2.5" />
                   <textarea
@@ -331,7 +352,9 @@ export const OmsManualOrderModal: React.FC<OmsManualOrderModalProps> = ({
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-[11px] font-semibold text-[var(--oms-muted)] mb-1">City</label>
+                  <label className="block text-[11px] font-semibold text-[var(--oms-muted)] mb-1">
+                    City
+                  </label>
                   <input
                     type="text"
                     value={city}
@@ -340,7 +363,9 @@ export const OmsManualOrderModal: React.FC<OmsManualOrderModalProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-[var(--oms-muted)] mb-1">PIN Code *</label>
+                  <label className="block text-[11px] font-semibold text-[var(--oms-muted)] mb-1">
+                    PIN Code *
+                  </label>
                   <input
                     type="text"
                     maxLength={6}
@@ -370,7 +395,9 @@ export const OmsManualOrderModal: React.FC<OmsManualOrderModalProps> = ({
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-[11px] font-semibold text-[var(--oms-muted)] mb-1">Delivery Slot</label>
+                  <label className="block text-[11px] font-semibold text-[var(--oms-muted)] mb-1">
+                    Delivery Slot
+                  </label>
                   <select
                     value={deliverySlot}
                     onChange={(e) => setDeliverySlot(e.target.value as any)}
@@ -381,7 +408,9 @@ export const OmsManualOrderModal: React.FC<OmsManualOrderModalProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-[var(--oms-muted)] mb-1">Payment Mode</label>
+                  <label className="block text-[11px] font-semibold text-[var(--oms-muted)] mb-1">
+                    Payment Mode
+                  </label>
                   <select
                     value={paymentMethod}
                     onChange={(e) => setPaymentMethod(e.target.value as any)}
@@ -434,9 +463,12 @@ export const OmsManualOrderModal: React.FC<OmsManualOrderModalProps> = ({
                       }`}
                     >
                       <div className="min-w-0">
-                        <div className="font-semibold text-[var(--oms-ink)] truncate">{prod.name}</div>
+                        <div className="font-semibold text-[var(--oms-ink)] truncate">
+                          {prod.name}
+                        </div>
                         <div className="text-[11px] text-[var(--oms-muted)] font-mono">
-                          {prod.packageSize} {prod.packageUnit} · {formatCurrencyPaiseExact(prod.pricePaise)}
+                          {prod.packageSize} {prod.packageUnit} ·{' '}
+                          {formatCurrencyPaiseExact(prod.pricePaise)}
                           {typeof prod.stock === 'number' && ` · Stock: ${prod.stock}`}
                         </div>
                       </div>
@@ -446,7 +478,10 @@ export const OmsManualOrderModal: React.FC<OmsManualOrderModalProps> = ({
                             <button
                               type="button"
                               onClick={() =>
-                                setCartMap((p) => ({ ...p, [prod._id]: Math.max(0, (p[prod._id] || 0) - 1) }))
+                                setCartMap((p) => ({
+                                  ...p,
+                                  [prod._id]: Math.max(0, (p[prod._id] || 0) - 1),
+                                }))
                               }
                               className="p-1 rounded border border-[var(--oms-line)] bg-[var(--oms-surface)] cursor-pointer"
                             >
@@ -456,7 +491,9 @@ export const OmsManualOrderModal: React.FC<OmsManualOrderModalProps> = ({
                             <button
                               type="button"
                               disabled={typeof prod.stock === 'number' && qty >= prod.stock}
-                              onClick={() => setCartMap((p) => ({ ...p, [prod._id]: (p[prod._id] || 0) + 1 }))}
+                              onClick={() =>
+                                setCartMap((p) => ({ ...p, [prod._id]: (p[prod._id] || 0) + 1 }))
+                              }
                               className="p-1 rounded border border-[var(--oms-line)] bg-[var(--oms-surface)] cursor-pointer disabled:opacity-40"
                             >
                               <Plus className="w-3 h-3" />
@@ -488,23 +525,30 @@ export const OmsManualOrderModal: React.FC<OmsManualOrderModalProps> = ({
                   <>
                     <div className="flex justify-between">
                       <span className="text-[var(--oms-muted)]">Subtotal</span>
-                      <span className="font-mono">{formatCurrencyPaiseExact(quote.pricingSnapshot.subtotalPaise)}</span>
+                      <span className="font-mono">
+                        {formatCurrencyPaiseExact(quote.pricingSnapshot.subtotalPaise)}
+                      </span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-[var(--oms-muted)]">Delivery &amp; Tax</span>
                       <span className="font-mono">
                         {formatCurrencyPaiseExact(
-                          (quote.pricingSnapshot.deliveryFeePaise || 0) + (quote.pricingSnapshot.taxPaise || 0)
+                          (quote.pricingSnapshot.deliveryFeePaise || 0) +
+                            (quote.pricingSnapshot.taxPaise || 0)
                         )}
                       </span>
                     </div>
                     <div className="flex justify-between font-bold text-sm pt-1 border-t border-[var(--oms-line)]">
                       <span>Quoted Total</span>
-                      <span className="font-mono">{formatCurrencyPaiseExact(quote.pricingSnapshot.totalPaise)}</span>
+                      <span className="font-mono">
+                        {formatCurrencyPaiseExact(quote.pricingSnapshot.totalPaise)}
+                      </span>
                     </div>
                   </>
                 ) : (
-                  <div className="text-[11px] text-[var(--oms-muted)]">Add items to see server price breakdown</div>
+                  <div className="text-[11px] text-[var(--oms-muted)]">
+                    Add items to see server price breakdown
+                  </div>
                 )}
               </div>
             </div>
@@ -529,7 +573,11 @@ export const OmsManualOrderModal: React.FC<OmsManualOrderModalProps> = ({
               disabled={submitting || selectedItems.length === 0}
               className="px-4 py-2 rounded-lg bg-[var(--oms-accent)] text-[var(--oms-accent-ink)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
             >
-              {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShoppingCart className="w-3.5 h-3.5" />}
+              {submitting ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <ShoppingCart className="w-3.5 h-3.5" />
+              )}
               <span>{submitting ? 'Placing Order...' : 'Place Manual Order'}</span>
             </button>
           </div>

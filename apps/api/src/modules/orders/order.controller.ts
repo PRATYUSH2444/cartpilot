@@ -94,7 +94,13 @@ export class OrderController {
       const id = req.params.id as string;
       const overrideEmail = typeof req.body?.email === 'string' ? req.body.email : undefined;
 
-      const result = await OrderService.emailOrderInvoice(id, userId, role, merchantId, overrideEmail);
+      const result = await OrderService.emailOrderInvoice(
+        id,
+        userId,
+        role,
+        merchantId,
+        overrideEmail
+      );
 
       res.status(200).json({
         success: true,
@@ -122,7 +128,7 @@ export class OrderController {
       res.status(200).json({
         success: true,
         message: 'Order cancelled and refund processed',
-        data: order,
+        data: sanitizeOrderForRole(order as any, role),
       });
     } catch (err) {
       next(err);
@@ -141,12 +147,18 @@ export class OrderController {
       const id = req.params.id as string;
       const internalNotes = String(req.body?.internalNotes ?? req.body?.notes ?? '');
 
-      const order = await OrderService.updateInternalNotes(id, userId, role, merchantId, internalNotes);
+      const order = await OrderService.updateInternalNotes(
+        id,
+        userId,
+        role,
+        merchantId,
+        internalNotes
+      );
 
       res.status(200).json({
         success: true,
         message: 'Internal notes saved',
-        data: order,
+        data: sanitizeOrderForRole(order as any, role),
       });
     } catch (err) {
       next(err);
@@ -169,7 +181,7 @@ export class OrderController {
       res.status(200).json({
         success: true,
         message: 'Thank you for rating your order!',
-        data: order,
+        data: sanitizeOrderForRole(order as any, req.user!.role),
       });
     } catch (err) {
       next(err);
@@ -192,7 +204,7 @@ export class OrderController {
       res.status(200).json({
         success: true,
         message: `Order accepted and moved to ${order.status}`,
-        data: order,
+        data: sanitizeOrderForRole(order as any, role),
       });
     } catch (err) {
       next(err);
@@ -216,7 +228,7 @@ export class OrderController {
       res.status(200).json({
         success: true,
         message: 'Order rejected',
-        data: order,
+        data: sanitizeOrderForRole(order as any, role),
       });
     } catch (err) {
       next(err);
@@ -240,23 +252,31 @@ export class OrderController {
         res.status(200).json({
           success: true,
           message: `Order status advanced to ${order.status}`,
-          data: order,
+          data: sanitizeOrderForRole(order as any, role),
         });
         return;
       }
 
-      const order = await OrderService.updateOrderStatus(id, status, userId, role, merchantId, reason, { handoverOtp, codCollectedPaise });
+      const order = await OrderService.updateOrderStatus(
+        id,
+        status,
+        userId,
+        role,
+        merchantId,
+        reason,
+        { handoverOtp, codCollectedPaise }
+      );
       res.status(200).json({
         success: true,
         message: `Order status updated to ${order.status}`,
-        data: order,
+        data: sanitizeOrderForRole(order as any, role),
       });
     } catch (err) {
       next(err);
     }
   }
 
-    public static async simulateStep(
+  public static async simulateStep(
     req: AuthenticatedRequest,
     res: Response,
     next: NextFunction
@@ -459,11 +479,7 @@ export class OrderController {
     }
   }
 
-  public static async getFieldRun(
-    req: any,
-    res: Response,
-    next: NextFunction
-  ): Promise<void> {
+  public static async getFieldRun(req: any, res: Response, next: NextFunction): Promise<void> {
     try {
       const token = req.params.token as string;
       const lot = await OrderService.getFieldRunByToken(token);
@@ -473,11 +489,7 @@ export class OrderController {
     }
   }
 
-  public static async collectFieldRun(
-    req: any,
-    res: Response,
-    next: NextFunction
-  ): Promise<void> {
+  public static async collectFieldRun(req: any, res: Response, next: NextFunction): Promise<void> {
     try {
       const token = req.params.token as string;
       const lot = await OrderService.markLotCollectedByRunner(token);
@@ -502,7 +514,7 @@ export class OrderController {
       res.status(200).json({
         success: true,
         message: `Return inspected (${order.returnInspectionStatus}) for order ${order.orderNumber}`,
-        data: order,
+        data: sanitizeOrderForRole(order as any, req.user!.role),
       });
     } catch (err) {
       next(err);

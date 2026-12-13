@@ -25,7 +25,10 @@ export class AddressController {
     next: NextFunction
   ): Promise<void> {
     try {
-      const address = await AddressService.getAddressById(req.params.id as string, req.user!.userId);
+      const address = await AddressService.getAddressById(
+        req.params.id as string,
+        req.user!.userId
+      );
       res.status(200).json({
         success: true,
         data: address,
@@ -113,8 +116,12 @@ export class AddressController {
   ): Promise<void> {
     try {
       const pincode = (req.body?.pincode || req.query.pincode) as string | undefined;
-      const lat = parseFloat((req.body?.lat ?? req.body?.latitude ?? req.query.lat ?? req.query.latitude) as string);
-      const lng = parseFloat((req.body?.lng ?? req.body?.longitude ?? req.query.lng ?? req.query.longitude) as string);
+      const lat = parseFloat(
+        (req.body?.lat ?? req.body?.latitude ?? req.query.lat ?? req.query.latitude) as string
+      );
+      const lng = parseFloat(
+        (req.body?.lng ?? req.body?.longitude ?? req.query.lng ?? req.query.longitude) as string
+      );
 
       const result = await AddressService.checkServiceability(
         pincode,

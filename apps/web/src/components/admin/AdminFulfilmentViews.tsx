@@ -17,7 +17,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { API_BASE, getWsUrl } from '../../config/api';
+import { API_BASE, connectRealtimeSocket } from '../../config/api';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { InvoiceModal } from '../shopper/InvoiceModal';
@@ -31,12 +31,9 @@ interface AdminFulfilmentViewsProps {
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. TODAY BOARD VIEW
 // ─────────────────────────────────────────────────────────────────────────────
-export const AdminTodayBoardView: React.FC<AdminFulfilmentViewsProps & { onNavigateTab: (tab: any) => void }> = ({
-  token,
-  authFetch,
-  showBanner,
-  onNavigateTab,
-}) => {
+export const AdminTodayBoardView: React.FC<
+  AdminFulfilmentViewsProps & { onNavigateTab: (tab: any) => void }
+> = ({ token, authFetch, showBanner, onNavigateTab }) => {
   const [board, setBoard] = useState<{
     totalOrders: number;
     confirmed: number;
@@ -84,7 +81,8 @@ export const AdminTodayBoardView: React.FC<AdminFulfilmentViewsProps & { onNavig
             </span>
           </div>
           <p className="text-xs text-mut">
-            Cutoff Engine: Orders before 2:00 PM routed to Same-Day Evening (5-9 PM) • Orders after 2:00 PM routed to Next-Day Morning (6-10 AM).
+            Cutoff Engine: Orders before 2:00 PM routed to Same-Day Evening (5-9 PM) • Orders after
+            2:00 PM routed to Next-Day Morning (6-10 AM).
           </p>
         </div>
 
@@ -116,8 +114,12 @@ export const AdminTodayBoardView: React.FC<AdminFulfilmentViewsProps & { onNavig
             <span className="font-mono text-[11px] uppercase tracking-wider">Today Orders</span>
             <ShoppingBag className="w-4 h-4 text-emerald-500" />
           </div>
-          <div className="text-2xl sm:text-3xl font-heading font-black text-ink my-1">{board?.totalOrders ?? 0}</div>
-          <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">100% Pure-Veg</span>
+          <div className="text-2xl sm:text-3xl font-heading font-black text-ink my-1">
+            {board?.totalOrders ?? 0}
+          </div>
+          <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
+            100% Pure-Veg
+          </span>
         </div>
 
         <div className="p-4 sm:p-5 rounded-2xl bg-card border border-brd shadow-xs hover:border-zinc-400 dark:hover:border-zinc-700 transition-all flex flex-col justify-between">
@@ -136,7 +138,9 @@ export const AdminTodayBoardView: React.FC<AdminFulfilmentViewsProps & { onNavig
             <span className="font-mono text-[11px] uppercase tracking-wider">In Packing Bins</span>
             <Package className="w-4 h-4 text-amber-500" />
           </div>
-          <div className="text-2xl sm:text-3xl font-heading font-black text-ink my-1">{board?.packing ?? 0}</div>
+          <div className="text-2xl sm:text-3xl font-heading font-black text-ink my-1">
+            {board?.packing ?? 0}
+          </div>
           <span className="text-[11px] text-mut font-medium">Cross-dock sorting</span>
         </div>
 
@@ -145,7 +149,9 @@ export const AdminTodayBoardView: React.FC<AdminFulfilmentViewsProps & { onNavig
             <span className="font-mono text-[11px] uppercase tracking-wider">Out for Delivery</span>
             <Truck className="w-4 h-4 text-zinc-900 dark:text-zinc-100" />
           </div>
-          <div className="text-2xl sm:text-3xl font-heading font-black text-ink my-1">{board?.outForDelivery ?? 0}</div>
+          <div className="text-2xl sm:text-3xl font-heading font-black text-ink my-1">
+            {board?.outForDelivery ?? 0}
+          </div>
           <span className="text-[11px] text-mut font-medium">En route to customers</span>
         </div>
       </div>
@@ -170,7 +176,9 @@ export const AdminTodayBoardView: React.FC<AdminFulfilmentViewsProps & { onNavig
                 <span>1. Confirmed Queue</span>
                 <Store className="w-4 h-4 text-emerald-500" />
               </div>
-              <div className="text-2xl font-heading font-black text-ink mt-2 mb-1">{board?.confirmed ?? 0} Orders</div>
+              <div className="text-2xl font-heading font-black text-ink mt-2 mb-1">
+                {board?.confirmed ?? 0} Orders
+              </div>
               <p className="text-[11px] text-mut">Awaiting shelf picking &amp; staging</p>
             </div>
             <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 pt-2">
@@ -187,7 +195,9 @@ export const AdminTodayBoardView: React.FC<AdminFulfilmentViewsProps & { onNavig
                 <span>2. Hub Packing</span>
                 <Package className="w-4 h-4 text-amber-500" />
               </div>
-              <div className="text-2xl font-heading font-black text-ink mt-2 mb-1">{board?.packing ?? 0} Bins</div>
+              <div className="text-2xl font-heading font-black text-ink mt-2 mb-1">
+                {board?.packing ?? 0} Bins
+              </div>
               <p className="text-[11px] text-mut">Consolidating multi-merchant items</p>
             </div>
             <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-600 dark:text-amber-400 pt-2">
@@ -204,7 +214,9 @@ export const AdminTodayBoardView: React.FC<AdminFulfilmentViewsProps & { onNavig
                 <span>3. Dispatch</span>
                 <Truck className="w-4 h-4 text-zinc-900 dark:text-zinc-100" />
               </div>
-              <div className="text-2xl font-heading font-black text-ink mt-2 mb-1">{board?.outForDelivery ?? 0} Orders</div>
+              <div className="text-2xl font-heading font-black text-ink mt-2 mb-1">
+                {board?.outForDelivery ?? 0} Orders
+              </div>
               <p className="text-[11px] text-mut">Morning/Evening route runs</p>
             </div>
             <span className="inline-flex items-center gap-1 text-[11px] font-bold text-zinc-900 dark:text-zinc-100 pt-2">
@@ -221,7 +233,9 @@ export const AdminTodayBoardView: React.FC<AdminFulfilmentViewsProps & { onNavig
                 <span>4. Delivered</span>
                 <CheckCircle2 className="w-4 h-4 text-emerald-500" />
               </div>
-              <div className="text-2xl font-heading font-black text-ink mt-2 mb-1">{board?.delivered ?? 0} Complete</div>
+              <div className="text-2xl font-heading font-black text-ink mt-2 mb-1">
+                {board?.delivered ?? 0} Complete
+              </div>
               <p className="text-[11px] text-mut">Fulfilled orders with cashback credited</p>
             </div>
             <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 pt-2">
@@ -283,28 +297,31 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
     }
   };
 
-  const fetchOrders = useCallback(async (silent = false) => {
-    if (!token) return;
-    if (!silent) setIsLoading(true);
-    try {
-      const [ordRes, sumRes] = await Promise.all([
-        authFetch(`${API_BASE}/orders`),
-        authFetch(`${API_BASE}/oms/summary`),
-      ]);
-      if (ordRes.ok) {
-        const d = await ordRes.json();
-        setOrders(d.data || []);
+  const fetchOrders = useCallback(
+    async (silent = false) => {
+      if (!token) return;
+      if (!silent) setIsLoading(true);
+      try {
+        const [ordRes, sumRes] = await Promise.all([
+          authFetch(`${API_BASE}/orders`),
+          authFetch(`${API_BASE}/oms/summary`),
+        ]);
+        if (ordRes.ok) {
+          const d = await ordRes.json();
+          setOrders(d.data || []);
+        }
+        if (sumRes.ok) {
+          const s = await sumRes.json();
+          setSummary(s.data || null);
+        }
+      } catch {
+        if (!silent) showBanner('error', 'Failed to fetch concise order summary');
+      } finally {
+        if (!silent) setIsLoading(false);
       }
-      if (sumRes.ok) {
-        const s = await sumRes.json();
-        setSummary(s.data || null);
-      }
-    } catch {
-      if (!silent) showBanner('error', 'Failed to fetch concise order summary');
-    } finally {
-      if (!silent) setIsLoading(false);
-    }
-  }, [token, authFetch, showBanner]);
+    },
+    [token, authFetch, showBanner]
+  );
 
   useEffect(() => {
     fetchOrders();
@@ -315,7 +332,7 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
     if (!token) return;
     let ws: WebSocket | null = null;
     try {
-      ws = new WebSocket(getWsUrl(token));
+      ws = connectRealtimeSocket(token);
       ws.onmessage = (evt) => {
         try {
           const msg = JSON.parse(evt.data);
@@ -358,7 +375,8 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
             </h3>
           </div>
           <p className="text-xs text-mut">
-            High-level order visibility &amp; audit proof. Picking, packing, editing, rider dispatch, and fulfilment crates live in the dedicated Dark Store Order Hub.
+            High-level order visibility &amp; audit proof. Picking, packing, editing, rider
+            dispatch, and fulfilment crates live in the dedicated Dark Store Order Hub.
           </p>
         </div>
 
@@ -390,10 +408,15 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
           { label: 'Packing', val: summary?.packing ?? 0 },
           { label: 'Packed', val: summary?.packed ?? 0 },
           { label: 'Dispatched', val: summary?.outForDelivery ?? 0 },
-          { label: 'Today Revenue', val: `₹${((summary?.todayRevenuePaise ?? 0) / 100).toLocaleString('en-IN')}` },
+          {
+            label: 'Today Revenue',
+            val: `₹${((summary?.todayRevenuePaise ?? 0) / 100).toLocaleString('en-IN')}`,
+          },
         ].map((item) => (
           <div key={item.label} className="p-3.5 rounded-2xl bg-card border border-brd">
-            <div className="text-[10px] font-mono uppercase tracking-wider text-mut">{item.label}</div>
+            <div className="text-[10px] font-mono uppercase tracking-wider text-mut">
+              {item.label}
+            </div>
             <div className="text-xl font-heading font-black text-ink mt-1">{item.val}</div>
           </div>
         ))}
@@ -413,7 +436,15 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-          {['ALL', 'CONFIRMED', 'PACKING', 'PACKED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'].map((st) => (
+          {[
+            'ALL',
+            'CONFIRMED',
+            'PACKING',
+            'PACKED',
+            'OUT_FOR_DELIVERY',
+            'DELIVERED',
+            'CANCELLED',
+          ].map((st) => (
             <button
               key={st}
               onClick={() => setSelectedStatus(st)}
@@ -467,12 +498,16 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
                         <span className="px-1.5 py-0.5 rounded bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-[10px]">
                           {o.tokenNumber || `TKN-${String(o.orderNumber || '').slice(-3)}`}
                         </span>
-                        <span className="text-emerald-600 dark:text-emerald-400">{o.orderNumber}</span>
+                        <span className="text-emerald-600 dark:text-emerald-400">
+                          {o.orderNumber}
+                        </span>
                       </div>
                     </td>
                     <td className="py-3.5 px-4 font-medium">
                       <div>{o.customerName || o.shippingAddressSnapshot?.name || 'Customer'}</div>
-                      <div className="text-[11px] text-mut">{o.customerPhone || o.shippingAddressSnapshot?.phone || 'Phone unavailable'}</div>
+                      <div className="text-[11px] text-mut">
+                        {o.customerPhone || o.shippingAddressSnapshot?.phone || 'Phone unavailable'}
+                      </div>
                     </td>
                     <td className="py-3.5 px-4 text-mut">
                       {o.shippingAddressSnapshot?.street}, {o.shippingAddressSnapshot?.city}
@@ -499,10 +534,10 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
                           o.status === 'DELIVERED'
                             ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
                             : o.status === 'OUT_FOR_DELIVERY'
-                            ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700'
-                            : o.status === 'PACKED' || o.status === 'PACKING'
-                            ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
-                            : 'bg-stone-500/10 text-stone-600 dark:text-stone-400 border border-stone-500/20'
+                              ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700'
+                              : o.status === 'PACKED' || o.status === 'PACKING'
+                                ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
+                                : 'bg-stone-500/10 text-stone-600 dark:text-stone-400 border border-stone-500/20'
                         }`}
                       >
                         {o.status}
@@ -552,8 +587,12 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
             >
               <div className="flex items-center justify-between border-b border-line pb-3">
                 <div>
-                  <span className="text-[10px] font-mono text-mut uppercase">Consolidated Dark-Store Order</span>
-                  <h3 className="font-heading font-black text-lg text-ink">{selectedOrder.orderNumber}</h3>
+                  <span className="text-[10px] font-mono text-mut uppercase">
+                    Consolidated Dark-Store Order
+                  </span>
+                  <h3 className="font-heading font-black text-lg text-ink">
+                    {selectedOrder.orderNumber}
+                  </h3>
                 </div>
                 <button
                   type="button"
@@ -569,11 +608,14 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
               <div className="p-3.5 rounded-xl bg-surface-2 border border-line space-y-1">
                 <div className="text-xs font-bold text-ink">Delivery Destination:</div>
                 <div className="text-xs text-mut">
-                  {selectedOrder.shippingAddressSnapshot?.name} • {selectedOrder.shippingAddressSnapshot?.phone}
+                  {selectedOrder.shippingAddressSnapshot?.name} •{' '}
+                  {selectedOrder.shippingAddressSnapshot?.phone}
                 </div>
                 <div className="text-xs text-mut">
-                  {selectedOrder.shippingAddressSnapshot?.street}, {selectedOrder.shippingAddressSnapshot?.city},{' '}
-                  {selectedOrder.shippingAddressSnapshot?.state} - {selectedOrder.shippingAddressSnapshot?.postalCode}
+                  {selectedOrder.shippingAddressSnapshot?.street},{' '}
+                  {selectedOrder.shippingAddressSnapshot?.city},{' '}
+                  {selectedOrder.shippingAddressSnapshot?.state} -{' '}
+                  {selectedOrder.shippingAddressSnapshot?.postalCode}
                 </div>
               </div>
 
@@ -605,7 +647,9 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
                 <div className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 text-xs font-mono space-y-1">
                   <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300 font-bold">
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Ledger Integrity Verified ({proofResult.totalAuditEventsVerified} events)</span>
+                    <span>
+                      Ledger Integrity Verified ({proofResult.totalAuditEventsVerified} events)
+                    </span>
                   </div>
                   <div className="text-[10px] text-mut truncate">
                     Snapshot Hash: {proofResult.canonicalSnapshotHash}
@@ -815,7 +859,8 @@ export const AdminFulfilmentHubView: React.FC<AdminFulfilmentViewsProps> = ({
           <div className="text-xs text-mut flex items-center justify-between gap-2 flex-wrap">
             <span className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-emerald-500" />
-              Supplier consignment replenishments into Dark Store shelf inventory (zero customer PII exposed to suppliers).
+              Supplier consignment replenishments into Dark Store shelf inventory (zero customer PII
+              exposed to suppliers).
             </span>
             <button
               type="button"
@@ -834,10 +879,15 @@ export const AdminFulfilmentHubView: React.FC<AdminFulfilmentViewsProps> = ({
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {inboundShipments.map((s) => (
-                <div key={s._id} className="p-4 rounded-2xl bg-card border border-brd shadow-2xs space-y-2.5">
+                <div
+                  key={s._id}
+                  className="p-4 rounded-2xl bg-card border border-brd shadow-2xs space-y-2.5"
+                >
                   <div className="flex items-center justify-between border-b border-brd pb-2">
                     <div>
-                      <span className="font-mono font-bold text-xs text-ink">{s.shipmentNumber || s._id?.slice(-8)}</span>
+                      <span className="font-mono font-bold text-xs text-ink">
+                        {s.shipmentNumber || s._id?.slice(-8)}
+                      </span>
                       <span className="text-[11px] text-mut ml-2">{s.storeId || 'Dark Store'}</span>
                     </div>
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 uppercase">
@@ -845,7 +895,9 @@ export const AdminFulfilmentHubView: React.FC<AdminFulfilmentViewsProps> = ({
                     </span>
                   </div>
                   <div className="text-xs text-mut">
-                    {(s.items?.length || 0) === 1 ? '1 line item' : `${s.items?.length || 0} line items`}
+                    {(s.items?.length || 0) === 1
+                      ? '1 line item'
+                      : `${s.items?.length || 0} line items`}
                   </div>
                 </div>
               ))}
@@ -858,7 +910,8 @@ export const AdminFulfilmentHubView: React.FC<AdminFulfilmentViewsProps> = ({
       {subTab === 'packing' && (
         <div className="space-y-4">
           <div className="text-xs text-mut">
-            Hub packing bins: Cross-dock workers check off items from multiple merchants into a single customer delivery bin.
+            Hub packing bins: Cross-dock workers check off items from multiple merchants into a
+            single customer delivery bin.
           </div>
 
           {packingList.length === 0 ? (
@@ -868,7 +921,10 @@ export const AdminFulfilmentHubView: React.FC<AdminFulfilmentViewsProps> = ({
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {packingList.map((o) => (
-                <div key={o._id} className="p-4 rounded-xl bg-card border border-brd shadow-2xs space-y-3">
+                <div
+                  key={o._id}
+                  className="p-4 rounded-xl bg-card border border-brd shadow-2xs space-y-3"
+                >
                   <div className="flex items-center justify-between border-b border-brd pb-2">
                     <div>
                       <span className="font-mono font-bold text-xs text-emerald-600 dark:text-emerald-400">
@@ -889,7 +945,10 @@ export const AdminFulfilmentHubView: React.FC<AdminFulfilmentViewsProps> = ({
 
                   <div className="space-y-1">
                     {o.items?.map((i: any, idx: number) => (
-                      <div key={idx} className="flex items-center justify-between text-xs p-1.5 rounded bg-paper">
+                      <div
+                        key={idx}
+                        className="flex items-center justify-between text-xs p-1.5 rounded bg-paper"
+                      >
                         <span className="text-ink">
                           {i.name} ({i.packageSize} {i.packageUnit})
                         </span>
@@ -917,7 +976,8 @@ export const AdminFulfilmentHubView: React.FC<AdminFulfilmentViewsProps> = ({
       {subTab === 'delivery' && (
         <div className="space-y-4">
           <div className="text-xs text-mut">
-            Driver Run Sheet: Packed customer orders dispatched for the morning 6-10 AM or evening 5-9 PM slot.
+            Driver Run Sheet: Packed customer orders dispatched for the morning 6-10 AM or evening
+            5-9 PM slot.
           </div>
 
           {deliveryList.length === 0 ? (
@@ -952,8 +1012,12 @@ export const AdminFulfilmentHubView: React.FC<AdminFulfilmentViewsProps> = ({
 
                   <div className="flex items-center gap-3">
                     <div className="text-right">
-                      <div className="font-bold text-xs text-ink">₹{((d.totalPaise || 0) / 100).toFixed(2)}</div>
-                      <span className="text-[10px] text-emerald-500 font-bold uppercase">{d.paymentStatus}</span>
+                      <div className="font-bold text-xs text-ink">
+                        ₹{((d.totalPaise || 0) / 100).toFixed(2)}
+                      </div>
+                      <span className="text-[10px] text-emerald-500 font-bold uppercase">
+                        {d.paymentStatus}
+                      </span>
                     </div>
 
                     {d.status === 'PACKED' && (

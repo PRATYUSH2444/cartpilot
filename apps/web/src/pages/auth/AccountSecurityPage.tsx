@@ -41,7 +41,10 @@ export const AccountSecurityPage: React.FC = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
-  const [passwordStatus, setPasswordStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [passwordStatus, setPasswordStatus] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
   const [isSubmittingPassword, setIsSubmittingPassword] = useState(false);
 
   const fetchSessions = useCallback(async () => {
@@ -82,19 +85,24 @@ export const AccountSecurityPage: React.FC = () => {
   };
 
   const handleSignOutEverywhere = async () => {
-    if (window.confirm('Are you sure you want to terminate all active sessions across all devices?')) {
-      const role = user?.role;
-      await logoutAll();
-      navigate(role === 'OMS_OPERATOR' ? '/oms/login' : role === 'ADMIN' ? '/admin/login' : '/login', { replace: true });
-    }
+    const role = user?.role;
+    await logoutAll();
+    navigate(
+      role === 'OMS_OPERATOR' ? '/oms/login' : role === 'ADMIN' ? '/admin/login' : '/login',
+      { replace: true }
+    );
   };
+  const [confirmLogoutAll, setConfirmLogoutAll] = useState(false);
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setPasswordStatus(null);
 
     if (newPassword.length < 8) {
-      setPasswordStatus({ type: 'error', message: 'New password must be at least 8 characters long.' });
+      setPasswordStatus({
+        type: 'error',
+        message: 'New password must be at least 8 characters long.',
+      });
       return;
     }
 
@@ -109,9 +117,7 @@ export const AccountSecurityPage: React.FC = () => {
         ? `${API_BASE}/auth/force-change-password`
         : `${API_BASE}/auth/change-password`;
 
-      const body = user?.mustChangePassword
-        ? { newPassword }
-        : { currentPassword, newPassword };
+      const body = user?.mustChangePassword ? { newPassword } : { currentPassword, newPassword };
 
       const res = await authFetch(endpoint, {
         method: 'POST',
@@ -172,9 +178,12 @@ export const AccountSecurityPage: React.FC = () => {
           <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
             <div className="space-y-1 text-xs">
-              <span className="font-bold text-amber-600 block text-sm">Action Required: Change Administrator Password</span>
+              <span className="font-bold text-amber-600 block text-sm">
+                Action Required: Change Administrator Password
+              </span>
               <p className="text-mut">
-                This administrator account was provisioned with a temporary password. You must establish a personalized, secure password to access administrative controls.
+                This administrator account was provisioned with a temporary password. You must
+                establish a personalized, secure password to access administrative controls.
               </p>
             </div>
           </div>
@@ -193,13 +202,33 @@ export const AccountSecurityPage: React.FC = () => {
                   <p className="text-[11px] text-mut">Authorized devices and tokens</p>
                 </div>
               </div>
-              <button
-                onClick={handleSignOutEverywhere}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-500/20 text-rose-500 hover:bg-rose-500/10 text-xs font-semibold transition-colors"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Revoke All</span>
-              </button>
+              {confirmLogoutAll ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleSignOutEverywhere()}
+                    className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    Confirm Revoke All
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmLogoutAll(false)}
+                    className="px-2.5 py-1.5 rounded-lg border border-brd text-xs text-mut hover:text-ink cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmLogoutAll(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-500/20 text-rose-500 hover:bg-rose-500/10 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Revoke All</span>
+                </button>
+              )}
             </div>
 
             {sessionError && (
@@ -219,28 +248,42 @@ export const AccountSecurityPage: React.FC = () => {
             ) : (
               <div className="space-y-2.5">
                 {sessions.map((s) => {
-                  const isMobile = s.deviceInfo.toLowerCase().includes('ios') || s.deviceInfo.toLowerCase().includes('android');
+                  const isMobile =
+                    s.deviceInfo.toLowerCase().includes('ios') ||
+                    s.deviceInfo.toLowerCase().includes('android');
                   return (
                     <div
                       key={s.id}
                       className={`p-3 rounded-xl border flex items-center justify-between text-xs transition-colors ${
-                        s.isCurrent ? 'bg-emerald-500/5 border-emerald-500/30' : 'bg-paper/40 border-brd'
+                        s.isCurrent
+                          ? 'bg-emerald-500/5 border-emerald-500/30'
+                          : 'bg-paper/40 border-brd'
                       }`}
                     >
                       <div className="flex items-center gap-3">
-                        <div className={`p-2 rounded-lg ${s.isCurrent ? 'bg-emerald-500/15 text-emerald-600' : 'bg-paper text-mut'}`}>
-                          {isMobile ? <Smartphone className="w-4 h-4" /> : <Laptop className="w-4 h-4" />}
+                        <div
+                          className={`p-2 rounded-lg ${s.isCurrent ? 'bg-emerald-500/15 text-emerald-600' : 'bg-paper text-mut'}`}
+                        >
+                          {isMobile ? (
+                            <Smartphone className="w-4 h-4" />
+                          ) : (
+                            <Laptop className="w-4 h-4" />
+                          )}
                         </div>
                         <div>
                           <div className="flex items-center gap-2">
-                            <span className="font-semibold text-ink text-[11px]">{s.deviceInfo}</span>
+                            <span className="font-semibold text-ink text-[11px]">
+                              {s.deviceInfo}
+                            </span>
                             {s.isCurrent && (
                               <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/20 text-emerald-600 uppercase">
                                 Current
                               </span>
                             )}
                           </div>
-                          <span className="text-[10px] text-mut font-mono block">IP: {s.ipAddress}</span>
+                          <span className="text-[10px] text-mut font-mono block">
+                            IP: {s.ipAddress}
+                          </span>
                         </div>
                       </div>
 
@@ -292,7 +335,9 @@ export const AccountSecurityPage: React.FC = () => {
             <form onSubmit={handleChangePassword} className="space-y-3.5">
               {!user?.mustChangePassword && (
                 <div>
-                  <label className="block text-[11px] font-semibold text-ink mb-1">Current Password</label>
+                  <label className="block text-[11px] font-semibold text-ink mb-1">
+                    Current Password
+                  </label>
                   <div className="relative">
                     <input
                       type={showCurrentPassword ? 'text' : 'password'}
@@ -307,14 +352,20 @@ export const AccountSecurityPage: React.FC = () => {
                       onClick={() => setShowCurrentPassword(!showCurrentPassword)}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-mut hover:text-ink"
                     >
-                      {showCurrentPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      {showCurrentPassword ? (
+                        <EyeOff className="w-3.5 h-3.5" />
+                      ) : (
+                        <Eye className="w-3.5 h-3.5" />
+                      )}
                     </button>
                   </div>
                 </div>
               )}
 
               <div>
-                <label className="block text-[11px] font-semibold text-ink mb-1">New Password (at least 8 chars)</label>
+                <label className="block text-[11px] font-semibold text-ink mb-1">
+                  New Password (at least 8 chars)
+                </label>
                 <div className="relative">
                   <input
                     type={showNewPassword ? 'text' : 'password'}
@@ -329,13 +380,19 @@ export const AccountSecurityPage: React.FC = () => {
                     onClick={() => setShowNewPassword(!showNewPassword)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-mut hover:text-ink"
                   >
-                    {showNewPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    {showNewPassword ? (
+                      <EyeOff className="w-3.5 h-3.5" />
+                    ) : (
+                      <Eye className="w-3.5 h-3.5" />
+                    )}
                   </button>
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-ink mb-1">Confirm New Password</label>
+                <label className="block text-[11px] font-semibold text-ink mb-1">
+                  Confirm New Password
+                </label>
                 <input
                   type="password"
                   required

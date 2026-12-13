@@ -150,13 +150,7 @@ export interface ILocationEvent extends Document {
   district?: string;
   state?: string;
   pincode?: string;
-  outcome:
-    | 'serviceable'
-    | 'not_serviceable'
-    | 'denied'
-    | 'timeout'
-    | 'unavailable'
-    | 'manual';
+  outcome: 'serviceable' | 'not_serviceable' | 'denied' | 'timeout' | 'unavailable' | 'manual';
   serviceAreaId?: string;
   device: 'mobile' | 'tablet' | 'desktop';
 }
@@ -181,14 +175,7 @@ const LocationEventSchema = new Schema<ILocationEvent>(
     pincode: { type: String, trim: true, index: true },
     outcome: {
       type: String,
-      enum: [
-        'serviceable',
-        'not_serviceable',
-        'denied',
-        'timeout',
-        'unavailable',
-        'manual',
-      ],
+      enum: ['serviceable', 'not_serviceable', 'denied', 'timeout', 'unavailable', 'manual'],
       required: true,
       index: true,
     },

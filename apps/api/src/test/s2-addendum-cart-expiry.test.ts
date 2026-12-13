@@ -65,7 +65,10 @@ describe('S2 Addendum 2: Cart Expiry Safety & TTL Scope Proof', () => {
       },
     });
     // Manually set updatedAt to 60 days ago
-    await CartModel.collection.updateOne({ _id: activeCart._id }, { $set: { updatedAt: sixtyDaysAgo } });
+    await CartModel.collection.updateOne(
+      { _id: activeCart._id },
+      { $set: { updatedAt: sixtyDaysAgo } }
+    );
 
     // 2. Create a CONVERTED cart with old timestamp
     const convertedCart = await CartModel.create({
@@ -87,7 +90,10 @@ describe('S2 Addendum 2: Cart Expiry Safety & TTL Scope Proof', () => {
         },
       },
     });
-    await CartModel.collection.updateOne({ _id: convertedCart._id }, { $set: { updatedAt: sixtyDaysAgo } });
+    await CartModel.collection.updateOne(
+      { _id: convertedCart._id },
+      { $set: { updatedAt: sixtyDaysAgo } }
+    );
 
     // 3. Create an ABANDONED cart with old timestamp
     const abandonedCart = await CartModel.create({
@@ -109,7 +115,10 @@ describe('S2 Addendum 2: Cart Expiry Safety & TTL Scope Proof', () => {
         },
       },
     });
-    await CartModel.collection.updateOne({ _id: abandonedCart._id }, { $set: { updatedAt: sixtyDaysAgo } });
+    await CartModel.collection.updateOne(
+      { _id: abandonedCart._id },
+      { $set: { updatedAt: sixtyDaysAgo } }
+    );
 
     // Verify index eligibility using MongoDB partial filter query
     const indexes = await CartModel.collection.indexes();

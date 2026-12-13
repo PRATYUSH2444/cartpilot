@@ -9,6 +9,7 @@ export interface ISession extends Document {
   ipAddress: string;
   deviceInfo: string;
   isRevoked: boolean;
+  isMfaVerified?: boolean;
   rotatedAt?: Date;
   rotatedToSessionId?: mongoose.Types.ObjectId;
   expiresAt: Date;
@@ -52,6 +53,10 @@ const SessionSchema = new Schema<ISession>(
       default: false,
       required: true,
       index: true,
+    },
+    isMfaVerified: {
+      type: Boolean,
+      default: false,
     },
     rotatedAt: {
       type: Date,

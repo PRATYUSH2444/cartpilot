@@ -8,6 +8,7 @@ import {
 import { logger } from '../../common/logging/logger.js';
 import { env } from '../../config/env.config.js';
 import { AppError } from '../../common/errors/app-error.js';
+import { httpRequest } from '../../common/http/http-client.js';
 
 export class OpenAIProvider implements LLMProvider {
   private readonly apiKey: string;
@@ -23,7 +24,11 @@ export class OpenAIProvider implements LLMProvider {
     tools: AgentToolDeclaration[],
     systemPrompt: string
   ): Promise<LLMResponse> {
-    if (!this.apiKey || this.apiKey.trim().length === 0 || this.apiKey === 'your_openai_api_key_here') {
+    if (
+      !this.apiKey ||
+      this.apiKey.trim().length === 0 ||
+      this.apiKey === 'your_openai_api_key_here'
+    ) {
       logger.warn(
         'Live OpenAI inference is unconfigured: OPENAI_API_KEY is missing or placeholder. Return customer-friendly maintenance notice.'
       );
@@ -57,7 +62,7 @@ export class OpenAIProvider implements LLMProvider {
         if (m.role === 'tool') {
           openaiMessages.push({
             role: 'tool',
-            tool_call_id: m.toolCalls?.[0]?.id || `call_${Date.now()}`,
+            tool_call_id: m.toolCallId || m.toolCalls?.[0]?.id || `call_${Date.now()}`,
             content: JSON.stringify(m.toolResult || {}),
           });
         } else if (m.role === 'assistant') {
@@ -84,7 +89,7 @@ export class OpenAIProvider implements LLMProvider {
         }
       }
 
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+      const response = await httpRequest('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -96,6 +101,8 @@ export class OpenAIProvider implements LLMProvider {
           tools: openaiTools.length > 0 ? openaiTools : undefined,
           temperature: 0.2,
         }),
+        timeoutMs: env.AI_TIMEOUT_MS || 20000,
+        serviceName: 'openai-llm',
       });
 
       if (!response.ok) {

@@ -3,7 +3,10 @@ import jwt from 'jsonwebtoken';
 import { verifyToken } from '@clerk/backend';
 import { env } from '../../config/env.config.js';
 import { UserModel, UserRole } from '../../modules/users/user.model.js';
-import { MerchantUserModel, MerchantPermission } from '../../modules/merchants/merchant-user.model.js';
+import {
+  MerchantUserModel,
+  MerchantPermission,
+} from '../../modules/merchants/merchant-user.model.js';
 import { UnauthorizedError, ForbiddenError } from '../errors/app-error.js';
 import { TokenPayload } from '../../modules/auth/auth.service.js';
 
@@ -30,9 +33,14 @@ export async function authenticate(
 ): Promise<void> {
   let token: string | undefined;
   const authHeader = req.headers.authorization;
+  const cleanPath = (req.originalUrl || req.path || '').split('?')[0] || '';
   if (authHeader && authHeader.startsWith('Bearer ')) {
     token = authHeader.split(' ')[1];
-  } else if (typeof req.query.token === 'string' && req.query.token.trim()) {
+  } else if (
+    cleanPath.endsWith('/audit/stream') &&
+    typeof req.query.token === 'string' &&
+    req.query.token.trim()
+  ) {
     token = req.query.token.trim();
   }
 
@@ -51,13 +59,16 @@ export async function authenticate(
         const clerkUserId = clerkPayload.sub;
         let user = await UserModel.findOne({ clerkUserId });
 
-        // If not found by clerkUserId, attempt lookup by email claim if present
-        if (!user && (clerkPayload as any).email) {
-          const emailClaim = String((clerkPayload as any).email).toLowerCase().trim();
-          user = await UserModel.findOne({ email: emailClaim });
-          if (user) {
-            user.clerkUserId = clerkUserId;
-            await user.save();
+        // Only auto-link by email if verified by Clerk and target account is a CUSTOMER (never hijack staff/admin)
+        if (!user && (clerkPayload as any).email && (clerkPayload as any).email_verified === true) {
+          const emailClaim = String((clerkPayload as any).email)
+            .toLowerCase()
+            .trim();
+          const matched = await UserModel.findOne({ email: emailClaim });
+          if (matched && matched.role === 'CUSTOMER') {
+            matched.clerkUserId = clerkUserId;
+            await matched.save();
+            user = matched;
           }
         }
 
@@ -104,6 +115,7 @@ export async function authenticate(
           merchantId,
           isStaff,
           staffPermissions,
+          isMfaVerified: user.role === 'ADMIN' ? false : true,
         };
 
         return next();
@@ -118,7 +130,9 @@ export async function authenticate(
     const decoded = jwt.verify(token, env.JWT_ACCESS_SECRET) as TokenPayload;
 
     // Fast database verification of revocation, token version, and suspension status
-    const user = await UserModel.findById(decoded.userId).select('tokenVersion isActive isSuspended');
+    const user = await UserModel.findById(decoded.userId).select(
+      'tokenVersion isActive isSuspended'
+    );
     if (!user || !user.isActive) {
       return next(new UnauthorizedError('User account not found or deactivated'));
     }
@@ -128,7 +142,9 @@ export async function authenticate(
     }
 
     if (user.tokenVersion !== decoded.tokenVersion) {
-      return next(new UnauthorizedError('Session has been revoked due to recent security or password changes'));
+      return next(
+        new UnauthorizedError('Session has been revoked due to recent security or password changes')
+      );
     }
 
     req.user = {
@@ -166,12 +182,21 @@ export function authorize(...allowedRoles: UserRole[]) {
     }
 
     if (allowedRoles.includes('ADMIN') && req.user.role === 'ADMIN') {
-      if (env.ADMIN_CLERK_USER_ID && req.user.clerkUserId && req.user.clerkUserId !== env.ADMIN_CLERK_USER_ID) {
-        throw new ForbiddenError('Access denied. Admin identity does not match provisioned Master Admin.');
+      if (
+        env.ADMIN_CLERK_USER_ID &&
+        req.user.clerkUserId &&
+        req.user.clerkUserId !== env.ADMIN_CLERK_USER_ID
+      ) {
+        throw new ForbiddenError(
+          'Access denied. Admin identity does not match provisioned Master Admin.'
+        );
       }
 
       if (req.user.isMfaVerified === false) {
-        throw new ForbiddenError('Master Admin MFA verification required. Complete 2FA at /admin/login', 'MFA_REQUIRED');
+        throw new ForbiddenError(
+          'Master Admin MFA verification required. Complete 2FA at /admin/login',
+          'MFA_REQUIRED'
+        );
       }
     }
 
@@ -251,12 +276,21 @@ export function requireOrderFulfillmentPermission(
   }
 
   if (req.user.role === 'ADMIN') {
-    if (env.ADMIN_CLERK_USER_ID && req.user.clerkUserId && req.user.clerkUserId !== env.ADMIN_CLERK_USER_ID) {
-      throw new ForbiddenError('Access denied. Admin identity does not match provisioned Master Admin.');
+    if (
+      env.ADMIN_CLERK_USER_ID &&
+      req.user.clerkUserId &&
+      req.user.clerkUserId !== env.ADMIN_CLERK_USER_ID
+    ) {
+      throw new ForbiddenError(
+        'Access denied. Admin identity does not match provisioned Master Admin.'
+      );
     }
 
     if (req.user.isMfaVerified === false) {
-      throw new ForbiddenError('Master Admin MFA verification required. Complete 2FA at /admin/login', 'MFA_REQUIRED');
+      throw new ForbiddenError(
+        'Master Admin MFA verification required. Complete 2FA at /admin/login',
+        'MFA_REQUIRED'
+      );
     }
   }
 
@@ -285,7 +319,9 @@ export async function authenticateOptional(
 
   try {
     const decoded = jwt.verify(token, env.JWT_ACCESS_SECRET) as TokenPayload;
-    const user = await UserModel.findById(decoded.userId).select('tokenVersion isActive isSuspended');
+    const user = await UserModel.findById(decoded.userId).select(
+      'tokenVersion isActive isSuspended'
+    );
     if (user && user.isActive && !user.isSuspended && user.tokenVersion === decoded.tokenVersion) {
       req.user = {
         id: decoded.userId,

@@ -1,6 +1,7 @@
 import { CatalogMatcherService, CatalogMatchResult } from '../recipe/catalog-matcher.service.js';
 import { RecipePlannerService } from '../recipe/recipe-planner.service.js';
-import { CartModel } from '../cart/cart.model.js';
+import { DISH_ALIAS_MAP, SEED_RECIPES } from '../recipe/recipe-seed.data.js';
+import { CartService } from '../cart/cart.service.js';
 import { logger } from '../../common/logging/logger.js';
 import { reorderFromHistoryTool, suggestSubstitutesTool } from '../agent/tools/tool-definitions.js';
 
@@ -21,11 +22,52 @@ export interface RouterResult {
   };
 }
 
-const GREETING_REGEX = /^(hi|hello|hey|namaste|namaskar|good\s+morning|good\s+afternoon|good\s+evening|pranam|yo|hola)\b[!\.\?]*$/i;
-const THANKS_REGEX = /^(thanks|thank\s+you|dhanyawad|shukriya|thx|tq|ty|many\s+thanks)\b[!\.\?]*$/i;
-const HELP_REGEX = /^(help|what\s+can\s+you\s+do|who\s+are\s+you|how\s+does\s+this\s+work|about)\b[!\.\?]*$/i;
-const SERVINGS_REGEX = /(?:for|serves?|make\s+it\s+for|feeds?)\s+(\d+)(?:\s*(?:people|persons?|members?|guests?|servings?))?/i;
+const GREETING_REGEX =
+  /^(hi|hello|hey|namaste|namaskar|good\s+morning|good\s+afternoon|good\s+evening|pranam|yo|hola)\b[!.?]*$/i;
+const THANKS_REGEX = /^(thanks|thank\s+you|dhanyawad|shukriya|thx|tq|ty|many\s+thanks)\b[!.?]*$/i;
+const HELP_REGEX =
+  /^(help|what\s+can\s+you\s+do|who\s+are\s+you|how\s+does\s+this\s+work|about)\b[!.?]*$/i;
+const SERVINGS_REGEX =
+  /(?:for|serves?|make\s+it\s+for|feeds?)\s+(\d+)(?:\s*(?:people|persons?|members?|guests?|servings?))?/i;
 const SERVINGS_ONLY_REGEX = /^(\d+)\s*(?:people|persons?|members?|servings?)?$/i;
+
+const NON_RECIPE_INTENT_PATTERNS = [
+  /^(?:what\s+is\s+(?:the\s+)?difference|what\s+can\s+i\s+cook\s+with|can\s+i\s+replace|why\b|which\s+is\s+better|how\s+much|how\s+long|compare\b)/i,
+  /\b(?:add\s+.+\s+to\s+(?:my\s+)?cart|remove\s+.+\s+from\s+(?:my\s+)?cart|clear\s+(?:my\s+)?cart|spending\s+rules?|mandate|weekly\s+(?:budget|grocer|list)|grocery\s+list|high\s+protein|under\s*₹|within\s*₹|budget\s*(?:of\s*)?₹|do\s+you\s+(?:have|sell|carry)|search\s+(?:for)?)\b/i,
+  /\breplace\s+.+\s+with\s+.+/i,
+];
+
+const EXPLICIT_RECIPE_PHRASE =
+  /\b(?:recipe\s+for|ingredients?\s+for|i\s+want\s+to\s+cook|how\s+to\s+make|cook\s+(?:me\s+)?|prepare\s+|make\s+(?:me\s+)?)\b/i;
+
+const DISH_KEYWORD_REGEX =
+  /\b(?:pulao|biryani|masala|tadka|khichdi|curry|sabzi|paratha|dosa|sambar|idli|halwa|kheer|rajma|chole|palak|kofta|bharta|bhindi|paneer\s+[a-z]+)\b/i;
+
+function isExplicitRecipeIntent(lower: string, trimmed: string): boolean {
+  if (NON_RECIPE_INTENT_PATTERNS.some((p) => p.test(lower))) {
+    return false;
+  }
+  const clean = lower
+    .replace(/[^\w\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const normalizedKey = clean.replace(/\s+/g, '_');
+  if (
+    DISH_ALIAS_MAP[clean] ||
+    SEED_RECIPES.some(
+      (r) => r.dishKey === normalizedKey || clean.includes(r.dishName.toLowerCase())
+    )
+  ) {
+    return true;
+  }
+  for (const alias of Object.keys(DISH_ALIAS_MAP)) {
+    if (clean.includes(alias)) return true;
+  }
+  if (EXPLICIT_RECIPE_PHRASE.test(trimmed) || DISH_KEYWORD_REGEX.test(lower)) {
+    return true;
+  }
+  return false;
+}
 
 const NON_VEG_WORDS = [
   'chicken',
@@ -107,14 +149,15 @@ export class ChatRouterService {
 
     // ── 4. Cart Intent (0 LLM Tokens) ────────────────────────────────────────
     if (/^(show\s+cart|view\s+cart|my\s+cart|what\s+is\s+in\s+my\s+cart)$/i.test(lower)) {
-      const cart = await CartModel.findOne({ userId }).lean();
+      const cart = await CartService.getOrCreateActiveCart(userId);
       return {
         handled: true,
-        content: cart && cart.items.length > 0
-          ? `Here is your current cart containing ${cart.items.length} item(s). You can review or proceed to checkout:`
-          : 'Your cart is currently empty. Tell me what you would like to cook and I will assemble fresh ingredients for you!',
-        cardType: cart && cart.items.length > 0 ? 'cart' : undefined,
-        cardData: cart ? (cart as any) : undefined,
+        content:
+          cart.items.length > 0
+            ? `Here is your current cart containing ${cart.itemCount} unit(s) totaling ${cart.pricing.formatted.total}. You can review or proceed to checkout:`
+            : 'Your cart is currently empty. Tell me what you would like to cook and I will assemble fresh ingredients for you!',
+        cardType: cart.items.length > 0 ? 'cart' : undefined,
+        cardData: cart.items.length > 0 ? (cart as any) : undefined,
       };
     }
 
@@ -124,7 +167,9 @@ export class ChatRouterService {
       if (!reorderResult.found) {
         return {
           handled: true,
-          content: reorderResult.message || 'You have no past orders yet. Tell me what groceries or dish you need!',
+          content:
+            reorderResult.message ||
+            'You have no past orders yet. Tell me what groceries or dish you need!',
         };
       }
       return {
@@ -156,15 +201,26 @@ export class ChatRouterService {
     }
 
     // ── 4c. Same-Category Substitute Discovery (0 LLM Tokens) ────────────────
-    const subMatch = lower.match(/(?:substitute|alternative|replace)\s+(?:for\s+)?([a-z\s]+)/i);
+    const subMatch = lower.match(
+      /^(?:find\s+|suggest\s+)?(?:substitute|alternative)s?\s+(?:for\s+)?([a-z][a-z\s]{1,40})$/i
+    );
     if (subMatch && subMatch[1] && subMatch[1].trim().length >= 2) {
       const targetQuery = subMatch[1].trim();
-      const subResult = await suggestSubstitutesTool.execute({ query: targetQuery, limit: 4 }, { userId });
+      const subResult = await suggestSubstitutesTool.execute(
+        { query: targetQuery, limit: 4 },
+        { userId }
+      );
       if (subResult.substitutes && subResult.substitutes.length > 0) {
         return {
           handled: true,
           content: `Here are fresh in-stock substitutes${subResult.sourceProduct ? ` in **${subResult.sourceProduct.category.replace(/_/g, ' ')}**` : ''} for **${targetQuery}**. Please confirm which item you want to add:`,
-          toolCalls: [{ toolName: 'suggestSubstitutes', arguments: { query: targetQuery }, result: subResult }],
+          toolCalls: [
+            {
+              toolName: 'suggestSubstitutes',
+              arguments: { query: targetQuery },
+              result: subResult,
+            },
+          ],
           cardType: 'items',
           cardData: {
             status: 'SUBSTITUTE_SUGGESTIONS',
@@ -198,12 +254,18 @@ export class ChatRouterService {
     }
 
     // ── 6. Servings Rescaling on Active Dish (0 LLM Tokens) ───────────────────
-    let servingsMatch = lower.match(SERVINGS_REGEX) || lower.match(SERVINGS_ONLY_REGEX);
+    const servingsMatch = lower.match(SERVINGS_REGEX) || lower.match(SERVINGS_ONLY_REGEX);
     if (servingsMatch && servingsMatch[1] && sessionState.activeDish) {
       const newServings = parseInt(servingsMatch[1], 10);
       if (newServings > 0 && newServings <= 50) {
-        logger.info({ dish: sessionState.activeDish, newServings }, 'Rescaling active dish servings in pure code');
-        const planned = await RecipePlannerService.getOrPlanRecipe(sessionState.activeDish, newServings);
+        logger.info(
+          { dish: sessionState.activeDish, newServings },
+          'Rescaling active dish servings in pure code'
+        );
+        const planned = await RecipePlannerService.getOrPlanRecipe(
+          sessionState.activeDish,
+          newServings
+        );
         const matchResult = await CatalogMatcherService.matchRecipeToCatalog(
           planned.dishKey,
           planned.dishName,
@@ -248,11 +310,21 @@ export class ChatRouterService {
       // Clean non-veg words and replace with vegetarian alternatives
       sanitizedQuery = sanitizedQuery
         .replace(/chicken\s+paneer/gi, 'Paneer')
-        .replace(/chicken|mutton|gosht|pork|beef|fish|machhli|prawns?|egg|eggs|anda|murgi/gi, 'Paneer')
+        .replace(
+          /chicken|mutton|gosht|pork|beef|fish|machhli|prawns?|egg|eggs|anda|murgi/gi,
+          'Paneer'
+        )
         .trim();
     }
 
-    // ── 8. Dish / Recipe Request Detection ───────────────────────────────────
+    // ── 8. Explicit Dish / Recipe Request Gate ───────────────────────────────
+    if (!isExplicitRecipeIntent(lower, trimmed)) {
+      return {
+        handled: false,
+        content: '',
+      };
+    }
+
     // Extract servings if present in query
     let requestedServings = sessionState.activeServings || 4;
     const embeddedServings = sanitizedQuery.match(SERVINGS_REGEX);
@@ -263,7 +335,10 @@ export class ChatRouterService {
 
     // Clean dish phrase
     let dishName = sanitizedQuery
-      .replace(/^(i\s+want\s+to\s+cook|can\s+you\s+make|recipe\s+for|ingredients\s+for|how\s+to\s+make|prepare|cook|make)\s+/i, '')
+      .replace(
+        /^(i\s+want\s+to\s+cook|can\s+you\s+make|recipe\s+for|ingredients\s+for|how\s+to\s+make|prepare|cook|make)\s+/i,
+        ''
+      )
       .replace(/\s+(recipe|curry|gravy|dinner|lunch|breakfast)$/i, '')
       .trim();
 

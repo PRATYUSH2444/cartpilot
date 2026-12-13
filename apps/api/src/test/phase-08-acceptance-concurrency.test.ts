@@ -60,7 +60,14 @@ describe('Phase 08 — Concurrency Last-Unit Race & Full Dark Store v2 End-to-En
     expect(raceProd).not.toBeNull();
     const prodId = raceProd!._id.toString();
 
-    await ProductModel.updateOne({ _id: prodId }, { $set: { availableStock: 1, reservedStock: 0 } });
+    await ProductModel.updateOne(
+      { _id: prodId },
+      { $set: { availableStock: 1, reservedStock: 0 } }
+    );
+    await InventoryItemModel.updateMany(
+      { productId: prodId, storeId: { $ne: 'store_blr_01' } },
+      { $set: { onHand: 0, reserved: 0 } }
+    );
     await InventoryItemModel.updateOne(
       { storeId: 'store_blr_01', productId: prodId },
       { $set: { onHand: 1, reserved: 0 } },
@@ -215,7 +222,10 @@ describe('Phase 08 — Concurrency Last-Unit Race & Full Dark Store v2 End-to-En
       .post(`/api/v1/oms/orders/${orderId}/pick-items`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
-        items: ordPrePick.body.data.items.map((it: any) => ({ productId: it.productId, isPicked: true })),
+        items: ordPrePick.body.data.items.map((it: any) => ({
+          productId: it.productId,
+          isPicked: true,
+        })),
       });
     const pkRes = await request(app)
       .post(`/api/v1/oms/orders/${orderId}/transition`)
@@ -233,11 +243,22 @@ describe('Phase 08 — Concurrency Last-Unit Race & Full Dark Store v2 End-to-En
     await request(app)
       .post(`/api/v1/oms/orders/${orderId}/transition`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ targetStatus: 'OUT_FOR_DELIVERY', expectedVersion: 5, riderName: 'Arjun', riderPhone: '+919111222333' });
+      .send({
+        targetStatus: 'OUT_FOR_DELIVERY',
+        expectedVersion: 5,
+        riderName: 'Arjun',
+        riderPhone: '+919111222333',
+      });
     const dlRes = await request(app)
       .post(`/api/v1/oms/orders/${orderId}/transition`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ targetStatus: 'DELIVERED', expectedVersion: 6, handoverOtp: otp, verifyOtp: true, codCollectedPaise: custOrderRes.body.data.pricingSnapshot.totalPaise });
+      .send({
+        targetStatus: 'DELIVERED',
+        expectedVersion: 6,
+        handoverOtp: otp,
+        verifyOtp: true,
+        codCollectedPaise: custOrderRes.body.data.pricingSnapshot.totalPaise,
+      });
     expect(dlRes.status).toBe(200);
     expect(dlRes.body.data.status).toBe('DELIVERED');
 

@@ -107,7 +107,8 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
   {
     name: 'Amul Gold Full Cream Milk',
     slug: 'amul-gold-milk-1l',
-    description: 'Rich full cream pasteurized milk with 6% fat, perfect for tea, coffee, and desserts.',
+    description:
+      'Rich full cream pasteurized milk with 6% fat, perfect for tea, coffee, and desserts.',
     category: 'DAIRY',
     brand: 'Amul Gold',
     subCategory: 'Milk',
@@ -194,7 +195,8 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
   {
     name: 'Fresh Button Mushrooms',
     slug: 'fresh-button-mushrooms-200g',
-    description: 'Firm, clean, whole white button mushrooms packed with umami flavor. 100% vegetarian.',
+    description:
+      'Firm, clean, whole white button mushrooms packed with umami flavor. 100% vegetarian.',
     category: 'VEGETABLES',
     brand: 'Fresho',
     subCategory: 'Exotics & Veg',
@@ -212,7 +214,8 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
   {
     name: 'Fresh Ginger Root (Adrak)',
     slug: 'fresh-ginger-root-250g',
-    description: 'Aromatic, spicy, pesticide-free fresh ginger root rhizome for rich Indian tea and curries.',
+    description:
+      'Aromatic, spicy, pesticide-free fresh ginger root rhizome for rich Indian tea and curries.',
     category: 'VEGETABLES',
     brand: 'Fresho',
     subCategory: 'Chillies & Garlic',
@@ -682,7 +685,8 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
   {
     name: 'Pure Chana Sattu (Bihari Style)',
     slug: 'pure-chana-sattu-500g',
-    description: 'Authentic stone-ground roasted Bengal gram flour, superfood for summer sherbet and litti.',
+    description:
+      'Authentic stone-ground roasted Bengal gram flour, superfood for summer sherbet and litti.',
     category: 'GRAINS',
     brand: 'Desi Naturals',
     subCategory: 'Whole Wheat Atta',
@@ -786,7 +790,8 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
   {
     name: 'Unpolished Toor Dal',
     slug: 'unpolished-toor-dal-1kg',
-    description: 'Chemical-free yellow split pigeon peas, quick-cooking for delicious sambar & dal tadka.',
+    description:
+      'Chemical-free yellow split pigeon peas, quick-cooking for delicious sambar & dal tadka.',
     category: 'PULSES',
     brand: 'Tata Sampann',
     subCategory: 'Toor & Moong Dal',
@@ -924,7 +929,8 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
   {
     name: 'Fortune Sunlite Refined Sunflower Oil',
     slug: 'fortune-sunflower-oil-1l',
-    description: 'Light, healthy refined sunflower oil enriched with vitamins A & D for daily cooking.',
+    description:
+      'Light, healthy refined sunflower oil enriched with vitamins A & D for daily cooking.',
     category: 'OILS',
     brand: 'Fortune',
     subCategory: 'Mustard Oil',
@@ -1064,7 +1070,8 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
   {
     name: 'Roasted Peri Peri Makhana',
     slug: 'roasted-peri-peri-makhana-100g',
-    description: 'Crunchy Himalayan foxnuts lightly roasted in olive oil with zesty peri peri spices.',
+    description:
+      'Crunchy Himalayan foxnuts lightly roasted in olive oil with zesty peri peri spices.',
     category: 'SNACKS_MUNCHIES',
     brand: 'Farmley',
     subCategory: 'Makhana',
@@ -1185,7 +1192,8 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
   {
     name: 'Fresh Idli & Dosa Batter (Stone Ground)',
     slug: 'fresh-idli-dosa-batter-1kg',
-    description: 'Naturally fermented rice and urad dal batter. No soda, no preservatives. 100% veg.',
+    description:
+      'Naturally fermented rice and urad dal batter. No soda, no preservatives. 100% veg.',
     category: 'INSTANT_FROZEN_FOOD',
     brand: 'iD Fresh Food',
     subCategory: 'Idli & Dosa Batter',
@@ -1219,7 +1227,8 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
   {
     name: 'Maggi 2-Minute Masala Noodles (Pack of 4)',
     slug: 'maggi-masala-noodles-4pack',
-    description: 'Classic Indian spice blend noodles made with quality roasted spices. 100% vegetarian.',
+    description:
+      'Classic Indian spice blend noodles made with quality roasted spices. 100% vegetarian.',
     category: 'INSTANT_FROZEN_FOOD',
     brand: 'Nestle Maggi',
     subCategory: 'Frozen Veg',

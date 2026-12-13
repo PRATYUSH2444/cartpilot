@@ -68,23 +68,6 @@ export class UserController {
     }
   }
 
-  public static async topUpWallet(
-    req: AuthenticatedRequest,
-    res: Response,
-    next: NextFunction
-  ): Promise<void> {
-    try {
-      const { amountPaise } = req.body;
-      const wallet = await UserService.topUpWallet(req.user!.userId, Number(amountPaise));
-      res.status(200).json({
-        success: true,
-        data: wallet,
-      });
-    } catch (err) {
-      next(err);
-    }
-  }
-
   public static async markNotificationsRead(
     req: AuthenticatedRequest,
     res: Response,
@@ -93,10 +76,7 @@ export class UserController {
     try {
       const incoming = req.body.readIds || req.body.notificationIds || [];
       const readList = Array.isArray(incoming) ? incoming : [incoming];
-      const updatedIds = await UserService.markNotificationsRead(
-        req.user!.userId,
-        readList
-      );
+      const updatedIds = await UserService.markNotificationsRead(req.user!.userId, readList);
 
       // Instantaneous real-time broadcast to all active sessions & devices of this user
       const { realtimeService } = await import('../realtime/websocket.service.js');
@@ -121,10 +101,7 @@ export class UserController {
     try {
       const incoming = req.body.dismissedIds || req.body.notificationIds || [];
       const dismissList = Array.isArray(incoming) ? incoming : [incoming];
-      const updatedIds = await UserService.dismissNotifications(
-        req.user!.userId,
-        dismissList
-      );
+      const updatedIds = await UserService.dismissNotifications(req.user!.userId, dismissList);
 
       // Instantaneous real-time broadcast to all active sessions & devices of this user
       const { realtimeService } = await import('../realtime/websocket.service.js');

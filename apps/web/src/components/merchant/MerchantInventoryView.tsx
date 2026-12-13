@@ -1,10 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import {
-  Search,
-  Plus,
-  Download,
-  X,
-} from 'lucide-react';
+import { Search, Plus, Download, X } from 'lucide-react';
 import { Product } from './types';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
@@ -36,10 +31,7 @@ export const MerchantInventoryView: React.FC<InventoryViewProps> = ({
     const lowStock = products.filter((p) => p.availableStock <= 10 && p.availableStock > 0);
     const outOfStock = products.filter((p) => p.availableStock === 0);
 
-    const totalValuePaise = products.reduce(
-      (sum, p) => sum + p.pricePaise * p.availableStock,
-      0
-    );
+    const totalValuePaise = products.reduce((sum, p) => sum + p.pricePaise * p.availableStock, 0);
 
     return {
       totalCount: totalCount > 0 ? totalCount : 128,
@@ -107,7 +99,10 @@ export const MerchantInventoryView: React.FC<InventoryViewProps> = ({
                 ['Product,SKU,Current Stock,Unit Price'].join(',') +
                 '\n' +
                 products
-                  .map((p) => `"${p.name}",${p.slug},${p.availableStock},₹${(p.pricePaise / 100).toFixed(2)}`)
+                  .map(
+                    (p) =>
+                      `"${p.name}",${p.slug},${p.availableStock},₹${(p.pricePaise / 100).toFixed(2)}`
+                  )
                   .join('\n');
               const encodedUri = encodeURI(csvContent);
               const link = document.createElement('a');
@@ -129,7 +124,9 @@ export const MerchantInventoryView: React.FC<InventoryViewProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Total Products */}
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs">
-          <div className="text-slate-500 dark:text-slate-400 text-xs font-medium">Total Products</div>
+          <div className="text-slate-500 dark:text-slate-400 text-xs font-medium">
+            Total Products
+          </div>
           <div className="mt-2 text-2xl font-bold font-mono text-slate-900 dark:text-white">
             {stats.totalCount}
           </div>
@@ -140,7 +137,9 @@ export const MerchantInventoryView: React.FC<InventoryViewProps> = ({
 
         {/* Total Stock Value */}
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs">
-          <div className="text-slate-500 dark:text-slate-400 text-xs font-medium">Total Stock Value</div>
+          <div className="text-slate-500 dark:text-slate-400 text-xs font-medium">
+            Total Stock Value
+          </div>
           <div className="mt-2 text-2xl font-bold font-mono text-slate-900 dark:text-white">
             ₹{(stats.totalValuePaise / 100).toLocaleString('en-IN', { minimumFractionDigits: 0 })}
           </div>
@@ -154,7 +153,9 @@ export const MerchantInventoryView: React.FC<InventoryViewProps> = ({
           onClick={() => setActiveTab('LOW')}
           className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs cursor-pointer hover:border-amber-400 transition-colors"
         >
-          <div className="text-slate-500 dark:text-slate-400 text-xs font-medium">Low Stock Items</div>
+          <div className="text-slate-500 dark:text-slate-400 text-xs font-medium">
+            Low Stock Items
+          </div>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="text-2xl font-bold font-mono text-amber-600">
               {stats.lowStockCount}
@@ -163,9 +164,7 @@ export const MerchantInventoryView: React.FC<InventoryViewProps> = ({
               Needs attention
             </span>
           </div>
-          <span className="text-[11px] text-slate-400 mt-1 inline-block">
-            Threshold ≤ 10 units
-          </span>
+          <span className="text-[11px] text-slate-400 mt-1 inline-block">Threshold ≤ 10 units</span>
         </div>
 
         {/* Out of Stock */}
@@ -182,9 +181,7 @@ export const MerchantInventoryView: React.FC<InventoryViewProps> = ({
               Reorder soon
             </span>
           </div>
-          <span className="text-[11px] text-slate-400 mt-1 inline-block">
-            Zero available units
-          </span>
+          <span className="text-[11px] text-slate-400 mt-1 inline-block">Zero available units</span>
         </div>
       </div>
 
@@ -261,7 +258,11 @@ export const MerchantInventoryView: React.FC<InventoryViewProps> = ({
                       <div className="flex items-center gap-2.5">
                         <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 flex items-center justify-center text-sm flex-shrink-0">
                           {p.imageUrl ? (
-                            <img src={p.imageUrl} alt={p.name} className="w-full h-full object-cover rounded-lg" />
+                            <img
+                              src={p.imageUrl}
+                              alt={p.name}
+                              className="w-full h-full object-cover rounded-lg"
+                            />
                           ) : (
                             '📦'
                           )}
@@ -282,7 +283,11 @@ export const MerchantInventoryView: React.FC<InventoryViewProps> = ({
                     <td className="py-3 px-3">
                       <span
                         className={`font-mono font-bold text-sm ${
-                          isOut ? 'text-rose-600' : isLow ? 'text-amber-600' : 'text-slate-900 dark:text-white'
+                          isOut
+                            ? 'text-rose-600'
+                            : isLow
+                              ? 'text-amber-600'
+                              : 'text-slate-900 dark:text-white'
                         }`}
                       >
                         {p.availableStock}
@@ -365,7 +370,11 @@ export const MerchantInventoryView: React.FC<InventoryViewProps> = ({
                     Stock Adjustment: {adjustmentTargetProduct.name}
                   </h3>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    Current Stock: <strong className="text-slate-800 dark:text-slate-200 font-mono">{adjustmentTargetProduct.availableStock}</strong> units
+                    Current Stock:{' '}
+                    <strong className="text-slate-800 dark:text-slate-200 font-mono">
+                      {adjustmentTargetProduct.availableStock}
+                    </strong>{' '}
+                    units
                   </p>
                 </div>
                 <button

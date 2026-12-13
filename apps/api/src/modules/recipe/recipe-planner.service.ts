@@ -2,6 +2,7 @@ import { RecipePlanModel, IRecipeIngredient } from './recipe-plan.model.js';
 import { SEED_RECIPES, DISH_ALIAS_MAP } from './recipe-seed.data.js';
 import { env } from '../../config/env.config.js';
 import { logger } from '../../common/logging/logger.js';
+import { httpRequest } from '../../common/http/http-client.js';
 
 interface RawPlannerOutput {
   dish?: string;
@@ -41,7 +42,7 @@ export class RecipePlannerService {
    * Normalizes a dish query into a canonical slug/key for exact and alias lookups.
    */
   public static normalizeDishQuery(rawQuery: string): string {
-    let clean = rawQuery
+    const clean = rawQuery
       .toLowerCase()
       .replace(/[^\w\s]/g, ' ')
       .replace(/\s+/g, ' ')
@@ -71,13 +72,22 @@ export class RecipePlannerService {
   public static async getOrPlanRecipe(
     dishQuery: string,
     requestedServings = 4
-  ): Promise<{ dishKey: string; dishName: string; servingsBase: number; ingredients: IRecipeIngredient[]; fromCache: boolean }> {
+  ): Promise<{
+    dishKey: string;
+    dishName: string;
+    servingsBase: number;
+    ingredients: IRecipeIngredient[];
+    fromCache: boolean;
+  }> {
     const dishKey = this.normalizeDishQuery(dishQuery);
 
     // 1. Check Pre-Seeded Recipes (Zero tokens, instant)
     const seed = SEED_RECIPES.find((r) => r.dishKey === dishKey);
     if (seed) {
-      logger.info({ dishKey, dishName: seed.dishName }, '⚡ Recipe hit: Pre-seeded in-memory catalog');
+      logger.info(
+        { dishKey, dishName: seed.dishName },
+        '⚡ Recipe hit: Pre-seeded in-memory catalog'
+      );
       return {
         dishKey: seed.dishKey,
         dishName: seed.dishName,
@@ -87,9 +97,12 @@ export class RecipePlannerService {
       };
     }
 
-    // 2. Check Database Cache (Zero tokens, fast)
+    // 2. Check Database Cache (Zero tokens, fast; ignore any poisoned fallback entries)
     try {
-      const cached = await RecipePlanModel.findOne({ dishKey });
+      const cached = await RecipePlanModel.findOne({
+        dishKey,
+        sourceModel: { $ne: 'deterministic_fallback' },
+      });
       if (cached) {
         cached.hits += 1;
         await cached.save().catch(() => {});
@@ -107,24 +120,37 @@ export class RecipePlannerService {
     }
 
     // 3. Token-Lean LLM Planning Call
-    logger.info({ dishQuery, dishKey }, '🧠 Cache miss: Initiating single-shot token-lean AI recipe plan');
+    logger.info(
+      { dishQuery, dishKey },
+      '🧠 Cache miss: Initiating single-shot token-lean AI recipe plan'
+    );
     const planned = await this.planWithGemini(dishQuery, requestedServings);
 
-    // Save to cache for future requests
-    try {
-      await RecipePlanModel.create({
-        dishKey,
-        dishName: planned.dishName,
-        cuisine: planned.cuisine || 'Indian',
-        diet: 'VEGETARIAN',
-        servingsBase: planned.servingsBase,
-        ingredients: planned.ingredients,
-        sourceModel: planned.modelUsed,
-        hits: 1,
-      });
-      logger.info({ dishKey }, '💾 Saved new planned recipe to MongoDB cache');
-    } catch (saveErr) {
-      logger.warn({ saveErr }, 'Could not persist planned recipe to cache');
+    // Save real LLM plans to cache; NEVER poison recipe_plans with deterministic fallback templates
+    if (planned.modelUsed && planned.modelUsed !== 'deterministic_fallback') {
+      try {
+        await RecipePlanModel.findOneAndUpdate(
+          { dishKey },
+          {
+            $set: {
+              dishName: planned.dishName,
+              cuisine: planned.cuisine || 'Indian',
+              diet: 'VEGETARIAN',
+              servingsBase: planned.servingsBase,
+              ingredients: planned.ingredients,
+              sourceModel: planned.modelUsed,
+            },
+            $inc: { hits: 1 },
+          },
+          { upsert: true, new: true }
+        );
+        logger.info(
+          { dishKey, modelUsed: planned.modelUsed },
+          '💾 Saved new planned recipe to MongoDB cache'
+        );
+      } catch (saveErr) {
+        logger.warn({ saveErr }, 'Could not persist planned recipe to cache');
+      }
     }
 
     return {
@@ -143,7 +169,13 @@ export class RecipePlannerService {
   private static async planWithGemini(
     dishQuery: string,
     servings: number
-  ): Promise<{ dishName: string; cuisine: string; servingsBase: number; ingredients: IRecipeIngredient[]; modelUsed: string }> {
+  ): Promise<{
+    dishName: string;
+    cuisine: string;
+    servingsBase: number;
+    ingredients: IRecipeIngredient[];
+    modelUsed: string;
+  }> {
     const apiKey = env.GEMINI_API_KEY;
     if (!apiKey || apiKey === 'your_gemini_api_key_here') {
       // Graceful fallback when API key is missing or unconfigured: return a safe vegetarian pantry plan
@@ -151,11 +183,11 @@ export class RecipePlannerService {
     }
 
     const modelsToTry = [
-      'gemini-3.1-flash-lite',
+      env.GEMINI_MODEL || 'gemini-2.5-flash',
+      'gemini-2.5-flash',
       'gemini-2.5-flash-lite',
-      'gemini-3-flash',
-      env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
-    ];
+      'gemini-2.0-flash',
+    ].filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
 
     const systemInstruction = `You are a strict JSON recipe planner for a 100% pure vegetarian grocery store.
 Return ONLY valid JSON matching this exact schema:
@@ -182,15 +214,20 @@ RULES:
           },
         };
 
-        const res = await fetch(url, {
+        const res = await httpRequest(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
+          timeoutMs: env.AI_TIMEOUT_MS || 20000,
+          serviceName: 'gemini-recipe-planner',
         });
 
         if (!res.ok) {
           const errText = await res.text();
-          logger.warn({ model, status: res.status, errText }, 'Gemini model attempt returned non-200');
+          logger.warn(
+            { model, status: res.status, errText },
+            'Gemini model attempt returned non-200'
+          );
           continue; // Try next model in fallback chain
         }
 
@@ -200,7 +237,10 @@ RULES:
           continue;
         }
 
-        const cleaned = rawJsonText.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
+        const cleaned = rawJsonText
+          .trim()
+          .replace(/^```(?:json)?\s*/i, '')
+          .replace(/\s*```$/i, '');
         const parsed: RawPlannerOutput = JSON.parse(cleaned);
 
         if (parsed && Array.isArray(parsed.ingredients) && parsed.ingredients.length > 0) {
@@ -254,7 +294,13 @@ RULES:
   private static buildFallbackPlan(
     dishQuery: string,
     servings: number
-  ): { dishName: string; cuisine: string; servingsBase: number; ingredients: IRecipeIngredient[]; modelUsed: string } {
+  ): {
+    dishName: string;
+    cuisine: string;
+    servingsBase: number;
+    ingredients: IRecipeIngredient[];
+    modelUsed: string;
+  } {
     logger.info({ dishQuery }, 'Using deterministic culinary recipe template fallback');
     return {
       dishName: dishQuery,
@@ -262,14 +308,41 @@ RULES:
       servingsBase: servings,
       ingredients: [
         { key: 'paneer', name: 'Fresh Malai Paneer', qtyPerServing: 100, unit: 'g', role: 'core' },
-        { key: 'tomato', name: 'Country Red Tomatoes', qtyPerServing: 100, unit: 'g', role: 'core' },
+        {
+          key: 'tomato',
+          name: 'Country Red Tomatoes',
+          qtyPerServing: 100,
+          unit: 'g',
+          role: 'core',
+        },
         { key: 'onion', name: 'Fresh Red Onions', qtyPerServing: 75, unit: 'g', role: 'core' },
         { key: 'ginger', name: 'Fresh Ginger Root', qtyPerServing: 5, unit: 'g', role: 'pantry' },
         { key: 'garlic', name: 'Fresh Garlic Cloves', qtyPerServing: 5, unit: 'g', role: 'pantry' },
         { key: 'ghee', name: 'Pure Desi Cow Ghee', qtyPerServing: 15, unit: 'ml', role: 'core' },
-        { key: 'jeera', name: 'Whole Cumin Seeds (Jeera)', qtyPerServing: 1, unit: 'tsp', role: 'pantry', scale: 'sub' },
-        { key: 'garam_masala', name: 'Shahi Garam Masala', qtyPerServing: 1, unit: 'tsp', role: 'pantry', scale: 'sub' },
-        { key: 'salt', name: 'Table Salt', qtyPerServing: 1, unit: 'tsp', role: 'pantry', scale: 'sub' },
+        {
+          key: 'jeera',
+          name: 'Whole Cumin Seeds (Jeera)',
+          qtyPerServing: 1,
+          unit: 'tsp',
+          role: 'pantry',
+          scale: 'sub',
+        },
+        {
+          key: 'garam_masala',
+          name: 'Shahi Garam Masala',
+          qtyPerServing: 1,
+          unit: 'tsp',
+          role: 'pantry',
+          scale: 'sub',
+        },
+        {
+          key: 'salt',
+          name: 'Table Salt',
+          qtyPerServing: 1,
+          unit: 'tsp',
+          role: 'pantry',
+          scale: 'sub',
+        },
       ],
       modelUsed: 'deterministic_fallback',
     };

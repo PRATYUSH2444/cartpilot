@@ -1,6 +1,8 @@
 import { ProductModel } from '../catalog/product.model.js';
 import { IRecipeIngredient } from './recipe-plan.model.js';
 
+const escapeRegex = (raw: string): string => raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 export type IngredientMatchStatus = 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK' | 'NOT_IN_CATALOG';
 
 export interface MatchedCatalogLine {
@@ -82,10 +84,11 @@ export class CatalogMatcherService {
 
       const products = await ProductModel.find({
         isActive: true,
+        approvalStatus: 'APPROVED',
         $or: [
           { ingredientKeys: { $in: keyVariants } },
           { aliases: { $in: keyVariants } },
-          { name: { $regex: new RegExp(ing.key.replace(/_/g, ' '), 'i') } },
+          { name: { $regex: new RegExp(escapeRegex(ing.key.replace(/_/g, ' ')), 'i') } },
         ],
       })
         .sort({ availableStock: -1, pricePaise: 1 })
@@ -95,12 +98,11 @@ export class CatalogMatcherService {
       if (!products || products.length === 0) {
         // Fallback: check by ingredient name words
         const nameWord = ing.name.split(' ')[0] || ing.key;
+        const safeWordRegex = new RegExp(escapeRegex(nameWord), 'i');
         const fallbackProducts = await ProductModel.find({
           isActive: true,
-          $or: [
-            { name: { $regex: new RegExp(nameWord, 'i') } },
-            { aliases: { $regex: new RegExp(nameWord, 'i') } },
-          ],
+          approvalStatus: 'APPROVED',
+          $or: [{ name: { $regex: safeWordRegex } }, { aliases: { $regex: safeWordRegex } }],
         })
           .sort({ availableStock: -1, pricePaise: 1 })
           .limit(3)

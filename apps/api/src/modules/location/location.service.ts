@@ -12,6 +12,24 @@ import { MapsService, GeocodeResult } from './maps.service.js';
 import { buildLocalityLabel, LocalityLabelResult } from './label-builder.js';
 import { realtimeService } from '../realtime/websocket.service.js';
 import { logger } from '../../common/logging/logger.js';
+import { BadRequestError, NotFoundError } from '../../common/errors/app-error.js';
+import { EmailService } from '../../integrations/email/email-adapter.js';
+import { notificationService } from '../notifications/notification.service.js';
+
+const escapeRegex = (raw: string): string => raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const toPublicAreaBroadcast = (area: any) =>
+  area
+    ? {
+        _id: area._id?.toString?.() ?? area._id,
+        pincode: area.pincode,
+        city: area.city,
+        locality: area.locality,
+        state: area.state,
+        status: area.status,
+        storeId: area.storeId,
+      }
+    : undefined;
 
 export interface ResolveLocationInput {
   lat?: number;
@@ -32,7 +50,13 @@ export interface ServiceabilityResult {
   serviceAreaId?: string;
   storeId?: string;
   distanceKm?: number;
-  deliverySlots: Array<{ id: string; label: string; cutoffTime: string; startHour: number; endHour: number }>;
+  deliverySlots: Array<{
+    id: string;
+    label: string;
+    cutoffTime: string;
+    startHour: number;
+    endHour: number;
+  }>;
   waitlistCount: number;
   demandCount: number;
   message: string;
@@ -68,8 +92,20 @@ export class LocationService {
         allowBrowseWhenUnserviceable: false,
         minDemandDisplayThreshold: 3,
         deliverySlots: [
-          { id: 'morning', label: 'Morning Slot (6:00 AM – 10:00 AM)', cutoffTime: '00:00', startHour: 6, endHour: 10 },
-          { id: 'evening', label: 'Evening Slot (5:00 PM – 9:00 PM)', cutoffTime: '15:00', startHour: 17, endHour: 21 },
+          {
+            id: 'morning',
+            label: 'Morning Slot (6:00 AM – 10:00 AM)',
+            cutoffTime: '00:00',
+            startHour: 6,
+            endHour: 10,
+          },
+          {
+            id: 'evening',
+            label: 'Evening Slot (5:00 PM – 9:00 PM)',
+            cutoffTime: '15:00',
+            startHour: 17,
+            endHour: 21,
+          },
         ],
       });
     }
@@ -80,13 +116,20 @@ export class LocationService {
    * Resolves location, derives clean locality labels, checks serviceability,
    * records analytics, and updates daily demand aggregations.
    */
-  public static async resolveLocation(input: ResolveLocationInput): Promise<ResolveLocationResponse> {
+  public static async resolveLocation(
+    input: ResolveLocationInput
+  ): Promise<ResolveLocationResponse> {
     const settings = await this.getSettings();
     let geo: GeocodeResult | null = null;
 
     if (input.placeId) {
       geo = await MapsService.getPlaceDetails(input.placeId);
-    } else if (input.lat !== undefined && input.lng !== undefined && !isNaN(input.lat) && !isNaN(input.lng)) {
+    } else if (
+      input.lat !== undefined &&
+      input.lng !== undefined &&
+      !isNaN(input.lat) &&
+      !isNaN(input.lng)
+    ) {
       geo = await MapsService.reverseGeocode(input.lat, input.lng);
     } else if (input.pincode) {
       geo = await MapsService.geocode(input.pincode.trim());
@@ -185,8 +228,12 @@ export class LocationService {
 
     // Count existing waitlist & demand for this area
     const [waitlistCount, demandRecord] = await Promise.all([
-      pincode ? AreaWaitlistModel.countDocuments({ pincode: pincode.trim(), status: 'waiting' }) : 0,
-      pincode ? LocationDemandDailyModel.findOne({ pincode: pincode.trim() }).sort({ date: -1 }).lean() : null,
+      pincode
+        ? AreaWaitlistModel.countDocuments({ pincode: pincode.trim(), status: 'waiting' })
+        : 0,
+      pincode
+        ? LocationDemandDailyModel.findOne({ pincode: pincode.trim() }).sort({ date: -1 }).lean()
+        : null,
     ]);
 
     const demandCount = (demandRecord?.uniqueUsers || 0) + (waitlistCount || 0);
@@ -214,46 +261,88 @@ export class LocationService {
     let matchedStoreId: string | undefined;
     let minDistanceKm: number | undefined;
 
-    // 1. PIN code direct match
-    if (pincode) {
-      const pin = pincode.trim();
-      matchedArea = (activeAreas.find((a) => a.pincode === pin) as unknown as IServiceArea) || null;
+    // 1. PIN code direct match against ServiceArea and Store.serviceablePincodes
+    const cleanPin = pincode?.trim();
+    if (cleanPin) {
+      matchedArea =
+        (activeAreas.find((a) => a.pincode === cleanPin) as unknown as IServiceArea) || null;
+      const pinStore = activeStores.find(
+        (s) => Array.isArray(s.serviceablePincodes) && s.serviceablePincodes.includes(cleanPin)
+      );
+      if (pinStore && (!matchedArea?.storeId || matchedArea.storeId === pinStore.storeId)) {
+        matchedStoreId = pinStore.storeId;
+      }
     }
 
-    // 2. City or Locality match if no pincode match
-    if (!matchedArea && city) {
+    // 2. City match if no pincode match
+    if (!matchedArea && !matchedStoreId && city) {
       matchedArea =
         (activeAreas.find(
           (a) => a.city.toLowerCase() === city.toLowerCase() && a.type === 'city'
         ) as unknown as IServiceArea) || null;
     }
 
-    // 3. Proximity match against active Stores or radius-based ServiceAreas
-    if (lat !== undefined && lng !== undefined && !isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0) {
+    // 3. Proximity match against ALL active Stores (nearest within serviceRadiusKm) or radius ServiceAreas
+    let nearestRadiusStoreDist: number | undefined;
+    let nearestRadiusStoreId: string | undefined;
+    if (
+      lat !== undefined &&
+      lng !== undefined &&
+      !isNaN(lat) &&
+      !isNaN(lng) &&
+      lat !== 0 &&
+      lng !== 0
+    ) {
       for (const store of activeStores) {
         const dist = MapsService.calculateDistanceKm(lat, lng, store.lat, store.lng);
         if (minDistanceKm === undefined || dist < minDistanceKm) {
           minDistanceKm = dist;
         }
         if (dist <= (store.serviceRadiusKm || 25)) {
-          matchedStoreId = store.storeId;
-          break;
+          if (nearestRadiusStoreDist === undefined || dist < nearestRadiusStoreDist) {
+            nearestRadiusStoreDist = dist;
+            nearestRadiusStoreId = store.storeId;
+          }
         }
+      }
+      if (!matchedStoreId && nearestRadiusStoreId) {
+        matchedStoreId = nearestRadiusStoreId;
       }
 
       if (!matchedArea && !matchedStoreId) {
+        let bestAreaDist: number | undefined;
         for (const area of activeAreas) {
           if (area.type === 'radius' && area.centre?.lat && area.centre?.lng) {
-            const dist = MapsService.calculateDistanceKm(lat, lng, area.centre.lat, area.centre.lng);
+            const dist = MapsService.calculateDistanceKm(
+              lat,
+              lng,
+              area.centre.lat,
+              area.centre.lng
+            );
             if (minDistanceKm === undefined || dist < minDistanceKm) {
               minDistanceKm = dist;
             }
-            if (dist <= (area.radiusKm || 25)) {
+            if (
+              dist <= (area.radiusKm || 25) &&
+              (bestAreaDist === undefined || dist < bestAreaDist)
+            ) {
+              bestAreaDist = dist;
               matchedArea = area as unknown as IServiceArea;
-              break;
             }
           }
         }
+      }
+    }
+
+    // 4. Fallback store match by city only when an area is matched without storeId
+    const areaStoreId = matchedArea?.storeId;
+    let resolvedStoreId = matchedStoreId || areaStoreId;
+    if (!resolvedStoreId && matchedArea) {
+      const targetCity = (matchedArea.city || city || '').toLowerCase();
+      if (targetCity) {
+        resolvedStoreId = activeStores.find(
+          (s) => (s.city || '').toLowerCase() === targetCity
+        )?.storeId;
       }
     }
 
@@ -265,7 +354,7 @@ export class LocationService {
         enforcement: effectiveEnforcement,
         isServiceable: true,
         serviceAreaId: matchedArea?._id?.toString(),
-        storeId: matchedStoreId || matchedArea?.storeId,
+        storeId: resolvedStoreId,
         distanceKm: minDistanceKm,
         deliverySlots,
         waitlistCount,
@@ -321,8 +410,8 @@ export class LocationService {
             ? input.accuracyM <= 30
               ? 'high (<30m)'
               : input.accuracyM <= 100
-              ? 'medium (30-100m)'
-              : 'low (>100m)'
+                ? 'medium (30-100m)'
+                : 'low (>100m)'
             : 'unknown',
         latRounded,
         lngRounded,
@@ -374,7 +463,10 @@ export class LocationService {
     const cleanPincode = params.pincode.trim();
 
     if (!cleanEmail || !cleanPincode) {
-      throw new Error('Email and PIN code are required to join the waitlist');
+      throw new BadRequestError(
+        'Email and PIN code are required to join the waitlist',
+        'INVALID_WAITLIST_INPUT'
+      );
     }
 
     // Upsert waitlist entry
@@ -428,16 +520,17 @@ export class LocationService {
   /**
    * Admin: List service areas with pagination & filtering
    */
-  public static async listServiceAreas(filter?: { city?: string; status?: string; search?: string }) {
+  public static async listServiceAreas(filter?: {
+    city?: string;
+    status?: string;
+    search?: string;
+  }) {
     const query: any = {};
     if (filter?.status) query.status = filter.status;
-    if (filter?.city) query.city = new RegExp(filter.city, 'i');
+    if (filter?.city) query.city = new RegExp(escapeRegex(filter.city.trim()), 'i');
     if (filter?.search) {
-      query.$or = [
-        { pincode: new RegExp(filter.search, 'i') },
-        { city: new RegExp(filter.search, 'i') },
-        { locality: new RegExp(filter.search, 'i') },
-      ];
+      const safeSearch = new RegExp(escapeRegex(filter.search.trim()), 'i');
+      query.$or = [{ pincode: safeSearch }, { city: safeSearch }, { locality: safeSearch }];
     }
 
     return ServiceAreaModel.find(query).sort({ status: 1, city: 1, pincode: 1 }).lean();
@@ -448,11 +541,17 @@ export class LocationService {
    */
   public static async createServiceArea(data: Partial<IServiceArea>) {
     const area = await ServiceAreaModel.create(data);
+    const publicArea = toPublicAreaBroadcast(area);
 
-    // Broadcast serviceability update to clients in real-time
     realtimeService.emitToAdmins('location.serviceability.changed', {
       action: 'created',
+      pincode: area.pincode,
       area,
+    });
+    realtimeService.emitToAll('location.serviceability.changed', {
+      action: 'created',
+      pincode: area.pincode,
+      area: publicArea,
     });
 
     return area;
@@ -463,11 +562,18 @@ export class LocationService {
    */
   public static async updateServiceArea(id: string, data: Partial<IServiceArea>) {
     const area = await ServiceAreaModel.findByIdAndUpdate(id, { $set: data }, { new: true });
-    if (!area) throw new Error('Service area not found');
+    if (!area) throw new NotFoundError('Service area not found');
+    const publicArea = toPublicAreaBroadcast(area);
 
     realtimeService.emitToAdmins('location.serviceability.changed', {
       action: 'updated',
+      pincode: area.pincode,
       area,
+    });
+    realtimeService.emitToAll('location.serviceability.changed', {
+      action: 'updated',
+      pincode: area.pincode,
+      area: publicArea,
     });
 
     return area;
@@ -478,11 +584,17 @@ export class LocationService {
    */
   public static async deleteServiceArea(id: string) {
     const area = await ServiceAreaModel.findByIdAndDelete(id);
-    if (!area) throw new Error('Service area not found');
+    if (!area) throw new NotFoundError('Service area not found');
 
     realtimeService.emitToAdmins('location.serviceability.changed', {
       action: 'deleted',
       id,
+      pincode: area.pincode,
+    });
+    realtimeService.emitToAll('location.serviceability.changed', {
+      action: 'deleted',
+      id,
+      pincode: area.pincode,
     });
 
     return { success: true };
@@ -501,10 +613,17 @@ export class LocationService {
     }));
 
     const result = await ServiceAreaModel.bulkWrite(ops);
+    const pincodes = areas.map((a) => a.pincode).filter(Boolean);
 
     realtimeService.emitToAdmins('location.serviceability.changed', {
       action: 'bulk_import',
       count: areas.length,
+      pincodes,
+    });
+    realtimeService.emitToAll('location.serviceability.changed', {
+      action: 'bulk_import',
+      count: areas.length,
+      pincodes,
     });
 
     return result;
@@ -574,22 +693,94 @@ export class LocationService {
    * Admin: Notify waitlist subscribers when a PIN code launches
    */
   public static async notifyWaitlistSubscribers(pincode: string) {
-    const waiting = await AreaWaitlistModel.find({ pincode: pincode.trim(), status: 'waiting' });
+    const cleanPin = pincode.trim();
+    if (!/^[1-9][0-9]{5}$/.test(cleanPin)) {
+      throw new BadRequestError('Valid 6-digit PIN code is required');
+    }
+
+    const waiting = await AreaWaitlistModel.find({ pincode: cleanPin, status: 'waiting' }).lean();
     if (waiting.length === 0) return { notifiedCount: 0 };
 
-    await AreaWaitlistModel.updateMany(
-      { pincode: pincode.trim(), status: 'waiting' },
-      { $set: { status: 'notified', notifiedAt: new Date() } }
+    const sample = waiting[0];
+    const [_, activeArea] = await Promise.all([
+      AreaWaitlistModel.updateMany(
+        { pincode: cleanPin, status: 'waiting' },
+        { $set: { status: 'notified', notifiedAt: new Date() } }
+      ),
+      ServiceAreaModel.findOneAndUpdate(
+        { pincode: cleanPin },
+        {
+          $set: { status: 'active', launchDate: new Date() },
+          $setOnInsert: {
+            pincode: cleanPin,
+            city: sample?.city || 'Service Area',
+            locality: sample?.locality || `PIN ${cleanPin}`,
+            state: sample?.state || 'India',
+            type: 'pincode',
+          },
+        },
+        { upsert: true, new: true }
+      ).lean(),
+    ]);
+
+    const emailAdapterInstance = EmailService.getAdapter();
+    const nowIso = new Date().toISOString();
+    const areaDisplay =
+      activeArea?.locality || sample?.locality || activeArea?.city || `PIN ${cleanPin}`;
+
+    const dispatchResults = await Promise.allSettled(
+      waiting.map(async (sub) => {
+        if (sub.email) {
+          await emailAdapterInstance.sendAreaLaunchNotificationEmail(sub.email, {
+            pincode: cleanPin,
+            locality: activeArea?.locality || sub.locality,
+            city: activeArea?.city || sub.city,
+            state: activeArea?.state || sub.state,
+          });
+        }
+        if (sub.userId) {
+          notificationService.emitInAppNotification(sub.userId.toString(), {
+            id: `area_launch_${cleanPin}_${sub.userId.toString()}`,
+            title: `CartPilot is live in ${areaDisplay}!`,
+            message: `Delivery has launched for PIN ${cleanPin}. Your fresh groceries are ready to order.`,
+            category: 'STORE',
+            tag: 'AREA_LAUNCHED',
+            timestamp: nowIso,
+            metadata: {
+              pincode: cleanPin,
+              locality: activeArea?.locality || sub.locality,
+              city: activeArea?.city || sub.city,
+            },
+          });
+        }
+      })
     );
 
-    // Also activate or ensure ServiceArea exists
-    await ServiceAreaModel.updateOne(
-      { pincode: pincode.trim() },
-      { $set: { status: 'active', launchDate: new Date() } },
-      { upsert: false }
-    );
+    const failedCount = dispatchResults.filter((r) => r.status === 'rejected').length;
+    if (failedCount > 0) {
+      logger.warn(
+        { cleanPin, failedCount, total: waiting.length },
+        'Some waitlist notifications failed to dispatch'
+      );
+    }
 
-    logger.info({ pincode, count: waiting.length }, 'Notified waitlist subscribers for newly launched area');
+    const publicArea = toPublicAreaBroadcast(activeArea);
+    realtimeService.emitToAdmins('location.serviceability.changed', {
+      action: 'launched',
+      pincode: cleanPin,
+      notifiedCount: waiting.length,
+      area: activeArea,
+    });
+    realtimeService.emitToAll('location.serviceability.changed', {
+      action: 'launched',
+      pincode: cleanPin,
+      area: publicArea,
+    });
+
+    logger.info(
+      { pincode: cleanPin, count: waiting.length },
+      'Notified waitlist subscribers for newly launched area'
+    );
     return { notifiedCount: waiting.length };
   }
 }

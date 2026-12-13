@@ -1,7 +1,28 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../../app.js';
 import { setupTestDatabase, teardownTestDatabase } from '../../test/setup.js';
+import { env } from '../../config/env.config.js';
+
+vi.mock('@clerk/backend', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@clerk/backend')>();
+  return {
+    ...actual,
+    verifyToken: vi.fn(async (token: string) => {
+      if (token === 'valid_clerk_jwt_test') {
+        return {
+          sub: 'user_clerk_test_12345',
+          email: 'clerk_shopper@example.com',
+          email_verified: true,
+          name: 'Clerk Shopper Test',
+          phone_number: '+919876543210',
+          phone_number_verified: true,
+        };
+      }
+      throw new Error('Invalid Clerk token');
+    }),
+  };
+});
 
 describe('Auth & Session Lifecycle Integration Tests', () => {
   const app = createApp();
@@ -153,19 +174,24 @@ describe('Auth & Session Lifecycle Integration Tests', () => {
   });
 
   describe('Milestone 1: Identity Sync & Role-Based Access Isolation', () => {
-    it('should idempotently sync a newly authenticated Clerk shopper', async () => {
-      const syncRes = await request(app).post('/api/v1/auth/sync').send({
-        clerkUserId: 'user_clerk_test_12345',
-        email: 'clerk_shopper@example.com',
-        name: 'Clerk Shopper Test',
-        phone: '+919876543210',
-        isEmailVerified: true,
-      });
+    it('should idempotently sync a newly authenticated Clerk shopper when Clerk Bearer JWT is verified', async () => {
+      const prevClerkSecret = env.CLERK_SECRET_KEY;
+      try {
+        env.CLERK_SECRET_KEY = 'sk_test_clerk_unit_test_secret';
+        const syncRes = await request(app)
+          .post('/api/v1/auth/sync')
+          .set('Authorization', 'Bearer valid_clerk_jwt_test')
+          .send({
+            role: 'ADMIN', // Ignored by server
+          });
 
-      expect(syncRes.status).toBe(200);
-      expect(syncRes.body.success).toBe(true);
-      expect(syncRes.body.data.user.email).toBe('clerk_shopper@example.com');
-      expect(syncRes.body.data.user.role).toBe('CUSTOMER');
+        expect(syncRes.status).toBe(200);
+        expect(syncRes.body.success).toBe(true);
+        expect(syncRes.body.data.user.email).toBe('clerk_shopper@example.com');
+        expect(syncRes.body.data.user.role).toBe('CUSTOMER');
+      } finally {
+        env.CLERK_SECRET_KEY = prevClerkSecret;
+      }
     });
 
     it('should reject a shopper attempting to access merchant-only endpoints (403 Forbidden)', async () => {

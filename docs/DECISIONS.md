@@ -90,4 +90,3 @@
   - Allow seamless switching to other addresses/pincodes or browsing nearby served regions.
   - Log pseudonymized demand metrics (`location_events` with 180-day TTL) aggregated into `location_demand_daily` for the Admin Demand Dashboard.
   - Listen for real-time `location.serviceability.changed` events so that activating an area in the Admin console immediately flips the user's active Coming Soon page into the shopping experience live!
-

@@ -41,8 +41,10 @@ export class OmsController {
         status: typeof req.query.status === 'string' ? req.query.status : undefined,
         storeId: typeof req.query.storeId === 'string' ? req.query.storeId : undefined,
         slot: typeof req.query.slot === 'string' ? req.query.slot : undefined,
-        paymentMethod: typeof req.query.paymentMethod === 'string' ? req.query.paymentMethod : undefined,
-        paymentStatus: typeof req.query.paymentStatus === 'string' ? req.query.paymentStatus : undefined,
+        paymentMethod:
+          typeof req.query.paymentMethod === 'string' ? req.query.paymentMethod : undefined,
+        paymentStatus:
+          typeof req.query.paymentStatus === 'string' ? req.query.paymentStatus : undefined,
         pincode: typeof req.query.pincode === 'string' ? req.query.pincode : undefined,
         rider: typeof req.query.rider === 'string' ? req.query.rider : undefined,
         lateOnly: req.query.lateOnly === 'true',
@@ -213,7 +215,8 @@ export class OmsController {
       const result = await OmsService.respondToSubstitution(
         req.params.reqId as string,
         req.user!.userId,
-        req.body.decision
+        req.body.decision,
+        req.user!.role
       );
       res.status(200).json({
         success: true,
@@ -233,12 +236,20 @@ export class OmsController {
     try {
       const actorRole = req.user!.role === 'OMS_OPERATOR' ? 'OMS_OPERATOR' : 'ADMIN';
       const actorName = req.body?.pickerName || req.user?.email || actorRole;
+      const pickList = req.body?.items || req.body?.picks || [];
+      if (!Array.isArray(pickList) || pickList.length === 0) {
+        res.status(400).json({
+          success: false,
+          error: { code: 'VALIDATION_ERROR', message: 'At least one picked item is required' },
+        });
+        return;
+      }
       const updated = await OmsService.pickOrderItems(
         req.params.id as string,
         req.user!.id,
         actorRole,
         actorName,
-        req.body?.items || []
+        pickList
       );
       res.status(200).json({
         success: true,

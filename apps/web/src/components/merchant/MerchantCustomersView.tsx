@@ -1,12 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import {
-  Search,
-  Download,
-  Phone,
-  Mail,
-  X,
-  ChevronRight,
-} from 'lucide-react';
+import { Search, Download, Phone, Mail, X, ChevronRight } from 'lucide-react';
 import { CustomerRecord } from './types';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
@@ -196,7 +189,10 @@ export const MerchantCustomersView: React.FC = () => {
                   </td>
 
                   <td className="py-3 px-3 font-mono font-bold text-slate-900 dark:text-white">
-                    ₹{(c.totalSpendPaise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    ₹
+                    {(c.totalSpendPaise / 100).toLocaleString('en-IN', {
+                      minimumFractionDigits: 2,
+                    })}
                   </td>
 
                   <td className="py-3 px-3 text-slate-400 font-mono text-[11px]">
@@ -209,8 +205,8 @@ export const MerchantCustomersView: React.FC = () => {
                         c.status === 'VIP'
                           ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300'
                           : c.status === 'New'
-                          ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300'
-                          : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                            ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300'
+                            : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
                       }`}
                     >
                       {c.status}
@@ -238,70 +234,70 @@ export const MerchantCustomersView: React.FC = () => {
               onClick={() => setSelectedCustomer(null)}
             />
             <div className="relative w-full max-w-md h-full bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 z-10 flex flex-col p-6 space-y-6 overflow-y-auto animate-in slide-in-from-right duration-200">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-emerald-600 text-white font-bold text-sm flex items-center justify-center">
-                  {selectedCustomer.name.charAt(0)}
+              <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-emerald-600 text-white font-bold text-sm flex items-center justify-center">
+                    {selectedCustomer.name.charAt(0)}
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                      {selectedCustomer.name}
+                    </h3>
+                    <p className="text-[11px] text-slate-400">{selectedCustomer.email}</p>
+                  </div>
                 </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    {selectedCustomer.name}
-                  </h3>
-                  <p className="text-[11px] text-slate-400">{selectedCustomer.email}</p>
+
+                <button
+                  onClick={() => setSelectedCustomer(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Quick Stats */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700">
+                  <span className="text-[10px] text-slate-400 uppercase font-mono font-bold">
+                    Total Orders
+                  </span>
+                  <p className="text-lg font-bold font-mono text-slate-900 dark:text-white mt-1">
+                    {selectedCustomer.totalOrders}
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700">
+                  <span className="text-[10px] text-slate-400 uppercase font-mono font-bold">
+                    Lifetime Spend
+                  </span>
+                  <p className="text-lg font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-1">
+                    ₹{(selectedCustomer.totalSpendPaise / 100).toFixed(0)}
+                  </p>
                 </div>
               </div>
 
-              <button
-                onClick={() => setSelectedCustomer(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Quick Stats */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700">
-                <span className="text-[10px] text-slate-400 uppercase font-mono font-bold">
-                  Total Orders
-                </span>
-                <p className="text-lg font-bold font-mono text-slate-900 dark:text-white mt-1">
-                  {selectedCustomer.totalOrders}
+              {/* Address */}
+              <div className="space-y-1.5 text-xs">
+                <h4 className="font-semibold text-slate-900 dark:text-white">Delivery Address</h4>
+                <p className="text-slate-500 dark:text-slate-400 leading-relaxed">
+                  {selectedCustomer.address}
                 </p>
               </div>
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700">
-                <span className="text-[10px] text-slate-400 uppercase font-mono font-bold">
-                  Lifetime Spend
-                </span>
-                <p className="text-lg font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-1">
-                  ₹{(selectedCustomer.totalSpendPaise / 100).toFixed(0)}
-                </p>
+
+              {/* Contact Actions */}
+              <div className="flex items-center gap-2">
+                <a
+                  href={`tel:${selectedCustomer.phone}`}
+                  className="flex-1 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 flex items-center justify-center gap-1.5"
+                >
+                  <Phone className="w-3.5 h-3.5" /> Call
+                </a>
+                <a
+                  href={`mailto:${selectedCustomer.email}`}
+                  className="flex-1 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 flex items-center justify-center gap-1.5"
+                >
+                  <Mail className="w-3.5 h-3.5" /> Email
+                </a>
               </div>
-            </div>
-
-            {/* Address */}
-            <div className="space-y-1.5 text-xs">
-              <h4 className="font-semibold text-slate-900 dark:text-white">Delivery Address</h4>
-              <p className="text-slate-500 dark:text-slate-400 leading-relaxed">
-                {selectedCustomer.address}
-              </p>
-            </div>
-
-            {/* Contact Actions */}
-            <div className="flex items-center gap-2">
-              <a
-                href={`tel:${selectedCustomer.phone}`}
-                className="flex-1 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 flex items-center justify-center gap-1.5"
-              >
-                <Phone className="w-3.5 h-3.5" /> Call
-              </a>
-              <a
-                href={`mailto:${selectedCustomer.email}`}
-                className="flex-1 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 flex items-center justify-center gap-1.5"
-              >
-                <Mail className="w-3.5 h-3.5" /> Email
-              </a>
-            </div>
             </div>
           </div>
         </ModalPortal>

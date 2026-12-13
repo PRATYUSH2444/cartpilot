@@ -2,6 +2,8 @@ import { ProductModel, IProduct } from './product.model.js';
 import { PricingService } from '../pricing/pricing.service.js';
 import { logger } from '../../common/logging/logger.js';
 
+const escapeRegex = (raw: string): string => raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 export interface RawIngredientInput {
   name: string;
   quantity: number;
@@ -15,7 +17,8 @@ export interface MatchedIngredientResult {
   ingredientName: string;
   requiredAmount: number;
   requiredUnit: string;
-  status: 'AVAILABLE' | 'PARTIALLY_AVAILABLE' | 'OUT_OF_STOCK' | 'NOT_LISTED' | 'ALTERNATIVE_AVAILABLE';
+  status:
+    'AVAILABLE' | 'PARTIALLY_AVAILABLE' | 'OUT_OF_STOCK' | 'NOT_LISTED' | 'ALTERNATIVE_AVAILABLE';
   isMandatory: boolean;
   matchedProduct?: {
     id: string;
@@ -109,12 +112,27 @@ const INGREDIENT_SYNONYMS: Record<string, string[]> = {
 
 // Culinary alternative fallbacks when an ingredient is not in stock
 const CULINARY_ALTERNATIVES: Record<string, { name: string; reason: string }> = {
-  cornflour: { name: 'Refined Wheat Flour (Maida)', reason: 'Works as an effective thickening agent for gravies and batters' },
-  tofu: { name: 'Fresh Malai Paneer', reason: 'High-protein vegetarian cottage cheese with similar texture' },
-  cashew_paste: { name: 'Fresh Malai Paneer or Curd', reason: 'Provides creamy richness and body to curries' },
+  cornflour: {
+    name: 'Refined Wheat Flour (Maida)',
+    reason: 'Works as an effective thickening agent for gravies and batters',
+  },
+  tofu: {
+    name: 'Fresh Malai Paneer',
+    reason: 'High-protein vegetarian cottage cheese with similar texture',
+  },
+  cashew_paste: {
+    name: 'Fresh Malai Paneer or Curd',
+    reason: 'Provides creamy richness and body to curries',
+  },
   cream: { name: 'Pure Cow Milk / Malai', reason: 'Fresh dairy substitute for richness in sauces' },
-  mushroom: { name: 'Fresh Malai Paneer / Green Capsicum', reason: 'Great umami texture alternative in stir-fries' },
-  soy_sauce: { name: 'Tamarind + Jaggery + Pinch of Salt', reason: 'Provides savory umami and depth of flavor' },
+  mushroom: {
+    name: 'Fresh Malai Paneer / Green Capsicum',
+    reason: 'Great umami texture alternative in stir-fries',
+  },
+  soy_sauce: {
+    name: 'Tamarind + Jaggery + Pinch of Salt',
+    reason: 'Provides savory umami and depth of flavor',
+  },
 };
 
 export class IngredientIntelligenceService {
@@ -122,7 +140,10 @@ export class IngredientIntelligenceService {
    * Normalizes an ingredient query term using synonyms, plurals, and regional roots.
    */
   public static normalizeIngredientName(name: string): string[] {
-    const clean = name.trim().toLowerCase().replace(/[^\w\s]/g, '');
+    const clean = name
+      .trim()
+      .toLowerCase()
+      .replace(/[^\w\s]/g, '');
     const tokens = clean.split(/\s+/);
     const searchTerms = new Set<string>();
 
@@ -151,7 +172,10 @@ export class IngredientIntelligenceService {
   /**
    * Normalizes unit and quantity into standard metric units (G or ML).
    */
-  public static normalizeUnit(quantity: number, rawUnit: string): { amount: number; unit: 'G' | 'KG' | 'ML' | 'L' | 'PIECE' } {
+  public static normalizeUnit(
+    quantity: number,
+    rawUnit: string
+  ): { amount: number; unit: 'G' | 'KG' | 'ML' | 'L' | 'PIECE' } {
     const u = rawUnit.trim().toLowerCase();
     if (u === 'kg' || u === 'kilogram' || u === 'kgs') {
       return { amount: quantity * 1000, unit: 'G' };
@@ -195,6 +219,15 @@ export class IngredientIntelligenceService {
       'Executing dynamic ingredient intelligence catalog matching'
     );
 
+    // Batch-load all approved, active vegetarian products once to avoid N+1 per-ingredient DB queries
+    const activeCatalog = (await ProductModel.find({
+      isVegetarian: true,
+      isActive: true,
+      approvalStatus: 'APPROVED',
+    })
+      .sort({ availableStock: -1 })
+      .lean()) as unknown as IProduct[];
+
     const results: MatchedIngredientResult[] = [];
     let cumulativePaise = 0;
 
@@ -202,58 +235,62 @@ export class IngredientIntelligenceService {
       const normalizedTerms = this.normalizeIngredientName(ing.name);
       const { amount, unit } = this.normalizeUnit(ing.quantity, ing.unit);
 
-      // Search MongoDB for matching product
+      // Search preloaded catalog for matching product
       let matchedProduct: IProduct | null = null;
 
-      // 1. Exact alias or name search
+      // 1. Exact alias, ingredientKey, or word-boundary name match
       for (const term of normalizedTerms) {
-        matchedProduct = await ProductModel.findOne({
-          isVegetarian: true,
-          isPublished: true,
-          isArchived: { $ne: true },
-          $or: [
-            { aliases: { $in: [term] } },
-            { name: { $regex: new RegExp(`\\b${term}\\b`, 'i') } },
-          ],
-        }).sort({ availableStock: -1 });
-
+        if (!term) continue;
+        const wordRe = new RegExp(`\\b${escapeRegex(term)}\\b`, 'i');
+        matchedProduct =
+          activeCatalog.find(
+            (p) =>
+              (Array.isArray(p.aliases) && p.aliases.includes(term)) ||
+              (Array.isArray(p.ingredientKeys) && p.ingredientKeys.includes(term)) ||
+              wordRe.test(p.name)
+          ) || null;
         if (matchedProduct) break;
       }
 
-      // 2. Fallback fuzzy regex search if no exact alias hit
+      // 2. Fallback substring regex match if no exact hit
       if (!matchedProduct && normalizedTerms.length > 0) {
-        const regexPatterns = normalizedTerms.map((t) => ({
-          name: { $regex: new RegExp(t, 'i') },
-        }));
-        matchedProduct = await ProductModel.findOne({
-          isVegetarian: true,
-          isPublished: true,
-          isArchived: { $ne: true },
-          $or: regexPatterns,
-        }).sort({ availableStock: -1 });
+        const fuzzyRegexes = normalizedTerms
+          .filter(Boolean)
+          .map((t) => new RegExp(escapeRegex(t), 'i'));
+        if (fuzzyRegexes.length > 0) {
+          matchedProduct =
+            activeCatalog.find((p) => fuzzyRegexes.some((rx) => rx.test(p.name))) || null;
+        }
       }
 
       if (matchedProduct) {
         const isOutOfStock = matchedProduct.availableStock <= 0;
         const packSize = matchedProduct.packageSize || 100;
+        const prodUnitNorm = this.normalizeUnit(packSize, matchedProduct.packageUnit || 'G');
 
-        // Calculate package count needed
+        // Calculate package count needed in canonical base units (G / ML / PIECE)
         let packCount = 1;
-        if (unit === 'G' && matchedProduct.packageUnit === 'G') {
-          packCount = Math.max(1, Math.ceil(amount / packSize));
-        } else if (unit === 'ML' && matchedProduct.packageUnit === 'ML') {
-          packCount = Math.max(1, Math.ceil(amount / packSize));
-        } else if (unit === 'PIECE' && matchedProduct.packageUnit === 'PIECE') {
-          packCount = Math.max(1, Math.ceil(amount / packSize));
+        if (unit === prodUnitNorm.unit && prodUnitNorm.amount > 0) {
+          packCount = Math.max(1, Math.ceil(amount / prodUnitNorm.amount));
+        } else {
+          packCount = Math.max(1, Math.ceil(amount / Math.max(1, packSize)));
         }
 
         const subtotalPaise = isOutOfStock ? 0 : matchedProduct.pricePaise * packCount;
         cumulativePaise += subtotalPaise;
 
-        const surplus = packCount * packSize - amount;
+        const totalDeliveredInUnit = packCount * prodUnitNorm.amount;
+        const surplus =
+          unit === prodUnitNorm.unit
+            ? totalDeliveredInUnit - amount
+            : packCount * packSize - amount;
+        const surplusUnitLabel =
+          unit === prodUnitNorm.unit
+            ? unit.toLowerCase()
+            : matchedProduct.packageUnit.toLowerCase();
         const surplusNote =
           surplus > 0
-            ? `${amount}${unit.toLowerCase()} required (${packCount} × ${packSize}${matchedProduct.packageUnit.toLowerCase()}, ${surplus}${matchedProduct.packageUnit.toLowerCase()} surplus)`
+            ? `${amount}${unit.toLowerCase()} required (${packCount} × ${packSize}${matchedProduct.packageUnit.toLowerCase()}, ${surplus}${surplusUnitLabel} surplus)`
             : `${amount}${unit.toLowerCase()} required (exact match)`;
 
         results.push({
@@ -291,14 +328,14 @@ export class IngredientIntelligenceService {
 
         let alternativeProductResult: any = undefined;
         if (altConfig) {
-          const altTerms = this.normalizeIngredientName(altConfig.name);
-          const altProd = await ProductModel.findOne({
-            isVegetarian: true,
-            isPublished: true,
-            isArchived: { $ne: true },
-            availableStock: { $gt: 0 },
-            $or: altTerms.map((t) => ({ name: { $regex: new RegExp(t, 'i') } })),
-          });
+          const altTerms = this.normalizeIngredientName(altConfig.name).filter(Boolean);
+          const altRegexes = altTerms.map((t) => new RegExp(escapeRegex(t), 'i'));
+          const altProd =
+            altRegexes.length > 0
+              ? activeCatalog.find(
+                  (p) => p.availableStock > 0 && altRegexes.some((rx) => rx.test(p.name))
+                ) || null
+              : null;
 
           if (altProd) {
             alternativeProductResult = {

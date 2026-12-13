@@ -8,7 +8,6 @@ userRouter.get('/profile', requireAuth, UserController.getProfile);
 userRouter.put('/profile', requireAuth, UserController.updateProfile);
 userRouter.post('/change-password', requireAuth, UserController.changePassword);
 userRouter.get('/wallet', requireAuth, UserController.getWallet);
-userRouter.post('/wallet/top-up', requireAuth, UserController.topUpWallet);
 userRouter.put('/notifications/read', requireAuth, UserController.markNotificationsRead);
 userRouter.post('/notifications/read', requireAuth, UserController.markNotificationsRead);
 userRouter.put('/notifications/dismiss', requireAuth, UserController.dismissNotifications);

@@ -17,7 +17,7 @@ describe('Task S1: Persistence and Data Integrity Root Cause Tests', () => {
     memoryServer1 = await MongoMemoryServer.create();
     await mongoose.connect(memoryServer1.getUri());
     await runSeed(false);
-  });
+  }, 30000);
 
   afterAll(async () => {
     await mongoose.disconnect();

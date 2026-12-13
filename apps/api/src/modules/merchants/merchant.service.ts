@@ -19,6 +19,7 @@ import {
   BadRequestError,
   ConflictError,
   ForbiddenError,
+  UnauthorizedError,
 } from '../../common/errors/app-error.js';
 import {
   ApplyMerchantInput,
@@ -31,7 +32,10 @@ export class MerchantService {
    * List approved and active merchants for shopping catalog.
    */
   static async listActiveMerchants(): Promise<IMerchant[]> {
-    return MerchantModel.find({ isActive: true, status: 'APPROVED' }).sort({ rating: -1, businessName: 1 });
+    return MerchantModel.find({ isActive: true, status: 'APPROVED' }).sort({
+      rating: -1,
+      businessName: 1,
+    });
   }
 
   /**
@@ -106,9 +110,14 @@ export class MerchantService {
       const merchantItems = (o.items || []).filter(
         (i: any) => !i.merchantId || i.merchantId.toString() === merchantId
       );
-      const itemGrossPaise = merchantItems.reduce((sum: number, i: any) => sum + (i.subtotalPaise || 0), 0);
+      const itemGrossPaise = merchantItems.reduce(
+        (sum: number, i: any) => sum + (i.subtotalPaise || 0),
+        0
+      );
       const itemCommissionPaise = merchantItems.reduce(
-        (sum: number, i: any) => sum + ((i.commissionPaise || Math.round((i.unitPricePaise || 0) * 0.1)) * (i.quantity || 1)),
+        (sum: number, i: any) =>
+          sum +
+          (i.commissionPaise || Math.round((i.unitPricePaise || 0) * 0.1)) * (i.quantity || 1),
         0
       );
 
@@ -116,8 +125,12 @@ export class MerchantService {
       const isPendingPayment = o.status === 'PENDING_PAYMENT';
       const isDelivered = o.status === 'DELIVERED';
 
-      const orderGatewayFee = !isCancelled && !isPendingPayment ? Math.round(itemGrossPaise * 0.02) : 0;
-      const orderNetPaise = !isCancelled && !isPendingPayment ? Math.max(0, itemGrossPaise - itemCommissionPaise - orderGatewayFee) : 0;
+      const orderGatewayFee =
+        !isCancelled && !isPendingPayment ? Math.round(itemGrossPaise * 0.02) : 0;
+      const orderNetPaise =
+        !isCancelled && !isPendingPayment
+          ? Math.max(0, itemGrossPaise - itemCommissionPaise - orderGatewayFee)
+          : 0;
 
       if (!isPendingPayment && !isCancelled) {
         grossSalesPaise += itemGrossPaise;
@@ -195,7 +208,9 @@ export class MerchantService {
     ]);
 
     // Active order awaiting merchant acceptance
-    const newOrders = orders.filter((o) => o.status === 'CONFIRMED' || o.status === 'PENDING_PAYMENT');
+    const newOrders = orders.filter(
+      (o) => o.status === 'CONFIRMED' || o.status === 'PENDING_PAYMENT'
+    );
 
     // Orders active in fulfillment pipeline
     const ordersToComplete = orders.filter(
@@ -216,7 +231,15 @@ export class MerchantService {
     const tzOffsetMs = 5.5 * 60 * 60 * 1000;
     const localNow = new Date(now.getTime() + tzOffsetMs);
     const startOfTodayUtc = new Date(
-      Date.UTC(localNow.getUTCFullYear(), localNow.getUTCMonth(), localNow.getUTCDate(), 0, 0, 0, 0) - tzOffsetMs
+      Date.UTC(
+        localNow.getUTCFullYear(),
+        localNow.getUTCMonth(),
+        localNow.getUTCDate(),
+        0,
+        0,
+        0,
+        0
+      ) - tzOffsetMs
     );
     const startOfYesterdayUtc = new Date(startOfTodayUtc.getTime() - 24 * 60 * 60 * 1000);
     const endOfYesterdayUtc = new Date(startOfTodayUtc.getTime() - 1);
@@ -233,7 +256,10 @@ export class MerchantService {
         const ordTime = new Date(ord.createdAt).getTime();
         if (ordTime >= startOfTodayUtc.getTime()) {
           todaySalesPaise += amt;
-        } else if (ordTime >= startOfYesterdayUtc.getTime() && ordTime <= endOfYesterdayUtc.getTime()) {
+        } else if (
+          ordTime >= startOfYesterdayUtc.getTime() &&
+          ordTime <= endOfYesterdayUtc.getTime()
+        ) {
           yesterdaySalesPaise += amt;
         }
       }
@@ -271,7 +297,20 @@ export class MerchantService {
     const chart7d: { date: string; label: string; salesPaise: number; orderCount: number }[] = [];
     const chart30d: { date: string; label: string; salesPaise: number; orderCount: number }[] = [];
 
-    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const monthNames = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
 
     // Generate 7-day array
     for (let i = 6; i >= 0; i--) {
@@ -331,7 +370,8 @@ export class MerchantService {
       lowStockCount,
       outOfStockCount,
       totalOrdersCount: orders.length,
-      avgOrderValuePaise: paidOrders.length > 0 ? Math.round(allTimeSalesPaise / paidOrders.length) : 0,
+      avgOrderValuePaise:
+        paidOrders.length > 0 ? Math.round(allTimeSalesPaise / paidOrders.length) : 0,
       chart7d,
       chart30d,
     };
@@ -344,6 +384,8 @@ export class MerchantService {
       description: string;
       contactPhone: string;
       contactEmail: string;
+      fssaiNumber: string;
+      gstin: string;
       isActive: boolean;
       serviceAreaPincodes: string[];
       address: {
@@ -384,9 +426,13 @@ export class MerchantService {
     if (updates.businessName !== undefined) merchant.businessName = updates.businessName.trim();
     if (updates.description !== undefined) merchant.description = updates.description.trim();
     if (updates.contactPhone !== undefined) merchant.contactPhone = updates.contactPhone.trim();
-    if (updates.contactEmail !== undefined) merchant.contactEmail = updates.contactEmail.trim().toLowerCase();
+    if (updates.contactEmail !== undefined)
+      merchant.contactEmail = updates.contactEmail.trim().toLowerCase();
+    if (updates.fssaiNumber !== undefined) merchant.fssaiNumber = updates.fssaiNumber.trim();
+    if (updates.gstin !== undefined) merchant.gstin = updates.gstin.trim().toUpperCase();
     if (updates.isActive !== undefined) merchant.isActive = updates.isActive;
-    if (updates.serviceAreaPincodes !== undefined) merchant.serviceAreaPincodes = updates.serviceAreaPincodes;
+    if (updates.serviceAreaPincodes !== undefined)
+      merchant.serviceAreaPincodes = updates.serviceAreaPincodes;
     if (updates.address !== undefined) {
       merchant.address = {
         street: updates.address.street ?? merchant.address.street,
@@ -411,7 +457,8 @@ export class MerchantService {
         operatingHours: { openTime: '07:00', closeTime: '22:00' },
       };
       const prep = updates.deliverySettings.currentPrepMinutes ?? existing.currentPrepMinutes;
-      const travel = updates.deliverySettings.estimatedTravelMinutes ?? existing.estimatedTravelMinutes;
+      const travel =
+        updates.deliverySettings.estimatedTravelMinutes ?? existing.estimatedTravelMinutes;
       merchant.deliverySettings = {
         ...existing,
         ...updates.deliverySettings,
@@ -426,7 +473,11 @@ export class MerchantService {
   }
 
   static async getMerchantBySlug(slug: string): Promise<IMerchant> {
-    const merchant = await MerchantModel.findOne({ slug: slug.toLowerCase(), isActive: true, status: 'APPROVED' });
+    const merchant = await MerchantModel.findOne({
+      slug: slug.toLowerCase(),
+      isActive: true,
+      status: 'APPROVED',
+    });
     if (!merchant) {
       throw new NotFoundError(`Merchant with slug '${slug}' not found`);
     }
@@ -444,14 +495,19 @@ export class MerchantService {
    * Public "Become a Merchant" application flow.
    * Creates an owner user, a merchant record in PENDING status, and maps owner permissions.
    */
-  static async applyMerchant(input: ApplyMerchantInput, context: ClientContext = {}): Promise<AuthResult & { merchant: IMerchant }> {
+  static async applyMerchant(
+    input: ApplyMerchantInput,
+    context: ClientContext = {}
+  ): Promise<AuthResult & { merchant: IMerchant }> {
     if (!input.vegetarianDeclaration) {
       throw new BadRequestError('Merchant must certify 100% pure vegetarian compliance');
     }
 
     const passwordCheck = validatePasswordStrength(input.password);
     if (!passwordCheck.isValid) {
-      throw new BadRequestError(passwordCheck.message || 'Password does not meet security requirements');
+      throw new BadRequestError(
+        passwordCheck.message || 'Password does not meet security requirements'
+      );
     }
 
     const normalizedEmail = input.email.toLowerCase().trim();
@@ -516,7 +572,13 @@ export class MerchantService {
       userId: user._id,
       merchantId: merchant._id,
       role: 'OWNER',
-      permissions: ['orders.update', 'products.edit', 'stock.adjust', 'pricing.edit', 'settings.edit'],
+      permissions: [
+        'orders.update',
+        'products.edit',
+        'stock.adjust',
+        'pricing.edit',
+        'settings.edit',
+      ],
     });
 
     // 4. Create initial authenticated session
@@ -609,7 +671,10 @@ export class MerchantService {
     // Dispatch status notification email & in-app update
     void (async () => {
       try {
-        const ownerMapping = await MerchantUserModel.findOne({ merchantId: merchant._id, role: 'OWNER' });
+        const ownerMapping = await MerchantUserModel.findOne({
+          merchantId: merchant._id,
+          role: 'OWNER',
+        });
         const ownerUserId = ownerMapping?.userId?.toString() || '';
         await notificationService.dispatchMerchantStatusChanged({
           merchantId: merchant._id.toString(),
@@ -620,7 +685,10 @@ export class MerchantService {
           reason,
         });
       } catch (err) {
-        logger.warn({ err, merchantId: merchant._id }, 'Merchant status notification dispatch failed');
+        logger.warn(
+          { err, merchantId: merchant._id },
+          'Merchant status notification dispatch failed'
+        );
       }
     })();
 
@@ -647,7 +715,12 @@ export class MerchantService {
     merchantId: string,
     ownerUserId: string,
     input: InviteStaffInput
-  ): Promise<{ invitationId: string; inviteToken?: string; email: string; permissions: MerchantPermission[]; expiresAt: Date; devInviteLink?: string }> {
+  ): Promise<{
+    invitationId: string;
+    email: string;
+    permissions: MerchantPermission[];
+    expiresAt: Date;
+  }> {
     const ownerMapping = await MerchantUserModel.findOne({
       userId: new mongoose.Types.ObjectId(ownerUserId),
       merchantId: new mongoose.Types.ObjectId(merchantId),
@@ -663,7 +736,18 @@ export class MerchantService {
       throw new NotFoundError('Merchant store not found');
     }
 
+    if (merchant.status !== 'APPROVED' || !merchant.isActive) {
+      throw new ForbiddenError('Only active APPROVED merchants can invite staff members');
+    }
+
     const normalizedEmail = input.email.toLowerCase().trim();
+
+    const existingUser = await UserModel.findOne({ email: normalizedEmail }).select('role');
+    if (existingUser && (existingUser.role === 'ADMIN' || existingUser.role === 'OMS_OPERATOR')) {
+      throw new ForbiddenError(
+        'Platform administrator and operator accounts cannot be invited as merchant staff'
+      );
+    }
 
     // Generate single-use secure invite token (valid 7 days)
     const rawToken = crypto.randomBytes(32).toString('hex');
@@ -702,15 +786,11 @@ export class MerchantService {
       },
     });
 
-    const devInviteLink = `/accept-invite?token=${rawToken}`;
-
     return {
       invitationId: invitation._id.toString(),
-      inviteToken: rawToken,
       email: normalizedEmail,
       permissions: input.permissions as MerchantPermission[],
       expiresAt,
-      devInviteLink,
     };
   }
 
@@ -736,7 +816,14 @@ export class MerchantService {
 
     const passwordCheck = validatePasswordStrength(input.password);
     if (!passwordCheck.isValid) {
-      throw new BadRequestError(passwordCheck.message || 'Password does not meet security requirements');
+      throw new BadRequestError(
+        passwordCheck.message || 'Password does not meet security requirements'
+      );
+    }
+
+    const merchant = await MerchantModel.findById(invitation.merchantId);
+    if (!merchant || merchant.status !== 'APPROVED' || !merchant.isActive) {
+      throw new ForbiddenError('Merchant store is not approved for staff onboarding');
     }
 
     // Check if user account already exists with this email
@@ -753,6 +840,23 @@ export class MerchantService {
         isStaff: true,
         tokenVersion: 0,
       });
+    } else {
+      if (user.role === 'ADMIN' || user.role === 'OMS_OPERATOR') {
+        throw new ForbiddenError(
+          'Privileged platform accounts cannot accept merchant staff invitations'
+        );
+      }
+      if (!user.isActive || user.isSuspended) {
+        throw new ForbiddenError('Account is deactivated or suspended');
+      }
+      const passwordMatches = user.passwordHash
+        ? await bcrypt.compare(input.password, user.passwordHash)
+        : false;
+      if (!passwordMatches) {
+        throw new UnauthorizedError(
+          'Existing account password does not match invitation confirmation'
+        );
+      }
     }
 
     // Create staff mapping
@@ -772,14 +876,15 @@ export class MerchantService {
     invitation.acceptedAt = new Date();
     await invitation.save();
 
-    // Issue tokens for new staff member
+    // Issue tokens for staff member (never assert MFA verified on staff invite onboarding)
     const { accessToken, refreshToken } = await AuthService.createSessionTokens(
       user,
       context,
       undefined,
       invitation.merchantId.toString(),
       true,
-      invitation.permissions
+      invitation.permissions,
+      false
     );
 
     await auditService.recordEvent({
@@ -816,7 +921,10 @@ export class MerchantService {
   static async listMerchantStaff(
     merchantId: string,
     currentUserId: string
-  ): Promise<{ staff: Array<Record<string, unknown>>; pendingInvitations: Array<Record<string, unknown>> }> {
+  ): Promise<{
+    staff: Array<Record<string, unknown>>;
+    pendingInvitations: Array<Record<string, unknown>>;
+  }> {
     const isMember = await MerchantUserModel.findOne({
       userId: new mongoose.Types.ObjectId(currentUserId),
       merchantId: new mongoose.Types.ObjectId(merchantId),
@@ -833,7 +941,13 @@ export class MerchantService {
       .lean();
 
     const staff = staffMappings.map((m) => {
-      const u = m.userId as unknown as { _id: mongoose.Types.ObjectId; name: string; email: string; createdAt: Date; isSuspended: boolean };
+      const u = m.userId as unknown as {
+        _id: mongoose.Types.ObjectId;
+        name: string;
+        email: string;
+        createdAt: Date;
+        isSuspended: boolean;
+      };
       return {
         id: m._id.toString(),
         userId: u?._id?.toString(),
@@ -955,7 +1069,9 @@ export class MerchantService {
 
     const supplyPrice = Number(input.supplyPricePaise ?? input.pricePaise);
     if (!Number.isInteger(supplyPrice) || supplyPrice <= 0) {
-      throw new BadRequestError('Supply price must be a positive integer in paise (₹1.00 = 100 paise)');
+      throw new BadRequestError(
+        'Supply price must be a positive integer in paise (₹1.00 = 100 paise)'
+      );
     }
 
     const baseSlug = input.name
@@ -996,7 +1112,12 @@ export class MerchantService {
       actorRole: 'MERCHANT',
       resourceId: product._id.toString(),
       resourceType: 'PRODUCT',
-      payload: { merchantId, productId: product._id.toString(), name: product.name, supplyPricePaise: supplyPrice },
+      payload: {
+        merchantId,
+        productId: product._id.toString(),
+        name: product.name,
+        supplyPricePaise: supplyPrice,
+      },
     });
 
     return product;
@@ -1021,7 +1142,10 @@ export class MerchantService {
       isActive?: boolean;
     }
   ): Promise<IProduct> {
-    if (!mongoose.Types.ObjectId.isValid(productId) || !mongoose.Types.ObjectId.isValid(merchantId)) {
+    if (
+      !mongoose.Types.ObjectId.isValid(productId) ||
+      !mongoose.Types.ObjectId.isValid(merchantId)
+    ) {
       throw new BadRequestError('Invalid product or merchant ID format');
     }
 
@@ -1032,6 +1156,26 @@ export class MerchantService {
 
     if (!product) {
       throw new NotFoundError('Product not found in your merchant store inventory');
+    }
+
+    if (input.isActive === true && product.approvalStatus !== 'APPROVED') {
+      throw new ForbiddenError(
+        `Products with status "${product.approvalStatus}" cannot be activated until approved by Admin.`
+      );
+    }
+
+    if (product.approvalStatus === 'APPROVED') {
+      const restrictedFieldsTouched =
+        input.pricePaise !== undefined ||
+        input.name !== undefined ||
+        input.category !== undefined ||
+        input.packageSize !== undefined ||
+        input.packageUnit !== undefined;
+      if (restrictedFieldsTouched) {
+        throw new ForbiddenError(
+          'Approved catalog SKUs require a new product proposal to change name, category, pricing, or pack size.'
+        );
+      }
     }
 
     if (input.pricePaise !== undefined && product.approvalStatus !== 'APPROVED') {
@@ -1050,7 +1194,9 @@ export class MerchantService {
     if (input.imageUrl !== undefined) product.imageUrl = input.imageUrl;
     if (input.isActive !== undefined) product.isActive = input.isActive;
     if (input.aliases !== undefined) {
-      product.aliases = input.aliases.map((a) => a.toLowerCase().trim()).filter((a) => a.length > 0);
+      product.aliases = input.aliases
+        .map((a) => a.toLowerCase().trim())
+        .filter((a) => a.length > 0);
     }
 
     product.isVegetarian = true; // Invariant preserved
@@ -1078,7 +1224,10 @@ export class MerchantService {
     adjustment: number,
     reason?: string
   ): Promise<IProduct> {
-    if (!mongoose.Types.ObjectId.isValid(productId) || !mongoose.Types.ObjectId.isValid(merchantId)) {
+    if (
+      !mongoose.Types.ObjectId.isValid(productId) ||
+      !mongoose.Types.ObjectId.isValid(merchantId)
+    ) {
       throw new BadRequestError('Invalid product or merchant ID format');
     }
 
@@ -1132,7 +1281,10 @@ export class MerchantService {
     actorUserId: string,
     productId: string
   ): Promise<void> {
-    if (!mongoose.Types.ObjectId.isValid(productId) || !mongoose.Types.ObjectId.isValid(merchantId)) {
+    if (
+      !mongoose.Types.ObjectId.isValid(productId) ||
+      !mongoose.Types.ObjectId.isValid(merchantId)
+    ) {
       throw new BadRequestError('Invalid product or merchant ID format');
     }
 
@@ -1186,7 +1338,9 @@ export class MerchantService {
       store = await MerchantModel.findById(merchantId);
     }
     if (!store) {
-      const merchantUser = await MerchantUserModel.findOne({ userId: new mongoose.Types.ObjectId(merchantUserId) });
+      const merchantUser = await MerchantUserModel.findOne({
+        userId: new mongoose.Types.ObjectId(merchantUserId),
+      });
       if (merchantUser) {
         store = await MerchantModel.findById(merchantUser.merchantId);
       }
@@ -1296,4 +1450,3 @@ export class MerchantService {
     return order;
   }
 }
-

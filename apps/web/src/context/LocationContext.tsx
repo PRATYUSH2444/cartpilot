@@ -1,6 +1,13 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  ReactNode,
+} from 'react';
 import { UserAddress, ServiceabilityInfo, LocalityLabelInfo } from '../types';
-import { API_BASE } from '../config/api';
+import { API_BASE, connectRealtimeSocket } from '../config/api';
 import { useAuth } from './AuthContext';
 import { LocationService } from '../services/LocationService';
 
@@ -28,8 +35,16 @@ export interface LocationContextType {
   closeAddressModal: () => void;
   detectCurrentLocation: () => Promise<UserAddress | null>;
   selectAddress: (address: UserAddress) => Promise<void>;
-  setManualLocation: (latOrPin: number | string, lng?: number, addressInfo?: Partial<UserAddress>) => Promise<UserAddress | null>;
-  joinWaitlist: (email: string, phone?: string, consent?: boolean) => Promise<{ success: boolean; message: string; waitlistCount: number }>;
+  setManualLocation: (
+    latOrPin: number | string,
+    lng?: number,
+    addressInfo?: Partial<UserAddress>
+  ) => Promise<UserAddress | null>;
+  joinWaitlist: (
+    email: string,
+    phone?: string,
+    consent?: boolean
+  ) => Promise<{ success: boolean; message: string; waitlistCount: number }>;
   refreshAddresses: () => Promise<void>;
 }
 
@@ -88,26 +103,32 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
   const [isCelebrationBannerVisible, setIsCelebrationBannerVisible] = useState<boolean>(false);
 
   // Check serviceability directly against backend resolve endpoint
-  const checkServiceability = useCallback(async (lat?: number, lng?: number, pincode?: string) => {
-    try {
-      const resolved = await LocationService.resolveLocation({
-        lat,
-        lng,
-        pincode,
-        source: lat && lng ? 'gps' : 'manual',
-      });
+  const checkServiceability = useCallback(
+    async (lat?: number, lng?: number, pincode?: string) => {
+      try {
+        const resolved = await LocationService.resolveLocation(
+          {
+            lat,
+            lng,
+            pincode,
+            source: lat && lng ? 'gps' : 'manual',
+          },
+          token
+        );
 
-      setServiceability(resolved.serviceability);
-      if (resolved.location) {
-        setCurrentLocation(resolved.location);
-        localStorage.setItem(CURRENT_LOC_KEY, JSON.stringify(resolved.location));
+        setServiceability(resolved.serviceability);
+        if (resolved.location) {
+          setCurrentLocation(resolved.location);
+          localStorage.setItem(CURRENT_LOC_KEY, JSON.stringify(resolved.location));
+        }
+        return resolved.serviceability;
+      } catch (e: any) {
+        console.warn('Serviceability resolve failed:', e);
+        return null;
       }
-      return resolved.serviceability;
-    } catch (e: any) {
-      console.warn('Serviceability resolve failed:', e);
-      return null;
-    }
-  }, []);
+    },
+    [token]
+  );
 
   // Fetch saved addresses from server if authenticated
   const refreshAddresses = useCallback(async () => {
@@ -322,46 +343,32 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
       const city = currentLocation?.city || selectedAddress?.city || 'My City';
       const state = currentLocation?.state || selectedAddress?.state || 'My State';
 
-      const res = await LocationService.joinWaitlist({
-        email,
-        phone,
-        pincode,
-        locality,
-        city,
-        state,
-        consentTextVersion: consent ? 'v1.0' : undefined,
-      });
+      const res = await LocationService.joinWaitlist(
+        {
+          email,
+          phone,
+          pincode,
+          locality,
+          city,
+          state,
+          consentTextVersion: consent ? 'v1.0' : undefined,
+        },
+        token
+      );
 
       // Update waitlist count in state
-      setServiceability((prev) =>
-        prev ? { ...prev, waitlistCount: res.waitlistCount } : null
-      );
+      setServiceability((prev) => (prev ? { ...prev, waitlistCount: res.waitlistCount } : null));
 
       return res;
     },
-    [currentLocation, selectedAddress]
+    [currentLocation, selectedAddress, token]
   );
 
   // Real-time Serviceability updates via WebSocket
   useEffect(() => {
     let ws: WebSocket | null = null;
     try {
-      let wsHost = window.location.host;
-      let wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-
-      const explicitWsUrl = import.meta.env.VITE_WS_URL as string | undefined;
-      if (explicitWsUrl && explicitWsUrl.trim()) {
-        const url = new URL(explicitWsUrl.trim());
-        wsHost = url.host;
-        wsProtocol = url.protocol;
-      } else if (API_BASE && API_BASE.startsWith('http')) {
-        const url = new URL(API_BASE);
-        wsHost = url.host;
-        wsProtocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-      }
-
-      const wsUrl = `${wsProtocol}//${wsHost}/api/v1/ws`;
-      ws = new WebSocket(wsUrl);
+      ws = connectRealtimeSocket(token);
 
       ws.onmessage = (event) => {
         try {
@@ -370,14 +377,30 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
             payload.event === 'location.serviceability.changed' ||
             payload.type === 'location.serviceability.changed'
           ) {
-            const changedArea = payload.data?.area;
+            const evtData = payload.data || {};
+            const changedArea = evtData.area;
             const currentPin = currentLocation?.pincode || selectedAddress?.pincode;
+            if (!currentPin) return;
 
-            if (changedArea && changedArea.pincode === currentPin && changedArea.status === 'active') {
-              setServiceability((prev) =>
-                prev ? { ...prev, status: 'serviceable', isServiceable: true } : null
+            const action = evtData.action;
+            const changedPin = changedArea?.pincode || evtData.pincode;
+            const isBulkPinMatch =
+              action === 'bulk_import' &&
+              Array.isArray(evtData.pincodes) &&
+              evtData.pincodes.includes(currentPin);
+
+            if (changedPin === currentPin || isBulkPinMatch) {
+              checkServiceability(
+                selectedAddress?.latitude ?? currentCoordinates?.latitude,
+                selectedAddress?.longitude ?? currentCoordinates?.longitude,
+                currentPin
               );
-              setIsCelebrationBannerVisible(true);
+              if (
+                action === 'launched' ||
+                (changedArea?.status === 'active' && action !== 'deleted')
+              ) {
+                setIsCelebrationBannerVisible(true);
+              }
             }
           }
         } catch {}
@@ -387,7 +410,16 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
     return () => {
       if (ws) ws.close();
     };
-  }, [currentLocation, selectedAddress]);
+  }, [
+    currentLocation?.pincode,
+    selectedAddress?.pincode,
+    selectedAddress?.latitude,
+    selectedAddress?.longitude,
+    currentCoordinates?.latitude,
+    currentCoordinates?.longitude,
+    token,
+    checkServiceability,
+  ]);
 
   // Initial load
   useEffect(() => {
@@ -406,7 +438,11 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
           .catch(() => {});
       }
     } else if (selectedAddress?.latitude && selectedAddress?.longitude && !serviceability) {
-      checkServiceability(selectedAddress.latitude, selectedAddress.longitude, selectedAddress.pincode);
+      checkServiceability(
+        selectedAddress.latitude,
+        selectedAddress.longitude,
+        selectedAddress.pincode
+      );
     }
   }, []);
 

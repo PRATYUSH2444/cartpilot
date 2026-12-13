@@ -1,7 +1,9 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import { createApp } from '../app.js';
+import { env } from '../config/env.config.js';
+import { emailAdapter } from '../integrations/email/email-adapter.js';
 import { setupTestDatabase, teardownTestDatabase } from './setup.js';
 import { UserModel } from '../modules/users/user.model.js';
 import { StaffInvitationModel } from '../modules/merchants/staff-invitation.model.js';
@@ -13,7 +15,7 @@ describe('Phase 02 — Authentication, Accounts, Token Rotation & Role Behavior'
   const app = createApp();
 
   let customerToken: string;
-  let customerUser: { id: string; email: string };
+  let customerUser: { _id: { toString(): string }; id?: string; email: string };
   let merchantOwnerToken: string;
   let merchantStoreId: string;
   let adminToken: string;
@@ -27,7 +29,7 @@ describe('Phase 02 — Authentication, Accounts, Token Rotation & Role Behavior'
     // 1. Fetch seeded Customer
     const cust = await UserModel.findOne({ email: 'customer@example.com' });
     expect(cust).not.toBeNull();
-    customerUser = cust;
+    customerUser = cust!;
     customerToken = AuthService.generateTokens(cust!).accessToken;
 
     // 2. Fetch seeded Merchant
@@ -102,12 +104,10 @@ describe('Phase 02 — Authentication, Accounts, Token Rotation & Role Behavior'
   describe('2. Refresh Token Family Rotation & Cryptographic Reuse Detection', () => {
     it('Rotates refresh token upon refresh and revokes prior token', async () => {
       // Step A: Login to establish session and family
-      const loginRes = await request(app)
-        .post('/api/v1/auth/login')
-        .send({
-          email: 'customer@example.com',
-          password: 'Customer1234!',
-        });
+      const loginRes = await request(app).post('/api/v1/auth/login').send({
+        email: 'customer@example.com',
+        password: 'Customer1234!',
+      });
 
       expect(loginRes.status).toBe(200);
       const cookies = loginRes.headers['set-cookie'];
@@ -290,9 +290,7 @@ describe('Phase 02 — Authentication, Accounts, Token Rotation & Role Behavior'
       });
 
       // Request reset link
-      const forgotRes = await request(app)
-        .post('/api/v1/auth/forgot-password')
-        .send({ email });
+      const forgotRes = await request(app).post('/api/v1/auth/forgot-password').send({ email });
 
       expect(forgotRes.status).toBe(200);
       expect(forgotRes.body.success).toBe(true);
@@ -304,33 +302,27 @@ describe('Phase 02 — Authentication, Accounts, Token Rotation & Role Behavior'
       expect(rawToken).toBeDefined();
 
       // Consume reset token with new password
-      const resetRes = await request(app)
-        .post('/api/v1/auth/reset-password')
-        .send({
-          token: rawToken,
-          password: 'NewStrongPassword123!',
-        });
+      const resetRes = await request(app).post('/api/v1/auth/reset-password').send({
+        token: rawToken,
+        password: 'NewStrongPassword123!',
+      });
 
       expect(resetRes.status).toBe(200);
       expect(resetRes.body.success).toBe(true);
 
       // Replaying the same token must fail (single-use constraint)
-      const replayRes = await request(app)
-        .post('/api/v1/auth/reset-password')
-        .send({
-          token: rawToken,
-          password: 'AnotherPassword123!',
-        });
+      const replayRes = await request(app).post('/api/v1/auth/reset-password').send({
+        token: rawToken,
+        password: 'AnotherPassword123!',
+      });
 
       expect(replayRes.status).toBe(400);
 
       // Sign in with new credentials succeeds
-      const newLogin = await request(app)
-        .post('/api/v1/auth/login')
-        .send({
-          email,
-          password: 'NewStrongPassword123!',
-        });
+      const newLogin = await request(app).post('/api/v1/auth/login').send({
+        email,
+        password: 'NewStrongPassword123!',
+      });
 
       expect(newLogin.status).toBe(200);
       expect(newLogin.body.success).toBe(true);
@@ -345,20 +337,18 @@ describe('Phase 02 — Authentication, Accounts, Token Rotation & Role Behavior'
     let newMerchantToken: string;
 
     it('Rejects application if pure vegetarian declaration is missing or false', async () => {
-      const res = await request(app)
-        .post('/api/v1/merchants/apply')
-        .send({
-          storeName: 'Non-Veg Mart',
-          ownerName: 'Invalid Applicant',
-          email: 'invalid@example.com',
-          password: 'ValidPassword123!',
-          phone: '9876543210',
-          street: '123 Test St',
-          city: 'Bengaluru',
-          state: 'Karnataka',
-          postalCode: '560001',
-          vegetarianDeclaration: false,
-        });
+      const res = await request(app).post('/api/v1/merchants/apply').send({
+        storeName: 'Non-Veg Mart',
+        ownerName: 'Invalid Applicant',
+        email: 'invalid@example.com',
+        password: 'ValidPassword123!',
+        phone: '9876543210',
+        street: '123 Test St',
+        city: 'Bengaluru',
+        state: 'Karnataka',
+        postalCode: '560001',
+        vegetarianDeclaration: false,
+      });
 
       expect(res.status).toBe(400);
     });
@@ -423,7 +413,9 @@ describe('Phase 02 — Authentication, Accounts, Token Rotation & Role Behavior'
 
       expect(suspendRes.status).toBe(200);
       expect(suspendRes.body.data.status).toBe('SUSPENDED');
-      expect(suspendRes.body.data.suspensionReason).toBe('Audit pending for pesticide certification');
+      expect(suspendRes.body.data.suspensionReason).toBe(
+        'Audit pending for pesticide certification'
+      );
 
       // Restore
       const restoreRes = await request(app)
@@ -444,7 +436,9 @@ describe('Phase 02 — Authentication, Accounts, Token Rotation & Role Behavior'
     let staffUserId: string;
     let staffToken: string;
 
-    it('Merchant owner invites staff member with scoped permissions', async () => {
+    it('Merchant owner invites staff member with scoped permissions without leaking inviteToken in HTTP JSON', async () => {
+      const emailSpy = vi.spyOn(emailAdapter, 'sendStaffInvitationEmail').mockResolvedValue(true);
+
       const inviteRes = await request(app)
         .post('/api/v1/merchants/staff/invite')
         .set('Authorization', `Bearer ${merchantOwnerToken}`)
@@ -456,8 +450,11 @@ describe('Phase 02 — Authentication, Accounts, Token Rotation & Role Behavior'
 
       expect(inviteRes.status).toBe(201);
       expect(inviteRes.body.success).toBe(true);
-      expect(inviteRes.body.data.inviteToken).toBeDefined();
-      inviteToken = inviteRes.body.data.inviteToken;
+      expect(inviteRes.body.data.inviteToken).toBeUndefined();
+      expect(emailSpy).toHaveBeenCalledTimes(1);
+      inviteToken = emailSpy.mock.calls[0]![2]!;
+      expect(inviteToken).toBeDefined();
+      emailSpy.mockRestore();
 
       // Verify invite stored in DB
       const invitation = await StaffInvitationModel.findOne({
@@ -468,12 +465,10 @@ describe('Phase 02 — Authentication, Accounts, Token Rotation & Role Behavior'
     });
 
     it('Staff member accepts invitation and establishes credentials', async () => {
-      const acceptRes = await request(app)
-        .post('/api/v1/merchants/staff/accept-invite')
-        .send({
-          token: inviteToken,
-          password: 'RaviPassword123!',
-        });
+      const acceptRes = await request(app).post('/api/v1/merchants/staff/accept-invite').send({
+        token: inviteToken,
+        password: 'RaviPassword123!',
+      });
 
       expect(acceptRes.status).toBe(200);
       expect(acceptRes.body.success).toBe(true);
@@ -484,12 +479,10 @@ describe('Phase 02 — Authentication, Accounts, Token Rotation & Role Behavior'
       staffToken = acceptRes.body.data.accessToken;
 
       // Replay of accepted token is rejected
-      const replayInvite = await request(app)
-        .post('/api/v1/merchants/staff/accept-invite')
-        .send({
-          token: inviteToken,
-          password: 'AnotherPassword123!',
-        });
+      const replayInvite = await request(app).post('/api/v1/merchants/staff/accept-invite').send({
+        token: inviteToken,
+        password: 'AnotherPassword123!',
+      });
 
       expect(replayInvite.status).toBe(400);
     });
@@ -523,12 +516,10 @@ describe('Phase 02 — Authentication, Accounts, Token Rotation & Role Behavior'
       expect([401, 403]).toContain(verifyStaff.status);
 
       // Staff login is rejected (user suspended / revoked)
-      const staffLogin = await request(app)
-        .post('/api/v1/auth/login')
-        .send({
-          email: 'ravi.staff@freshgrocers.com',
-          password: 'RaviPassword123!',
-        });
+      const staffLogin = await request(app).post('/api/v1/auth/login').send({
+        email: 'ravi.staff@freshgrocers.com',
+        password: 'RaviPassword123!',
+      });
 
       expect(staffLogin.status).toBe(403);
     });
@@ -569,12 +560,10 @@ describe('Phase 02 — Authentication, Accounts, Token Rotation & Role Behavior'
       expect(successRes.body.data.user.role).toBe('ADMIN');
 
       // Step C: New admin logs in and mustChangePassword flag is true
-      const newAdminLogin = await request(app)
-        .post('/api/v1/auth/login')
-        .send({
-          email: 'junior.admin@cartpilot.in',
-          password: 'TempAdminPass123!',
-        });
+      const newAdminLogin = await request(app).post('/api/v1/auth/login').send({
+        email: 'junior.admin@cartpilot.in',
+        password: 'TempAdminPass123!',
+      });
 
       expect(newAdminLogin.status).toBe(200);
       expect(newAdminLogin.body.data.user.mustChangePassword).toBe(true);
@@ -600,67 +589,83 @@ describe('Phase 02 — Authentication, Accounts, Token Rotation & Role Behavior'
   // 9. CROSS-ORIGIN REFRESH & CORS PREFLIGHT
   // ==========================================
   describe('9. Cross-Origin Refresh, CORS Preflight & Token Header Fallback', () => {
-    it('Permits x-refresh-token in CORS preflight for Vercel production origin', async () => {
-      const preflightRes = await request(app)
-        .options('/api/v1/auth/refresh')
-        .set('Origin', 'https://cartpilot-nine.vercel.app')
-        .set('Access-Control-Request-Method', 'POST')
-        .set('Access-Control-Request-Headers', 'content-type, x-refresh-token');
+    it('Permits x-refresh-token in CORS preflight for explicitly configured Vercel production origin', async () => {
+      const prevCors = env.CORS_ORIGIN;
+      try {
+        env.CORS_ORIGIN = 'https://cartpilot-nine.vercel.app';
+        const preflightRes = await request(app)
+          .options('/api/v1/auth/refresh')
+          .set('Origin', 'https://cartpilot-nine.vercel.app')
+          .set('Access-Control-Request-Method', 'POST')
+          .set('Access-Control-Request-Headers', 'content-type, x-refresh-token');
 
-      expect(preflightRes.status).toBe(204);
-      expect(preflightRes.headers['access-control-allow-origin']).toBe('https://cartpilot-nine.vercel.app');
-      expect(preflightRes.headers['access-control-allow-credentials']).toBe('true');
-      const allowed = String(preflightRes.headers['access-control-allow-headers'] || '').toLowerCase();
-      expect(allowed).toContain('x-refresh-token');
-      expect(allowed).toContain('authorization');
-      expect(allowed).toContain('content-type');
+        expect(preflightRes.status).toBe(204);
+        expect(preflightRes.headers['access-control-allow-origin']).toBe(
+          'https://cartpilot-nine.vercel.app'
+        );
+        expect(preflightRes.headers['access-control-allow-credentials']).toBe('true');
+        const allowed = String(
+          preflightRes.headers['access-control-allow-headers'] || ''
+        ).toLowerCase();
+        expect(allowed).toContain('x-refresh-token');
+        expect(allowed).toContain('authorization');
+        expect(allowed).toContain('content-type');
+      } finally {
+        env.CORS_ORIGIN = prevCors;
+      }
     });
 
     it('Refreshes and logs out cross-origin via x-refresh-token header when cookies are blocked', async () => {
-      const loginRes = await request(app)
-        .post('/api/v1/auth/login')
-        .set('Origin', 'https://cartpilot-nine.vercel.app')
-        .send({
-          email: 'merchant@freshgrocers.com',
-          password: 'Merchant1234!',
-        });
+      const prevCors = env.CORS_ORIGIN;
+      try {
+        env.CORS_ORIGIN = 'https://cartpilot-nine.vercel.app';
+        const loginRes = await request(app)
+          .post('/api/v1/auth/login')
+          .set('Origin', 'https://cartpilot-nine.vercel.app')
+          .send({
+            email: 'merchant@freshgrocers.com',
+            password: 'Merchant1234!',
+          });
 
-      expect(loginRes.status).toBe(200);
-      const refreshToken = loginRes.body.data.refreshToken;
-      expect(typeof refreshToken).toBe('string');
+        expect(loginRes.status).toBe(200);
+        const refreshToken = loginRes.body.data.refreshToken;
+        expect(typeof refreshToken).toBe('string');
 
-      // Cross-origin refresh using only x-refresh-token header (no Cookie)
-      const refreshRes = await request(app)
-        .post('/api/v1/auth/refresh')
-        .set('Origin', 'https://cartpilot-nine.vercel.app')
-        .set('x-refresh-token', refreshToken)
-        .send({});
+        // Cross-origin refresh using only x-refresh-token header (no Cookie)
+        const refreshRes = await request(app)
+          .post('/api/v1/auth/refresh')
+          .set('Origin', 'https://cartpilot-nine.vercel.app')
+          .set('x-refresh-token', refreshToken)
+          .send({});
 
-      expect(refreshRes.status).toBe(200);
-      expect(refreshRes.body.success).toBe(true);
-      expect(refreshRes.body.data.accessToken).toBeDefined();
-      expect(refreshRes.body.data.refreshToken).toBeDefined();
-      expect(refreshRes.body.data.refreshToken).not.toBe(refreshToken);
+        expect(refreshRes.status).toBe(200);
+        expect(refreshRes.body.success).toBe(true);
+        expect(refreshRes.body.data.accessToken).toBeDefined();
+        expect(refreshRes.body.data.refreshToken).toBeDefined();
+        expect(refreshRes.body.data.refreshToken).not.toBe(refreshToken);
 
-      const rotatedToken = refreshRes.body.data.refreshToken;
+        const rotatedToken = refreshRes.body.data.refreshToken;
 
-      // Cross-origin logout revokes rotated token sent via x-refresh-token header
-      const logoutRes = await request(app)
-        .post('/api/v1/auth/logout')
-        .set('Origin', 'https://cartpilot-nine.vercel.app')
-        .set('x-refresh-token', rotatedToken)
-        .send({});
+        // Cross-origin logout revokes rotated token sent via x-refresh-token header
+        const logoutRes = await request(app)
+          .post('/api/v1/auth/logout')
+          .set('Origin', 'https://cartpilot-nine.vercel.app')
+          .set('x-refresh-token', rotatedToken)
+          .send({});
 
-      expect(logoutRes.status).toBe(200);
+        expect(logoutRes.status).toBe(200);
 
-      // Using the revoked rotated token after logout must fail with 401
-      const postLogoutRefresh = await request(app)
-        .post('/api/v1/auth/refresh')
-        .set('Origin', 'https://cartpilot-nine.vercel.app')
-        .set('x-refresh-token', rotatedToken)
-        .send({});
+        // Using the revoked rotated token after logout must fail with 401
+        const postLogoutRefresh = await request(app)
+          .post('/api/v1/auth/refresh')
+          .set('Origin', 'https://cartpilot-nine.vercel.app')
+          .set('x-refresh-token', rotatedToken)
+          .send({});
 
-      expect(postLogoutRefresh.status).toBe(401);
+        expect(postLogoutRefresh.status).toBe(401);
+      } finally {
+        env.CORS_ORIGIN = prevCors;
+      }
     });
   });
 });

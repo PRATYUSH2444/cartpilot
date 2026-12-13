@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import { CartModel } from '../cart/cart.model.js';
 import { ProductModel, IProduct } from '../catalog/product.model.js';
 import { UserModel } from '../users/user.model.js';
-import { OrderService } from '../orders/order.service.js';
+import { OrderService, getIstDayBounds } from '../orders/order.service.js';
 import { realtimeService } from '../realtime/websocket.service.js';
 import { PricingService } from '../pricing/pricing.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
@@ -11,7 +11,12 @@ import { OrderModel, IOrder, IOrderItemSnapshot } from '../orders/order.model.js
 import { PaymentModel } from '../payments/payment.model.js';
 import { PaymentService } from '../payments/payment.service.js';
 import { env } from '../../config/env.config.js';
-import { AppError, BadRequestError, NotFoundError, ForbiddenError } from '../../common/errors/app-error.js';
+import {
+  AppError,
+  BadRequestError,
+  NotFoundError,
+  ForbiddenError,
+} from '../../common/errors/app-error.js';
 import { logger } from '../../common/logging/logger.js';
 import { policyService } from '../policy/policy.service.js';
 import { mandateService } from '../mandates/mandate.service.js';
@@ -33,7 +38,6 @@ export interface CheckoutResult {
 }
 
 export class CheckoutService {
-
   /**
    * Pre-checkout validation, atomic stock reservation, order snapshot freeze,
    * and Razorpay payment order initiation.
@@ -110,6 +114,29 @@ export class CheckoutService {
       );
     }
 
+    // 0.5 Idempotency guard: prevent duplicate orders/reservations on retried requests
+    const cleanIdempKey = input?.idempotencyKey?.trim();
+    if (cleanIdempKey) {
+      const existingOrder = await OrderModel.findOne({
+        userId: userObjectId,
+        idempotencyKeys: cleanIdempKey,
+      });
+      if (existingOrder) {
+        const existingPayment = existingOrder.paymentId
+          ? await PaymentModel.findById(existingOrder.paymentId).lean()
+          : await PaymentModel.findOne({ orderId: existingOrder._id }).lean();
+        return {
+          order: existingOrder,
+          razorpay: {
+            orderId: existingPayment?.gatewayOrderId || '',
+            amountPaise: existingPayment?.amountPaise ?? existingOrder.pricingSnapshot.totalPaise,
+            currency: existingPayment?.currency || 'INR',
+            keyId: env.RAZORPAY_KEY_ID,
+          },
+        };
+      }
+    }
+
     // 1. Fetch active cart
     const cart = await CartModel.findOne({ userId: userObjectId, status: 'ACTIVE' });
     if (!cart || cart.items.length === 0) {
@@ -141,7 +168,7 @@ export class CheckoutService {
       }
 
       const itemTotalPaise = prod.pricePaise * item.quantity;
-      const commissionPaise = Math.round(prod.pricePaise * 0.10); // Standard 10% platform take rate
+      const commissionPaise = Math.round(prod.pricePaise * 0.1); // Standard 10% platform take rate
 
       itemSnapshots.push({
         variantId: undefined,
@@ -175,9 +202,7 @@ export class CheckoutService {
       (await AddressModel.findOne({ userId: userObjectId, isDefault: true })) ||
       (await AddressModel.findOne({ userId: userObjectId }));
 
-    let shippingAddressSnapshot = input?.shippingAddress
-      ? { ...input.shippingAddress }
-      : undefined;
+    let shippingAddressSnapshot = input?.shippingAddress ? { ...input.shippingAddress } : undefined;
 
     if (!shippingAddressSnapshot && defaultAddr) {
       shippingAddressSnapshot = {
@@ -219,7 +244,10 @@ export class CheckoutService {
     }
 
     if (!shippingAddressSnapshot) {
-      throw new BadRequestError('A valid delivery address is required to place your order', 'ADDRESS_REQUIRED');
+      throw new BadRequestError(
+        'A valid delivery address is required to place your order',
+        'ADDRESS_REQUIRED'
+      );
     }
 
     // Authoritative server-side address serviceability + Dark Store hub resolution
@@ -252,7 +280,9 @@ export class CheckoutService {
     if (input?.couponCode && input.couponCode.trim()) {
       const subtotalPaise = pricingItems.reduce((acc, it) => acc + it.pricePaise * it.quantity, 0);
       const merchantIds = Array.from(
-        new Set(itemSnapshots.map((s) => s.merchantId?.toString()).filter((v): v is string => Boolean(v)))
+        new Set(
+          itemSnapshots.map((s) => s.merchantId?.toString()).filter((v): v is string => Boolean(v))
+        )
       );
       const validation = await CouponService.validateCoupon({
         code: input.couponCode,
@@ -261,7 +291,10 @@ export class CheckoutService {
         merchantIds,
       });
       if (!validation.isValid) {
-        throw new BadRequestError(validation.reason || 'Coupon is invalid or not eligible', 'INVALID_COUPON');
+        throw new BadRequestError(
+          validation.reason || 'Coupon is invalid or not eligible',
+          'INVALID_COUPON'
+        );
       }
       discountPaise = validation.discountPaise;
       appliedCouponCode = validation.coupon?.code || input.couponCode.trim().toUpperCase();
@@ -279,7 +312,11 @@ export class CheckoutService {
         : undefined
     );
 
-    if (darkStore?.minOrderPaise && darkStore.minOrderPaise > 0 && pricing.subtotalPaise < darkStore.minOrderPaise) {
+    if (
+      darkStore?.minOrderPaise &&
+      darkStore.minOrderPaise > 0 &&
+      pricing.subtotalPaise < darkStore.minOrderPaise
+    ) {
       throw new BadRequestError(
         `Minimum order subtotal for ${darkStore.name} is ₹${(darkStore.minOrderPaise / 100).toFixed(0)}.`,
         'MIN_ORDER_NOT_MET'
@@ -325,6 +362,9 @@ export class CheckoutService {
       };
     }
 
+    let consumedApprovalId: string | undefined;
+    let couponRecorded = false;
+
     // 4. Concurrency-safe atomic inventory reservation scoped to resolved Dark Store (15-minute TTL)
     const reservation = await InventoryService.reserveStock(
       userObjectId,
@@ -333,24 +373,52 @@ export class CheckoutService {
       resolvedStoreId
     );
 
-    // 5. Compensating Saga block: if order creation or gateway initiation fails, immediately release reservation
+    // 5. Compensating Saga block: if order creation, coupon limit, or gateway initiation fails, roll back cleanly
     try {
+      if (requiresSignOff) {
+        const consumedApproval = await approvalService.consumeApprovedRecord({
+          userId,
+          cartId: cart._id.toString(),
+          cartVersion: cart.version,
+          mandateVersion: mandate.version,
+          calculatedTotalPaise: pricing.totalPaise,
+        });
+        if (!consumedApproval) {
+          throw new AppError(
+            'APPROVAL_REQUIRED',
+            'Approval token was already consumed, expired, or invalidated. Please approve again.',
+            400,
+            { approvalRequired: true, reasonCode: policyResult.reasonCode, policyResult }
+          );
+        }
+        consumedApprovalId = consumedApproval._id.toString();
+      }
+
+      if (appliedCouponCode && discountPaise > 0) {
+        await CouponService.recordRedemption(appliedCouponCode, discountPaise, pricing.totalPaise);
+        couponRecorded = true;
+      }
+
       const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
       const randomSuffix = Math.floor(1000 + Math.random() * 9000);
       const orderNumber = `CP-${dateStr}-${randomSuffix}`;
       const tokenNumber = await OrderService.generateDailyTokenNumber(resolvedStoreId);
       const invoiceNumber = `INV-${orderNumber.replace(/^CP-/, '')}`;
 
-      // 5.5 Determine Delivery Window dynamically from Dark Store slots configuration
+      // 5.5 Determine Delivery Window dynamically in IST (Asia/Kolkata) from Dark Store slots configuration
       const now = new Date();
+      const { startUtc: istTodayStart, istNow } = getIstDayBounds(now);
       const storeSlotsObj = darkStore?.deliverySlots as
-        | { morningLabel?: string; eveningLabel?: string; cutoffHour?: number }
-        | undefined;
+        { morningLabel?: string; eveningLabel?: string; cutoffHour?: number } | undefined;
       const servSlotsArr = Array.isArray(servCheck.serviceability.deliverySlots)
         ? servCheck.serviceability.deliverySlots
         : [];
-      const eveningSlotCfg = servSlotsArr.find((s) => s.id === 'evening' || /evening/i.test(s.label));
-      const morningSlotCfg = servSlotsArr.find((s) => s.id === 'morning' || /morning/i.test(s.label));
+      const eveningSlotCfg = servSlotsArr.find(
+        (s) => s.id === 'evening' || /evening/i.test(s.label)
+      );
+      const morningSlotCfg = servSlotsArr.find(
+        (s) => s.id === 'morning' || /morning/i.test(s.label)
+      );
 
       let eveningCutoffHour =
         typeof storeSlotsObj?.cutoffHour === 'number' ? storeSlotsObj.cutoffHour : 14;
@@ -360,23 +428,22 @@ export class CheckoutService {
         if (hhStr && Number.isFinite(hh)) eveningCutoffHour = hh;
       }
 
-      const isSameDayEligible = now.getHours() < eveningCutoffHour;
-      const targetDeliveryDate = new Date(now);
+      const istHour = istNow.getUTCHours();
+      const isSameDayEligible = istHour < eveningCutoffHour;
+      const targetDeliveryDate = new Date(
+        istTodayStart.getTime() + (isSameDayEligible ? 0 : 24 * 60 * 60 * 1000)
+      );
       let deliverySlot: 'MORNING' | 'EVENING' = 'MORNING';
       let deliverySlotLabel =
         storeSlotsObj?.morningLabel || morningSlotCfg?.label || 'Morning Slot';
 
       if (isSameDayEligible) {
         deliverySlot = 'EVENING';
-        deliverySlotLabel =
-          storeSlotsObj?.eveningLabel || eveningSlotCfg?.label || 'Evening Slot';
+        deliverySlotLabel = storeSlotsObj?.eveningLabel || eveningSlotCfg?.label || 'Evening Slot';
       } else {
-        targetDeliveryDate.setDate(targetDeliveryDate.getDate() + 1);
         deliverySlot = 'MORNING';
-        deliverySlotLabel =
-          storeSlotsObj?.morningLabel || morningSlotCfg?.label || 'Morning Slot';
+        deliverySlotLabel = storeSlotsObj?.morningLabel || morningSlotCfg?.label || 'Morning Slot';
       }
-      targetDeliveryDate.setHours(0, 0, 0, 0);
 
       const resolvedMethod = (input?.paymentMethod || 'RAZORPAY').toUpperCase();
 
@@ -405,6 +472,7 @@ export class CheckoutService {
         reservationId: reservation._id,
         paymentMethod: resolvedMethod,
         couponCode: appliedCouponCode,
+        idempotencyKeys: cleanIdempKey ? [cleanIdempKey] : [],
         targetDeliveryDate,
         deliverySlot,
         deliverySlotLabel,
@@ -412,78 +480,108 @@ export class CheckoutService {
         placedAt: new Date(),
       });
 
-      await order.save();
+      let createdOrderId: mongoose.Types.ObjectId | null = null;
+      try {
+        await order.save();
+        createdOrderId = order._id;
 
-      // 7. Create Gateway Order (Razorpay)
-      const gatewayOrder = await PaymentService.createGatewayOrder({
-        amountPaise: pricing.totalPaise,
-        orderNumber,
-      });
-
-      // 8. Create Payment document
-      const payment = await PaymentModel.create({
-        orderId: order._id,
-        userId: userObjectId,
-        amountPaise: pricing.totalPaise,
-        currency: 'INR',
-        gateway: 'RAZORPAY',
-        method: resolvedMethod,
-        gatewayOrderId: gatewayOrder.id,
-        status: 'CREATED',
-      });
-
-      // Link paymentId to order
-      order.paymentId = payment._id;
-      await order.save();
-
-      realtimeService.emitOrderUpdated(userObjectId.toString(), order);
-
-      if (appliedCouponCode && discountPaise > 0) {
-        await CouponService.recordRedemption(appliedCouponCode, discountPaise, pricing.totalPaise);
-      }
-
-      // Record audit event
-      await auditService.recordEvent({
-        eventType: 'PAYMENT_INITIATED',
-        actorId: userId,
-        actorRole: 'CUSTOMER',
-        resourceId: order._id.toString(),
-        resourceType: 'PAYMENT',
-        payload: {
-          orderId: order._id.toString(),
-          orderNumber,
-          storeId: resolvedStoreId,
-          gatewayOrderId: gatewayOrder.id,
+        // 7. Create Gateway Order (Razorpay)
+        const gatewayOrder = await PaymentService.createGatewayOrder({
           amountPaise: pricing.totalPaise,
-          hasApproval: !!approvalSnapshot,
-        },
-      });
-
-      logger.info(
-        {
-          orderId: order._id,
           orderNumber,
-          storeId: resolvedStoreId,
-          gatewayOrderId: gatewayOrder.id,
-          totalPaise: pricing.totalPaise,
-        },
-        'Checkout initiated; stock reserved at Dark Store and payment intent created'
-      );
+        });
 
-      return {
-        order,
-        razorpay: {
-          orderId: gatewayOrder.id,
-          amountPaise: gatewayOrder.amountPaise,
-          currency: gatewayOrder.currency,
-          keyId: env.RAZORPAY_KEY_ID,
-        },
-      };
+        // 8. Create Payment document
+        const payment = await PaymentModel.create({
+          orderId: order._id,
+          userId: userObjectId,
+          amountPaise: pricing.totalPaise,
+          currency: 'INR',
+          gateway: 'RAZORPAY',
+          method: resolvedMethod,
+          gatewayOrderId: gatewayOrder.id,
+          status: 'CREATED',
+        });
+
+        // Link paymentId to order
+        order.paymentId = payment._id;
+        await order.save();
+
+        realtimeService.emitOrderCreated(userObjectId.toString(), order);
+
+        // Record audit event
+        await auditService.recordEvent({
+          eventType: 'PAYMENT_INITIATED',
+          actorId: userId,
+          actorRole: 'CUSTOMER',
+          resourceId: order._id.toString(),
+          resourceType: 'PAYMENT',
+          payload: {
+            orderId: order._id.toString(),
+            orderNumber,
+            storeId: resolvedStoreId,
+            gatewayOrderId: gatewayOrder.id,
+            amountPaise: pricing.totalPaise,
+            hasApproval: !!approvalSnapshot,
+          },
+        });
+
+        logger.info(
+          {
+            orderId: order._id,
+            orderNumber,
+            storeId: resolvedStoreId,
+            gatewayOrderId: gatewayOrder.id,
+            totalPaise: pricing.totalPaise,
+          },
+          'Checkout initiated; stock reserved at Dark Store and payment intent created'
+        );
+
+        return {
+          order,
+          razorpay: {
+            orderId: gatewayOrder.id,
+            amountPaise: gatewayOrder.amountPaise,
+            currency: gatewayOrder.currency,
+            keyId: env.RAZORPAY_KEY_ID,
+          },
+        };
+      } catch (innerErr) {
+        if (createdOrderId) {
+          await OrderModel.updateOne(
+            { _id: createdOrderId, status: 'PENDING_PAYMENT' },
+            {
+              $set: {
+                status: 'CANCELLED',
+                cancelledAt: new Date(),
+                cancellationReason: 'Checkout payment initialization failed',
+              },
+            }
+          ).catch(() => {});
+        }
+        throw innerErr;
+      }
     } catch (sagaErr) {
-      logger.error({ sagaErr, reservationId: reservation._id }, 'Checkout Saga failed; executing compensating stock release');
-      await InventoryService.releaseReservation(reservation._id).catch((relErr) =>
-        logger.error({ relErr, reservationId: reservation._id }, 'Compensating reservation release failed')
+      logger.error(
+        { sagaErr, reservationId: reservation._id },
+        'Checkout Saga failed; executing compensating rollbacks'
       );
+      await InventoryService.releaseReservation(reservation._id).catch((relErr) =>
+        logger.error(
+          { relErr, reservationId: reservation._id },
+          'Compensating reservation release failed'
+        )
+      );
+      if (consumedApprovalId) {
+        await approvalService.releaseConsumedApproval(consumedApprovalId).catch(() => {});
+      }
+      if (couponRecorded && appliedCouponCode && discountPaise > 0) {
+        await CouponService.reverseRedemption(
+          appliedCouponCode,
+          discountPaise,
+          pricing.totalPaise
+        ).catch(() => {});
+      }
       throw sagaErr;
     }
   }

@@ -23,7 +23,12 @@ function compactToolResult(toolName: string, result: any): any {
       dishName: result.dishName,
       servings: result.servings,
       matchedItemsCount: result.matchedItemsCount,
-      matchedItems: result.matchedItems,
+      matchedItems: (result.matchedItems || []).map((i: any) => ({
+        productId: i.productId || i.id,
+        name: i.name,
+        packCount: i.packCount,
+        unitPricePaise: i.unitPricePaise,
+      })),
       missingItems: result.missingItems,
     };
   }
@@ -34,15 +39,32 @@ function compactToolResult(toolName: string, result: any): any {
       availableCount: result.availableCount,
       missingCount: result.missingCount,
       available: (result.availableItems || []).map((i: any) => ({
-        name: i.name,
+        productId: i.matchedProduct?.id || i.matchedProduct?._id,
+        name: i.ingredientName || i.name,
         product: i.matchedProduct?.name,
-        price: i.matchedProduct?.price,
-        unit: i.unit,
+        packCount: i.packCount,
+        pricePaise: i.matchedProduct?.unitPricePaise,
+        unit: i.requiredUnit || i.unit,
       })),
       missing: (result.missingItems || []).map((i: any) => ({
-        name: i.name,
-        unit: i.unit,
-        suggestion: i.substitutionSuggestion,
+        name: i.ingredientName || i.name,
+        unit: i.requiredUnit || i.unit,
+        suggestion: i.alternativeSuggestion?.name || i.substitutionSuggestion,
+        alternativeProductId: i.alternativeSuggestion?.availableProduct?.id,
+      })),
+    };
+  }
+
+  if (toolName === 'searchCatalog') {
+    return {
+      count: result.products?.length ?? 0,
+      products: (result.products || []).map((p: any) => ({
+        productId: p.productId || p.id || p._id,
+        name: p.name,
+        packageSize: p.packageSize,
+        packageUnit: p.packageUnit,
+        pricePaise: p.pricePaise,
+        availableStock: p.availableStock,
       })),
     };
   }
@@ -50,11 +72,12 @@ function compactToolResult(toolName: string, result: any): any {
   if (toolName === 'getCart') {
     return {
       itemCount: result.itemCount || result.items?.length,
-      totalAmount: result.totalAmount || result.subtotal,
+      totalPaise: result.pricing?.totalPaise ?? result.totalAmount ?? result.subtotal,
       items: (result.items || []).map((i: any) => ({
+        productId: i.productId,
         name: i.product?.name || i.name,
         qty: i.quantity,
-        price: i.unitPrice || i.price,
+        pricePaise: i.unitPricePaise || i.unitPrice || i.price,
       })),
     };
   }

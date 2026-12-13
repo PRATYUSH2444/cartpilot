@@ -89,5 +89,13 @@ const PaymentSchema = new Schema<IPayment>(
   }
 );
 
+PaymentSchema.index(
+  { gatewayPaymentId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { gatewayPaymentId: { $type: 'string', $gt: '' } },
+  }
+);
+
 export const PaymentModel: Model<IPayment> =
   mongoose.models.Payment || mongoose.model<IPayment>('Payment', PaymentSchema);

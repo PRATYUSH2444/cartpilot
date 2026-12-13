@@ -32,7 +32,12 @@ interface MerchantShopViewProps {
   initialSubTab?: ShopSubTab;
   onSaveProfile: (updates: Partial<MerchantStoreData>) => Promise<void>;
   isSavingProfile: boolean;
-  onInviteStaff: (name: string, email: string, permissions: string[], role?: string) => Promise<any>;
+  onInviteStaff: (
+    name: string,
+    email: string,
+    permissions: string[],
+    role?: string
+  ) => Promise<any>;
   onRevokeStaff: (staffId: string) => Promise<void>;
   isInvitingStaff: boolean;
 }
@@ -60,9 +65,11 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
   const [email, setEmail] = useState(store?.email || '');
   const [description, setDescription] = useState(store?.description || '');
   const [street, setStreet] = useState(store?.address?.street || '');
-  const [city, setCity] = useState(store?.address?.city || 'Patna');
-  const [postalCode, setPostalCode] = useState(store?.address?.postalCode || '800001');
-  const [fssaiLicense, setFssaiLicense] = useState('11223344556677');
+  const [city, setCity] = useState(store?.address?.city || '');
+  const [state, setState] = useState(store?.address?.state || '');
+  const [postalCode, setPostalCode] = useState(store?.address?.postalCode || '');
+  const [fssaiLicense, setFssaiLicense] = useState(store?.fssaiNumber || '');
+  const [gstin, setGstin] = useState(store?.gstin || '');
 
   // Sync state when store or subtab changes
   React.useEffect(() => {
@@ -71,9 +78,12 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
       if (store.phone) setPhone(store.phone);
       if (store.email) setEmail(store.email);
       if (store.description) setDescription(store.description);
+      if (store.fssaiNumber !== undefined) setFssaiLicense(store.fssaiNumber);
+      if (store.gstin !== undefined) setGstin(store.gstin);
       if (store.address) {
         if (store.address.street) setStreet(store.address.street);
         if (store.address.city) setCity(store.address.city);
+        if (store.address.state) setState(store.address.state);
         if (store.address.postalCode) setPostalCode(store.address.postalCode);
       }
     }
@@ -84,7 +94,6 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
       setActiveSubTab(initialSubTab);
     }
   }, [initialSubTab]);
-  const [gstin, setGstin] = useState('29AAAAA0000A1Z5');
 
   // Staff Invite Form
   const [newStaffName, setNewStaffName] = useState('');
@@ -99,7 +108,10 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
   const [supportTopic, setSupportTopic] = useState<string>('Order & Delivery');
   const [supportMessage, setSupportMessage] = useState('');
   const [isSubmittingTicket, setIsSubmittingTicket] = useState(false);
-  const [ticketConfirmation, setTicketConfirmation] = useState<{ ticketId: string; message: string } | null>(null);
+  const [ticketConfirmation, setTicketConfirmation] = useState<{
+    ticketId: string;
+    message: string;
+  } | null>(null);
   const [myTickets, setMyTickets] = useState<any[]>([]);
   const [isLoadingTickets, setIsLoadingTickets] = useState(false);
   const [copiedSupportEmail, setCopiedSupportEmail] = useState(false);
@@ -147,13 +159,17 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
       if (res.ok && data.success) {
         setTicketConfirmation({
           ticketId: data.data?.ticketId || 'DISPATCHED',
-          message: 'Your ticket has been logged and dispatched to the CartPilot Admin Support Desk.',
+          message:
+            'Your ticket has been logged and dispatched to the CartPilot Admin Support Desk.',
         });
         setSupportMessage('');
         showBanner?.('success', 'Support ticket dispatched to Admin Support Desk');
         fetchMyTickets();
       } else {
-        const errMsg = data.error?.message || (typeof data.error === 'string' ? data.error : null) || 'Failed to submit support ticket';
+        const errMsg =
+          data.error?.message ||
+          (typeof data.error === 'string' ? data.error : null) ||
+          'Failed to submit support ticket';
         showBanner?.('error', errMsg);
       }
     } catch {
@@ -172,7 +188,7 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
       osc.type = 'sine';
       osc.frequency.setValueAtTime(587.33, audioCtx.currentTime); // D5
       osc.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.15); // A5
-      gain.gain.setValueAtTime(newOrderChimeVolume / 100 * 0.3, audioCtx.currentTime);
+      gain.gain.setValueAtTime((newOrderChimeVolume / 100) * 0.3, audioCtx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.4);
       osc.connect(gain);
       gain.connect(audioCtx.destination);
@@ -190,10 +206,12 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
       phone,
       email,
       description,
+      fssaiNumber: fssaiLicense.trim(),
+      gstin: gstin.trim().toUpperCase(),
       address: {
         street,
         city,
-        state: 'Karnataka',
+        state: state.trim(),
         postalCode,
       },
     });
@@ -380,6 +398,19 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
 
               <div>
                 <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
+                  State
+                </label>
+                <input
+                  type="text"
+                  value={state}
+                  onChange={(e) => setState(e.target.value)}
+                  placeholder="e.g. Bihar"
+                  className="w-full px-3.5 py-2.5 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
                   FSSAI License Number
                 </label>
                 <input
@@ -406,7 +437,8 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
             <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center gap-3">
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
               <div className="text-xs text-emerald-800 dark:text-emerald-300">
-                <strong className="font-bold">100% Pure Vegetarian Certified:</strong> All products are cryptographically checked against non-vegetarian and meat aliases.
+                <strong className="font-bold">100% Pure Vegetarian Certified:</strong> All products
+                are cryptographically checked against non-vegetarian and meat aliases.
               </div>
             </div>
           </div>
@@ -423,9 +455,7 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
       )}
 
       {/* ── Sub-Tab 2: Consignment Statement (Backed by Supply Finance Ledger) ── */}
-      {activeSubTab === 'earnings' && (
-        <MerchantFinanceView store={store} />
-      )}
+      {activeSubTab === 'earnings' && <MerchantFinanceView store={store} />}
 
       {/* ── Sub-Tab 4: Staff & Roles ─────────────────────────────────────────── */}
       {activeSubTab === 'staff' && (
@@ -620,7 +650,11 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
                   className="p-1 rounded hover:bg-slate-200 dark:hover:bg-zinc-800 text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
                   title="Copy support email"
                 >
-                  {copiedSupportEmail ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedSupportEmail ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-500" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
                 </button>
               </div>
             </div>
@@ -631,20 +665,22 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
                   Inquiry Topic
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {['Order & Delivery', 'Payment & Wallet', 'Item Quality', 'General Question'].map((topic) => (
-                    <button
-                      key={topic}
-                      type="button"
-                      onClick={() => setSupportTopic(topic)}
-                      className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-all cursor-pointer text-center ${
-                        supportTopic === topic
-                          ? 'bg-emerald-700 text-white border-emerald-600'
-                          : 'bg-slate-50 dark:bg-[#141419] text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-emerald-500/40'
-                      }`}
-                    >
-                      {topic}
-                    </button>
-                  ))}
+                  {['Order & Delivery', 'Payment & Wallet', 'Item Quality', 'General Question'].map(
+                    (topic) => (
+                      <button
+                        key={topic}
+                        type="button"
+                        onClick={() => setSupportTopic(topic)}
+                        className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-all cursor-pointer text-center ${
+                          supportTopic === topic
+                            ? 'bg-emerald-700 text-white border-emerald-600'
+                            : 'bg-slate-50 dark:bg-[#141419] text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-emerald-500/40'
+                        }`}
+                      >
+                        {topic}
+                      </button>
+                    )
+                  )}
                 </div>
               </div>
 

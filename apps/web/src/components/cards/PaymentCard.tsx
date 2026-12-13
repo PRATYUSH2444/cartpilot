@@ -88,7 +88,8 @@ export const PaymentCard: React.FC<PaymentCardProps> = ({
                 <div className="flex-1 min-w-0 pr-2">
                   <span className="font-medium text-ink truncate block">{item.name}</span>
                   <span className="text-[10px] text-mut font-mono">
-                    {item.packageSize} {item.packageUnit} · ₹{(item.unitPricePaise / 100).toFixed(2)} each
+                    {item.packageSize} {item.packageUnit} · ₹
+                    {(item.unitPricePaise / 100).toFixed(2)} each
                   </span>
                 </div>
                 <div className="text-right flex-shrink-0">

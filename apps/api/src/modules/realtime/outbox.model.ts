@@ -5,6 +5,7 @@ export interface IOutboxEvent extends Document {
   event: string;
   roomType: 'USER' | 'ADMIN' | 'SUPPLIER' | 'CUSTOMERS';
   roomKey?: string;
+  originInstanceId?: string;
   payload: Record<string, any>;
   deliveredAt?: Date;
   createdAt: Date;
@@ -20,6 +21,7 @@ const OutboxEventSchema = new Schema<IOutboxEvent>(
       index: true,
     },
     roomKey: { type: String, index: true },
+    originInstanceId: { type: String, index: true },
     payload: { type: Schema.Types.Mixed, required: true },
     deliveredAt: { type: Date },
   },
@@ -28,6 +30,7 @@ const OutboxEventSchema = new Schema<IOutboxEvent>(
 
 // 14-day TTL cleanup for durable outbox logs
 OutboxEventSchema.index({ createdAt: 1 }, { expireAfterSeconds: 14 * 24 * 60 * 60 });
+OutboxEventSchema.index({ roomType: 1, roomKey: 1, createdAt: 1 });
 
 export const OutboxEventModel: Model<IOutboxEvent> =
   mongoose.models.OutboxEvent || mongoose.model<IOutboxEvent>('OutboxEvent', OutboxEventSchema);

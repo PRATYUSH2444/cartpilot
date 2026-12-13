@@ -237,11 +237,7 @@ export function getDisplaySlot(slot?: string): string {
 }
 
 export function getDisplayCustomerName(order: OmsOrder): string {
-  return (
-    order.customerName?.trim() ||
-    order.shippingAddressSnapshot?.name?.trim() ||
-    'Customer'
-  );
+  return order.customerName?.trim() || order.shippingAddressSnapshot?.name?.trim() || 'Customer';
 }
 
 export function getDisplayPhone(order: OmsOrder, revealed = false): string {
@@ -306,7 +302,9 @@ export function getPrimaryNextAction(order: OmsOrder): {
       return { label: 'Start Picking', targetStatus: 'PICKING' };
     case 'PICKING': {
       const total = order.items?.length || 0;
-      const picked = order.items?.filter((i) => i.isPicked || i.substitutionStatus === 'OUT_OF_STOCK').length || 0;
+      const picked =
+        order.items?.filter((i) => i.isPicked || i.substitutionStatus === 'OUT_OF_STOCK').length ||
+        0;
       if (total > 0 && picked < total) {
         return { label: `Pick (${picked}/${total})`, targetStatus: 'PACKED', requiresDrawer: true };
       }
@@ -314,7 +312,9 @@ export function getPrimaryNextAction(order: OmsOrder): {
     }
     case 'PACKING': {
       const total = order.items?.length || 0;
-      const picked = order.items?.filter((i) => i.isPicked || i.substitutionStatus === 'OUT_OF_STOCK').length || 0;
+      const picked =
+        order.items?.filter((i) => i.isPicked || i.substitutionStatus === 'OUT_OF_STOCK').length ||
+        0;
       if (total > 0 && picked < total) {
         return { label: `Pick (${picked}/${total})`, targetStatus: 'PACKED', requiresDrawer: true };
       }
@@ -322,7 +322,11 @@ export function getPrimaryNextAction(order: OmsOrder): {
     }
     case 'PACKED':
       if (!order.riderName?.trim() || !order.riderPhone?.trim()) {
-        return { label: 'Assign Rider & Dispatch', targetStatus: 'OUT_FOR_DELIVERY', requiresDrawer: true };
+        return {
+          label: 'Assign Rider & Dispatch',
+          targetStatus: 'OUT_FOR_DELIVERY',
+          requiresDrawer: true,
+        };
       }
       return { label: 'Dispatch Rider', targetStatus: 'OUT_FOR_DELIVERY' };
     case 'OUT_FOR_DELIVERY':
@@ -330,7 +334,11 @@ export function getPrimaryNextAction(order: OmsOrder): {
     case 'ON_HOLD':
       return { label: 'Resume Picking', targetStatus: 'PICKING' };
     case 'DELIVERY_FAILED':
-      return { label: 'Re-attempt Dispatch', targetStatus: 'OUT_FOR_DELIVERY', requiresDrawer: true };
+      return {
+        label: 'Re-attempt Dispatch',
+        targetStatus: 'OUT_FOR_DELIVERY',
+        requiresDrawer: true,
+      };
     default:
       return { label: 'View', targetStatus: null, requiresDrawer: true };
   }

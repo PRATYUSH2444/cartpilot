@@ -21,10 +21,7 @@ function resolveClerkPublishableKey(): string | undefined {
   if (raw.startsWith('pk_test_') && typeof window !== 'undefined') {
     const host = window.location.hostname;
     const isLocalHost =
-      host === 'localhost' ||
-      host === '127.0.0.1' ||
-      host === '[::1]' ||
-      host.endsWith('.local');
+      host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host.endsWith('.local');
     const allowDevInProd = import.meta.env.VITE_ALLOW_DEV_CLERK === 'true';
     if (!isLocalHost && !allowDevInProd) {
       return undefined;
@@ -49,9 +46,10 @@ export function getRoleHomePath(role?: string): string {
   }
 }
 
-export function getWsUrl(token: string): string {
-  let wsHost = window.location.host;
-  let wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+export function getWsUrl(_token?: string, lastEventTs?: number): string {
+  let wsHost = typeof window !== 'undefined' ? window.location.host : 'localhost:5173';
+  let wsProtocol =
+    typeof window !== 'undefined' && window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const explicitWsUrl = import.meta.env.VITE_WS_URL as string | undefined;
   if (explicitWsUrl && explicitWsUrl.trim()) {
     const url = new URL(explicitWsUrl.trim());
@@ -62,7 +60,20 @@ export function getWsUrl(token: string): string {
     wsHost = url.host;
     wsProtocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   }
-  return `${wsProtocol}//${wsHost}/ws?token=${encodeURIComponent(token)}`;
+  const qs =
+    typeof lastEventTs === 'number' && lastEventTs > 0
+      ? `?lastEventTs=${encodeURIComponent(String(lastEventTs))}`
+      : '';
+  return `${wsProtocol}//${wsHost}/ws${qs}`;
+}
+
+/**
+ * Opens a WebSocket passing the bearer JWT via Sec-WebSocket-Protocol
+ * instead of URL query string so credentials never appear in proxies or access logs.
+ */
+export function connectRealtimeSocket(token?: string | null, lastEventTs?: number): WebSocket {
+  const url = getWsUrl(undefined, lastEventTs);
+  return token ? new WebSocket(url, ['cartpilot-ws', token]) : new WebSocket(url);
 }
 
 const CHUNK_RELOAD_KEY = 'cartpilot_chunk_reload_at';

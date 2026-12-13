@@ -127,7 +127,10 @@ export function buildLocalityLabel(
     const lastToken = cleanTokens[cleanTokens.length - 1];
     if (lastToken) {
       const strippedLast = lastToken.replace(/\b[1-9][0-9]{5}\b/g, '').trim();
-      if (strippedLast.length >= 3 && !/greater noida|noida|delhi|mumbai|bengaluru|bangalore|pune|patna/i.test(strippedLast)) {
+      if (
+        strippedLast.length >= 3 &&
+        !/greater noida|noida|delhi|mumbai|bengaluru|bangalore|pune|patna/i.test(strippedLast)
+      ) {
         state = strippedLast;
         cleanTokens.pop();
       }

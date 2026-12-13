@@ -1,10 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import {
-  TrendingUp,
-  Calendar,
-  Download,
-  Award,
-} from 'lucide-react';
+import { TrendingUp, Calendar, Download, Award } from 'lucide-react';
 import { Product, OrderData } from './types';
 
 interface AnalyticsViewProps {
@@ -12,7 +7,10 @@ interface AnalyticsViewProps {
   orders: OrderData[];
 }
 
-export const MerchantAnalyticsView: React.FC<AnalyticsViewProps> = ({ products = [], orders = [] }) => {
+export const MerchantAnalyticsView: React.FC<AnalyticsViewProps> = ({
+  products = [],
+  orders = [],
+}) => {
   const [dateRange, setDateRange] = useState('Last 30 days');
 
   // Compute live revenue, orders, avg order value
@@ -31,7 +29,8 @@ export const MerchantAnalyticsView: React.FC<AnalyticsViewProps> = ({ products =
   const customerStats = useMemo(() => {
     const customerCounts = new Map<string, number>();
     for (const o of orders) {
-      const email = o.shippingAddressSnapshot?.email || o.shippingAddressSnapshot?.phone || o.userId || 'Guest';
+      const email =
+        o.shippingAddressSnapshot?.email || o.shippingAddressSnapshot?.phone || o.userId || 'Guest';
       customerCounts.set(email, (customerCounts.get(email) || 0) + 1);
     }
     const totalCustomers = customerCounts.size;
@@ -52,7 +51,8 @@ export const MerchantAnalyticsView: React.FC<AnalyticsViewProps> = ({ products =
         const name = (item as any).name || (item as any).nameSnapshot || 'Product';
         const existing = productMap.get(name) || { name, units: 0, salesPaise: 0 };
         existing.units += item.quantity || 1;
-        existing.salesPaise += (item.unitPricePaise || (item as any).unitPricePaiseSnapshot || 0) * (item.quantity || 1);
+        existing.salesPaise +=
+          (item.unitPricePaise || (item as any).unitPricePaiseSnapshot || 0) * (item.quantity || 1);
         productMap.set(name, existing);
       }
     }
@@ -127,7 +127,9 @@ export const MerchantAnalyticsView: React.FC<AnalyticsViewProps> = ({ products =
       {/* 4 Top KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs">
-          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">Total Revenue</span>
+          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">
+            Total Revenue
+          </span>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="text-2xl font-bold font-mono text-slate-900 dark:text-white">
               ₹{(totalRevenuePaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
@@ -136,11 +138,15 @@ export const MerchantAnalyticsView: React.FC<AnalyticsViewProps> = ({ products =
               <TrendingUp className="w-3 h-3" /> Live
             </span>
           </div>
-          <span className="text-[11px] text-slate-400 mt-1 inline-block">Direct store settlements</span>
+          <span className="text-[11px] text-slate-400 mt-1 inline-block">
+            Direct store settlements
+          </span>
         </div>
 
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs">
-          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">Total Orders</span>
+          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">
+            Total Orders
+          </span>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="text-2xl font-bold font-mono text-slate-900 dark:text-white">
               {totalOrdersCount}
@@ -149,11 +155,15 @@ export const MerchantAnalyticsView: React.FC<AnalyticsViewProps> = ({ products =
               <TrendingUp className="w-3 h-3" /> Active
             </span>
           </div>
-          <span className="text-[11px] text-slate-400 mt-1 inline-block">100% genuine database orders</span>
+          <span className="text-[11px] text-slate-400 mt-1 inline-block">
+            100% genuine database orders
+          </span>
         </div>
 
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs">
-          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">Average Order Value</span>
+          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">
+            Average Order Value
+          </span>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="text-2xl font-bold font-mono text-slate-900 dark:text-white">
               ₹{(avgOrderValuePaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
@@ -166,7 +176,9 @@ export const MerchantAnalyticsView: React.FC<AnalyticsViewProps> = ({ products =
         </div>
 
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs">
-          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">Repeat Customers</span>
+          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">
+            Repeat Customers
+          </span>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="text-2xl font-bold font-mono text-slate-900 dark:text-white">
               {customerStats.repeatCount}
@@ -191,7 +203,8 @@ export const MerchantAnalyticsView: React.FC<AnalyticsViewProps> = ({ products =
               <p className="text-xs text-slate-400">Daily gross retail sales volume</p>
             </div>
             <span className="font-mono text-xs text-slate-400">
-              Daily Average: ₹{(dailyAveragePaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+              Daily Average: ₹
+              {(dailyAveragePaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
             </span>
           </div>
 
@@ -199,7 +212,10 @@ export const MerchantAnalyticsView: React.FC<AnalyticsViewProps> = ({ products =
             <div className="flex items-end justify-between gap-2 h-44 px-2">
               {orders.slice(0, 10).map((o, idx) => {
                 const amt = o.pricingSnapshot?.totalPaise || 0;
-                const max = Math.max(...orders.map((x) => x.pricingSnapshot?.totalPaise || 0), 100000);
+                const max = Math.max(
+                  ...orders.map((x) => x.pricingSnapshot?.totalPaise || 0),
+                  100000
+                );
                 const pct = Math.max(12, Math.round((amt / max) * 100));
                 return (
                   <div key={idx} className="flex-1 flex flex-col items-center gap-1 group">
@@ -229,7 +245,9 @@ export const MerchantAnalyticsView: React.FC<AnalyticsViewProps> = ({ products =
         <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
             <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Top Selling Products</h3>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Top Selling Products
+              </h3>
               <p className="text-xs text-slate-400">By revenue generated</p>
             </div>
             <Award className="w-4 h-4 text-amber-500" />

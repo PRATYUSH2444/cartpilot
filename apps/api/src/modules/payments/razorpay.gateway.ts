@@ -73,23 +73,25 @@ export class RazorpayGateway implements IPaymentGateway {
     };
   }
 
-  public verifyPaymentSignature(
-    orderId: string,
-    paymentId: string,
-    signature: string
-  ): boolean {
+  public verifyPaymentSignature(orderId: string, paymentId: string, signature: string): boolean {
     if (!orderId || !paymentId || !signature) return false;
 
-    // In simulation mode, accept signature starting with sim_ or matching sha256
-    if (!this.isLiveConfigured) {
-      if (orderId.startsWith('order_sim_') || signature.startsWith('sig_sim_')) {
+    const secret = env.RAZORPAY_KEY_SECRET;
+    const isPlaceholderSecret = !secret || /placeholder/i.test(secret);
+
+    // Simulation mode is strictly forbidden in production or when live keys exist
+    if (!env.isProduction && !this.isLiveConfigured) {
+      if (
+        orderId.startsWith('order_sim_') ||
+        signature.startsWith('sig_sim_') ||
+        isPlaceholderSecret
+      ) {
         return true;
       }
     }
 
-    const secret = env.RAZORPAY_KEY_SECRET;
-    if (!secret || secret.includes('placeholder')) {
-      return true;
+    if (isPlaceholderSecret) {
+      return false;
     }
 
     try {
@@ -98,9 +100,12 @@ export class RazorpayGateway implements IPaymentGateway {
         .update(`${orderId}|${paymentId}`)
         .digest('hex');
 
-      return crypto.timingSafeEqual(
-        Buffer.from(generatedSignature, 'utf-8'),
-        Buffer.from(signature, 'utf-8')
+      return (
+        Buffer.byteLength(generatedSignature, 'utf-8') === Buffer.byteLength(signature, 'utf-8') &&
+        crypto.timingSafeEqual(
+          Buffer.from(generatedSignature, 'utf-8'),
+          Buffer.from(signature, 'utf-8')
+        )
       );
     } catch (err) {
       logger.error({ err }, 'Razorpay signature verification error');
@@ -120,10 +125,12 @@ export class RazorpayGateway implements IPaymentGateway {
         .update(rawBody)
         .digest('hex');
 
-      return crypto.timingSafeEqual(
-        Buffer.from(expectedSignature, 'utf-8'),
-        Buffer.from(signature, 'utf-8')
-      );
+      const expectedBuf = Buffer.from(expectedSignature, 'utf-8');
+      const sigBuf = Buffer.from(signature, 'utf-8');
+      if (expectedBuf.length !== sigBuf.length) {
+        return false;
+      }
+      return crypto.timingSafeEqual(expectedBuf, sigBuf);
     } catch (err) {
       logger.error({ err }, 'Razorpay webhook signature verification error');
       return false;

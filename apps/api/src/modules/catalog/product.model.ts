@@ -236,8 +236,19 @@ const ProductSchema = new Schema<IProduct>(
   }
 );
 
-// Compound Index: Merchant SKU listing and category lookups
+// Compound Indexes: Merchant SKU listing, slug lookup & storefront browse sorting
 ProductSchema.index({ merchantId: 1, isActive: 1, category: 1 });
+ProductSchema.index(
+  { slug: 1 },
+  { unique: true, partialFilterExpression: { slug: { $type: 'string' } } }
+);
+ProductSchema.index({
+  isActive: 1,
+  approvalStatus: 1,
+  isVegetarian: 1,
+  category: 1,
+  availableStock: -1,
+});
 
 // Full text search index
 ProductSchema.index(

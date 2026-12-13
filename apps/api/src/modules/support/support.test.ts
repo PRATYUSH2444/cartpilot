@@ -35,7 +35,9 @@ describe('SupportService & HttpsEmailService', () => {
     });
 
     it('trims leading and trailing whitespace', () => {
-      expect(supportService.sanitizeMessage('   Where is my delivery?   ')).toBe('Where is my delivery?');
+      expect(supportService.sanitizeMessage('   Where is my delivery?   ')).toBe(
+        'Where is my delivery?'
+      );
     });
   });
 
@@ -136,7 +138,9 @@ describe('SupportService & HttpsEmailService', () => {
           'https://api.resend.com/emails',
           expect.objectContaining({
             method: 'POST',
-            body: expect.stringContaining(`"to":["${env.SUPPORT_TO_EMAIL || 'prakash.extra20@gmail.com'}"]`),
+            body: expect.stringContaining(
+              `"to":["${env.SUPPORT_TO_EMAIL || 'prakash.extra20@gmail.com'}"]`
+            ),
           })
         );
         expect(mockFetch).toHaveBeenCalledWith(
@@ -151,7 +155,8 @@ describe('SupportService & HttpsEmailService', () => {
     });
 
     it('NEVER rewrites recipient to owner email on Resend 403 sandbox block and falls back to Brevo', async () => {
-      const { dispatchViaHttpsCarriers } = await import('../../integrations/email/email-adapter.js');
+      const { dispatchViaHttpsCarriers } =
+        await import('../../integrations/email/email-adapter.js');
       const originalResend = env.RESEND_API_KEY;
       const originalBrevo = env.BREVO_API_KEY;
       const originalFrom = env.RESEND_FROM_EMAIL;
@@ -181,8 +186,12 @@ describe('SupportService & HttpsEmailService', () => {
         expect(sandboxRes.sandboxBlocked).toBe(true);
         // Ensure Resend was only called ONCE and strictly with customer email, NEVER rewritten
         expect(mockResend403).toHaveBeenCalledTimes(1);
-        expect(mockResend403.mock.calls[0][1].body).toContain('"to":["prakash.pratyushx24@gmail.com"]');
-        expect(mockResend403.mock.calls[0][1].body).not.toContain('prakash.pratyush20@gmail.com');
+        expect(mockResend403.mock.calls[0]?.[1]?.body).toContain(
+          '"to":["prakash.pratyushx24@gmail.com"]'
+        );
+        expect(mockResend403.mock.calls[0]?.[1]?.body).not.toContain(
+          'prakash.pratyush20@gmail.com'
+        );
 
         // Case 2: Brevo configured alongside Resend sandbox -> routes directly to Brevo for external recipients
         (env as any).BREVO_API_KEY = 'xkeysib_test_mock';

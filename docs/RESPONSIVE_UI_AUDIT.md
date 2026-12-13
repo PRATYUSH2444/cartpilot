@@ -51,21 +51,22 @@ On the live deployed production site (`https://cartpilot-nine.vercel.app/shopper
 
 ## 3. Governing Document Conformance Checklist
 
-| Requirement | Governing Doc | Status | Action in this Milestone |
-|---|---|---|---|
-| Max content container 1280–1440px | `UX_CONTRACT.md` (L14) | Confirmed | Enforce single shared `max-w-[1400px]` (or `max-w-7xl`) across Header, Hero, and Sections |
-| Fluid typography (16px base, no <12px) | `UX_CONTRACT.md` (L31) | Confirmed | Replace hardcoded text sizes with fluid responsive clamps |
-| Sentence case, plain words, no emojis in body | `UX_CONTRACT.md` (L30), `AGENT_RULES.md` (L49) | Confirmed | Remove raw emojis from card labels; standardize on Lucide icons |
-| Server cart is only source of truth | `UX_CONTRACT.md` (L7) | Confirmed | Maintain single cart query and mutation path |
-| Non-negotiable Header access | User Request §4 | Confirmed | Build responsive collapse hierarchy; cart and account always reachable |
-| Real backend data for all displays | `AGENT_RULES.md` (L12) | Confirmed | Create `/api/v1/system/home-content` & `/api/v1/users/me/wallet` |
-| Single AI feature naming | User Request §4 | Confirmed | Standardize strictly to **"AI Assistant"** everywhere |
+| Requirement                                   | Governing Doc                                  | Status    | Action in this Milestone                                                                  |
+| --------------------------------------------- | ---------------------------------------------- | --------- | ----------------------------------------------------------------------------------------- |
+| Max content container 1280–1440px             | `UX_CONTRACT.md` (L14)                         | Confirmed | Enforce single shared `max-w-[1400px]` (or `max-w-7xl`) across Header, Hero, and Sections |
+| Fluid typography (16px base, no <12px)        | `UX_CONTRACT.md` (L31)                         | Confirmed | Replace hardcoded text sizes with fluid responsive clamps                                 |
+| Sentence case, plain words, no emojis in body | `UX_CONTRACT.md` (L30), `AGENT_RULES.md` (L49) | Confirmed | Remove raw emojis from card labels; standardize on Lucide icons                           |
+| Server cart is only source of truth           | `UX_CONTRACT.md` (L7)                          | Confirmed | Maintain single cart query and mutation path                                              |
+| Non-negotiable Header access                  | User Request §4                                | Confirmed | Build responsive collapse hierarchy; cart and account always reachable                    |
+| Real backend data for all displays            | `AGENT_RULES.md` (L12)                         | Confirmed | Create `/api/v1/system/home-content` & `/api/v1/users/me/wallet`                          |
+| Single AI feature naming                      | User Request §4                                | Confirmed | Standardize strictly to **"AI Assistant"** everywhere                                     |
 
 ---
 
 ## 4. Root Causes & Corrective Architectural Plan
 
 ### 4.1 Header Overhaul (`DesktopHeader.tsx` & Mobile Navigation)
+
 - Height reduced from 80px (`h-20`) to fluid 64px–72px (`h-16 lg:h-18`).
 - Remove embedded "AI Shop" button from inside the search input. Search becomes a clean input with icon and placeholder.
 - Add a dedicated standalone "AI Assistant" button adjacent to search.
@@ -76,6 +77,7 @@ On the live deployed production site (`https://cartpilot-nine.vercel.app/shopper
   - `1280px+`: Full desktop (Nav links, search, AI Assistant button, wishlist, wallet, cart, notifications, theme toggle, avatar).
 
 ### 4.2 Hero Banner Scale & Illustration Fix (`HomeScreen.tsx`)
+
 - Height capped at 340px–380px on desktop (down from 565px).
 - Headline scaled fluidly to `clamp(1.75rem, 3vw, 2.75rem)` (28px to 44px max).
 - Delivery window slot ("6 AM – 9 AM") moved to its own chip row beneath the headline.
@@ -83,10 +85,12 @@ On the live deployed production site (`https://cartpilot-nine.vercel.app/shopper
 - Interactive carousel controls: swipe on touch, previous/next buttons on desktop, accessible dots with $\ge 44$px tap targets.
 
 ### 4.3 Container System & Elimination of Horizontal Overflow
+
 - All screen wrappers (`DesktopHeader`, `HomeScreen`, `BrowseScreen`, `CartScreen`, `AccountScreen`) bound to one shared container utility: `w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8`.
 - Flex containers configured with `min-w-0` and truncation on text children to eliminate horizontal overflow.
 
 ### 4.4 Data Wiring & Endpoints
+
 - **Location:** Connect header address chip to `selectedAddress` from `/api/v1/addresses`. If none, prompt "Select Location" and trigger `AddressModal`.
 - **Wallet:** Add `/api/v1/users/me/wallet` endpoint in `apps/api` with balance in paise and top-up support. Format balances as integer INR (`₹349`, not `₹349.0`).
 - **Home Content:** Add `/api/v1/system/home-content` endpoint delivering verified banners, offers, and value props.

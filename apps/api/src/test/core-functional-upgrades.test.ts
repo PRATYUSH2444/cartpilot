@@ -57,7 +57,10 @@ describe('End-to-End Core Functional Upgrades', () => {
     expect(adminUser).not.toBeNull();
     adminToken = AuthService.generateTokens(adminUser!).accessToken;
 
-    product = await ProductModel.findOne({ merchantId: new mongoose.Types.ObjectId(merchantStoreId), isActive: true });
+    product = await ProductModel.findOne({
+      merchantId: new mongoose.Types.ObjectId(merchantStoreId),
+      isActive: true,
+    });
     expect(product).not.toBeNull();
 
     // Credit ₹2,000 into customer wallet for full wallet checkout + refund verification
@@ -187,7 +190,8 @@ describe('End-to-End Core Functional Upgrades', () => {
     expect(cancelRes.body.data.refundStatus).toBe('PROCESSED');
     expect(cancelRes.body.data.refundedAmountPaise).toBe(createdOrder.pricingSnapshot.totalPaise);
 
-    const afterRefundWallet = (await WalletService.getOrCreateWallet(customerId)).wallet.balancePaise;
+    const afterRefundWallet = (await WalletService.getOrCreateWallet(customerId)).wallet
+      .balancePaise;
     expect(afterRefundWallet).toBe(beforeWallet);
   });
 
@@ -245,19 +249,44 @@ describe('End-to-End Core Functional Upgrades', () => {
         razorpayPaymentId: `cod_up_${Date.now()}`,
         razorpaySignature: 'simulated_test_signature',
       });
-    await request(app).post(`/api/v1/oms/orders/${ordId}/transition`).set('Authorization', `Bearer ${adminToken}`).send({ targetStatus: 'ACCEPTED', expectedVersion: 1 });
-    await request(app).post(`/api/v1/oms/orders/${ordId}/transition`).set('Authorization', `Bearer ${adminToken}`).send({ targetStatus: 'PACKING', expectedVersion: 2 });
-    await request(app).post(`/api/v1/oms/orders/${ordId}/pick-items`).set('Authorization', `Bearer ${adminToken}`).send({ items: [{ productId: product._id.toString(), isPicked: true }] });
-    await request(app).post(`/api/v1/oms/orders/${ordId}/transition`).set('Authorization', `Bearer ${adminToken}`).send({ targetStatus: 'PACKED', expectedVersion: 4 });
-    await request(app).post(`/api/v1/oms/orders/${ordId}/transition`).set('Authorization', `Bearer ${adminToken}`).send({ targetStatus: 'OUT_FOR_DELIVERY', expectedVersion: 5, riderName: 'Kiran', riderPhone: '+919900112233' });
-    const custOrd = await request(app).get(`/api/v1/orders/${ordId}`).set('Authorization', `Bearer ${customerToken}`);
+    await request(app)
+      .post(`/api/v1/oms/orders/${ordId}/transition`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ targetStatus: 'ACCEPTED', expectedVersion: 1 });
+    await request(app)
+      .post(`/api/v1/oms/orders/${ordId}/transition`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ targetStatus: 'PACKING', expectedVersion: 2 });
+    await request(app)
+      .post(`/api/v1/oms/orders/${ordId}/pick-items`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ items: [{ productId: product._id.toString(), isPicked: true }] });
+    await request(app)
+      .post(`/api/v1/oms/orders/${ordId}/transition`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ targetStatus: 'PACKED', expectedVersion: 4 });
+    await request(app)
+      .post(`/api/v1/oms/orders/${ordId}/transition`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        targetStatus: 'OUT_FOR_DELIVERY',
+        expectedVersion: 5,
+        riderName: 'Kiran',
+        riderPhone: '+919900112233',
+      });
+    const custOrd = await request(app)
+      .get(`/api/v1/orders/${ordId}`)
+      .set('Authorization', `Bearer ${customerToken}`);
     const otp = custOrd.body.data.handoverOtp;
-    await request(app).post(`/api/v1/oms/orders/${ordId}/transition`).set('Authorization', `Bearer ${adminToken}`).send({
-      targetStatus: 'DELIVERED',
-      expectedVersion: 6,
-      handoverOtp: otp,
-      codCollectedPaise: custOrd.body.data.pricingSnapshot.totalPaise,
-    });
+    await request(app)
+      .post(`/api/v1/oms/orders/${ordId}/transition`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        targetStatus: 'DELIVERED',
+        expectedVersion: 6,
+        handoverOtp: otp,
+        codCollectedPaise: custOrd.body.data.pricingSnapshot.totalPaise,
+      });
 
     const reviewRes = await request(app)
       .post(`/api/v1/orders/${ordId}/review`)

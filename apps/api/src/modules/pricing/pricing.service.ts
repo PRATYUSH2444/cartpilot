@@ -54,7 +54,8 @@ export class PricingService {
     storeConfig?: { deliveryFeePaise?: number; freeDeliveryThresholdPaise?: number }
   ): CalculatedPricing {
     const thresholdPaise =
-      storeConfig?.freeDeliveryThresholdPaise !== undefined && storeConfig.freeDeliveryThresholdPaise >= 0
+      storeConfig?.freeDeliveryThresholdPaise !== undefined &&
+      storeConfig.freeDeliveryThresholdPaise >= 0
         ? storeConfig.freeDeliveryThresholdPaise
         : this.FREE_DELIVERY_THRESHOLD_PAISE;
     const baseDeliveryFeePaise =
@@ -89,7 +90,11 @@ export class PricingService {
     // 5. Total calculation (integer paise reconciliation)
     const totalPaise = Math.max(
       0,
-      subtotalPaise + deliveryFeePaise + sanitizedPlatformFeePaise + taxPaise - sanitizedDiscountPaise
+      subtotalPaise +
+        deliveryFeePaise +
+        sanitizedPlatformFeePaise +
+        taxPaise -
+        sanitizedDiscountPaise
     );
 
     return {

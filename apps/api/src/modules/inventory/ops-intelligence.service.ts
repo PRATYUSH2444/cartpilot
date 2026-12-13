@@ -66,7 +66,10 @@ export class OpsIntelligenceService {
 
     const [invItems, soldLedger, nearExpiryBatches] = await Promise.all([
       InventoryItemModel.find({ storeId: resolvedStoreId })
-        .populate('productId', 'name lowStockThreshold supplyPricePaise pricePaise isActive approvalStatus')
+        .populate(
+          'productId',
+          'name lowStockThreshold supplyPricePaise pricePaise isActive approvalStatus'
+        )
         .populate('supplierId', 'businessName')
         .lean(),
       InventoryLedgerModel.find({
@@ -157,7 +160,8 @@ export class OpsIntelligenceService {
     for (const b of nearExpiryBatches as any[]) {
       const expMs = b.expiryDate ? new Date(b.expiryDate).getTime() : now.getTime();
       const daysLeft = Math.ceil((expMs - now.getTime()) / (24 * 60 * 60 * 1000));
-      const unitRate = b.unitSupplyPricePaise ?? b.productId?.supplyPricePaise ?? b.productId?.pricePaise ?? 0;
+      const unitRate =
+        b.unitSupplyPricePaise ?? b.productId?.supplyPricePaise ?? b.productId?.pricePaise ?? 0;
       const riskVal = unitRate * (b.qtyRemaining || 0);
       unitsExpiringSoon += b.qtyRemaining || 0;
       valueAtRiskPaise += riskVal;
@@ -197,7 +201,10 @@ export class OpsIntelligenceService {
         const provider = LLMFactory.getProvider();
         const topRestock = restockRecommendations
           .slice(0, 5)
-          .map((r) => `${r.name} (avail=${r.available}, vel=${r.dailyVelocity}/day, order=${r.recommendedReorderQty})`)
+          .map(
+            (r) =>
+              `${r.name} (avail=${r.available}, vel=${r.dailyVelocity}/day, order=${r.recommendedReorderQty})`
+          )
           .join('; ');
         const llmRes = await provider.generateResponse(
           [
@@ -250,7 +257,9 @@ export async function findCategorySubstitutesHelper(params: {
     filter.category = sourceProd.category;
   } else if (params.query) {
     const qRegex = new RegExp(params.query.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-    const matched = await ProductModel.findOne({ $or: [{ name: qRegex }, { aliases: qRegex }] }).lean();
+    const matched = await ProductModel.findOne({
+      $or: [{ name: qRegex }, { aliases: qRegex }],
+    }).lean();
     if (matched) {
       sourceProd = matched;
       filter._id = { $ne: matched._id };

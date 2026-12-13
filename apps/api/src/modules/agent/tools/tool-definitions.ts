@@ -12,6 +12,7 @@ import { IngredientIntelligenceService } from '../../catalog/ingredient-intellig
 import { OrderModel } from '../../orders/order.model.js';
 import { ProductModel } from '../../catalog/product.model.js';
 import { findCategorySubstitutesHelper } from '../../inventory/ops-intelligence.service.js';
+import { policyService } from '../../policy/policy.service.js';
 
 export interface ToolDefinition<TInput = any, TOutput = any> {
   name: string;
@@ -49,8 +50,15 @@ export const matchIngredientsToCatalogTool: ToolDefinition = {
     type: 'object',
     properties: {
       dishName: { type: 'string', description: 'Name of the dish or meal being planned' },
-      servings: { type: 'integer', description: 'Number of people/servings to prepare', default: 4 },
-      cuisine: { type: 'string', description: 'Cuisine style (e.g. "Indo-Chinese", "Bengali", "North Indian", "Italian")' },
+      servings: {
+        type: 'integer',
+        description: 'Number of people/servings to prepare',
+        default: 4,
+      },
+      cuisine: {
+        type: 'string',
+        description: 'Cuisine style (e.g. "Indo-Chinese", "Bengali", "North Indian", "Italian")',
+      },
       instructions: {
         type: 'array',
         items: { type: 'string' },
@@ -61,11 +69,21 @@ export const matchIngredientsToCatalogTool: ToolDefinition = {
         items: {
           type: 'object',
           properties: {
-            name: { type: 'string', description: 'Ingredient name (e.g. "Button Mushrooms", "Green Capsicum", "Soy Sauce", "Besan")' },
+            name: {
+              type: 'string',
+              description:
+                'Ingredient name (e.g. "Button Mushrooms", "Green Capsicum", "Soy Sauce", "Besan")',
+            },
             quantity: { type: 'number', description: 'Culinary quantity required' },
             unit: { type: 'string', description: 'Unit (G, KG, ML, L, PIECE, TBSP, TSP, CUP)' },
-            isMandatory: { type: 'boolean', description: 'Whether the ingredient is essential or optional garnish' },
-            suggestedAlternative: { type: 'string', description: 'Optional suggested culinary substitute' },
+            isMandatory: {
+              type: 'boolean',
+              description: 'Whether the ingredient is essential or optional garnish',
+            },
+            suggestedAlternative: {
+              type: 'string',
+              description: 'Optional suggested culinary substitute',
+            },
           },
           required: ['name', 'quantity'],
         },
@@ -241,13 +259,41 @@ export const addCartItemTool: ToolDefinition = {
     required: ['productId'],
   },
   execute: async (input, context) => {
+    const mandate = await MandateModel.findOne({
+      userId: new mongoose.Types.ObjectId(context.userId),
+    }).lean();
+    if (mandate) {
+      if (!mandate.isActive) {
+        throw new BadRequestError(
+          'Spending mandate is disabled. Re-enable the agent before mutating the cart.'
+        );
+      }
+      if (mandate.paused) {
+        throw new BadRequestError(
+          'Spending mandate is paused. Resume the agent before mutating the cart.'
+        );
+      }
+      if (mandate.revoked) {
+        throw new BadRequestError('Spending mandate has been revoked.');
+      }
+      if (mandate.expiresAt && new Date(mandate.expiresAt) < new Date()) {
+        throw new BadRequestError('Spending mandate has expired.');
+      }
+    }
     const updatedCart = await CartService.addItem(context.userId, input.productId, input.quantity);
+    const policy = await policyService.evaluateCart(context.userId, updatedCart);
     return {
       success: true,
       message: `Added to cart successfully`,
       cartId: updatedCart.id,
       itemCount: updatedCart.itemCount,
       pricing: updatedCart.pricing,
+      policy: {
+        outcome: policy.outcome,
+        reasonCode: policy.reasonCode,
+        requiresApproval: policy.requiresApproval,
+        explanation: policy.explanation,
+      },
     };
   },
 };
@@ -264,18 +310,33 @@ export const removeCartItemTool: ToolDefinition = {
   parametersJsonSchema: {
     type: 'object',
     properties: {
-      productId: { type: 'string', description: 'MongoDB ObjectId of the catalog product to remove' },
+      productId: {
+        type: 'string',
+        description: 'MongoDB ObjectId of the catalog product to remove',
+      },
     },
     required: ['productId'],
   },
   execute: async (input, context) => {
+    const mandate = await MandateModel.findOne({
+      userId: new mongoose.Types.ObjectId(context.userId),
+    }).lean();
+    if (mandate && (mandate.revoked || !mandate.isActive)) {
+      throw new BadRequestError('Spending mandate is disabled or revoked.');
+    }
     const updatedCart = await CartService.removeItem(context.userId, input.productId);
+    const policy = await policyService.evaluateCart(context.userId, updatedCart);
     return {
       success: true,
       message: `Removed item from cart`,
       cartId: updatedCart.id,
       itemCount: updatedCart.itemCount,
       pricing: updatedCart.pricing,
+      policy: {
+        outcome: policy.outcome,
+        reasonCode: policy.reasonCode,
+        requiresApproval: policy.requiresApproval,
+      },
     };
   },
 };
@@ -381,9 +442,13 @@ export const getSpendingRulesTool: ToolDefinition = {
     return {
       mandateId: mandate ? mandate._id.toString() : 'default',
       autoApproveUpToPaise: mandate ? mandate.autoApproveUpToPaise : 30000,
-      formattedAutoApprove: PricingService.formatPaise(mandate ? mandate.autoApproveUpToPaise : 30000),
-      perOrderCapPaise: mandate ? (mandate.perOrderCapPaise || mandate.maxOrderAmountPaise) : 100000,
-      formattedPerOrderCap: PricingService.formatPaise(mandate ? (mandate.perOrderCapPaise || mandate.maxOrderAmountPaise) : 100000),
+      formattedAutoApprove: PricingService.formatPaise(
+        mandate ? mandate.autoApproveUpToPaise : 30000
+      ),
+      perOrderCapPaise: mandate ? mandate.perOrderCapPaise || mandate.maxOrderAmountPaise : 100000,
+      formattedPerOrderCap: PricingService.formatPaise(
+        mandate ? mandate.perOrderCapPaise || mandate.maxOrderAmountPaise : 100000
+      ),
       dailyBudgetPaise: mandate ? mandate.dailyBudgetPaise : 150000,
       formattedDailyBudget: PricingService.formatPaise(mandate ? mandate.dailyBudgetPaise : 150000),
       requireExplicitApproval: mandate ? mandate.requireExplicitApproval : false,
@@ -405,8 +470,15 @@ export const resolveRecipeTool: ToolDefinition = {
   parametersJsonSchema: {
     type: 'object',
     properties: {
-      dishName: { type: 'string', description: 'Name of the dish (e.g. "Paneer Pulao", "Dal Tadka")' },
-      servings: { type: 'integer', description: 'Number of people/servings to prepare', default: 4 },
+      dishName: {
+        type: 'string',
+        description: 'Name of the dish (e.g. "Paneer Pulao", "Dal Tadka")',
+      },
+      servings: {
+        type: 'integer',
+        description: 'Number of people/servings to prepare',
+        default: 4,
+      },
     },
     required: ['dishName'],
   },

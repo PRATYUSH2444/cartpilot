@@ -97,16 +97,28 @@ const mandateSchema = new Schema<MandateDocument>(
 // Enforce that perOrderCapPaise <-> maxOrderAmountPaise and dailyCapPaise <-> dailyBudgetPaise can never diverge
 mandateSchema.pre('validate', function (next) {
   // Synchronize per-order cap fields
-  if (this.perOrderCapPaise !== undefined && (this.maxOrderAmountPaise === undefined || this.isModified('perOrderCapPaise'))) {
+  if (
+    this.perOrderCapPaise !== undefined &&
+    (this.maxOrderAmountPaise === undefined || this.isModified('perOrderCapPaise'))
+  ) {
     this.maxOrderAmountPaise = this.perOrderCapPaise;
-  } else if (this.maxOrderAmountPaise !== undefined && (this.perOrderCapPaise === undefined || this.isModified('maxOrderAmountPaise'))) {
+  } else if (
+    this.maxOrderAmountPaise !== undefined &&
+    (this.perOrderCapPaise === undefined || this.isModified('maxOrderAmountPaise'))
+  ) {
     this.perOrderCapPaise = this.maxOrderAmountPaise;
   }
 
   // Synchronize daily cap fields
-  if (this.dailyCapPaise !== undefined && (this.dailyBudgetPaise === undefined || this.isModified('dailyCapPaise'))) {
+  if (
+    this.dailyCapPaise !== undefined &&
+    (this.dailyBudgetPaise === undefined || this.isModified('dailyCapPaise'))
+  ) {
     this.dailyBudgetPaise = this.dailyCapPaise;
-  } else if (this.dailyBudgetPaise !== undefined && (this.dailyCapPaise === undefined || this.isModified('dailyBudgetPaise'))) {
+  } else if (
+    this.dailyBudgetPaise !== undefined &&
+    (this.dailyCapPaise === undefined || this.isModified('dailyBudgetPaise'))
+  ) {
     this.dailyCapPaise = this.dailyBudgetPaise;
   }
 

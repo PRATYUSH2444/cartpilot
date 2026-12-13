@@ -1,13 +1,7 @@
 import mongoose, { Schema, Document, Model } from 'mongoose';
 
 export type ShipmentStatus =
-  | 'DRAFT'
-  | 'SENT'
-  | 'RECEIVING'
-  | 'ACCEPTED'
-  | 'PARTIALLY_ACCEPTED'
-  | 'REJECTED'
-  | 'CANCELLED';
+  'DRAFT' | 'SENT' | 'RECEIVING' | 'ACCEPTED' | 'PARTIALLY_ACCEPTED' | 'REJECTED' | 'CANCELLED';
 
 export interface IShipmentLine {
   productId: mongoose.Types.ObjectId;
@@ -70,7 +64,15 @@ const SupplyShipmentSchema = new Schema<ISupplyShipment>(
     storeId: { type: String, required: true, trim: true, index: true },
     status: {
       type: String,
-      enum: ['DRAFT', 'SENT', 'RECEIVING', 'ACCEPTED', 'PARTIALLY_ACCEPTED', 'REJECTED', 'CANCELLED'],
+      enum: [
+        'DRAFT',
+        'SENT',
+        'RECEIVING',
+        'ACCEPTED',
+        'PARTIALLY_ACCEPTED',
+        'REJECTED',
+        'CANCELLED',
+      ],
       default: 'DRAFT',
       index: true,
     },

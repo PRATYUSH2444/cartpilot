@@ -38,7 +38,9 @@ export const ProofCard: React.FC<ProofCardProps> = ({
             <h3 className="text-sm font-display font-bold text-ink tracking-tight">
               Audit Integrity Receipt
             </h3>
-            <p className="text-xs text-mut font-mono">Tamper-Evident SHA-256 Ledger (Internal Verification)</p>
+            <p className="text-xs text-mut font-mono">
+              Tamper-Evident SHA-256 Ledger (Internal Verification)
+            </p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -127,9 +129,7 @@ export const ProofCard: React.FC<ProofCardProps> = ({
           className="w-full py-2.5 px-3 rounded-xl border border-purple-500/30 text-purple-600 dark:text-purple-400 hover:bg-purple-500/10 font-display font-bold text-xs flex items-center justify-center gap-2 transition-all mb-4"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isVerifying ? 'animate-spin' : ''}`} />
-          {isVerifying
-            ? 'Verifying Ledger Integrity Chain...'
-            : 'Verify Ledger Integrity Receipt'}
+          {isVerifying ? 'Verifying Ledger Integrity Chain...' : 'Verify Ledger Integrity Receipt'}
         </button>
       )}
 

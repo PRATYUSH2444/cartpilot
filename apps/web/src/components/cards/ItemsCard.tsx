@@ -10,7 +10,15 @@ export interface IngredientLineItem {
   isPantry?: boolean;
   requiredAmount?: number;
   requiredUnit?: string;
-  status: 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK' | 'NOT_IN_CATALOG' | 'AVAILABLE' | 'PARTIALLY_AVAILABLE' | 'NOT_LISTED' | 'ALTERNATIVE_AVAILABLE';
+  status:
+    | 'IN_STOCK'
+    | 'LOW_STOCK'
+    | 'OUT_OF_STOCK'
+    | 'NOT_IN_CATALOG'
+    | 'AVAILABLE'
+    | 'PARTIALLY_AVAILABLE'
+    | 'NOT_LISTED'
+    | 'ALTERNATIVE_AVAILABLE';
   statusLabel?: string;
   packCount?: number;
   subtotalPaise?: number;
@@ -130,7 +138,9 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
       const stock = prod?.availableStock ?? item.availableStock ?? 10;
       const rawPackCount = item.packCount || item.quantity || 1;
       const scaledPackCount = Math.max(1, Math.round(rawPackCount * scaleRatio));
-      const requiredAmount = item.requiredAmount ? Math.round(item.requiredAmount * scaleRatio) : undefined;
+      const requiredAmount = item.requiredAmount
+        ? Math.round(item.requiredAmount * scaleRatio)
+        : undefined;
       const requiredUnit = item.requiredUnit || '';
 
       const isPantry = Boolean(item.isPantry || item.role === 'pantry');
@@ -232,7 +242,10 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
   const getCartQuantity = (productId: string): number => {
     if (!cartItems || !productId) return 0;
     const match = cartItems.find(
-      (ci) => (ci as any).product?._id === productId || (ci as any).productId === productId || ci.productId === productId
+      (ci) =>
+        (ci as any).product?._id === productId ||
+        (ci as any).productId === productId ||
+        ci.productId === productId
     );
     return match ? match.quantity : 0;
   };
@@ -332,8 +345,8 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
                 isOOS
                   ? 'bg-stone-50/70 dark:bg-stone-900/40 border-stone-200/50 dark:border-stone-800/40 opacity-70'
                   : isSelected
-                  ? 'bg-white dark:bg-stone-850 border-emerald-500/40 dark:border-emerald-500/30 shadow-xs'
-                  : 'bg-white dark:bg-stone-900 border-stone-200/80 dark:border-stone-800'
+                    ? 'bg-white dark:bg-stone-850 border-emerald-500/40 dark:border-emerald-500/30 shadow-xs'
+                    : 'bg-white dark:bg-stone-900 border-stone-200/80 dark:border-stone-800'
               }`}
             >
               <div className="flex items-center gap-3">
@@ -395,14 +408,24 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
                         • Needed: {item.requiredAmount} {item.requiredUnit}
                       </span>
                     )}
-                    <span>• {item.packCount} {item.packCount > 1 ? 'packs' : 'pack'}</span>
+                    <span>
+                      • {item.packCount} {item.packCount > 1 ? 'packs' : 'pack'}
+                    </span>
                   </div>
 
                   {/* Out of stock alternative suggestions */}
                   {isOOS && (item.alternatives.length > 0 || item.altSuggestion) && (
                     <div className="mt-2 p-2 rounded-xl bg-stone-100 dark:bg-stone-800/60 text-[11px] text-stone-600 dark:text-stone-300">
-                      <span className="font-semibold text-emerald-600 dark:text-emerald-400">Suggested alternative: </span>
-                      {item.alternatives[0]?.name || item.altSuggestion?.name} (₹{((item.alternatives[0]?.unitPricePaise || item.altSuggestion?.availableProduct?.pricePaise || 0) / 100).toFixed(2)})
+                      <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                        Suggested alternative:{' '}
+                      </span>
+                      {item.alternatives[0]?.name || item.altSuggestion?.name} (₹
+                      {(
+                        (item.alternatives[0]?.unitPricePaise ||
+                          item.altSuggestion?.availableProduct?.pricePaise ||
+                          0) / 100
+                      ).toFixed(2)}
+                      )
                     </div>
                   )}
                 </div>

@@ -25,13 +25,19 @@ interface InvoiceModalProps {
   viewerRole?: 'CUSTOMER' | 'MERCHANT' | 'ADMIN';
 }
 
-function buildFallbackInvoice(order: OrderData, viewerRole: 'CUSTOMER' | 'MERCHANT' | 'ADMIN', serverData?: any) {
+function buildFallbackInvoice(
+  order: OrderData,
+  viewerRole: 'CUSTOMER' | 'MERCHANT' | 'ADMIN',
+  serverData?: any
+) {
   if (serverData) return serverData;
 
   const isMerchant = viewerRole === 'MERCHANT';
   const subtotal = (order.pricingSnapshot?.subtotalPaise || 0) / 100;
   const deliveryFee = isMerchant ? 0 : (order.pricingSnapshot?.deliveryFeePaise || 0) / 100;
-  const platformFee = isMerchant ? 0 : ((order.pricingSnapshot as any)?.platformFeePaise || 0) / 100;
+  const platformFee = isMerchant
+    ? 0
+    : ((order.pricingSnapshot as any)?.platformFeePaise || 0) / 100;
   const taxes = isMerchant ? 0 : (order.pricingSnapshot?.taxPaise || 0) / 100;
   const discount = isMerchant ? 0 : (order.pricingSnapshot?.discountPaise || 0) / 100;
   const total = isMerchant ? subtotal : (order.pricingSnapshot?.totalPaise || 0) / 100;
@@ -39,7 +45,8 @@ function buildFallbackInvoice(order: OrderData, viewerRole: 'CUSTOMER' | 'MERCHA
   const cgstAmount = Math.round((taxes / 2) * 100) / 100;
   const sgstAmount = Math.round((taxes - cgstAmount) * 100) / 100;
 
-  const rawNum = order.orderNumber || (order._id ? String(order._id).slice(-6).toUpperCase() : 'ORDER');
+  const rawNum =
+    order.orderNumber || (order._id ? String(order._id).slice(-6).toUpperCase() : 'ORDER');
   const invoiceNumber = (order as any).invoiceNumber || `INV-${rawNum.replace(/^CP-/, '')}`;
 
   const method =
@@ -223,7 +230,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         }, 4000);
       } else {
         setEmailState('error');
-        setEmailFeedback(body?.error?.message || body?.message || 'Add verified email in Profile first');
+        setEmailFeedback(
+          body?.error?.message || body?.message || 'Add verified email in Profile first'
+        );
       }
     } catch {
       setEmailState('error');
@@ -280,7 +289,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           <div className="no-print flex items-center justify-between pb-3 px-1 text-white gap-2 flex-wrap">
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-              <span id="invoice-modal-title" className="text-xs font-heading font-bold tracking-wide uppercase text-stone-200">
+              <span
+                id="invoice-modal-title"
+                className="text-xs font-heading font-bold tracking-wide uppercase text-stone-200"
+              >
                 {isBatch
                   ? `Batch Retail Bills (${activeOrders.length})`
                   : viewerRole === 'MERCHANT'
@@ -332,7 +344,11 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   className="py-1.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border border-white/10"
                   title="Copy Invoice ID"
                 >
-                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copied ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
                   <span className="hidden sm:inline">{copied ? 'Copied' : 'Copy No'}</span>
                 </button>
               )}
@@ -398,14 +414,20 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                           {inv.seller.storeName}
                         </h2>
                       </div>
-                      <p className="text-[11px] text-stone-500 font-medium">
-                        {inv.seller.address}
-                      </p>
+                      <p className="text-[11px] text-stone-500 font-medium">{inv.seller.address}</p>
                       {(inv.seller.gstin || inv.seller.fssaiNumber) && (
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-stone-600 font-mono pt-0.5">
-                          {inv.seller.gstin && <span>GSTIN: <strong>{inv.seller.gstin}</strong></span>}
+                          {inv.seller.gstin && (
+                            <span>
+                              GSTIN: <strong>{inv.seller.gstin}</strong>
+                            </span>
+                          )}
                           {inv.seller.gstin && inv.seller.fssaiNumber && <span>•</span>}
-                          {inv.seller.fssaiNumber && <span>FSSAI Lic: <strong>{inv.seller.fssaiNumber}</strong></span>}
+                          {inv.seller.fssaiNumber && (
+                            <span>
+                              FSSAI Lic: <strong>{inv.seller.fssaiNumber}</strong>
+                            </span>
+                          )}
                         </div>
                       )}
                     </div>
@@ -413,7 +435,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     {/* Tax Invoice Badge & Veg Stamp */}
                     <div className="text-right shrink-0 space-y-1">
                       <span className="inline-block px-2.5 py-1 rounded-md bg-stone-100 border border-stone-300 text-stone-800 text-[10px] font-mono font-bold uppercase tracking-wider">
-                        {inv.documentType === 'MERCHANT_DISPATCH_SLIP' ? 'Merchant Dispatch Bill' : 'Tax Invoice'}
+                        {inv.documentType === 'MERCHANT_DISPATCH_SLIP'
+                          ? 'Merchant Dispatch Bill'
+                          : 'Tax Invoice'}
                       </span>
                       <div className="flex items-center justify-end gap-1 text-[10px] font-bold text-emerald-700">
                         <span className="w-2 h-2 rounded-full bg-emerald-600" />
@@ -425,19 +449,33 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   {/* 2. Order Metadata & Paid Status Banner */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3 rounded-xl bg-stone-50 border border-stone-200 text-xs font-mono">
                     <div>
-                      <span className="text-[10px] text-stone-400 block uppercase font-sans font-semibold">Invoice No</span>
-                      <span className="font-bold text-slate-900 text-[11px]">{inv.invoiceNumber}</span>
+                      <span className="text-[10px] text-stone-400 block uppercase font-sans font-semibold">
+                        Invoice No
+                      </span>
+                      <span className="font-bold text-slate-900 text-[11px]">
+                        {inv.invoiceNumber}
+                      </span>
                     </div>
                     <div>
-                      <span className="text-[10px] text-stone-400 block uppercase font-sans font-semibold">Order ID</span>
-                      <span className="font-bold text-slate-900 text-[11px]">{inv.orderNumber}</span>
+                      <span className="text-[10px] text-stone-400 block uppercase font-sans font-semibold">
+                        Order ID
+                      </span>
+                      <span className="font-bold text-slate-900 text-[11px]">
+                        {inv.orderNumber}
+                      </span>
                     </div>
                     <div>
-                      <span className="text-[10px] text-stone-400 block uppercase font-sans font-semibold">Date & Time</span>
-                      <span className="font-semibold text-slate-800 text-[11px]">{placedDateStr}</span>
+                      <span className="text-[10px] text-stone-400 block uppercase font-sans font-semibold">
+                        Date & Time
+                      </span>
+                      <span className="font-semibold text-slate-800 text-[11px]">
+                        {placedDateStr}
+                      </span>
                     </div>
                     <div>
-                      <span className="text-[10px] text-stone-400 block uppercase font-sans font-semibold">Status</span>
+                      <span className="text-[10px] text-stone-400 block uppercase font-sans font-semibold">
+                        Status
+                      </span>
                       <span className="inline-flex items-center gap-1 font-bold text-emerald-700 text-[11px]">
                         <CheckCircle2 className="w-3 h-3" />
                         <span>{inv.payment.status}</span>
@@ -449,7 +487,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-0.5 border-b border-stone-100 pb-3">
                     <div className="space-y-0.5">
                       <span className="text-[10px] uppercase font-bold text-stone-400 tracking-wider">
-                        {inv.documentType === 'MERCHANT_DISPATCH_SLIP' ? 'Fulfilment Hub Destination' : 'Billed & Delivered To'}
+                        {inv.documentType === 'MERCHANT_DISPATCH_SLIP'
+                          ? 'Fulfilment Hub Destination'
+                          : 'Billed & Delivered To'}
                       </span>
                       <p className="font-bold text-slate-900">{inv.customer.name}</p>
                       <p className="text-stone-600 leading-snug">{inv.customer.address}</p>
@@ -459,7 +499,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     </div>
 
                     <div className="space-y-1 sm:text-right">
-                      <span className="text-[10px] uppercase font-bold text-stone-400 tracking-wider">Delivery Window</span>
+                      <span className="text-[10px] uppercase font-bold text-stone-400 tracking-wider">
+                        Delivery Window
+                      </span>
                       <div>
                         <span className="font-semibold text-emerald-800 bg-emerald-50 inline-block px-2 py-0.5 rounded border border-emerald-200 text-[11px]">
                           {inv.deliverySlot}
@@ -475,7 +517,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
                   {/* 4. Itemized Items Table */}
                   <div className="space-y-1.5">
-                    <span className="text-[10px] uppercase font-bold text-stone-400 tracking-wider">Itemized Bill</span>
+                    <span className="text-[10px] uppercase font-bold text-stone-400 tracking-wider">
+                      Itemized Bill
+                    </span>
                     <div className="rounded-xl border border-stone-200 overflow-hidden">
                       <table className="w-full text-left text-xs">
                         <thead className="bg-stone-100 border-b border-stone-200 text-stone-600 font-mono text-[10px] uppercase">
@@ -490,20 +534,30 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                         <tbody className="divide-y divide-stone-100">
                           {inv.items.map((item: any, idx: number) => (
                             <tr key={idx} className="hover:bg-stone-50/50">
-                              <td className="py-2.5 px-2.5 sm:px-3 text-stone-400 font-mono text-[11px]">{item.srNo || idx + 1}</td>
+                              <td className="py-2.5 px-2.5 sm:px-3 text-stone-400 font-mono text-[11px]">
+                                {item.srNo || idx + 1}
+                              </td>
                               <td className="py-2.5 px-2.5 sm:px-3">
                                 <div className="flex items-center gap-1.5 font-semibold text-slate-900">
                                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0" />
                                   <span>{item.name}</span>
                                 </div>
                                 <span className="text-[10px] text-stone-500 font-mono block pl-3">
-                                  {item.packageSize && item.packageUnit ? `${item.packageSize} ${item.packageUnit}` : ''}
+                                  {item.packageSize && item.packageUnit
+                                    ? `${item.packageSize} ${item.packageUnit}`
+                                    : ''}
                                   {item.hsnCode ? ` • HSN ${item.hsnCode}` : ''}
                                 </span>
                               </td>
-                              <td className="py-2.5 px-2 text-center font-mono font-medium">{item.quantity}</td>
-                              <td className="py-2.5 px-2.5 sm:px-3 text-right font-mono text-stone-600">₹{Number(item.unitPrice || 0).toFixed(2)}</td>
-                              <td className="py-2.5 px-2.5 sm:px-3 text-right font-mono font-bold text-slate-900">₹{Number(item.subtotal || 0).toFixed(2)}</td>
+                              <td className="py-2.5 px-2 text-center font-mono font-medium">
+                                {item.quantity}
+                              </td>
+                              <td className="py-2.5 px-2.5 sm:px-3 text-right font-mono text-stone-600">
+                                ₹{Number(item.unitPrice || 0).toFixed(2)}
+                              </td>
+                              <td className="py-2.5 px-2.5 sm:px-3 text-right font-mono font-bold text-slate-900">
+                                ₹{Number(item.subtotal || 0).toFixed(2)}
+                              </td>
                             </tr>
                           ))}
                         </tbody>
@@ -516,10 +570,15 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     <div className="space-y-1.5 text-xs text-stone-500 max-w-xs">
                       <div className="flex items-center gap-1 text-[11px] text-stone-700 font-medium">
                         <CreditCard className="w-3.5 h-3.5 text-stone-400 shrink-0" />
-                        <span>Payment Mode: <strong>{inv.payment.mode}</strong></span>
+                        <span>
+                          Payment Mode: <strong>{inv.payment.mode}</strong>
+                        </span>
                       </div>
                       <p className="text-[10px] text-stone-500 break-all">
-                        Transaction Ref: <span className="font-mono text-slate-700">{inv.payment.transactionId}</span>
+                        Transaction Ref:{' '}
+                        <span className="font-mono text-slate-700">
+                          {inv.payment.transactionId}
+                        </span>
                       </p>
                       {inv.pricing.totalInWords && (
                         <p className="text-[10px] text-stone-600 font-medium italic pt-1">
@@ -567,16 +626,21 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       {inv.pricing.discount > 0 && (
                         <div className="flex justify-between text-emerald-700 font-medium">
                           <span>
-                            Discount Applied{inv.pricing.couponCode ? ` (${inv.pricing.couponCode})` : ''}:
+                            Discount Applied
+                            {inv.pricing.couponCode ? ` (${inv.pricing.couponCode})` : ''}:
                           </span>
                           <span className="font-mono">-₹{inv.pricing.discount.toFixed(2)}</span>
                         </div>
                       )}
                       <div className="border-t border-stone-300 pt-1.5 flex justify-between items-center text-sm font-bold text-slate-900">
                         <span className="font-heading">
-                          {inv.documentType === 'MERCHANT_DISPATCH_SLIP' ? 'Store Payout Value:' : 'Total Paid:'}
+                          {inv.documentType === 'MERCHANT_DISPATCH_SLIP'
+                            ? 'Store Payout Value:'
+                            : 'Total Paid:'}
                         </span>
-                        <span className="font-mono text-base text-emerald-700">₹{inv.pricing.total.toFixed(2)}</span>
+                        <span className="font-mono text-base text-emerald-700">
+                          ₹{inv.pricing.total.toFixed(2)}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -585,7 +649,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   <div className="border-t border-stone-200 pt-3 flex flex-col sm:flex-row items-center justify-between text-[10px] text-stone-400 gap-2">
                     <div className="flex items-center gap-1.5">
                       <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                      <span>Digitally Verified Retail Tax Invoice &bull; CartPilot Autonomous Commerce</span>
+                      <span>
+                        Digitally Verified Retail Tax Invoice &bull; CartPilot Autonomous Commerce
+                      </span>
                     </div>
                     <p className="font-mono text-[9px]">
                       Computer Generated &bull; No Physical Signature Required

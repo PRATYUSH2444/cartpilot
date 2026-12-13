@@ -109,21 +109,29 @@ export class LocationService {
   /**
    * Resolves live coordinates or manual input via CartPilot API
    */
-  public static async resolveLocation(params: {
-    lat?: number;
-    lng?: number;
-    pincode?: string;
-    placeId?: string;
-    accuracyM?: number;
-    source?: 'gps' | 'manual' | 'saved';
-  }): Promise<ResolvedLocationPayload> {
+  public static async resolveLocation(
+    params: {
+      lat?: number;
+      lng?: number;
+      pincode?: string;
+      placeId?: string;
+      accuracyM?: number;
+      source?: 'gps' | 'manual' | 'saved';
+    },
+    token?: string | null
+  ): Promise<ResolvedLocationPayload> {
     const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
-    const isTablet = typeof window !== 'undefined' && window.innerWidth >= 768 && window.innerWidth < 1024;
+    const isTablet =
+      typeof window !== 'undefined' && window.innerWidth >= 768 && window.innerWidth < 1024;
     const device = isMobile ? 'mobile' : isTablet ? 'tablet' : 'desktop';
+
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
 
     const res = await fetch(`${API_BASE}/location/resolve`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
+      credentials: 'include',
       body: JSON.stringify({
         ...params,
         sessionId: this.sessionId,
@@ -143,11 +151,16 @@ export class LocationService {
    * Subscribes user to the Coming Soon Area Waitlist
    */
   public static async joinWaitlist(
-    payload: WaitlistJoinPayload
+    payload: WaitlistJoinPayload,
+    token?: string | null
   ): Promise<{ success: boolean; waitlistCount: number; message: string }> {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
     const res = await fetch(`${API_BASE}/location/waitlist`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
+      credentials: 'include',
       body: JSON.stringify(payload),
     });
 

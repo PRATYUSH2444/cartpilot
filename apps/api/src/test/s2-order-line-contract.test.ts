@@ -69,7 +69,9 @@ describe('Task S2: OrderLine Contract & Concurrency Invariants', () => {
       isActive: true,
     });
 
-    testProducts = await ProductModel.find({ merchantId: merchantDoc._id, isActive: true }).limit(2);
+    testProducts = await ProductModel.find({ merchantId: merchantDoc._id, isActive: true }).limit(
+      2
+    );
     expect(testProducts.length).toBe(2);
   }, 30000);
 
@@ -83,9 +85,7 @@ describe('Task S2: OrderLine Contract & Concurrency Invariants', () => {
     const p1 = testProducts[0];
     const p2 = testProducts[1];
 
-    await request(app)
-      .delete('/api/v1/cart')
-      .set('Authorization', `Bearer ${customerToken}`);
+    await request(app).delete('/api/v1/cart').set('Authorization', `Bearer ${customerToken}`);
 
     await request(app)
       .post('/api/v1/cart/items')
@@ -140,9 +140,15 @@ describe('Task S2: OrderLine Contract & Concurrency Invariants', () => {
     // Verify item-by-item parity across ALL 4 pipeline stages
     for (let i = 0; i < cart.items.length; i++) {
       const cartItem = cart.items[i];
-      const checkoutItem = orderFromCheckout.items.find((it: any) => it.productId === cartItem.productId);
-      const dbItem = orderFromDb!.items.find((it: any) => it.productId.toString() === cartItem.productId);
-      const merchantItem = orderFromOms.items.find((it: any) => it.productId === cartItem.productId);
+      const checkoutItem = orderFromCheckout.items.find(
+        (it: any) => it.productId === cartItem.productId
+      );
+      const dbItem = orderFromDb!.items.find(
+        (it: any) => it.productId.toString() === cartItem.productId
+      );
+      const merchantItem = orderFromOms.items.find(
+        (it: any) => it.productId === cartItem.productId
+      );
 
       expect(checkoutItem).toBeDefined();
       expect(dbItem).toBeDefined();
@@ -184,9 +190,7 @@ describe('Task S2: OrderLine Contract & Concurrency Invariants', () => {
 
   it('Concurrency: Handles concurrent adds from two parallel sessions cleanly without item loss or state corruption', async () => {
     // Clear cart
-    await request(app)
-      .delete('/api/v1/cart')
-      .set('Authorization', `Bearer ${customerToken}`);
+    await request(app).delete('/api/v1/cart').set('Authorization', `Bearer ${customerToken}`);
 
     const p1 = testProducts[0];
     const p2 = testProducts[1];

@@ -1,9 +1,10 @@
 # CARTPILOT — MAGNUM ARCHITECTURE & UI MASTER DIRECTIVE
+
 ### Production-Grade Autonomous Quick-Commerce Platform (Shopper · Merchant · Admin · AI Engine)
 
 > **Document Classification:** Master Build & Engineering Specification  
 > **Target System:** CartPilot Full-Stack Monorepo (`@cartpilot/api`, `@cartpilot/web`)  
-> **Role:** Principal Systems & UX Engineer  
+> **Role:** Principal Systems & UX Engineer
 
 ---
 
@@ -39,6 +40,7 @@ flowchart TD
 ```
 
 ### 2.1 Customer Identity Isolation
+
 - **Phone Number Authentication:** Primary authentication method for shoppers. Formats Indian mobile numbers to E.164 (`+91XXXXXXXXXX`).
   - Calls `POST /api/v1/auth/phone/send-otp`. Dispatches 4-digit OTP via Twilio carrier SMS when environment variables are set; displays dev simulated SMS banner when carrier is unconfigured.
   - Calls `POST /api/v1/auth/phone/login`. Validates bcrypt-hashed OTP, auto-creates or retrieves customer record in MongoDB Atlas, and issues an authenticated JWT Bearer token + HTTP-only refresh cookie.
@@ -57,6 +59,7 @@ flowchart TD
 ## 3. GEN-Z / MILLENNIAL GLASSMORPHIC UI DESIGN SYSTEM
 
 ### 3.1 Design Language & Aesthetic Philosophy
+
 - **Modern Glassmorphism & Aurora Gradients:**
   - Cards: `backdrop-blur-2xl bg-white/80 dark:bg-stone-900/85 border border-white/60 dark:border-stone-800 shadow-[0_25px_60px_-15px_rgba(16,185,129,0.18)]`.
   - Ambient backdrops: Multi-layered radial glowing aurora orbs in emerald, mint, teal, and electric lime.
@@ -71,6 +74,7 @@ flowchart TD
 ## 4. END-TO-END BACKEND & FRONTEND CONNECTIVITY
 
 ### 4.1 Production Cloud Infrastructure
+
 1. **Frontend Host (Vercel):**
    - Configured with `apps/web/vercel.json` rewrites and single-page routing.
    - Environment Variable: `VITE_API_URL=https://<your-render-api>.onrender.com/api/v1`.
@@ -83,6 +87,7 @@ flowchart TD
    - Collections: `users`, `products`, `orders`, `mandates`, `carts`, `audit_events`, `otp_verifications`.
 
 ### 4.2 Invariant Guarantees
+
 - **100% Pure Vegetarian Catalog:**
   - Zero tolerance for meat, fish, poultry, or non-veg additives. Every SKU is flagged `isVegetarian: true`.
 - **Financial Precision:**
@@ -96,15 +101,15 @@ flowchart TD
 
 ## 5. COMPLETE SCREEN VERIFICATION & EXECUTION CHECKLIST
 
-| Screen / Flow | Role | Authentication Method | Live Verification Criteria |
-| :--- | :--- | :--- | :--- |
-| **Shopper Onboarding** | Customer | Mobile Phone OTP + Google | 4-digit code dispatch, instant auto-fill, GPS zone detection |
-| **Shopper Home** | Customer | Authenticated Session | Midnight delivery countdown, wallet bonus pill, pure veg catalog |
-| **AI Shopping Assistant** | Customer | Authenticated Session | Conversational recipe queries, pantry checks, autonomous cart updates |
-| **Cart & Checkout** | Customer | Verified Email Guard | In-context OTP verification card, 403 server protection, integer paise totals |
-| **Account & Orders** | Customer | Authenticated Session | Verification badges, live tracking status stepper, HMAC receipt proofs |
-| **Merchant Hub** | Merchant | Email + Password | Live inventory toggles, order packing pipeline, catalog management |
-| **Admin Control Suite** | Admin | Dedicated Admin Login | Immutable hash ledger viewer, system health integrations, role provisioning |
+| Screen / Flow             | Role     | Authentication Method     | Live Verification Criteria                                                    |
+| :------------------------ | :------- | :------------------------ | :---------------------------------------------------------------------------- |
+| **Shopper Onboarding**    | Customer | Mobile Phone OTP + Google | 4-digit code dispatch, instant auto-fill, GPS zone detection                  |
+| **Shopper Home**          | Customer | Authenticated Session     | Midnight delivery countdown, wallet bonus pill, pure veg catalog              |
+| **AI Shopping Assistant** | Customer | Authenticated Session     | Conversational recipe queries, pantry checks, autonomous cart updates         |
+| **Cart & Checkout**       | Customer | Verified Email Guard      | In-context OTP verification card, 403 server protection, integer paise totals |
+| **Account & Orders**      | Customer | Authenticated Session     | Verification badges, live tracking status stepper, HMAC receipt proofs        |
+| **Merchant Hub**          | Merchant | Email + Password          | Live inventory toggles, order packing pipeline, catalog management            |
+| **Admin Control Suite**   | Admin    | Dedicated Admin Login     | Immutable hash ledger viewer, system health integrations, role provisioning   |
 
 ---
 

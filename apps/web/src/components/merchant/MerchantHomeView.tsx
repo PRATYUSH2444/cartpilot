@@ -103,7 +103,8 @@ export const MerchantHomeView: React.FC<MerchantHomeViewProps> = ({
           {clock.greeting}, {firstName}
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 mt-0.5">
-          Supplier Portal overview: inventory supplied to CartPilot Dark Stores, stock health, and consignment statements.
+          Supplier Portal overview: inventory supplied to CartPilot Dark Stores, stock health, and
+          consignment statements.
         </p>
       </div>
 
@@ -121,7 +122,11 @@ export const MerchantHomeView: React.FC<MerchantHomeViewProps> = ({
                 isGrowthPositive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'
               }`}
             >
-              {isGrowthPositive ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
+              {isGrowthPositive ? (
+                <TrendingUp className="w-3.5 h-3.5" />
+              ) : (
+                <TrendingDown className="w-3.5 h-3.5" />
+              )}
               <span>{analytics?.salesGrowthDisplay || '0% vs yesterday'}</span>
             </div>
           </div>
@@ -135,7 +140,9 @@ export const MerchantHomeView: React.FC<MerchantHomeViewProps> = ({
           className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs flex items-center justify-between cursor-pointer hover:border-emerald-300 dark:hover:border-emerald-700 transition-colors"
         >
           <div>
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Active SKUs</span>
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Active SKUs
+            </span>
             <div className="text-2xl font-bold font-mono text-slate-900 dark:text-white mt-1">
               {activeProductsCount}
             </div>
@@ -153,7 +160,9 @@ export const MerchantHomeView: React.FC<MerchantHomeViewProps> = ({
           className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs flex items-center justify-between cursor-pointer hover:border-amber-300 dark:hover:border-amber-700 transition-colors"
         >
           <div>
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Low Stock SKUs</span>
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Low Stock SKUs
+            </span>
             <div className="text-2xl font-bold font-mono text-slate-900 dark:text-white mt-1">
               {lowStockCount}
             </div>
@@ -171,7 +180,9 @@ export const MerchantHomeView: React.FC<MerchantHomeViewProps> = ({
           className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs flex items-center justify-between cursor-pointer hover:border-emerald-300 dark:hover:border-emerald-700 transition-colors"
         >
           <div>
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Commercial Model</span>
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Commercial Model
+            </span>
             <div className="text-lg font-bold text-slate-900 dark:text-white mt-1">Consignment</div>
             <div className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
               Status: {store?.status || 'APPROVED'}
@@ -187,7 +198,9 @@ export const MerchantHomeView: React.FC<MerchantHomeViewProps> = ({
         <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-4">
           <div className="flex items-center gap-2">
             <Bell className="w-5 h-5 text-amber-500" />
-            <h3 className="font-bold text-sm text-slate-900 dark:text-white">Replenishment &amp; Supply Actions</h3>
+            <h3 className="font-bold text-sm text-slate-900 dark:text-white">
+              Replenishment &amp; Supply Actions
+            </h3>
           </div>
 
           <div className="space-y-3">
@@ -198,7 +211,9 @@ export const MerchantHomeView: React.FC<MerchantHomeViewProps> = ({
                 </div>
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                    {lowStockCount > 0 ? `${lowStockCount} SKUs need dark-store replenishment` : 'Inventory levels healthy'}
+                    {lowStockCount > 0
+                      ? `${lowStockCount} SKUs need dark-store replenishment`
+                      : 'Inventory levels healthy'}
                   </p>
                   <p className="text-[11px] text-slate-400 truncate">
                     Submit catalog proposals or check dark store stock totals
@@ -266,15 +281,59 @@ export const MerchantHomeView: React.FC<MerchantHomeViewProps> = ({
                     <stop offset="100%" stopColor="#10B981" stopOpacity="0.02" />
                   </linearGradient>
                 </defs>
-                <line x1="20" y1="20" x2="520" y2="20" stroke="currentColor" className="text-slate-100 dark:text-slate-800" strokeDasharray="3 3" />
-                <line x1="20" y1="60" x2="520" y2="60" stroke="currentColor" className="text-slate-100 dark:text-slate-800" strokeDasharray="3 3" />
-                <line x1="20" y1="100" x2="520" y2="100" stroke="currentColor" className="text-slate-100 dark:text-slate-800" strokeDasharray="3 3" />
-                <line x1="20" y1="130" x2="520" y2="130" stroke="currentColor" className="text-slate-200 dark:text-slate-700" />
+                <line
+                  x1="20"
+                  y1="20"
+                  x2="520"
+                  y2="20"
+                  stroke="currentColor"
+                  className="text-slate-100 dark:text-slate-800"
+                  strokeDasharray="3 3"
+                />
+                <line
+                  x1="20"
+                  y1="60"
+                  x2="520"
+                  y2="60"
+                  stroke="currentColor"
+                  className="text-slate-100 dark:text-slate-800"
+                  strokeDasharray="3 3"
+                />
+                <line
+                  x1="20"
+                  y1="100"
+                  x2="520"
+                  y2="100"
+                  stroke="currentColor"
+                  className="text-slate-100 dark:text-slate-800"
+                  strokeDasharray="3 3"
+                />
+                <line
+                  x1="20"
+                  y1="130"
+                  x2="520"
+                  y2="130"
+                  stroke="currentColor"
+                  className="text-slate-200 dark:text-slate-700"
+                />
                 {fillD && <path d={fillD} fill="url(#homeSalesGradient)" />}
-                {pathD && <path d={pathD} fill="none" stroke="#10B981" strokeWidth="3" strokeLinecap="round" />}
+                {pathD && (
+                  <path
+                    d={pathD}
+                    fill="none"
+                    stroke="#10B981"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                  />
+                )}
                 {chartPoints.map((pt, i) => (
                   <g key={i}>
-                    <circle cx={pt.x} cy={pt.y} r="4.5" className="fill-white dark:fill-slate-900 stroke-emerald-600 stroke-[3]" />
+                    <circle
+                      cx={pt.x}
+                      cy={pt.y}
+                      r="4.5"
+                      className="fill-white dark:fill-slate-900 stroke-emerald-600 stroke-[3]"
+                    />
                     <title>{`${pt.label}: ${pt.val}`}</title>
                   </g>
                 ))}

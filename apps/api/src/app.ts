@@ -62,7 +62,12 @@ export function createApp(): Express {
       'x-location-session',
       'X-Requested-With',
     ],
-    exposedHeaders: ['x-request-id', 'X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset'],
+    exposedHeaders: [
+      'x-request-id',
+      'X-RateLimit-Limit',
+      'X-RateLimit-Remaining',
+      'X-RateLimit-Reset',
+    ],
   };
 
   app.use(cors(corsOptions));
@@ -82,10 +87,17 @@ export function createApp(): Express {
 
   // Webhook raw-body handler (preserves unaltered buffer for HMAC verification)
   app.use(
-    '/api/v1/webhooks/razorpay',
+    ['/api/v1/webhooks/razorpay', '/api/v1/wallet/webhook/razorpay'],
     express.raw({ type: 'application/json' }),
     (req: Request & { rawBody?: Buffer }, _res: Response, next: NextFunction) => {
       req.rawBody = req.body as Buffer;
+      if (Buffer.isBuffer(req.body)) {
+        try {
+          req.body = JSON.parse(req.body.toString('utf8'));
+        } catch {
+          // Leave raw buffer if non-JSON; downstream HMAC check rejects invalid payloads cleanly
+        }
+      }
       next();
     }
   );

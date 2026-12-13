@@ -32,6 +32,9 @@ interface AIShopScreenProps {
   onAddToCart?: (productId: string, quantity: number) => void;
   onUpdateQuantity: (productId: string, quantity: number) => void;
   onAddProposedItems: (items: Array<{ productId: string; quantity: number }>) => void;
+  onClearCart?: () => void;
+  onInitiateCheckout?: () => void;
+  onTrackOrder?: (order: any) => void;
   onApproveSpending?: (approvalId: string) => void;
   onRejectSpending?: (approvalId: string) => void;
   lampStatus: LampStatus;
@@ -40,10 +43,26 @@ interface AIShopScreenProps {
 }
 
 const EXAMPLE_PROMPTS = [
-  { emoji: '🍲', label: 'Quick Paneer Pulao for 4', prompt: 'Make Paneer Pulao for 4 people with all ingredients' },
-  { emoji: '🍛', label: 'Spicy Dal Tadka, serves 2', prompt: 'Dal Tadka recipe with ingredients for 2 servings' },
-  { emoji: '📖', label: 'Weekly groceries under ₹1,500', prompt: 'Weekly grocery list under ₹1500' },
-  { emoji: '🧄', label: 'Aloo Matar curry, feeds 6', prompt: 'Aloo Matar curry ingredients for 6 people' },
+  {
+    emoji: '🍲',
+    label: 'Quick Paneer Pulao for 4',
+    prompt: 'Make Paneer Pulao for 4 people with all ingredients',
+  },
+  {
+    emoji: '🍛',
+    label: 'Spicy Dal Tadka, serves 2',
+    prompt: 'Dal Tadka recipe with ingredients for 2 servings',
+  },
+  {
+    emoji: '📖',
+    label: 'Weekly groceries under ₹1,500',
+    prompt: 'Weekly grocery list under ₹1500',
+  },
+  {
+    emoji: '🧄',
+    label: 'Aloo Matar curry, feeds 6',
+    prompt: 'Aloo Matar curry ingredients for 6 people',
+  },
 ];
 
 const PROMPT_CHIPS = [
@@ -67,6 +86,9 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
   onAddToCart,
   onUpdateQuantity,
   onAddProposedItems,
+  onClearCart,
+  onInitiateCheckout,
+  onTrackOrder,
   onApproveSpending,
   onRejectSpending,
   lampStatus,
@@ -136,8 +158,14 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
     if (!currMsg.createdAt || !prevMsg.createdAt) {
       return currMsg.timestamp !== prevMsg.timestamp;
     }
-    const tCurr = typeof currMsg.createdAt === 'number' ? currMsg.createdAt : new Date(currMsg.createdAt).getTime();
-    const tPrev = typeof prevMsg.createdAt === 'number' ? prevMsg.createdAt : new Date(prevMsg.createdAt).getTime();
+    const tCurr =
+      typeof currMsg.createdAt === 'number'
+        ? currMsg.createdAt
+        : new Date(currMsg.createdAt).getTime();
+    const tPrev =
+      typeof prevMsg.createdAt === 'number'
+        ? prevMsg.createdAt
+        : new Date(prevMsg.createdAt).getTime();
     if (isNaN(tCurr) || isNaN(tPrev)) return true;
     return Math.abs(tCurr - tPrev) >= 5 * 60 * 1000;
   };
@@ -154,17 +182,18 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
         key={msg.id}
         className={`flex gap-3 items-start ${isUser ? 'flex-row-reverse' : 'flex-row'}`}
       >
-        {!isUser && (
-          isFirstInAssistantRun ? (
+        {!isUser &&
+          (isFirstInAssistantRun ? (
             <div className="w-7.5 h-7.5 rounded-xl bg-gradient-to-tr from-emerald-700 to-emerald-600 flex items-center justify-center flex-shrink-0 text-white shadow-2xs mt-0.5 ring-1 ring-emerald-600/20">
               <Leaf className="w-3.5 h-3.5 fill-white/20" />
             </div>
           ) : (
             <div className="w-7.5 h-7.5 flex-shrink-0" />
-          )
-        )}
+          ))}
 
-        <div className={`flex flex-col gap-2 ${isUser ? 'items-end' : 'items-start'} max-w-[85%] sm:max-w-[78%]`}>
+        <div
+          className={`flex flex-col gap-2 ${isUser ? 'items-end' : 'items-start'} max-w-[85%] sm:max-w-[78%]`}
+        >
           {msg.isError ? (
             <div className="px-4 py-3 text-sm leading-relaxed rounded-[18px] rounded-bl-xs border border-rose-200 dark:border-rose-900/40 bg-rose-50/80 dark:bg-rose-950/20 text-rose-900 dark:text-rose-200 shadow-xs">
               <div className="flex items-start gap-2.5">
@@ -238,8 +267,8 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                 cart={cart!}
                 onUpdateQuantity={onUpdateQuantity}
                 onRemoveItem={(id) => onUpdateQuantity(id, 0)}
-                onClearCart={() => {}}
-                onInitiateCheckout={() => {}}
+                onClearCart={onClearCart ?? (() => {})}
+                onInitiateCheckout={onInitiateCheckout ?? onOpenCartDrawer ?? (() => {})}
                 lampStatus={lampStatus}
                 lampReasonCode={lampReasonCode}
                 lampReasonText={lampReasonText}
@@ -273,7 +302,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
             <div className="w-full">
               <OrderCard
                 order={msg.cardData as any}
-                onAdvanceFulfillment={() => {}}
+                onTrackOrder={onTrackOrder}
                 isLoading={isLoading}
               />
             </div>
@@ -311,7 +340,9 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
               <h2 className="font-heading font-bold text-sm text-stone-900 dark:text-white leading-tight">
                 CartPilot AI
               </h2>
-              <p className="text-[10px] text-stone-500 dark:text-zinc-400">Your agentic grocery assistant</p>
+              <p className="text-[10px] text-stone-500 dark:text-zinc-400">
+                Your agentic grocery assistant
+              </p>
             </div>
           </div>
         </div>
@@ -414,7 +445,13 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
             </div>
             <div className="flex items-center gap-2 text-xs sm:text-sm font-bold font-mono">
               <span>
-                ₹{(cart!.items.reduce((s, i) => s + (i.itemTotalPaise || i.pricePaise * i.quantity), 0) / 100).toFixed(2)}
+                ₹
+                {(
+                  cart!.items.reduce(
+                    (s, i) => s + (i.itemTotalPaise || i.pricePaise * i.quantity),
+                    0
+                  ) / 100
+                ).toFixed(2)}
               </span>
               <ArrowRight className="w-4 h-4 text-emerald-300 transition-transform group-hover:translate-x-1" />
             </div>

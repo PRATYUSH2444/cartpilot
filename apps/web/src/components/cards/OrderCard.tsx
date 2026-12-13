@@ -21,16 +21,14 @@ interface OrderCardProps {
   isLoading?: boolean;
 }
 
-export const OrderCard: React.FC<OrderCardProps> = ({
-  order,
-  onTrackOrder,
-  isLoading = false,
-}) => {
+export const OrderCard: React.FC<OrderCardProps> = ({ order, onTrackOrder, isLoading = false }) => {
   // Defensive fallbacks for all order fields to prevent runtime errors
   const orderId = order?._id || (order as any)?.orderId || '';
-  const orderNumber = order?.orderNumber || (orderId ? `ORD-${String(orderId).slice(-6).toUpperCase()}` : 'ORD-PENDING');
+  const orderNumber =
+    order?.orderNumber ||
+    (orderId ? `ORD-${String(orderId).slice(-6).toUpperCase()}` : 'ORD-PENDING');
   const status: string = order?.status || 'CONFIRMED';
-  
+
   const pricing = order?.pricingSnapshot || {
     subtotalPaise: (order as any)?.subtotalPaise ?? (order as any)?.totalPaise ?? 0,
     deliveryFeePaise: (order as any)?.deliveryFeePaise ?? 0,
@@ -57,10 +55,12 @@ export const OrderCard: React.FC<OrderCardProps> = ({
   const items = order?.items ?? [];
   const shippingAddress = order?.shippingAddressSnapshot || (order as any)?.shippingAddress;
   const deliveryNote = order?.deliveryNote || (order as any)?.deliveryInstructions;
-  const placedAt = order?.placedAt ? new Date(order.placedAt).toLocaleString(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }) : 'Just now';
+  const placedAt = order?.placedAt
+    ? new Date(order.placedAt).toLocaleString(undefined, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      })
+    : 'Just now';
 
   // Defensive address string resolution
   const addressDisplay = shippingAddress?.street
@@ -153,12 +153,12 @@ export const OrderCard: React.FC<OrderCardProps> = ({
             <span
               className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider border ${badge.classes}`}
             >
-              {badge.pulse && <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />}
+              {badge.pulse && (
+                <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
+              )}
               {badge.label}
             </span>
-            <span className="text-[11px] text-mut font-mono">
-              {placedAt}
-            </span>
+            <span className="text-[11px] text-mut font-mono">{placedAt}</span>
           </div>
 
           <div className="flex items-center gap-1.5 pt-0.5">
@@ -253,9 +253,15 @@ export const OrderCard: React.FC<OrderCardProps> = ({
         {items.length > 0 ? (
           <div className="space-y-1.5 divide-y divide-brd/50">
             {items.map((item, idx) => (
-              <div key={idx} className="pt-1.5 first:pt-0 flex items-center justify-between text-xs">
+              <div
+                key={idx}
+                className="pt-1.5 first:pt-0 flex items-center justify-between text-xs"
+              >
                 <div className="flex items-center gap-1.5 truncate mr-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" title="100% Vegetarian" />
+                  <span
+                    className="w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0"
+                    title="100% Vegetarian"
+                  />
                   <span className="text-ink truncate font-medium">{item.name}</span>
                   <span className="text-mut font-mono text-[11px] flex-shrink-0">
                     ({item.packageSize} {item.packageUnit}) × {item.quantity}
@@ -340,9 +346,7 @@ export const OrderCard: React.FC<OrderCardProps> = ({
             Delivery Destination
           </span>
         </div>
-        <p className="text-ink leading-relaxed font-sans pl-5">
-          {addressDisplay}
-        </p>
+        <p className="text-ink leading-relaxed font-sans pl-5">{addressDisplay}</p>
       </div>
 
       {/* 6. Official White-Labeled Retail Tax Invoice */}
@@ -353,7 +357,8 @@ export const OrderCard: React.FC<OrderCardProps> = ({
             <span>Official Tax Invoice &amp; Bill</span>
           </div>
           <p className="text-[11px] text-mut">
-            Download, print, or email your white-labeled GST retail invoice ({(order as any).invoiceNumber || `INV-${orderNumber.replace(/^CP-/, '')}`}).
+            Download, print, or email your white-labeled GST retail invoice (
+            {(order as any).invoiceNumber || `INV-${orderNumber.replace(/^CP-/, '')}`}).
           </p>
         </div>
 
@@ -375,7 +380,9 @@ export const OrderCard: React.FC<OrderCardProps> = ({
           if (onTrackOrder) {
             onTrackOrder(order);
           } else if (typeof window !== 'undefined' && orderId) {
-            window.dispatchEvent(new CustomEvent('cartpilot:track-order', { detail: { orderId, order } }));
+            window.dispatchEvent(
+              new CustomEvent('cartpilot:track-order', { detail: { orderId, order } })
+            );
           }
         }}
         disabled={isLoading || !orderId}

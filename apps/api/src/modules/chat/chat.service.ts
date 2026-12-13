@@ -8,6 +8,7 @@ import { OrderModel } from '../orders/order.model.js';
 import { PaymentModel } from '../payments/payment.model.js';
 import { ApprovalModel } from '../approvals/approval.model.js';
 import { CartModel } from '../cart/cart.model.js';
+import { CartService } from '../cart/cart.service.js';
 import { NotFoundError, BadRequestError, ForbiddenError } from '../../common/errors/app-error.js';
 import { logger } from '../../common/logging/logger.js';
 
@@ -47,9 +48,11 @@ export class ChatService {
       cardData: {
         autoApproveUpToPaise: mandate ? mandate.autoApproveUpToPaise : 30000,
         maxOrderAmountPaise: mandate ? mandate.maxOrderAmountPaise : 100000,
-        perOrderCapPaise: mandate ? (mandate.perOrderCapPaise || mandate.maxOrderAmountPaise) : 100000,
+        perOrderCapPaise: mandate
+          ? mandate.perOrderCapPaise || mandate.maxOrderAmountPaise
+          : 100000,
         dailyBudgetPaise: mandate ? mandate.dailyBudgetPaise : 150000,
-        dailyCapPaise: mandate ? (mandate.dailyCapPaise || mandate.dailyBudgetPaise) : 150000,
+        dailyCapPaise: mandate ? mandate.dailyCapPaise || mandate.dailyBudgetPaise : 150000,
         requireExplicitApproval: mandate ? mandate.requireExplicitApproval : false,
       },
     });
@@ -60,7 +63,10 @@ export class ChatService {
   /**
    * Retrieves all chat sessions belonging to the user.
    */
-  public static async getUserSessions(userId: string, includeArchived = false): Promise<IChatSession[]> {
+  public static async getUserSessions(
+    userId: string,
+    includeArchived = false
+  ): Promise<IChatSession[]> {
     const userObjectId = new mongoose.Types.ObjectId(userId);
     const filter: any = { userId: userObjectId };
     if (!includeArchived) {
@@ -144,7 +150,9 @@ export class ChatService {
       throw new ForbiddenError('You do not have access to this chat session');
     }
 
-    const messages = await ChatMessageModel.find({ sessionId: session._id }).sort({ createdAt: 1 }).lean();
+    const messages = await ChatMessageModel.find({ sessionId: session._id })
+      .sort({ createdAt: 1 })
+      .lean();
 
     // Authoritatively rehydrate server-owned card data from real database resources
     for (const msg of messages) {
@@ -204,13 +212,18 @@ export class ChatService {
               };
             }
           } else if (msg.resourceType === 'cart') {
-            const cart = await CartModel.findById(msg.resourceId).lean();
+            const cart = await CartModel.findById(msg.resourceId);
             if (cart) {
+              const builtCart = await CartService.buildCartResponse(cart);
               msg.cardData = {
                 cartId: cart._id,
-                version: cart.version,
-                itemsCount: cart.items.length,
-                totalPaise: (cart as any).pricing?.totalPaise ?? 0,
+                version: builtCart.version,
+                itemsCount: builtCart.itemCount,
+                itemCount: builtCart.itemCount,
+                items: builtCart.items,
+                pricing: builtCart.pricing,
+                totalPaise: builtCart.pricing.totalPaise,
+                deliveryNote: builtCart.deliveryNote,
               };
             }
           }
@@ -267,14 +280,15 @@ export class ChatService {
       await session.save();
     }
 
-    // 3. Fetch past messages for conversational context (excluding current user message to prevent duplicates)
-    const previousMessages = await ChatMessageModel.find({
+    // 3. Fetch latest 20 messages in chronological order for conversational context
+    const latestMessages = await ChatMessageModel.find({
       sessionId: session._id,
       _id: { $ne: userMessage._id },
     })
-      .sort({ createdAt: 1 })
+      .sort({ createdAt: -1, _id: -1 })
       .limit(20)
       .lean();
+    const previousMessages = latestMessages.reverse();
 
     const historyContext = previousMessages.map((m) => ({
       sender: m.sender,
@@ -302,13 +316,19 @@ export class ChatService {
     let agentMessage: IChatMessage;
 
     if (routerResult.handled) {
-      logger.info({ sessionId, userId, prompt: content, cardType: routerResult.cardType }, '⚡ Turn resolved via Deterministic Router');
+      logger.info(
+        { sessionId, userId, prompt: content, cardType: routerResult.cardType },
+        '⚡ Turn resolved via Deterministic Router'
+      );
       agentMessage = await ChatMessageModel.create({
         sessionId: session._id,
         userId: userObjectId,
         sender: 'AGENT',
         content: routerResult.content,
-        toolCalls: routerResult.toolCalls && routerResult.toolCalls.length > 0 ? routerResult.toolCalls : undefined,
+        toolCalls:
+          routerResult.toolCalls && routerResult.toolCalls.length > 0
+            ? routerResult.toolCalls
+            : undefined,
         cardType: routerResult.cardType,
         cardData: routerResult.cardData,
       });
@@ -350,6 +370,10 @@ export class ChatService {
     sender: 'AGENT' | 'SYSTEM' | 'USER' = 'AGENT',
     contentOverride?: string
   ): Promise<IChatMessage> {
+    if (!sessionId || !mongoose.Types.ObjectId.isValid(sessionId)) {
+      throw new BadRequestError('Invalid chat session ID format');
+    }
+
     const ALLOWED_CARD_TYPES = ['order', 'payment', 'approval', 'rules', 'cart'] as const;
     type AllowedCardType = (typeof ALLOWED_CARD_TYPES)[number];
 
@@ -412,7 +436,9 @@ export class ChatService {
         throw new ForbiddenError("Access denied: card belongs to another user's payment");
       }
       if (payment.status !== 'PAID') {
-        throw new BadRequestError(`Cannot save payment card: payment is not verified (status: ${payment.status})`);
+        throw new BadRequestError(
+          `Cannot save payment card: payment is not verified (status: ${payment.status})`
+        );
       }
       resourceVersion = 1;
       cardData = {
@@ -472,15 +498,20 @@ export class ChatService {
       if (cart.userId.toString() !== userId) {
         throw new ForbiddenError("Access denied: card belongs to another user's cart");
       }
-      resourceVersion = cart.version || 1;
+      const builtCart = await CartService.buildCartResponse(cart);
+      resourceVersion = builtCart.version || 1;
       cardData = {
         cartId: cart._id,
-        version: cart.version,
-        itemsCount: cart.items.length,
-        totalPaise: (cart as any).pricing?.totalPaise ?? 0,
+        version: builtCart.version,
+        itemsCount: builtCart.itemCount,
+        itemCount: builtCart.itemCount,
+        items: builtCart.items,
+        pricing: builtCart.pricing,
+        totalPaise: builtCart.pricing.totalPaise,
+        deliveryNote: builtCart.deliveryNote,
       };
       if (!content) {
-        content = `Active shopping cart (${cart.items.length} items)`;
+        content = `Active shopping cart (${builtCart.itemCount} items, ${builtCart.pricing.formatted.total})`;
       }
     }
 

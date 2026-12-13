@@ -46,9 +46,9 @@ describe('Milestone 4 — Master Admin Access & MFA Guard Integration Tests', ()
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(res.body.data.isProvisioned).toBe(true);
-      expect(res.body.data.masterAdminEmail).toBe(adminEmail);
       expect(res.body.data.mfaEnforcementActive).toBe(true);
-      expect(res.body.data.adminCount).toBeGreaterThanOrEqual(1);
+      expect(res.body.data.masterAdminEmail).toBeUndefined();
+      expect(res.body.data.adminCount).toBeUndefined();
     });
   });
 
@@ -165,12 +165,14 @@ describe('Milestone 4 — Master Admin Access & MFA Guard Integration Tests', ()
 
       expect(res.status).toBe(200);
       expect(res.headers['content-type']).toContain('application/x-ndjson');
-      expect(res.headers['content-disposition']).toContain('attachment; filename="cartpilot-audit-ledger.ndjson"');
+      expect(res.headers['content-disposition']).toContain(
+        'attachment; filename="cartpilot-audit-ledger.ndjson"'
+      );
 
       const lines = res.text.trim().split('\n');
       expect(lines.length).toBeGreaterThanOrEqual(1);
 
-      const firstParsed = JSON.parse(lines[0]);
+      const firstParsed = JSON.parse(lines[0]!);
       expect(firstParsed.sequenceNumber).toBeDefined();
       expect(firstParsed.currentHash).toBeDefined();
     });
@@ -220,11 +222,13 @@ describe('Milestone 4 — Master Admin Access & MFA Guard Integration Tests', ()
       await streamPromise;
 
       // Clean up client and server
-      clientReq?.destroy();
+      (clientReq as http.ClientRequest | null)?.destroy();
       await new Promise<void>((resolve) => server.close(() => resolve()));
 
       expect(receivedChunks.length).toBeGreaterThan(0);
-      expect(receivedChunks.some((c) => c.includes('initial_state') || c.includes('audit_event'))).toBe(true);
+      expect(
+        receivedChunks.some((c) => c.includes('initial_state') || c.includes('audit_event'))
+      ).toBe(true);
     });
   });
 });

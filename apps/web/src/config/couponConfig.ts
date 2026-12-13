@@ -9,8 +9,8 @@ export interface CouponDefinition {
   title: string;
   description: string;
   discountType: 'FLAT' | 'PERCENT';
-  discountAmount: number;   // In Rupees
-  minCartValue: number;     // In Rupees
+  discountAmount: number; // In Rupees
+  minCartValue: number; // In Rupees
   firstOrderOnly: boolean;
   badge?: string;
 }

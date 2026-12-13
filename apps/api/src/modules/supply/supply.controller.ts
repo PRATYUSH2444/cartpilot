@@ -1,6 +1,7 @@
 import { Response, NextFunction } from 'express';
 import { AuthenticatedRequest } from '../../common/middleware/auth.js';
 import { MerchantModel } from '../merchants/merchant.model.js';
+import { MerchantUserModel } from '../merchants/merchant-user.model.js';
 import { SupplyService } from './supply.service.js';
 import { ForbiddenError } from '../../common/errors/app-error.js';
 
@@ -9,6 +10,12 @@ async function resolveSupplierId(req: AuthenticatedRequest): Promise<string> {
     return req.user.merchantId;
   }
   if (req.user?.id) {
+    const staffMapping = await MerchantUserModel.findOne({ userId: req.user.id })
+      .select('merchantId')
+      .lean();
+    if (staffMapping?.merchantId) {
+      return staffMapping.merchantId.toString();
+    }
     const merchant = await MerchantModel.findOne({ ownerUserId: req.user.id }).select('_id').lean();
     if (merchant) {
       return merchant._id.toString();

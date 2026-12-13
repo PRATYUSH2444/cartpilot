@@ -6,7 +6,7 @@ services:
     region: oregon
     buildCommand: npm install --include=dev && npm run build --workspace=apps/api
     startCommand: node apps/api/dist/server.js
-    healthCheckPath: /api/v1/health
+    healthCheckPath: /api/v1/ready
     envVars:
       - key: NODE_ENV
         value: production
@@ -16,7 +16,11 @@ services:
         value: info
       - key: CORS_ORIGIN
         sync: false
+      - key: CLIENT_ORIGIN
+        sync: false
       - key: MONGODB_URI
+        sync: false
+      - key: REDIS_URL
         sync: false
       - key: JWT_ACCESS_SECRET
         generateValue: true
@@ -26,6 +30,16 @@ services:
         value: 15m
       - key: JWT_REFRESH_EXPIRES_IN
         value: 7d
+      - key: CLERK_PUBLISHABLE_KEY
+        sync: false
+      - key: CLERK_SECRET_KEY
+        sync: false
+      - key: CLERK_WEBHOOK_SECRET
+        sync: false
+      - key: CLERK_SMS_WEBHOOK_SECRET
+        sync: false
+      - key: ADMIN_CLERK_USER_ID
+        sync: false
       - key: AI_PROVIDER
         value: gemini
       - key: GEMINI_API_KEY
@@ -42,12 +56,32 @@ services:
         sync: false
       - key: RESEND_FROM_EMAIL
         value: CartPilot Orders <orders@cartpilot.app>
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_FROM_EMAIL
+        value: orders@cartpilot.app
+      - key: EMAIL_WEBHOOK_URL
+        sync: false
+      - key: EMAIL_WEBHOOK_SECRET
+        sync: false
+      - key: SUPPORT_TO_EMAIL
+        value: support@cartpilot.app
+      - key: SUPPORT_FROM_EMAIL
+        value: CartPilot Support <support@cartpilot.app>
       - key: TWILIO_ACCOUNT_SID
         sync: false
       - key: TWILIO_AUTH_TOKEN
         sync: false
       - key: TWILIO_PHONE_NUMBER
         sync: false
+      - key: TWILIO_MESSAGING_SERVICE_SID
+        sync: false
+      - key: TWILIO_VERIFY_SERVICE_SID
+        sync: false
+      - key: ALLOW_DEV_OTP
+        value: false
+      - key: FREE_DELIVERY_THRESHOLD_PAISE
+        value: 50000
       - key: RAZORPAY_KEY_ID
         sync: false
       - key: RAZORPAY_KEY_SECRET

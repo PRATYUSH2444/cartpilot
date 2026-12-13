@@ -7,6 +7,8 @@ import { UserModel } from '../users/user.model.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { StockReservationModel } from '../inventory/stock-reservation.model.js';
 import { CartModel } from '../cart/cart.model.js';
+import { CouponService } from '../coupons/coupon.service.js';
+import { OrderService } from '../orders/order.service.js';
 import { emailAdapter } from '../../integrations/email/email-adapter.js';
 import { notificationService } from '../notifications/notification.service.js';
 import { env } from '../../config/env.config.js';
@@ -14,6 +16,7 @@ import { AppError, NotFoundError, BadRequestError } from '../../common/errors/ap
 import { logger } from '../../common/logging/logger.js';
 import { auditService } from '../audit/audit.service.js';
 import { realtimeService } from '../realtime/websocket.service.js';
+import { httpRequest } from '../../common/http/http-client.js';
 
 export interface CreateGatewayOrderParams {
   amountPaise: number;
@@ -46,10 +49,18 @@ export class PaymentService {
       !env.RAZORPAY_KEY_ID ||
       env.RAZORPAY_KEY_ID === 'rzp_test_placeholder' ||
       env.RAZORPAY_KEY_SECRET === 'rzp_test_secret_placeholder' ||
-      (!env.RAZORPAY_KEY_ID.startsWith('rzp_test_') && !env.RAZORPAY_KEY_ID.startsWith('rzp_live_')) ||
+      (!env.RAZORPAY_KEY_ID.startsWith('rzp_test_') &&
+        !env.RAZORPAY_KEY_ID.startsWith('rzp_live_')) ||
       env.NODE_ENV === 'test';
 
     if (isPlaceholderKey) {
+      if (env.isProduction) {
+        throw new AppError(
+          'PAYMENT_GATEWAY_UNAVAILABLE',
+          'Razorpay gateway is not configured for production',
+          502
+        );
+      }
       // Deterministic mock test order
       const mockOrderId = `order_${crypto.randomBytes(8).toString('hex')}`;
       logger.info(
@@ -68,7 +79,7 @@ export class PaymentService {
       const authHeader = Buffer.from(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`).toString(
         'base64'
       );
-      const response = await fetch('https://api.razorpay.com/v1/orders', {
+      const response = await httpRequest('https://api.razorpay.com/v1/orders', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -79,6 +90,8 @@ export class PaymentService {
           currency: 'INR',
           receipt: params.orderNumber,
         }),
+        timeoutMs: 10000,
+        serviceName: 'razorpay-orders',
       });
 
       if (!response.ok) {
@@ -93,6 +106,14 @@ export class PaymentService {
         currency: data.currency,
       };
     } catch (err) {
+      if (env.isProduction) {
+        logger.error({ err }, 'Failed to create live Razorpay order in production');
+        throw new AppError(
+          'PAYMENT_GATEWAY_UNAVAILABLE',
+          'Razorpay gateway is temporarily unavailable',
+          502
+        );
+      }
       logger.error({ err }, 'Failed to create real Razorpay order; falling back to test order');
       const fallbackOrderId = `order_fallback_${crypto.randomBytes(8).toString('hex')}`;
       return {
@@ -132,38 +153,42 @@ export class PaymentService {
       throw new NotFoundError('Payment record not found for this order');
     }
 
-    // 1. Signature Verification
+    // 1. Authoritative server-side payment method (NEVER derive method from client paymentId prefix)
+    const resolvedMethod = (payment.method || order.paymentMethod || 'RAZORPAY').toUpperCase();
+    const isInternalMethod = resolvedMethod === 'WALLET' || resolvedMethod === 'COD';
+
     const expectedSignature = crypto
       .createHmac('sha256', env.RAZORPAY_KEY_SECRET)
       .update(`${razorpayOrderId}|${razorpayPaymentId}`)
       .digest('hex');
 
-    const isTestKey =
+    const isPlaceholderKey =
       !env.RAZORPAY_KEY_ID ||
-      env.RAZORPAY_KEY_ID.startsWith('rzp_test_') ||
-      env.RAZORPAY_KEY_ID === 'rzp_test_placeholder' ||
-      env.RAZORPAY_KEY_ID === 'rzp_test_placeholder_key';
+      !env.RAZORPAY_KEY_SECRET ||
+      env.RAZORPAY_KEY_ID.includes('placeholder') ||
+      env.RAZORPAY_KEY_SECRET.includes('placeholder');
 
-    const isTestSimulator =
-      razorpaySignature === 'simulated_test_signature' ||
-      razorpaySignature?.startsWith('sim_') ||
-      razorpaySignature?.startsWith('test_') ||
-      (isTestKey && (
-        razorpaySignature === 'simulated_test_signature' ||
-        razorpaySignature?.startsWith('pay_') ||
+    const allowNonProdSimulation =
+      !env.isProduction &&
+      (isPlaceholderKey || env.NODE_ENV === 'test') &&
+      (razorpaySignature === 'simulated_test_signature' ||
+        razorpaySignature?.startsWith('sim_') ||
         razorpaySignature?.startsWith('test_') ||
-        razorpaySignature?.startsWith('sim_')
-      )) ||
-      razorpaySignature === expectedSignature ||
-      (env.NODE_ENV === 'test' && razorpaySignature.startsWith('test_sig_'));
+        razorpaySignature?.startsWith('test_sig_') ||
+        (isPlaceholderKey && razorpaySignature?.startsWith('pay_')));
 
     let isValid = false;
-    if (isTestSimulator) {
+    if (isInternalMethod) {
       isValid = true;
     } else if (
-      Buffer.byteLength(razorpaySignature) === Buffer.byteLength(expectedSignature) &&
-      crypto.timingSafeEqual(Buffer.from(razorpaySignature), Buffer.from(expectedSignature))
+      Buffer.byteLength(razorpaySignature || '') === Buffer.byteLength(expectedSignature) &&
+      crypto.timingSafeEqual(
+        Buffer.from(razorpaySignature || '', 'utf-8'),
+        Buffer.from(expectedSignature, 'utf-8')
+      )
     ) {
+      isValid = true;
+    } else if (allowNonProdSimulation) {
       isValid = true;
     }
 
@@ -175,6 +200,14 @@ export class PaymentService {
       // Release reservation
       if (order.reservationId) {
         await InventoryService.releaseReservation(order.reservationId);
+      }
+
+      if (order.couponCode && (order.pricingSnapshot?.discountPaise || 0) > 0) {
+        await CouponService.reverseRedemption(
+          order.couponCode,
+          order.pricingSnapshot.discountPaise,
+          order.pricingSnapshot.totalPaise
+        );
       }
 
       order.status = 'FAILED';
@@ -232,21 +265,8 @@ export class PaymentService {
       }
     }
 
-    const resolvedMethod = razorpayPaymentId.startsWith('wallet_')
-      ? 'WALLET'
-      : razorpayPaymentId.startsWith('cod_')
-        ? 'COD'
-        : payment.method || order.paymentMethod || 'RAZORPAY';
-
-    // 2. Mark Payment as PAID
-    payment.gatewayPaymentId = razorpayPaymentId;
-    payment.gatewaySignature = razorpaySignature;
-    payment.method = resolvedMethod;
-    payment.status = 'PAID';
-    await payment.save();
-
-    // If paid via CartPilot Wallet, execute real atomic ledger debit
-    if (razorpayPaymentId.startsWith('wallet_')) {
+    // 2. If WALLET method, execute atomic wallet debit BEFORE marking Payment/Order PAID
+    if (resolvedMethod === 'WALLET') {
       const { WalletService } = await import('../wallet/wallet.service.js');
       const debitIdempotencyKey = `wallet_debit_${order._id}_${order.pricingSnapshot.totalPaise}`;
       const walletTxn = await WalletService.debitForOrder(
@@ -258,7 +278,11 @@ export class PaymentService {
       order.walletAmountPaidPaise = order.pricingSnapshot.totalPaise;
 
       // Discretionary low-balance check (< ₹100) after order debit with 7-day cooldown
-      if (walletTxn && typeof walletTxn.balanceAfterPaise === 'number' && walletTxn.balanceAfterPaise < 10000) {
+      if (
+        walletTxn &&
+        typeof walletTxn.balanceAfterPaise === 'number' &&
+        walletTxn.balanceAfterPaise < 10000
+      ) {
         void (async () => {
           try {
             const user = await UserModel.findById(order.userId);
@@ -282,24 +306,55 @@ export class PaymentService {
       }
     }
 
-    // 3. Mark Order as PAID & auto-confirm to CONFIRMED
-    order.status = 'CONFIRMED';
-    order.paymentId = payment._id;
-    order.paymentMethod = resolvedMethod;
-    if (!order.invoiceNumber) {
-      order.invoiceNumber = `INV-${order.orderNumber.replace(/^CP-/, '')}`;
-    }
-    if (!order.tokenNumber) {
-      order.tokenNumber = `TKN-${order.orderNumber.slice(-3)}`;
-    }
-    await order.save();
+    // 3. Atomically transition Order PENDING_PAYMENT -> CONFIRMED (prevents double verification race)
+    const nextInvoiceNumber = order.invoiceNumber || `INV-${order.orderNumber.replace(/^CP-/, '')}`;
+    const nextTokenNumber =
+      order.tokenNumber ||
+      (await OrderService.generateDailyTokenNumber(order.storeId || 'store_blr_01'));
 
-    // 4. Consume reserved inventory permanently
-    if (order.reservationId) {
-      await InventoryService.consumeReservation(order.reservationId);
+    const confirmedOrder = await OrderModel.findOneAndUpdate(
+      { _id: order._id, status: 'PENDING_PAYMENT' },
+      {
+        $set: {
+          status: 'CONFIRMED',
+          paymentId: payment._id,
+          paymentMethod: resolvedMethod,
+          invoiceNumber: nextInvoiceNumber,
+          tokenNumber: nextTokenNumber,
+          ...(resolvedMethod === 'WALLET'
+            ? { walletAmountPaidPaise: order.pricingSnapshot.totalPaise }
+            : {}),
+        },
+      },
+      { new: true }
+    );
+    if (!confirmedOrder) {
+      throw new BadRequestError('Order already processed or verified concurrently');
     }
 
-    realtimeService.emitOrderUpdated(order.userId.toString(), order);
+    // 4. Persist Payment status (COD remains PENDING until cash collection at handover)
+    payment.gatewayPaymentId =
+      resolvedMethod === 'COD' && !razorpayPaymentId.startsWith('cod_')
+        ? `cod_${order.orderNumber}`
+        : razorpayPaymentId;
+    payment.gatewaySignature = razorpaySignature;
+    payment.method = resolvedMethod;
+    payment.status = resolvedMethod === 'COD' ? 'PENDING' : 'PAID';
+    await payment.save();
+
+    // Sync local reference for downstream audit/emits
+    order.status = confirmedOrder.status;
+    order.paymentId = confirmedOrder.paymentId;
+    order.paymentMethod = confirmedOrder.paymentMethod;
+    order.invoiceNumber = confirmedOrder.invoiceNumber;
+    order.tokenNumber = confirmedOrder.tokenNumber;
+
+    // 5. Consume reserved inventory permanently
+    if (confirmedOrder.reservationId) {
+      await InventoryService.consumeReservation(confirmedOrder.reservationId);
+    }
+
+    realtimeService.emitOrderUpdated(confirmedOrder.userId.toString(), confirmedOrder);
 
     // 5. Empty active cart
     const activeCart = await CartModel.findOne({
@@ -369,7 +424,10 @@ export class PaymentService {
           deliveryPincode: order.shippingAddressSnapshot.postalCode,
         });
       } catch (err) {
-        logger.error({ err, orderId: order._id }, 'Failed to dispatch order confirmation notification');
+        logger.error(
+          { err, orderId: order._id },
+          'Failed to dispatch order confirmation notification'
+        );
       }
     })();
 
@@ -399,7 +457,11 @@ export class PaymentService {
       crypto.timingSafeEqual(Buffer.from(signatureHeader), Buffer.from(expectedSignature))
     ) {
       isValid = true;
-    } else if (env.NODE_ENV === 'test' && signatureHeader === 'test_webhook_signature') {
+    } else if (
+      !env.isProduction &&
+      env.NODE_ENV === 'test' &&
+      signatureHeader === 'test_webhook_signature'
+    ) {
       isValid = true;
     }
 
@@ -439,13 +501,21 @@ export class PaymentService {
         if (payment && payment.status !== 'PAID' && payment.status !== 'FAILED') {
           payment.status = 'FAILED';
           payment.failureReason =
-            (payload as any)?.payload?.payment?.entity?.error_description || 'Gateway payment failed';
+            (payload as any)?.payload?.payment?.entity?.error_description ||
+            'Gateway payment failed';
           await payment.save();
 
           const order = await OrderModel.findById(payment.orderId);
           if (order && order.status === 'PENDING_PAYMENT') {
             if (order.reservationId) {
               await InventoryService.releaseReservation(order.reservationId);
+            }
+            if (order.couponCode && (order.pricingSnapshot?.discountPaise || 0) > 0) {
+              await CouponService.reverseRedemption(
+                order.couponCode,
+                order.pricingSnapshot.discountPaise,
+                order.pricingSnapshot.totalPaise
+              );
             }
             order.status = 'FAILED';
             order.version = (order.version || 1) + 1;
@@ -469,12 +539,18 @@ export class PaymentService {
           if (order && order.status === 'PENDING_PAYMENT') {
             order.status = 'CONFIRMED';
             if (!order.tokenNumber) {
-              order.tokenNumber = `TKN-${order.orderNumber.slice(-3)}`;
+              order.tokenNumber = await OrderService.generateDailyTokenNumber(
+                order.storeId || 'store_blr_01'
+              );
             }
             await order.save();
             if (order.reservationId) {
               await InventoryService.consumeReservation(order.reservationId);
             }
+            await CartModel.findOneAndUpdate(
+              { userId: order.userId, status: 'ACTIVE', 'items.0': { $exists: true } },
+              { $set: { items: [] }, $inc: { version: 1 } }
+            );
             realtimeService.emitOrderUpdated(order.userId.toString(), order);
 
             void (async () => {
@@ -500,7 +576,10 @@ export class PaymentService {
                   deliveryPincode: order.shippingAddressSnapshot.postalCode,
                 });
               } catch (err) {
-                logger.warn({ err, orderId: order._id }, 'Webhook order confirmation dispatch skipped');
+                logger.warn(
+                  { err, orderId: order._id },
+                  'Webhook order confirmation dispatch skipped'
+                );
               }
             })();
           }

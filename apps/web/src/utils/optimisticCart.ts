@@ -33,8 +33,7 @@ export function calculateOptimisticPricing(
 ): PricingBreakdown {
   const subtotalPaise = items.reduce((acc, item) => acc + item.pricePaise * item.quantity, 0);
 
-  const deliveryFeePaise =
-    subtotalPaise > 0 ? (subtotalPaise >= 50000 ? 0 : 4000) : 0;
+  const deliveryFeePaise = subtotalPaise > 0 ? (subtotalPaise >= 50000 ? 0 : 4000) : 0;
   const platformFeePaise = existingPricing?.platformFeePaise ?? 0;
   const taxPaise = Math.round(subtotalPaise * 0.05);
   const discountPaise = existingPricing?.discountPaise ?? 0;

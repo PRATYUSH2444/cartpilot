@@ -1,8 +1,48 @@
 import crypto from 'crypto';
+import mongoose, { Schema, Document, Model } from 'mongoose';
 import { env } from '../../config/env.config.js';
 import { logger } from '../../common/logging/logger.js';
 import { auditService } from '../audit/audit.service.js';
-import { BadRequestError } from '../../common/errors/app-error.js';
+import { BadRequestError, UnauthorizedError } from '../../common/errors/app-error.js';
+import { httpRequest } from '../../common/http/http-client.js';
+
+interface ISmsDispatchWindow extends Document {
+  phone: string;
+  timestamps: Date[];
+  expiresAt: Date;
+}
+
+const SmsDispatchWindowSchema = new Schema<ISmsDispatchWindow>(
+  {
+    phone: { type: String, required: true, unique: true },
+    timestamps: { type: [Date], default: [] },
+    expiresAt: { type: Date, required: true },
+  },
+  { timestamps: false }
+);
+SmsDispatchWindowSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+const SmsDispatchWindowModel: Model<ISmsDispatchWindow> =
+  mongoose.models.SmsDispatchWindow ||
+  mongoose.model<ISmsDispatchWindow>('SmsDispatchWindow', SmsDispatchWindowSchema);
+
+interface ISmsWebhookEvent extends Document {
+  eventId: string;
+  expiresAt: Date;
+}
+
+const SmsWebhookEventSchema = new Schema<ISmsWebhookEvent>(
+  {
+    eventId: { type: String, required: true, unique: true },
+    expiresAt: { type: Date, required: true },
+  },
+  { timestamps: false }
+);
+SmsWebhookEventSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+const SmsWebhookEventModel: Model<ISmsWebhookEvent> =
+  mongoose.models.SmsWebhookEvent ||
+  mongoose.model<ISmsWebhookEvent>('SmsWebhookEvent', SmsWebhookEventSchema);
 
 export interface SendSmsParams {
   to: string;
@@ -18,16 +58,48 @@ export interface SendSmsResult {
 }
 
 export class TwilioSmsService {
-  // Anti-pumping in-memory cache: phone -> Array of timestamps in ms
+  private static readonly MAX_CACHE_ENTRIES = 2000;
+  // Bounded anti-pumping fallback cache: phone -> Array of timestamps in ms
   private static dispatchHistory = new Map<string, number[]>();
-  // Processed webhook idempotency cache: eventId -> timestamp
+  // Bounded processed webhook idempotency fallback cache: eventId -> timestamp
   private static processedEvents = new Map<string, number>();
+
+  public static resetMemoryCachesForTest(): void {
+    this.dispatchHistory.clear();
+    this.processedEvents.clear();
+  }
+
+  private static pruneOldEntries(now: number): void {
+    if (this.dispatchHistory.size >= this.MAX_CACHE_ENTRIES) {
+      for (const [k, list] of this.dispatchHistory.entries()) {
+        if (!list.some((t) => now - t < 3600000)) {
+          this.dispatchHistory.delete(k);
+        }
+      }
+      while (this.dispatchHistory.size >= this.MAX_CACHE_ENTRIES) {
+        const oldest = this.dispatchHistory.keys().next().value;
+        if (oldest === undefined) break;
+        this.dispatchHistory.delete(oldest);
+      }
+    }
+    if (this.processedEvents.size >= this.MAX_CACHE_ENTRIES) {
+      const oneHourAgo = now - 3600000;
+      for (const [id, time] of this.processedEvents.entries()) {
+        if (time < oneHourAgo) this.processedEvents.delete(id);
+      }
+      while (this.processedEvents.size >= this.MAX_CACHE_ENTRIES) {
+        const oldest = this.processedEvents.keys().next().value;
+        if (oldest === undefined) break;
+        this.processedEvents.delete(oldest);
+      }
+    }
+  }
 
   /**
    * Normalizes an Indian (+91) or international mobile number to standard E.164.
    */
   public static normalizeE164(phone: string): string {
-    const clean = phone.trim().replace(/[\s\-\(\)]/g, '');
+    const clean = phone.trim().replace(/[\s\-()]/g, '');
     if (/^\d{10}$/.test(clean)) {
       return `+91${clean}`;
     }
@@ -37,7 +109,9 @@ export class TwilioSmsService {
     if (/^\+?[1-9]\d{7,14}$/.test(clean)) {
       return clean.startsWith('+') ? clean : `+${clean}`;
     }
-    throw new BadRequestError('Invalid mobile number format. Please provide a valid 10-digit Indian number (+91)');
+    throw new BadRequestError(
+      'Invalid mobile number format. Please provide a valid 10-digit Indian number (+91)'
+    );
   }
 
   /**
@@ -53,30 +127,55 @@ export class TwilioSmsService {
   }
 
   /**
-   * Validates rate limits to prevent OTP pumping and SMS toll fraud.
+   * Validates rate limits to prevent OTP pumping and SMS toll fraud (persisted across instances in MongoDB).
    * Max 1 request per 60 seconds; max 5 requests per hour per phone.
    */
-  private static checkRateLimit(phone: string): void {
+  private static async checkRateLimit(phone: string): Promise<void> {
     const now = Date.now();
-    const history = this.dispatchHistory.get(phone) || [];
+    this.pruneOldEntries(now);
 
-    // Filter to last 1 hour
+    let history: number[];
+    if (mongoose.connection.readyState === 1) {
+      const existing = await SmsDispatchWindowModel.findOne({ phone }).lean();
+      history = (existing?.timestamps || []).map((d) => new Date(d).getTime());
+    } else {
+      history = this.dispatchHistory.get(phone) || [];
+    }
+
     const lastHour = history.filter((t) => now - t < 3600000);
 
     if (lastHour.length > 0) {
       const mostRecent = lastHour[lastHour.length - 1];
       if (mostRecent !== undefined && now - mostRecent < 60000) {
         const waitSec = Math.ceil((60000 - (now - mostRecent)) / 1000);
-        throw new BadRequestError(`Please wait ${waitSec} second(s) before requesting a new SMS OTP`);
+        throw new BadRequestError(
+          `Please wait ${waitSec} second(s) before requesting a new SMS OTP`
+        );
       }
     }
 
     if (lastHour.length >= 5) {
-      throw new BadRequestError('Too many SMS verification requests for this number. Please try again after 1 hour.');
+      throw new BadRequestError(
+        'Too many SMS verification requests for this number. Please try again after 1 hour.'
+      );
     }
 
     lastHour.push(now);
     this.dispatchHistory.set(phone, lastHour);
+
+    if (mongoose.connection.readyState === 1) {
+      await SmsDispatchWindowModel.findOneAndUpdate(
+        { phone },
+        {
+          $set: {
+            phone,
+            timestamps: lastHour.map((t) => new Date(t)),
+            expiresAt: new Date(now + 3600000),
+          },
+        },
+        { upsert: true }
+      );
+    }
   }
 
   /**
@@ -115,8 +214,8 @@ export class TwilioSmsService {
   public static isTwilioConfigured(): boolean {
     return Boolean(
       env.TWILIO_ACCOUNT_SID &&
-        env.TWILIO_AUTH_TOKEN &&
-        (env.TWILIO_PHONE_NUMBER || env.TWILIO_MESSAGING_SERVICE_SID || env.TWILIO_VERIFY_SERVICE_SID)
+      env.TWILIO_AUTH_TOKEN &&
+      (env.TWILIO_PHONE_NUMBER || env.TWILIO_MESSAGING_SERVICE_SID || env.TWILIO_VERIFY_SERVICE_SID)
     );
   }
 
@@ -124,7 +223,9 @@ export class TwilioSmsService {
    * Checks whether Twilio Verify Service is configured (where Twilio generates & validates the OTP).
    */
   public static isVerifyServiceActive(): boolean {
-    return Boolean(env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_VERIFY_SERVICE_SID);
+    return Boolean(
+      env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_VERIFY_SERVICE_SID
+    );
   }
 
   /**
@@ -140,7 +241,9 @@ export class TwilioSmsService {
 
     const normalizedPhone = this.normalizeE164(phone);
     const masked = this.maskPhone(normalizedPhone);
-    const auth = Buffer.from(`${env.TWILIO_ACCOUNT_SID}:${env.TWILIO_AUTH_TOKEN}`).toString('base64');
+    const auth = Buffer.from(`${env.TWILIO_ACCOUNT_SID}:${env.TWILIO_AUTH_TOKEN}`).toString(
+      'base64'
+    );
     const checkUrl = `https://verify.twilio.com/v2/Services/${env.TWILIO_VERIFY_SERVICE_SID}/VerificationCheck`;
 
     try {
@@ -148,13 +251,15 @@ export class TwilioSmsService {
       bodyParams.append('To', normalizedPhone);
       bodyParams.append('Code', code.trim());
 
-      const res = await fetch(checkUrl, {
+      const res = await httpRequest(checkUrl, {
         method: 'POST',
         headers: {
           Authorization: `Basic ${auth}`,
           'Content-Type': 'application/x-www-form-urlencoded',
         },
         body: bodyParams.toString(),
+        timeoutMs: 8000,
+        serviceName: 'twilio-verify-check',
       });
 
       const responseText = await res.text();
@@ -172,7 +277,10 @@ export class TwilioSmsService {
       logger.warn({ phone: masked, error: friendly }, '⚠️ Twilio Verify check failed');
       return { valid: false, error: friendly };
     } catch (err: any) {
-      logger.error({ phone: masked, err: err?.message }, '❌ Network error verifying code with Twilio Verify');
+      logger.error(
+        { phone: masked, err: err?.message },
+        '❌ Network error verifying code with Twilio Verify'
+      );
       return { valid: false, error: 'Unable to verify OTP with SMS carrier. Please try again.' };
     }
   }
@@ -184,7 +292,7 @@ export class TwilioSmsService {
     const normalizedPhone = this.normalizeE164(params.to);
     const masked = this.maskPhone(normalizedPhone);
 
-    this.checkRateLimit(normalizedPhone);
+    await this.checkRateLimit(normalizedPhone);
 
     const hasTwilioCredentials = this.isTwilioConfigured();
 
@@ -201,7 +309,9 @@ export class TwilioSmsService {
     }
 
     try {
-      const auth = Buffer.from(`${env.TWILIO_ACCOUNT_SID}:${env.TWILIO_AUTH_TOKEN}`).toString('base64');
+      const auth = Buffer.from(`${env.TWILIO_ACCOUNT_SID}:${env.TWILIO_AUTH_TOKEN}`).toString(
+        'base64'
+      );
 
       // Mode A: Twilio Verify Service API (if TWILIO_VERIFY_SERVICE_SID is set)
       if (env.TWILIO_VERIFY_SERVICE_SID) {
@@ -210,23 +320,31 @@ export class TwilioSmsService {
         bodyParams.append('To', normalizedPhone);
         bodyParams.append('Channel', 'sms');
 
-        const res = await fetch(verifyUrl, {
+        const res = await httpRequest(verifyUrl, {
           method: 'POST',
           headers: {
             Authorization: `Basic ${auth}`,
             'Content-Type': 'application/x-www-form-urlencoded',
           },
           body: bodyParams.toString(),
+          timeoutMs: 8000,
+          serviceName: 'twilio-verify-start',
         });
 
         const responseText = await res.text();
         if (res.ok) {
           const json = JSON.parse(responseText);
-          logger.info({ phone: masked, sid: json.sid }, '✅ Real OTP dispatched via Twilio Verify API');
+          logger.info(
+            { phone: masked, sid: json.sid },
+            '✅ Real OTP dispatched via Twilio Verify API'
+          );
           return { success: true, sid: json.sid, carrier: 'TWILIO_VERIFY' };
         } else {
           const friendly = this.parseTwilioError(responseText, normalizedPhone);
-          logger.error({ phone: masked, error: friendly }, '❌ Twilio Verify rejected dispatch request');
+          logger.error(
+            { phone: masked, error: friendly },
+            '❌ Twilio Verify rejected dispatch request'
+          );
           return { success: false, error: friendly };
         }
       }
@@ -243,13 +361,15 @@ export class TwilioSmsService {
         bodyParams.append('From', env.TWILIO_PHONE_NUMBER);
       }
 
-      const res = await fetch(twilioUrl, {
+      const res = await httpRequest(twilioUrl, {
         method: 'POST',
         headers: {
           Authorization: `Basic ${auth}`,
           'Content-Type': 'application/x-www-form-urlencoded',
         },
         body: bodyParams.toString(),
+        timeoutMs: 8000,
+        serviceName: 'twilio-sms',
       });
 
       const responseText = await res.text();
@@ -259,7 +379,9 @@ export class TwilioSmsService {
         try {
           const json = JSON.parse(responseText);
           sid = json.sid;
-        } catch {}
+        } catch {
+          // Ignore non-JSON body fallback
+        }
 
         logger.info(
           { phone: masked, sid },
@@ -353,14 +475,21 @@ export class TwilioSmsService {
     headers: Record<string, string>
   ): Promise<{ received: boolean; dispatched: boolean }> {
     const webhookSecret = env.CLERK_SMS_WEBHOOK_SECRET || env.CLERK_WEBHOOK_SECRET;
+    if (!webhookSecret) {
+      logger.error(
+        'Clerk SMS webhook rejected: CLERK_SMS_WEBHOOK_SECRET / CLERK_WEBHOOK_SECRET is not configured'
+      );
+      throw new UnauthorizedError('Clerk SMS webhook secret is not configured');
+    }
 
     let event: any;
-    if (webhookSecret) {
+    try {
       const { Webhook } = await import('svix');
       const wh = new Webhook(webhookSecret);
-      event = wh.verify(payload, headers);
-    } else {
-      event = JSON.parse(payload);
+      const verified = wh.verify(payload, headers) as any;
+      event = verified && typeof verified === 'object' ? verified : JSON.parse(payload);
+    } catch {
+      throw new UnauthorizedError('Invalid Clerk SMS webhook Svix signature');
     }
 
     if (event.type !== 'sms.created') {
@@ -371,21 +500,35 @@ export class TwilioSmsService {
     const data = event.data;
     const eventId = event.data?.id || (event as any).id;
 
-    // Idempotency check: don't dispatch duplicate SMS if Clerk retries webhook
-    if (eventId && this.processedEvents.has(eventId)) {
-      logger.info({ eventId }, 'Duplicate Clerk sms.created webhook received; skipping dispatch.');
-      return { received: true, dispatched: false };
-    }
-
+    // Distributed idempotency check: don't dispatch duplicate SMS if Clerk retries webhook across instances
     if (eventId) {
-      this.processedEvents.set(eventId, Date.now());
-      // Clean up old processed events after 1 hour
-      if (this.processedEvents.size > 1000) {
-        const oneHourAgo = Date.now() - 3600000;
-        for (const [id, time] of this.processedEvents.entries()) {
-          if (time < oneHourAgo) this.processedEvents.delete(id);
+      if (mongoose.connection.readyState === 1) {
+        try {
+          await SmsWebhookEventModel.create({
+            eventId,
+            expiresAt: new Date(Date.now() + 3600000),
+          });
+        } catch (err: any) {
+          if (err?.code === 11000) {
+            logger.info(
+              { eventId },
+              'Duplicate Clerk sms.created webhook received; skipping dispatch.'
+            );
+            return { received: true, dispatched: false };
+          }
+          throw err;
+        }
+      } else {
+        if (this.processedEvents.has(eventId)) {
+          logger.info(
+            { eventId },
+            'Duplicate Clerk sms.created webhook received; skipping dispatch.'
+          );
+          return { received: true, dispatched: false };
         }
       }
+      this.pruneOldEntries(Date.now());
+      this.processedEvents.set(eventId, Date.now());
     }
 
     const toPhone = data.to_phone_number;

@@ -27,6 +27,7 @@ const ProcessedWebhookEventSchema = new Schema<IProcessedWebhookEvent>(
       type: Date,
       default: Date.now,
       required: true,
+      index: { expireAfterSeconds: 30 * 24 * 60 * 60 },
     },
     payload: {
       type: Schema.Types.Mixed,

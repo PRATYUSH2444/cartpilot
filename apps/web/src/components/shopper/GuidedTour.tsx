@@ -75,77 +75,83 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({ isOpen, onComplete, user
   }, [onComplete, userId]);
 
   // Position recalculation for active target
-  const updateTargetPosition = useCallback((stepIdx: number) => {
-    if (stepIdx >= TOUR_STEPS.length) {
-      finishTour();
-      return;
-    }
+  const updateTargetPosition = useCallback(
+    (stepIdx: number) => {
+      if (stepIdx >= TOUR_STEPS.length) {
+        finishTour();
+        return;
+      }
 
-    const step = TOUR_STEPS[stepIdx];
-    // Find all matching elements and pick the currently visible one (mobile vs desktop)
-    const elements = Array.from(document.querySelectorAll<HTMLElement>(`[data-tour="${step.targetAttr}"]`));
-    const el = elements.find((e) => {
-      const r = e.getBoundingClientRect();
-      const style = window.getComputedStyle(e);
-      return (
-        r.width > 0 &&
-        r.height > 0 &&
-        style.display !== 'none' &&
-        style.visibility !== 'hidden' &&
-        style.opacity !== '0'
+      const step = TOUR_STEPS[stepIdx];
+      // Find all matching elements and pick the currently visible one (mobile vs desktop)
+      const elements = Array.from(
+        document.querySelectorAll<HTMLElement>(`[data-tour="${step.targetAttr}"]`)
       );
-    }) || elements[0];
+      const el =
+        elements.find((e) => {
+          const r = e.getBoundingClientRect();
+          const style = window.getComputedStyle(e);
+          return (
+            r.width > 0 &&
+            r.height > 0 &&
+            style.display !== 'none' &&
+            style.visibility !== 'hidden' &&
+            style.opacity !== '0'
+          );
+        }) || elements[0];
 
-    if (!el) {
-      if (stepIdx < TOUR_STEPS.length - 1) {
-        setCurrentStepIdx(stepIdx + 1);
-      } else {
-        finishTour();
+      if (!el) {
+        if (stepIdx < TOUR_STEPS.length - 1) {
+          setCurrentStepIdx(stepIdx + 1);
+        } else {
+          finishTour();
+        }
+        return;
       }
-      return;
-    }
 
-    // Check if element or any of its ancestors is fixed/sticky (e.g., bottom tab bar or top header)
-    const isFixed = (() => {
-      let node: HTMLElement | null = el;
-      while (node && node !== document.body) {
-        const pos = window.getComputedStyle(node).position;
-        if (pos === 'fixed' || pos === 'sticky') return true;
-        node = node.parentElement;
+      // Check if element or any of its ancestors is fixed/sticky (e.g., bottom tab bar or top header)
+      const isFixed = (() => {
+        let node: HTMLElement | null = el;
+        while (node && node !== document.body) {
+          const pos = window.getComputedStyle(node).position;
+          if (pos === 'fixed' || pos === 'sticky') return true;
+          node = node.parentElement;
+        }
+        return false;
+      })();
+
+      // Only scroll normal document-flow elements into view; NEVER scroll fixed bars
+      if (!isFixed) {
+        const curRect = el.getBoundingClientRect();
+        if (curRect.top < 70 || curRect.bottom > window.innerHeight - 90) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+        }
       }
-      return false;
-    })();
 
-    // Only scroll normal document-flow elements into view; NEVER scroll fixed bars
-    if (!isFixed) {
-      const curRect = el.getBoundingClientRect();
-      if (curRect.top < 70 || curRect.bottom > window.innerHeight - 90) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
-      }
-    }
+      // Measure bounding rect
+      const updateRect = () => {
+        const rect = el.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          setTargetRect({
+            top: rect.top,
+            left: rect.left,
+            width: rect.width,
+            height: rect.height,
+          });
+        } else if (stepIdx < TOUR_STEPS.length - 1) {
+          setCurrentStepIdx(stepIdx + 1);
+        } else {
+          finishTour();
+        }
+      };
 
-    // Measure bounding rect
-    const updateRect = () => {
-      const rect = el.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        setTargetRect({
-          top: rect.top,
-          left: rect.left,
-          width: rect.width,
-          height: rect.height,
-        });
-      } else if (stepIdx < TOUR_STEPS.length - 1) {
-        setCurrentStepIdx(stepIdx + 1);
-      } else {
-        finishTour();
-      }
-    };
+      updateRect();
+      const timeout = setTimeout(updateRect, 300);
 
-    updateRect();
-    const timeout = setTimeout(updateRect, 300);
-
-    return () => clearTimeout(timeout);
-  }, [finishTour]);
+      return () => clearTimeout(timeout);
+    },
+    [finishTour]
+  );
 
   useEffect(() => {
     if (!isOpen) return;
@@ -154,18 +160,21 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({ isOpen, onComplete, user
 
     const handleScrollOrResize = () => {
       const step = TOUR_STEPS[currentStepIdx];
-      const elements = Array.from(document.querySelectorAll<HTMLElement>(`[data-tour="${step.targetAttr}"]`));
-      const el = elements.find((e) => {
-        const r = e.getBoundingClientRect();
-        const style = window.getComputedStyle(e);
-        return (
-          r.width > 0 &&
-          r.height > 0 &&
-          style.display !== 'none' &&
-          style.visibility !== 'hidden' &&
-          style.opacity !== '0'
-        );
-      }) || elements[0];
+      const elements = Array.from(
+        document.querySelectorAll<HTMLElement>(`[data-tour="${step.targetAttr}"]`)
+      );
+      const el =
+        elements.find((e) => {
+          const r = e.getBoundingClientRect();
+          const style = window.getComputedStyle(e);
+          return (
+            r.width > 0 &&
+            r.height > 0 &&
+            style.display !== 'none' &&
+            style.visibility !== 'hidden' &&
+            style.opacity !== '0'
+          );
+        }) || elements[0];
 
       if (el) {
         const rect = el.getBoundingClientRect();
@@ -271,11 +280,7 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({ isOpen, onComplete, user
       className="fixed inset-0 z-50 pointer-events-auto select-none overflow-hidden"
     >
       {/* ── Dim Backdrop click-to-dismiss ── */}
-      <div
-        className="fixed inset-0 pointer-events-auto"
-        onClick={finishTour}
-        aria-hidden="true"
-      />
+      <div className="fixed inset-0 pointer-events-auto" onClick={finishTour} aria-hidden="true" />
 
       {/* ── Spotlight Frame with Cutout Mask Shadow ── */}
       {targetRect && (
@@ -324,7 +329,8 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({ isOpen, onComplete, user
           top: `${tooltipTop}px`,
           left: `${tooltipLeft}px`,
           width: `${tooltipWidth}px`,
-          transition: 'top 300ms cubic-bezier(0.16, 1, 0.3, 1), left 300ms cubic-bezier(0.16, 1, 0.3, 1)',
+          transition:
+            'top 300ms cubic-bezier(0.16, 1, 0.3, 1), left 300ms cubic-bezier(0.16, 1, 0.3, 1)',
         }}
         onClick={(e) => e.stopPropagation()}
         className="pointer-events-auto relative bg-white dark:bg-stone-900 border border-stone-200/90 dark:border-stone-800 rounded-2xl shadow-2xl p-4 sm:p-4.5 space-y-3 z-50 text-[#18231F] dark:text-[#EAF1EC] animate-in zoom-in-95 duration-200"
@@ -334,9 +340,7 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({ isOpen, onComplete, user
           <div
             style={{ left: `${arrowLeft}px` }}
             className={`absolute w-3.5 h-3.5 bg-white dark:bg-stone-900 border-stone-200/90 dark:border-stone-800 transform rotate-45 pointer-events-none ${
-              isTargetInUpperHalf
-                ? '-top-2 border-t border-l'
-                : '-bottom-2 border-b border-r'
+              isTargetInUpperHalf ? '-top-2 border-t border-l' : '-bottom-2 border-b border-r'
             }`}
           />
         )}
@@ -346,7 +350,9 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({ isOpen, onComplete, user
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200/70 dark:border-emerald-800/60 text-[11px] font-extrabold text-emerald-800 dark:text-emerald-300">
               <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>Step {currentStepIdx + 1} of {TOUR_STEPS.length}</span>
+              <span>
+                Step {currentStepIdx + 1} of {TOUR_STEPS.length}
+              </span>
             </div>
 
             {/* Progress Dots */}
@@ -358,8 +364,8 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({ isOpen, onComplete, user
                     i === currentStepIdx
                       ? 'w-4.5 bg-emerald-600 dark:bg-emerald-400'
                       : i < currentStepIdx
-                      ? 'w-1.5 bg-emerald-300 dark:bg-emerald-700'
-                      : 'w-1.5 bg-stone-200 dark:bg-stone-700'
+                        ? 'w-1.5 bg-emerald-300 dark:bg-emerald-700'
+                        : 'w-1.5 bg-stone-200 dark:bg-stone-700'
                   }`}
                 />
               ))}

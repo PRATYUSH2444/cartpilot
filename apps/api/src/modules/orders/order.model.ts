@@ -538,8 +538,13 @@ OrderSchema.index({ 'items.merchantId': 1, createdAt: -1 });
 OrderSchema.index({ targetDeliveryDate: 1, deliverySlot: 1 });
 OrderSchema.index({ storeId: 1, status: 1, createdAt: -1 });
 OrderSchema.index({ storeId: 1, deliveredAt: -1 });
+OrderSchema.index({ storeId: 1, tokenNumber: 1 }, { sparse: true });
 OrderSchema.index({ 'shippingAddressSnapshot.postalCode': 1 });
 OrderSchema.index({ placedAt: -1 });
+OrderSchema.index(
+  { userId: 1, idempotencyKeys: 1 },
+  { unique: true, partialFilterExpression: { 'idempotencyKeys.0': { $exists: true } } }
+);
 
 export const OrderModel: Model<IOrder> =
   mongoose.models.Order || mongoose.model<IOrder>('Order', OrderSchema);

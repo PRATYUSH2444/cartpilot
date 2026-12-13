@@ -15,7 +15,7 @@ export default defineConfig({
   fullyParallel: false,
   reporter: 'list',
   use: {
-    baseURL: 'http://localhost:5173',
+    baseURL: 'http://127.0.0.1:5173',
     trace: 'off',
   },
   projects: [
@@ -28,16 +28,28 @@ export default defineConfig({
     {
       command: 'node apps/api/dist/server.js',
       cwd: rootDir,
-      url: 'http://localhost:5000/api/v1/health',
-      reuseExistingServer: true,
+      url: 'http://127.0.0.1:5000/api/v1/health',
+      reuseExistingServer: !process.env.CI,
       timeout: 60000,
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env: {
+        ...process.env,
+        NODE_ENV: process.env.NODE_ENV || 'development',
+        USE_IN_MEMORY_DB: process.env.USE_IN_MEMORY_DB || 'true',
+        AI_PROVIDER: process.env.AI_PROVIDER || 'mock',
+        CORS_ORIGIN: process.env.CORS_ORIGIN || 'http://localhost:5173,http://127.0.0.1:5173',
+        PORT: '5000',
+      },
     },
     {
-      command: 'npm run dev --workspace=@cartpilot/web',
+      command: 'npm run dev --workspace=@cartpilot/web -- --host 127.0.0.1 --port 5173',
       cwd: rootDir,
-      url: 'http://localhost:5173',
-      reuseExistingServer: true,
+      url: 'http://127.0.0.1:5173',
+      reuseExistingServer: !process.env.CI,
       timeout: 60000,
+      stdout: 'pipe',
+      stderr: 'pipe',
     },
   ],
 });

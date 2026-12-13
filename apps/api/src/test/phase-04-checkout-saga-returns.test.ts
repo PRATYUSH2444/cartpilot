@@ -118,7 +118,9 @@ describe('Phase 04 — Checkout Saga, Store Config Pricing, Pre-Dispatch Cancel 
   });
 
   it('2. Checkout Saga compensates & immediately releases reservation if gateway fails', async () => {
-    const spy = vi.spyOn(PaymentService, 'createGatewayOrder').mockRejectedValueOnce(new Error('Razorpay down'));
+    const spy = vi
+      .spyOn(PaymentService, 'createGatewayOrder')
+      .mockRejectedValueOnce(new Error('Razorpay down'));
     const failRes = await addAndCheckout(3, '560103');
     expect(failRes.status).toBe(500);
     spy.mockRestore();
@@ -192,18 +194,43 @@ describe('Phase 04 — Checkout Saga, Store Config Pricing, Pre-Dispatch Cancel 
           razorpaySignature: 'simulated_test_signature',
         });
 
-      await request(app).post(`/api/v1/oms/orders/${ord._id}/transition`).set('Authorization', `Bearer ${adminToken}`).send({ targetStatus: 'ACCEPTED', expectedVersion: 1 });
-      await request(app).post(`/api/v1/oms/orders/${ord._id}/transition`).set('Authorization', `Bearer ${adminToken}`).send({ targetStatus: 'PACKING', expectedVersion: 2 });
-      await request(app).post(`/api/v1/oms/orders/${ord._id}/pick-items`).set('Authorization', `Bearer ${adminToken}`).send({ items: [{ productId: testProductId, isPicked: true }] });
-      await request(app).post(`/api/v1/oms/orders/${ord._id}/transition`).set('Authorization', `Bearer ${adminToken}`).send({ targetStatus: 'PACKED', expectedVersion: 4 });
-      await request(app).post(`/api/v1/oms/orders/${ord._id}/transition`).set('Authorization', `Bearer ${adminToken}`).send({ targetStatus: 'OUT_FOR_DELIVERY', expectedVersion: 5, riderName: 'Raju', riderPhone: '+919911223344' });
-      const custOrd = await request(app).get(`/api/v1/orders/${ord._id}`).set('Authorization', `Bearer ${customerToken}`);
-      await request(app).post(`/api/v1/oms/orders/${ord._id}/transition`).set('Authorization', `Bearer ${adminToken}`).send({
-        targetStatus: 'DELIVERED',
-        expectedVersion: 6,
-        handoverOtp: custOrd.body.data.handoverOtp,
-        codCollectedPaise: custOrd.body.data.pricingSnapshot.totalPaise,
-      });
+      await request(app)
+        .post(`/api/v1/oms/orders/${ord._id}/transition`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ targetStatus: 'ACCEPTED', expectedVersion: 1 });
+      await request(app)
+        .post(`/api/v1/oms/orders/${ord._id}/transition`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ targetStatus: 'PACKING', expectedVersion: 2 });
+      await request(app)
+        .post(`/api/v1/oms/orders/${ord._id}/pick-items`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ items: [{ productId: testProductId, isPicked: true }] });
+      await request(app)
+        .post(`/api/v1/oms/orders/${ord._id}/transition`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ targetStatus: 'PACKED', expectedVersion: 4 });
+      await request(app)
+        .post(`/api/v1/oms/orders/${ord._id}/transition`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          targetStatus: 'OUT_FOR_DELIVERY',
+          expectedVersion: 5,
+          riderName: 'Raju',
+          riderPhone: '+919911223344',
+        });
+      const custOrd = await request(app)
+        .get(`/api/v1/orders/${ord._id}`)
+        .set('Authorization', `Bearer ${customerToken}`);
+      await request(app)
+        .post(`/api/v1/oms/orders/${ord._id}/transition`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          targetStatus: 'DELIVERED',
+          expectedVersion: 6,
+          handoverOtp: custOrd.body.data.handoverOtp,
+          codCollectedPaise: custOrd.body.data.pricingSnapshot.totalPaise,
+        });
       return ord._id as string;
     };
 

@@ -53,8 +53,10 @@ export const AccessDeniedPage: React.FC<AccessDeniedPageProps> = ({ userRole, al
         </h1>
 
         <p className="text-xs text-mut mb-6 leading-relaxed">
-          Your current session is authenticated as <strong className="text-ink font-semibold">{userRoleLabel}</strong>.
-          This workspace requires an authorized <strong className="text-ink font-semibold">{allowedRoleLabels}</strong> account.
+          Your current session is authenticated as{' '}
+          <strong className="text-ink font-semibold">{userRoleLabel}</strong>. This workspace
+          requires an authorized{' '}
+          <strong className="text-ink font-semibold">{allowedRoleLabels}</strong> account.
         </p>
 
         <div className="space-y-3">

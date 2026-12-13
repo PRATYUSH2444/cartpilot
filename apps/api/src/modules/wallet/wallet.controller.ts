@@ -1,7 +1,10 @@
-import { Response, NextFunction } from 'express';
+import { Request, Response, NextFunction } from 'express';
+import crypto from 'crypto';
+import mongoose from 'mongoose';
 import { AuthenticatedRequest } from '../../common/middleware/auth.js';
 import { WalletService } from './wallet.service.js';
 import { paymentGateway } from '../payments/razorpay.gateway.js';
+import { ProcessedWebhookEventModel } from '../payments/webhook-event.model.js';
 import { logger } from '../../common/logging/logger.js';
 
 export class WalletController {
@@ -125,11 +128,7 @@ export class WalletController {
         req.body.idempotencyKey ||
         `intent_${userId}_${amountRupees}_${Date.now()}`;
 
-      const intent = await WalletService.createTopupIntent(
-        userId,
-        amountRupees,
-        idempotencyKey
-      );
+      const intent = await WalletService.createTopupIntent(userId, amountRupees, idempotencyKey);
 
       res.status(200).json({
         success: true,
@@ -172,13 +171,9 @@ export class WalletController {
         req.body.orderId ||
         req.body.intentId;
       const razorpay_payment_id =
-        req.body.razorpay_payment_id ||
-        req.body.razorpayPaymentId ||
-        req.body.paymentId;
+        req.body.razorpay_payment_id || req.body.razorpayPaymentId || req.body.paymentId;
       const razorpay_signature =
-        req.body.razorpay_signature ||
-        req.body.razorpaySignature ||
-        req.body.signature;
+        req.body.razorpay_signature || req.body.razorpaySignature || req.body.signature;
 
       if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
         res.status(400).json({
@@ -215,39 +210,73 @@ export class WalletController {
     res: Response
   ): Promise<void> {
     try {
-      const signature = req.headers['x-razorpay-signature'] as string;
-      const rawBody = JSON.stringify(req.body);
+      const signature = req.headers['x-razorpay-signature'] as string | undefined;
+      const rawBody =
+        (req as Request & { rawBody?: Buffer }).rawBody?.toString('utf8') ||
+        JSON.stringify(req.body);
 
-      if (signature && paymentGateway.verifyWebhookSignature(rawBody, signature)) {
-        const event = req.body.event;
-        const payload = req.body.payload;
+      if (!signature || !paymentGateway.verifyWebhookSignature(rawBody, signature)) {
+        res.status(400).json({
+          success: false,
+          error: {
+            code: 'INVALID_WEBHOOK_SIGNATURE',
+            message: 'Invalid or missing Razorpay webhook signature',
+          },
+        });
+        return;
+      }
 
-        logger.info({ event }, 'Received verified Razorpay webhook');
+      const event = req.body.event;
+      const payload = req.body.payload;
+      const payment = payload?.payment?.entity;
+      const eventId =
+        payment?.id ||
+        payload?.order?.entity?.id ||
+        `wallet_evt_${crypto.createHash('sha256').update(rawBody).digest('hex').slice(0, 20)}`;
 
-        if (event === 'payment.captured') {
-          const payment = payload?.payment?.entity;
-          const orderId = payment?.order_id;
-          const paymentId = payment?.id;
-          const notes = payment?.notes || {};
+      try {
+        await ProcessedWebhookEventModel.create({
+          eventId: `wallet:${eventId}`,
+          eventType: event || 'unknown',
+          processedAt: new Date(),
+          payload: req.body,
+        });
+      } catch (dupErr: any) {
+        if (dupErr?.code === 11000) {
+          res.status(200).json({ status: 'duplicate_ignored' });
+          return;
+        }
+        throw dupErr;
+      }
 
-          if (orderId && paymentId && notes.userId) {
-            try {
-              await WalletService.verifyAndCreditTopup(
-                notes.userId,
-                orderId,
-                paymentId,
-                signature
-              );
-            } catch (e) {
-              logger.debug({ e }, 'Webhook payment already credited or handled');
-            }
-          }
+      logger.info({ event }, 'Received verified Razorpay webhook');
+
+      if (event === 'payment.captured') {
+        const orderId = payment?.order_id;
+        const paymentId = payment?.id;
+        const notes = payment?.notes || {};
+        const paymentStatus = payment?.status;
+        const paidAmountPaise = payment?.amount !== undefined ? Number(payment.amount) : undefined;
+
+        if (paymentStatus !== undefined && paymentStatus !== 'captured') {
+          res.status(400).json({
+            success: false,
+            error: { message: 'Payment entity is not in captured status' },
+          });
+          return;
+        }
+
+        if (orderId && paymentId && notes.userId) {
+          await WalletService.creditWebhookTopup(notes.userId, orderId, paymentId, paidAmountPaise);
         }
       }
       res.status(200).json({ status: 'ok' });
-    } catch (err) {
+    } catch (err: any) {
       logger.error({ err }, 'Error processing Razorpay webhook');
-      res.status(200).json({ status: 'ignored' });
+      res.status(400).json({
+        success: false,
+        error: { message: err?.message || 'Webhook processing error' },
+      });
     }
   }
 
@@ -341,15 +370,39 @@ export class WalletController {
       const adminId = req.user!.userId;
       const { targetUserId, amountRupees, direction, reason } = req.body;
 
-      if (!targetUserId || !amountRupees || !direction || !reason) {
+      if (
+        !targetUserId ||
+        !mongoose.Types.ObjectId.isValid(targetUserId) ||
+        amountRupees === undefined ||
+        !direction ||
+        !reason
+      ) {
         res.status(400).json({
           success: false,
-          error: { message: 'targetUserId, amountRupees, direction, and reason are required' },
+          error: {
+            message: 'Valid targetUserId, amountRupees, direction, and reason are required',
+          },
         });
         return;
       }
 
-      const amountPaise = Math.round(Number(amountRupees) * 100);
+      const parsedRupees = Number(amountRupees);
+      if (!Number.isFinite(parsedRupees) || parsedRupees <= 0) {
+        res.status(400).json({
+          success: false,
+          error: { message: 'amountRupees must be a positive number' },
+        });
+        return;
+      }
+
+      const amountPaise = Math.round(parsedRupees * 100);
+      if (!Number.isInteger(amountPaise) || amountPaise <= 0) {
+        res.status(400).json({
+          success: false,
+          error: { message: 'Adjusted amount in paise must be a positive integer' },
+        });
+        return;
+      }
       const txn = await WalletService.adminAdjust(
         adminId,
         targetUserId,

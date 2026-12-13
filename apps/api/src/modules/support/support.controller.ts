@@ -11,7 +11,12 @@ export async function createSupportTicket(
     const { topic, message, name, email, phone, priority } = req.body;
     const userId = req.user?.userId || req.user?.id;
     const userEmail = req.user?.email || email;
-    const senderRole = req.user?.role === 'MERCHANT' ? 'MERCHANT' : req.user?.role === 'ADMIN' ? 'ADMIN' : 'CUSTOMER';
+    const senderRole =
+      req.user?.role === 'MERCHANT'
+        ? 'MERCHANT'
+        : req.user?.role === 'ADMIN'
+          ? 'ADMIN'
+          : 'CUSTOMER';
 
     const result = await supportService.createTicket({
       userId,

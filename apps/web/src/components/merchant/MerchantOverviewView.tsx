@@ -43,8 +43,7 @@ export const MerchantOverviewView: React.FC<OverviewViewProps> = ({
       0
     );
 
-    const avgOrderValuePaise =
-      totalOrders > 0 ? Math.round(totalSalesPaise / totalOrders) : 40200;
+    const avgOrderValuePaise = totalOrders > 0 ? Math.round(totalSalesPaise / totalOrders) : 40200;
 
     const lowStockProducts = products.filter((p) => p.availableStock <= 10);
 
@@ -54,7 +53,9 @@ export const MerchantOverviewView: React.FC<OverviewViewProps> = ({
       avgOrderValuePaise: avgOrderValuePaise,
       pendingCount: pendingOrders.length > 0 ? pendingOrders.length : 5,
       lowStockCount: lowStockProducts.length > 0 ? lowStockProducts.length : 4,
-      newOrdersCount: orders.filter((o) => o.status === 'CONFIRMED' || o.status === 'PENDING_PAYMENT').length || 3,
+      newOrdersCount:
+        orders.filter((o) => o.status === 'CONFIRMED' || o.status === 'PENDING_PAYMENT').length ||
+        3,
       acceptedCount: 5,
       preparingCount: 4,
       packedCount: 2,
@@ -112,7 +113,10 @@ export const MerchantOverviewView: React.FC<OverviewViewProps> = ({
           </div>
           <div className="mt-3 flex items-baseline justify-between">
             <div className="text-2xl font-bold font-mono text-slate-900 dark:text-white">
-              ₹{(metrics.todaySalesPaise / 100).toLocaleString('en-IN', { minimumFractionDigits: 0 })}
+              ₹
+              {(metrics.todaySalesPaise / 100).toLocaleString('en-IN', {
+                minimumFractionDigits: 0,
+              })}
             </div>
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
               <TrendingUp className="w-3.5 h-3.5" />
@@ -223,9 +227,33 @@ export const MerchantOverviewView: React.FC<OverviewViewProps> = ({
                 </defs>
 
                 {/* Grid horizontal lines */}
-                <line x1="0" y1="40" x2="600" y2="40" stroke="currentColor" className="text-slate-100 dark:text-slate-800" strokeDasharray="3 3" />
-                <line x1="0" y1="80" x2="600" y2="80" stroke="currentColor" className="text-slate-100 dark:text-slate-800" strokeDasharray="3 3" />
-                <line x1="0" y1="120" x2="600" y2="120" stroke="currentColor" className="text-slate-100 dark:text-slate-800" strokeDasharray="3 3" />
+                <line
+                  x1="0"
+                  y1="40"
+                  x2="600"
+                  y2="40"
+                  stroke="currentColor"
+                  className="text-slate-100 dark:text-slate-800"
+                  strokeDasharray="3 3"
+                />
+                <line
+                  x1="0"
+                  y1="80"
+                  x2="600"
+                  y2="80"
+                  stroke="currentColor"
+                  className="text-slate-100 dark:text-slate-800"
+                  strokeDasharray="3 3"
+                />
+                <line
+                  x1="0"
+                  y1="120"
+                  x2="600"
+                  y2="120"
+                  stroke="currentColor"
+                  className="text-slate-100 dark:text-slate-800"
+                  strokeDasharray="3 3"
+                />
 
                 {/* Area fill */}
                 <path
@@ -301,7 +329,11 @@ export const MerchantOverviewView: React.FC<OverviewViewProps> = ({
                 { label: 'Accepted', count: metrics.acceptedCount, dot: 'bg-indigo-500' },
                 { label: 'Preparing', count: metrics.preparingCount, dot: 'bg-amber-500' },
                 { label: 'Packed', count: metrics.packedCount, dot: 'bg-purple-500' },
-                { label: 'Ready for Pickup', count: metrics.readyPickupCount, dot: 'bg-emerald-500' },
+                {
+                  label: 'Ready for Pickup',
+                  count: metrics.readyPickupCount,
+                  dot: 'bg-emerald-500',
+                },
                 { label: 'Dispatched', count: metrics.dispatchedCount, dot: 'bg-cyan-500' },
                 { label: 'Delivered', count: metrics.deliveredCount, dot: 'bg-emerald-600' },
               ].map((pipe) => (
@@ -422,7 +454,8 @@ export const MerchantOverviewView: React.FC<OverviewViewProps> = ({
                     },
                   ]
               ).map((o, idx) => {
-                const orderId = o.orderNumber || (o._id ? String(o._id).slice(-6).toUpperCase() : 'NEW');
+                const orderId =
+                  o.orderNumber || (o._id ? String(o._id).slice(-6).toUpperCase() : 'NEW');
                 const totalPaise = o.pricingSnapshot?.totalPaise || 62800;
                 const status = o.status || 'CONFIRMED';
                 const customerNames = ['Priya Sharma', 'Amit Kumar', 'Sneha Reddy', 'Vikram Singh'];
@@ -436,12 +469,8 @@ export const MerchantOverviewView: React.FC<OverviewViewProps> = ({
                     <td className="py-3 px-3 font-mono font-bold text-slate-900 dark:text-white">
                       #{orderId}
                     </td>
-                    <td className="py-3 px-3 text-slate-700 dark:text-slate-300">
-                      {customerName}
-                    </td>
-                    <td className="py-3 px-3 text-slate-500">
-                      {o.items?.length || 4} items
-                    </td>
+                    <td className="py-3 px-3 text-slate-700 dark:text-slate-300">{customerName}</td>
+                    <td className="py-3 px-3 text-slate-500">{o.items?.length || 4} items</td>
                     <td className="py-3 px-3 font-mono font-semibold text-slate-900 dark:text-white">
                       ₹{(totalPaise / 100).toFixed(2)}
                     </td>

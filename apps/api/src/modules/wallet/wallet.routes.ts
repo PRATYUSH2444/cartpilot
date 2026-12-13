@@ -15,8 +15,33 @@ walletRouter.get('/reconcile', requireAuth, WalletController.reconcile);
 walletRouter.post('/webhook/razorpay', WalletController.handleRazorpayWebhook);
 
 // Admin routes
-walletRouter.get('/admin/metrics', requireAuth, requireRole('ADMIN'), WalletController.adminGetMetrics);
-walletRouter.get('/admin/settings', requireAuth, requireRole('ADMIN'), WalletController.adminGetSettings);
-walletRouter.put('/admin/settings', requireAuth, requireRole('ADMIN'), WalletController.adminUpdateSettings);
-walletRouter.post('/admin/adjust', requireAuth, requireRole('ADMIN'), WalletController.adminAdjustWallet);
-walletRouter.post('/admin/freeze', requireAuth, requireRole('ADMIN'), WalletController.adminToggleFreeze);
+walletRouter.get(
+  '/admin/metrics',
+  requireAuth,
+  requireRole('ADMIN'),
+  WalletController.adminGetMetrics
+);
+walletRouter.get(
+  '/admin/settings',
+  requireAuth,
+  requireRole('ADMIN'),
+  WalletController.adminGetSettings
+);
+walletRouter.put(
+  '/admin/settings',
+  requireAuth,
+  requireRole('ADMIN'),
+  WalletController.adminUpdateSettings
+);
+walletRouter.post(
+  '/admin/adjust',
+  requireAuth,
+  requireRole('ADMIN'),
+  WalletController.adminAdjustWallet
+);
+walletRouter.post(
+  '/admin/freeze',
+  requireAuth,
+  requireRole('ADMIN'),
+  WalletController.adminToggleFreeze
+);

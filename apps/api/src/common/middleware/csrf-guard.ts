@@ -18,38 +18,29 @@ export function isAllowedOrigin(origin: string): boolean {
 
   const cleanOrigin = origin.trim().replace(/\/+$/, '');
 
-  // 1. Check configured CORS_ORIGIN and CLIENT_ORIGIN (supports comma-separated list or wildcard)
+  // 1. Check explicitly configured CORS_ORIGIN and CLIENT_ORIGIN (never permit wildcard '*' with credentials)
   const configuredOrigins = [
     ...env.CORS_ORIGIN.split(','),
     ...(env.CLIENT_ORIGIN ? env.CLIENT_ORIGIN.split(',') : []),
   ]
     .map((o) => o.trim().replace(/\/+$/, ''))
-    .filter(Boolean);
-  if (configuredOrigins.includes('*') || configuredOrigins.includes(cleanOrigin)) {
+    .filter((o) => Boolean(o) && o !== '*');
+  if (configuredOrigins.includes(cleanOrigin)) {
     return true;
   }
 
-  // 2. Automatically allow Vercel domains (*.vercel.app)
-  try {
-    const url = new URL(cleanOrigin);
-    if (url.hostname.endsWith('.vercel.app')) {
+  // 2. Standard loopback origins & private LAN origins in non-production environments only
+  if (env.NODE_ENV !== 'production') {
+    const standardLocalOrigins = [
+      'http://localhost:5173',
+      'http://127.0.0.1:5173',
+      'http://localhost:5000',
+      'http://127.0.0.1:5000',
+    ];
+    if (standardLocalOrigins.includes(cleanOrigin)) {
       return true;
     }
-  } catch {}
 
-  // 2. Standard loopback origins
-  const standardLocalOrigins = [
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-    'http://localhost:5000',
-    'http://127.0.0.1:5000',
-  ];
-  if (standardLocalOrigins.includes(cleanOrigin)) {
-    return true;
-  }
-
-  // 3. In non-production environments, allow private network / LAN origins & localhost on any port
-  if (env.NODE_ENV !== 'production') {
     try {
       const url = new URL(cleanOrigin);
       const hostname = url.hostname;
@@ -70,10 +61,18 @@ export function isAllowedOrigin(origin: string): boolean {
         const p2 = Number(parts[2]);
         const p3 = Number(parts[3]);
         if (
-          Number.isInteger(p0) && p0 >= 0 && p0 <= 255 &&
-          Number.isInteger(p1) && p1 >= 0 && p1 <= 255 &&
-          Number.isInteger(p2) && p2 >= 0 && p2 <= 255 &&
-          Number.isInteger(p3) && p3 >= 0 && p3 <= 255
+          Number.isInteger(p0) &&
+          p0 >= 0 &&
+          p0 <= 255 &&
+          Number.isInteger(p1) &&
+          p1 >= 0 &&
+          p1 <= 255 &&
+          Number.isInteger(p2) &&
+          p2 >= 0 &&
+          p2 <= 255 &&
+          Number.isInteger(p3) &&
+          p3 >= 0 &&
+          p3 <= 255
         ) {
           if (p0 === 10) return true;
           if (p0 === 192 && p1 === 168) return true;
@@ -99,8 +98,12 @@ export function csrfGuard(req: Request, _res: Response, next: NextFunction): voi
     return next();
   }
 
-  // Webhooks are verified via HMAC-SHA256 signature payloads and do not carry browser origin headers
-  if (req.path.startsWith('/api/v1/webhooks')) {
+  // Webhooks are verified via HMAC-SHA256 / Svix signature payloads and do not carry browser origin headers
+  if (
+    req.path.startsWith('/api/v1/webhooks') ||
+    req.path === '/api/v1/wallet/webhook/razorpay' ||
+    req.path === '/api/v1/auth/clerk-webhook'
+  ) {
     return next();
   }
 
@@ -142,7 +145,9 @@ export function csrfGuard(req: Request, _res: Response, next: NextFunction): voi
       }
       return next();
     } catch {
-      return next(new ForbiddenError('CSRF Defense: Invalid Referer header on state-changing request'));
+      return next(
+        new ForbiddenError('CSRF Defense: Invalid Referer header on state-changing request')
+      );
     }
   }
 
@@ -150,7 +155,9 @@ export function csrfGuard(req: Request, _res: Response, next: NextFunction): voi
   // In production, browser requests must include origin verification
   if (env.NODE_ENV === 'production') {
     return next(
-      new ForbiddenError('CSRF Defense: State-changing requests must include a valid Origin or Referer header')
+      new ForbiddenError(
+        'CSRF Defense: State-changing requests must include a valid Origin or Referer header'
+      )
     );
   }
 

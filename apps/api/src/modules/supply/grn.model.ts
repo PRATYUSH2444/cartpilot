@@ -53,7 +53,12 @@ const GrnLineSchema = new Schema<IGrnLine>(
 const GoodsReceiptNoteSchema = new Schema<IGoodsReceiptNote>(
   {
     grnNumber: { type: String, required: true, unique: true, trim: true },
-    shipmentId: { type: Schema.Types.ObjectId, ref: 'SupplyShipment', required: true, unique: true },
+    shipmentId: {
+      type: Schema.Types.ObjectId,
+      ref: 'SupplyShipment',
+      required: true,
+      unique: true,
+    },
     shipmentNumber: { type: String, required: true, trim: true },
     supplierId: { type: Schema.Types.ObjectId, ref: 'Merchant', required: true, index: true },
     storeId: { type: String, required: true, trim: true, index: true },
@@ -75,4 +80,8 @@ const GoodsReceiptNoteSchema = new Schema<IGoodsReceiptNote>(
 
 export const GoodsReceiptNoteModel: Model<IGoodsReceiptNote> =
   mongoose.models.GoodsReceiptNote ||
-  mongoose.model<IGoodsReceiptNote>('GoodsReceiptNote', GoodsReceiptNoteSchema, 'goods_receipt_notes');
+  mongoose.model<IGoodsReceiptNote>(
+    'GoodsReceiptNote',
+    GoodsReceiptNoteSchema,
+    'goods_receipt_notes'
+  );

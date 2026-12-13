@@ -36,6 +36,8 @@ export interface IMerchant extends Document {
   description?: string;
   contactEmail: string;
   contactPhone?: string;
+  fssaiNumber?: string;
+  gstin?: string;
   isActive: boolean;
   status: MerchantStatus;
   rejectionReason?: string | null;
@@ -78,6 +80,15 @@ const MerchantSchema = new Schema<IMerchant>(
     contactPhone: {
       type: String,
       trim: true,
+    },
+    fssaiNumber: {
+      type: String,
+      trim: true,
+    },
+    gstin: {
+      type: String,
+      trim: true,
+      uppercase: true,
     },
     isActive: {
       type: Boolean,

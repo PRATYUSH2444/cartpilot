@@ -3,7 +3,12 @@ import request from 'supertest';
 import { createApp } from '../app.js';
 import { connectDatabase, disconnectDatabase } from '../database/connection.js';
 import { UserModel } from '../modules/users/user.model.js';
-import { ServiceAreaModel, StoreModel, ServiceabilitySettingsModel, AreaWaitlistModel } from '../modules/location/models.js';
+import {
+  ServiceAreaModel,
+  StoreModel,
+  ServiceabilitySettingsModel,
+  AreaWaitlistModel,
+} from '../modules/location/models.js';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.config.js';
 
@@ -50,8 +55,20 @@ describe('Live Geolocation, Dynamic Serviceability & Coming Soon Waitlist', () =
         allowBrowseWhenUnserviceable: false,
         minDemandDisplayThreshold: 3,
         deliverySlots: [
-          { id: 'morning', label: 'Morning Slot (6:00 AM – 10:00 AM)', cutoffTime: '00:00', startHour: 6, endHour: 10 },
-          { id: 'evening', label: 'Evening Slot (5:00 PM – 9:00 PM)', cutoffTime: '15:00', startHour: 17, endHour: 21 },
+          {
+            id: 'morning',
+            label: 'Morning Slot (6:00 AM – 10:00 AM)',
+            cutoffTime: '00:00',
+            startHour: 6,
+            endHour: 10,
+          },
+          {
+            id: 'evening',
+            label: 'Evening Slot (5:00 PM – 9:00 PM)',
+            cutoffTime: '15:00',
+            startHour: 17,
+            endHour: 21,
+          },
         ],
       },
       { upsert: true }
@@ -80,16 +97,14 @@ describe('Live Geolocation, Dynamic Serviceability & Coming Soon Waitlist', () =
   });
 
   it('resolves serviceable location with clean locality label and no tower/flat numbers', async () => {
-    const res = await request(app)
-      .post('/api/v1/location/resolve')
-      .send({
-        lat: 28.5355,
-        lng: 77.391,
-        pincode: '201308',
-        source: 'gps',
-        accuracyM: 15,
-        sessionId: 'test_session_1',
-      });
+    const res = await request(app).post('/api/v1/location/resolve').send({
+      lat: 28.5355,
+      lng: 77.391,
+      pincode: '201308',
+      source: 'gps',
+      accuracyM: 15,
+      sessionId: 'test_session_1',
+    });
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
@@ -106,13 +121,11 @@ describe('Live Geolocation, Dynamic Serviceability & Coming Soon Waitlist', () =
   });
 
   it('marks unserviceable PIN as not_serviceable when enforcement is on', async () => {
-    const res = await request(app)
-      .post('/api/v1/location/resolve')
-      .send({
-        pincode: '500001', // Hyderabad old city (not seeded)
-        source: 'manual',
-        sessionId: 'test_session_unserv',
-      });
+    const res = await request(app).post('/api/v1/location/resolve').send({
+      pincode: '500001', // Hyderabad old city (not seeded)
+      source: 'manual',
+      sessionId: 'test_session_unserv',
+    });
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
@@ -125,17 +138,15 @@ describe('Live Geolocation, Dynamic Serviceability & Coming Soon Waitlist', () =
   });
 
   it('allows joining the waitlist for unserviceable locations with DPDP consent', async () => {
-    const res = await request(app)
-      .post('/api/v1/location/waitlist')
-      .send({
-        email: 'customer.waiting@example.com',
-        phone: '+919876543210',
-        pincode: '500001',
-        locality: 'Abids',
-        city: 'Hyderabad',
-        state: 'Telangana',
-        consentTextVersion: 'v1.0',
-      });
+    const res = await request(app).post('/api/v1/location/waitlist').send({
+      email: 'customer.waiting@example.com',
+      phone: '+919876543210',
+      pincode: '500001',
+      locality: 'Abids',
+      city: 'Hyderabad',
+      state: 'Telangana',
+      consentTextVersion: 'v1.0',
+    });
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);

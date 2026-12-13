@@ -69,5 +69,4 @@ NotificationSchema.index({ userId: 1, notificationId: 1 }, { unique: true });
 NotificationSchema.index({ userId: 1, dismissed: 1, createdAt: -1 });
 
 export const NotificationModel: Model<INotification> =
-  mongoose.models.Notification ||
-  mongoose.model<INotification>('Notification', NotificationSchema);
+  mongoose.models.Notification || mongoose.model<INotification>('Notification', NotificationSchema);

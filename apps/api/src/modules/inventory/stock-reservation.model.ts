@@ -76,7 +76,7 @@ const StockReservationSchema = new Schema<IStockReservation>(
     expiresAt: {
       type: Date,
       required: true,
-      index: { expireAfterSeconds: 0 }, // TTL index
+      index: true,
     },
   },
   {
@@ -86,6 +86,14 @@ const StockReservationSchema = new Schema<IStockReservation>(
 );
 
 StockReservationSchema.index({ status: 1, expiresAt: 1 });
+// Purge only ALREADY-FINALIZED reservations (EXPIRED / RELEASED) after 30 days; never delete ACTIVE or CONSUMED records
+StockReservationSchema.index(
+  { updatedAt: 1 },
+  {
+    expireAfterSeconds: 30 * 24 * 60 * 60,
+    partialFilterExpression: { status: { $in: ['EXPIRED', 'RELEASED'] } },
+  }
+);
 
 export const StockReservationModel: Model<IStockReservation> =
   mongoose.models.StockReservation ||

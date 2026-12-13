@@ -1,6 +1,7 @@
 import { Product, OrderData } from '../../types';
 
-export type MerchantPrimaryTab = 'home' | 'orders' | 'fulfilment' | 'products' | 'delivery' | 'shop';
+export type MerchantPrimaryTab =
+  'home' | 'orders' | 'fulfilment' | 'products' | 'delivery' | 'shop';
 
 export type MerchantTab =
   | 'home'
@@ -50,6 +51,8 @@ export interface MerchantStoreData {
   email: string;
   phone: string;
   description?: string;
+  fssaiNumber?: string;
+  gstin?: string;
   address: {
     street: string;
     city: string;

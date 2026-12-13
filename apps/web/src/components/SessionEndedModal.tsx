@@ -13,6 +13,7 @@ export const SessionEndedModal: React.FC = () => {
   const isAuthRoute =
     location.pathname === '/login' ||
     location.pathname === '/admin/login' ||
+    location.pathname === '/oms/login' ||
     location.pathname === '/register' ||
     location.pathname === '/forgot-password' ||
     location.pathname === '/reset-password' ||
@@ -26,7 +27,11 @@ export const SessionEndedModal: React.FC = () => {
   const handleReLogin = () => {
     dismissSessionExpired();
     const isAdmin = location.pathname.startsWith('/admin');
-    navigate(isAdmin ? '/admin/login' : '/login', { state: { from: location } });
+    const isOms =
+      location.pathname.startsWith('/oms') || location.pathname.startsWith('/orders-hub');
+    navigate(isOms ? '/oms/login' : isAdmin ? '/admin/login' : '/login', {
+      state: { from: location },
+    });
   };
 
   return (
@@ -40,7 +45,8 @@ export const SessionEndedModal: React.FC = () => {
           <div>
             <h3 className="font-heading font-bold text-lg text-ink">Session Ended</h3>
             <p className="text-xs text-mut mt-1">
-              Your secure session token has expired or was rotated. Your cart and server data remain intact. Please sign in again to resume shopping.
+              Your secure session token has expired or was rotated. Your cart and server data remain
+              intact. Please sign in again to resume shopping.
             </p>
           </div>
 

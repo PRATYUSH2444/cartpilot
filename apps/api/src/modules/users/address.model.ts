@@ -109,6 +109,13 @@ const AddressSchema = new Schema<IAddress>(
 );
 
 AddressSchema.index({ userId: 1, isDefault: -1 });
+AddressSchema.index(
+  { userId: 1, isDefault: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { isDefault: true },
+  }
+);
 
 export const AddressModel: Model<IAddress> =
   mongoose.models.Address || mongoose.model<IAddress>('Address', AddressSchema);

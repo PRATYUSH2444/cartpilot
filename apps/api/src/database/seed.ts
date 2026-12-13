@@ -7,26 +7,44 @@ import { MerchantUserModel } from '../modules/merchants/merchant-user.model.js';
 import { ProductModel } from '../modules/catalog/product.model.js';
 import { OrderModel } from '../modules/orders/order.model.js';
 import { RecipePlanModel } from '../modules/recipe/recipe-plan.model.js';
-import { ServiceAreaModel, StoreModel, ServiceabilitySettingsModel } from '../modules/location/models.js';
+import {
+  ServiceAreaModel,
+  StoreModel,
+  ServiceabilitySettingsModel,
+} from '../modules/location/models.js';
 import { InventoryItemModel } from '../modules/inventory/inventory-item.model.js';
 import { InventoryBatchModel } from '../modules/inventory/inventory-batch.model.js';
 import { InventoryLedgerModel } from '../modules/inventory/inventory-ledger.model.js';
 import { SEED_RECIPES } from '../modules/recipe/recipe-seed.data.js';
-import { SEED_MERCHANTS, SEED_PRODUCTS_FRESH_GREENS, SEED_PRODUCTS_DESI_KIRANA } from './seed-data.js';
+import {
+  SEED_MERCHANTS,
+  SEED_PRODUCTS_FRESH_GREENS,
+  SEED_PRODUCTS_DESI_KIRANA,
+} from './seed-data.js';
 import { CouponService } from '../modules/coupons/coupon.service.js';
+import { env } from '../config/env.config.js';
 import { logger } from '../common/logging/logger.js';
 
 function inferIngredientKeys(name: string, aliases: string[] = []): string[] {
   const combined = [name, ...aliases].join(' ').toLowerCase();
   const keys = new Set<string>();
 
-  if (combined.includes('paneer') || combined.includes('cottage cheese') || combined.includes('chenna')) keys.add('paneer');
+  if (
+    combined.includes('paneer') ||
+    combined.includes('cottage cheese') ||
+    combined.includes('chenna')
+  )
+    keys.add('paneer');
   if (combined.includes('butter') || combined.includes('makhan')) keys.add('butter');
   if (combined.includes('tomato') || combined.includes('tamatar')) keys.add('tomato');
-  if (combined.includes('onion') || combined.includes('pyaz') || combined.includes('kanda')) keys.add('onion');
-  if (combined.includes('potato') || combined.includes('aloo') || combined.includes('alu')) keys.add('potato');
-  if (combined.includes('peas') || combined.includes('matar') || combined.includes('mutter')) keys.add('green_peas');
-  if (combined.includes('rice') || combined.includes('chawal') || combined.includes('basmati')) keys.add('basmati_rice');
+  if (combined.includes('onion') || combined.includes('pyaz') || combined.includes('kanda'))
+    keys.add('onion');
+  if (combined.includes('potato') || combined.includes('aloo') || combined.includes('alu'))
+    keys.add('potato');
+  if (combined.includes('peas') || combined.includes('matar') || combined.includes('mutter'))
+    keys.add('green_peas');
+  if (combined.includes('rice') || combined.includes('chawal') || combined.includes('basmati'))
+    keys.add('basmati_rice');
   if (combined.includes('ghee')) keys.add('ghee');
   if (combined.includes('cumin') || combined.includes('jeera')) keys.add('jeera');
   if (combined.includes('garam masala')) keys.add('garam_masala');
@@ -34,18 +52,22 @@ function inferIngredientKeys(name: string, aliases: string[] = []): string[] {
   if (combined.includes('garlic') || combined.includes('lahsun')) keys.add('garlic');
   if (combined.includes('turmeric') || combined.includes('haldi')) keys.add('turmeric');
   if (combined.includes('chilli') || combined.includes('mirch')) keys.add('green_chilli');
-  if (combined.includes('chilli powder') || combined.includes('lal mirch')) keys.add('chilli_powder');
+  if (combined.includes('chilli powder') || combined.includes('lal mirch'))
+    keys.add('chilli_powder');
   if (combined.includes('coriander') || combined.includes('dhania')) keys.add('coriander');
   if (combined.includes('salt') || combined.includes('namak')) keys.add('salt');
-  if (combined.includes('curd') || combined.includes('dahi') || combined.includes('yogurt')) keys.add('curd');
+  if (combined.includes('curd') || combined.includes('dahi') || combined.includes('yogurt'))
+    keys.add('curd');
   if (combined.includes('milk') || combined.includes('doodh')) keys.add('milk');
   if (combined.includes('cream') || combined.includes('malai')) keys.add('cream');
   if (combined.includes('cashew') || combined.includes('kaju')) keys.add('cashew');
-  if (combined.includes('atta') || combined.includes('wheat') || combined.includes('gehu')) keys.add('atta');
+  if (combined.includes('atta') || combined.includes('wheat') || combined.includes('gehu'))
+    keys.add('atta');
   if (combined.includes('toor') || combined.includes('arhar')) keys.add('toor_dal');
   if (combined.includes('moong')) keys.add('moong_dal');
   if (combined.includes('urad')) keys.add('urad_dal');
-  if (combined.includes('chana') || combined.includes('chole') || combined.includes('chickpeas')) keys.add('chickpeas');
+  if (combined.includes('chana') || combined.includes('chole') || combined.includes('chickpeas'))
+    keys.add('chickpeas');
   if (combined.includes('rajma') || combined.includes('kidney beans')) keys.add('rajma');
   if (combined.includes('spinach') || combined.includes('palak')) keys.add('spinach');
   if (combined.includes('cauliflower') || combined.includes('gobi')) keys.add('cauliflower');
@@ -284,7 +306,10 @@ export async function runSeed(dropExisting = false): Promise<void> {
     );
     recipeSeedCount++;
   }
-  logger.info({ recipeSeedCount }, '✅ Seeded Authentic Indian Recipes into recipe_plans Cache (0-token cache hits ready)');
+  logger.info(
+    { recipeSeedCount },
+    '✅ Seeded Authentic Indian Recipes into recipe_plans Cache (0-token cache hits ready)'
+  );
 
   // 6. Seed Realistic Operational Orders for Fresh Greens Organics
   const orderUser = customerUserSecondary || customerUserPrimary;
@@ -326,7 +351,8 @@ export async function runSeed(dropExisting = false): Promise<void> {
               packageUnit: 'G',
             },
             {
-              productId: productBySlug.get('baby-spinach-palak')?._id || freshGreensProducts[1]!._id,
+              productId:
+                productBySlug.get('baby-spinach-palak')?._id || freshGreensProducts[1]!._id,
               name: 'Baby Spinach (Palak)',
               category: 'FRUITS_VEGETABLES',
               unitPricePaise: 2500,
@@ -367,7 +393,8 @@ export async function runSeed(dropExisting = false): Promise<void> {
           deliveryNote: 'Call before delivery',
           items: [
             {
-              productId: productBySlug.get('aashirvaad-sharbati-atta')?._id || freshGreensProducts[0]!._id,
+              productId:
+                productBySlug.get('aashirvaad-sharbati-atta')?._id || freshGreensProducts[0]!._id,
               name: 'Aashirvaad Atta',
               category: 'ATTA_RICE_DAL',
               unitPricePaise: 34000,
@@ -447,7 +474,8 @@ export async function runSeed(dropExisting = false): Promise<void> {
           shippingAddressSnapshot: { ...defaultAddress, street: 'B-12, Green Glen Layout' },
           items: [
             {
-              productId: productBySlug.get('california-almonds')?._id || freshGreensProducts[0]!._id,
+              productId:
+                productBySlug.get('california-almonds')?._id || freshGreensProducts[0]!._id,
               name: 'California Almonds',
               category: 'SNACKS_MUNCHIES',
               unitPricePaise: 28000,
@@ -516,7 +544,10 @@ export async function runSeed(dropExisting = false): Promise<void> {
           { upsert: true, new: true }
         );
       }
-      logger.info({ count: initialOrders.length }, '✅ Seeded Operational Orders for Fresh Greens Organics');
+      logger.info(
+        { count: initialOrders.length },
+        '✅ Seeded Operational Orders for Fresh Greens Organics'
+      );
     }
   }
 
@@ -529,8 +560,20 @@ export async function runSeed(dropExisting = false): Promise<void> {
       allowBrowseWhenUnserviceable: false,
       minDemandDisplayThreshold: 3,
       deliverySlots: [
-        { id: 'morning', label: 'Morning Slot (6:00 AM – 10:00 AM)', cutoffTime: '00:00', startHour: 6, endHour: 10 },
-        { id: 'evening', label: 'Evening Slot (5:00 PM – 9:00 PM)', cutoffTime: '15:00', startHour: 17, endHour: 21 },
+        {
+          id: 'morning',
+          label: 'Morning Slot (6:00 AM – 10:00 AM)',
+          cutoffTime: '00:00',
+          startHour: 6,
+          endHour: 10,
+        },
+        {
+          id: 'evening',
+          label: 'Evening Slot (5:00 PM – 9:00 PM)',
+          cutoffTime: '15:00',
+          startHour: 17,
+          endHour: 21,
+        },
       ],
     },
     { upsert: true, new: true }
@@ -538,20 +581,116 @@ export async function runSeed(dropExisting = false): Promise<void> {
 
   const SEED_SERVICE_AREAS = [
     // NCR / Greater Noida & Noida
-    { pincode: '201308', city: 'Greater Noida', locality: 'La Residencia & Greater Noida West', state: 'Uttar Pradesh', status: 'active', type: 'pincode', storeId: 'store_ncr_01' },
-    { pincode: '201301', city: 'Noida', locality: 'Sector 62 / Sector 1', state: 'Uttar Pradesh', status: 'active', type: 'pincode', storeId: 'store_ncr_01' },
-    { pincode: '201305', city: 'Noida', locality: 'Sector 137 / Express View', state: 'Uttar Pradesh', status: 'active', type: 'pincode', storeId: 'store_ncr_01' },
-    { pincode: '201310', city: 'Greater Noida', locality: 'Knowledge Park / Pari Chowk', state: 'Uttar Pradesh', status: 'active', type: 'pincode', storeId: 'store_ncr_01' },
-    { pincode: '201009', city: 'Greater Noida', locality: 'Gaur City 2', state: 'Uttar Pradesh', status: 'active', type: 'pincode', storeId: 'store_ncr_01' },
+    {
+      pincode: '201308',
+      city: 'Greater Noida',
+      locality: 'La Residencia & Greater Noida West',
+      state: 'Uttar Pradesh',
+      status: 'active',
+      type: 'pincode',
+      storeId: 'store_ncr_01',
+    },
+    {
+      pincode: '201301',
+      city: 'Noida',
+      locality: 'Sector 62 / Sector 1',
+      state: 'Uttar Pradesh',
+      status: 'active',
+      type: 'pincode',
+      storeId: 'store_ncr_01',
+    },
+    {
+      pincode: '201305',
+      city: 'Noida',
+      locality: 'Sector 137 / Express View',
+      state: 'Uttar Pradesh',
+      status: 'active',
+      type: 'pincode',
+      storeId: 'store_ncr_01',
+    },
+    {
+      pincode: '201310',
+      city: 'Greater Noida',
+      locality: 'Knowledge Park / Pari Chowk',
+      state: 'Uttar Pradesh',
+      status: 'active',
+      type: 'pincode',
+      storeId: 'store_ncr_01',
+    },
+    {
+      pincode: '201009',
+      city: 'Greater Noida',
+      locality: 'Gaur City 2',
+      state: 'Uttar Pradesh',
+      status: 'active',
+      type: 'pincode',
+      storeId: 'store_ncr_01',
+    },
     // Bengaluru
-    { pincode: '560038', city: 'Bengaluru', locality: 'Indiranagar', state: 'Karnataka', status: 'active', type: 'pincode', storeId: 'store_blr_01' },
-    { pincode: '560103', city: 'Bengaluru', locality: 'Bellandur & Outer Ring Road', state: 'Karnataka', status: 'active', type: 'pincode', storeId: 'store_blr_01' },
-    { pincode: '560066', city: 'Bengaluru', locality: 'Whitefield', state: 'Karnataka', status: 'active', type: 'pincode', storeId: 'store_blr_01' },
-    { pincode: '560034', city: 'Bengaluru', locality: 'Koramangala', state: 'Karnataka', status: 'active', type: 'pincode', storeId: 'store_blr_01' },
+    {
+      pincode: '560038',
+      city: 'Bengaluru',
+      locality: 'Indiranagar',
+      state: 'Karnataka',
+      status: 'active',
+      type: 'pincode',
+      storeId: 'store_blr_01',
+    },
+    {
+      pincode: '560103',
+      city: 'Bengaluru',
+      locality: 'Bellandur & Outer Ring Road',
+      state: 'Karnataka',
+      status: 'active',
+      type: 'pincode',
+      storeId: 'store_blr_01',
+    },
+    {
+      pincode: '560066',
+      city: 'Bengaluru',
+      locality: 'Whitefield',
+      state: 'Karnataka',
+      status: 'active',
+      type: 'pincode',
+      storeId: 'store_blr_01',
+    },
+    {
+      pincode: '560034',
+      city: 'Bengaluru',
+      locality: 'Koramangala',
+      state: 'Karnataka',
+      status: 'active',
+      type: 'pincode',
+      storeId: 'store_blr_01',
+    },
     // Bihar
-    { pincode: '800001', city: 'Patna', locality: 'Boring Road & Fraser Road', state: 'Bihar', status: 'active', type: 'pincode', storeId: 'store_patna_01' },
-    { pincode: '800020', city: 'Patna', locality: 'Kankarbagh', state: 'Bihar', status: 'active', type: 'pincode', storeId: 'store_patna_01' },
-    { pincode: '801503', city: 'Patna', locality: 'Danapur Cantt', state: 'Bihar', status: 'active', type: 'pincode', storeId: 'store_patna_01' },
+    {
+      pincode: '800001',
+      city: 'Patna',
+      locality: 'Boring Road & Fraser Road',
+      state: 'Bihar',
+      status: 'active',
+      type: 'pincode',
+      storeId: 'store_patna_01',
+    },
+    {
+      pincode: '800020',
+      city: 'Patna',
+      locality: 'Kankarbagh',
+      state: 'Bihar',
+      status: 'active',
+      type: 'pincode',
+      storeId: 'store_patna_01',
+    },
+    {
+      pincode: '801503',
+      city: 'Patna',
+      locality: 'Danapur Cantt',
+      state: 'Bihar',
+      status: 'active',
+      type: 'pincode',
+      storeId: 'store_patna_01',
+    },
   ];
 
   for (const area of SEED_SERVICE_AREAS) {
@@ -639,16 +778,25 @@ export async function runSeed(dropExisting = false): Promise<void> {
     );
   }
 
-  logger.info({ areaCount: SEED_SERVICE_AREAS.length, storeCount: SEED_STORES.length }, '✅ Seeded Active Service Areas and Dark Stores');
+  logger.info(
+    { areaCount: SEED_SERVICE_AREAS.length, storeCount: SEED_STORES.length },
+    '✅ Seeded Active Service Areas and Dark Stores'
+  );
 
-  // 8. Seed baseline Central Dark Store Inventory Items, FEFO Batches & Ledger for active products (bulk-optimized)
+  // 8. Seed baseline Dark Store Inventory Items, FEFO Batches & Ledger across all active hubs (bulk-optimized)
+  const seededStoreIds = SEED_STORES.map((s) => s.storeId);
   const [allProducts, existingInvRows] = await Promise.all([
     ProductModel.find({}).lean(),
-    InventoryItemModel.find({ storeId: 'store_blr_01' }).select('productId').lean(),
+    InventoryItemModel.find({ storeId: { $in: seededStoreIds } })
+      .select('storeId productId')
+      .lean(),
   ]);
-  const existingInvSet = new Set(existingInvRows.map((i) => i.productId.toString()));
+  const existingInvSet = new Set(
+    existingInvRows.map((i) => `${i.storeId}:${i.productId.toString()}`)
+  );
 
   const productBulkOps: any[] = [];
+  const seededProductIds = new Set<string>();
   const invToInsert: any[] = [];
   const batchToInsert: Array<{
     _id: mongoose.Types.ObjectId;
@@ -684,13 +832,17 @@ export async function runSeed(dropExisting = false): Promise<void> {
       });
     }
 
-    if (!existingInvSet.has(prod._id.toString())) {
-      const qty = Math.max(0, prod.availableStock || 40);
-      const binLoc = `${prod.category.slice(0, 2)}-01`;
-      const expiryDate = new Date(Date.now() + expiryDays * 24 * 60 * 60 * 1000);
+    const qty = Math.max(0, prod.availableStock || 40);
+    const binLoc = `${prod.category.slice(0, 2)}-01`;
+    const expiryDate = new Date(Date.now() + expiryDays * 24 * 60 * 60 * 1000);
 
+    for (const storeId of seededStoreIds) {
+      const invKey = `${storeId}:${prod._id.toString()}`;
+      if (existingInvSet.has(invKey)) continue;
+
+      seededProductIds.add(prod._id.toString());
       invToInsert.push({
-        storeId: 'store_blr_01',
+        storeId,
         productId: prod._id,
         supplierId: prod.merchantId,
         onHand: qty,
@@ -704,10 +856,11 @@ export async function runSeed(dropExisting = false): Promise<void> {
 
       if (qty > 0) {
         const batchId = new mongoose.Types.ObjectId();
-        const batchNumber = `SEED-${prod.slug.slice(0, 8).toUpperCase()}`;
+        const storeTag = storeId.replace(/^store_/, '').toUpperCase();
+        const batchNumber = `SEED-${storeTag}-${prod.slug.slice(0, 8).toUpperCase()}`;
         batchToInsert.push({
           _id: batchId,
-          storeId: 'store_blr_01',
+          storeId,
           productId: prod._id,
           supplierId: prod.merchantId,
           batchNumber,
@@ -721,7 +874,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
         });
 
         ledgerToInsert.push({
-          storeId: 'store_blr_01',
+          storeId,
           productId: prod._id,
           supplierId: prod.merchantId,
           batchId,
@@ -749,8 +902,37 @@ export async function runSeed(dropExisting = false): Promise<void> {
     batchToInsert.length > 0 ? InventoryBatchModel.insertMany(batchToInsert) : Promise.resolve(),
     ledgerToInsert.length > 0 ? InventoryLedgerModel.insertMany(ledgerToInsert) : Promise.resolve(),
   ]);
+
+  if (seededProductIds.size > 0) {
+    const prodObjectIds = Array.from(seededProductIds).map((id) => new mongoose.Types.ObjectId(id));
+    const stockTotals = await InventoryItemModel.aggregate<{
+      _id: mongoose.Types.ObjectId;
+      totalAvail: number;
+    }>([
+      { $match: { productId: { $in: prodObjectIds } } },
+      {
+        $group: {
+          _id: '$productId',
+          totalAvail: { $sum: { $max: [0, { $subtract: ['$onHand', '$reserved'] }] } },
+        },
+      },
+    ]);
+    if (stockTotals.length > 0) {
+      await ProductModel.bulkWrite(
+        stockTotals.map((row) => ({
+          updateOne: {
+            filter: { _id: row._id },
+            update: { $set: { availableStock: row.totalAvail } },
+          },
+        }))
+      );
+    }
+  }
   const invSeedCount = invToInsert.length;
-  logger.info({ invSeedCount }, '✅ Seeded Central Dark Store Inventory Items, FEFO Batches & Immutable Ledger');
+  logger.info(
+    { invSeedCount },
+    '✅ Seeded Central Dark Store Inventory Items, FEFO Batches & Immutable Ledger'
+  );
 
   await CouponService.ensureDefaultCoupons();
   logger.info('✅ Seeded Default Promotional Coupons (WELCOME, FRESH50)');
@@ -769,71 +951,84 @@ export async function ensureOperationalBootstrap(): Promise<void> {
     return;
   }
 
-  // 1. Ensure Master Admin
-  const masterAdmin = await UserModel.findOne({ email: 'admin@cartpilot.com' });
-  if (!masterAdmin) {
-    const salt = await bcrypt.genSalt(10);
-    const passwordHash = await bcrypt.hash('Admin1234!', salt);
-    await UserModel.create({
-      name: 'Master System Administrator',
-      email: 'admin@cartpilot.com',
-      passwordHash,
+  if (!env.isProduction) {
+    // 1. Ensure Master Admin (non-production only)
+    const masterAdmin = await UserModel.findOne({ email: 'admin@cartpilot.com' });
+    if (!masterAdmin) {
+      const salt = await bcrypt.genSalt(10);
+      const passwordHash = await bcrypt.hash('Admin1234!', salt);
+      await UserModel.create({
+        name: 'Master System Administrator',
+        email: 'admin@cartpilot.com',
+        passwordHash,
+        role: 'ADMIN',
+        isActive: true,
+        tokenVersion: 0,
+        failedLoginAttempts: 0,
+        isSuspended: false,
+        isEmailVerified: true,
+        isPhoneVerified: true,
+        isMasterAdmin: true,
+        isMfaEnforced: true,
+      });
+      logger.info('🛡️ Master Administrator account provisioned (admin@cartpilot.com)');
+    } else {
+      masterAdmin.role = 'ADMIN';
+      masterAdmin.isActive = true;
+      masterAdmin.isSuspended = false;
+      masterAdmin.failedLoginAttempts = 0;
+      masterAdmin.lockoutUntil = null;
+      masterAdmin.isMasterAdmin = true;
+      masterAdmin.isMfaEnforced = true;
+      if (!masterAdmin.passwordHash) {
+        const salt = await bcrypt.genSalt(10);
+        masterAdmin.passwordHash = await bcrypt.hash('Admin1234!', salt);
+      }
+      await masterAdmin.save();
+    }
+
+    // 2. Ensure Dark Store Order Hub Operator (non-production only)
+    const omsOperator = await UserModel.findOne({ email: 'oms@cartpilot.com' });
+    if (!omsOperator) {
+      const salt = await bcrypt.genSalt(10);
+      const passwordHash = await bcrypt.hash('Oms1234!', salt);
+      await UserModel.create({
+        name: 'Arjun Verma (Dark Store Hub)',
+        email: 'oms@cartpilot.com',
+        passwordHash,
+        role: 'OMS_OPERATOR',
+        isActive: true,
+        tokenVersion: 0,
+        failedLoginAttempts: 0,
+        isSuspended: false,
+        isEmailVerified: true,
+        isPhoneVerified: true,
+      });
+      logger.info('📦 Dark Store Order Hub Operator provisioned (oms@cartpilot.com)');
+    } else {
+      omsOperator.role = 'OMS_OPERATOR';
+      omsOperator.isActive = true;
+      omsOperator.isSuspended = false;
+      omsOperator.failedLoginAttempts = 0;
+      omsOperator.lockoutUntil = null;
+      omsOperator.isEmailVerified = true;
+      if (!omsOperator.passwordHash) {
+        const salt = await bcrypt.genSalt(10);
+        omsOperator.passwordHash = await bcrypt.hash('Oms1234!', salt);
+      }
+      await omsOperator.save();
+    }
+  } else {
+    const adminCount = await UserModel.countDocuments({
       role: 'ADMIN',
       isActive: true,
-      tokenVersion: 0,
-      failedLoginAttempts: 0,
       isSuspended: false,
-      isEmailVerified: true,
-      isPhoneVerified: true,
-      isMasterAdmin: true,
-      isMfaEnforced: true,
     });
-    logger.info('🛡️ Master Administrator account provisioned (admin@cartpilot.com)');
-  } else {
-    masterAdmin.role = 'ADMIN';
-    masterAdmin.isActive = true;
-    masterAdmin.isSuspended = false;
-    masterAdmin.failedLoginAttempts = 0;
-    masterAdmin.lockoutUntil = null;
-    masterAdmin.isMasterAdmin = true;
-    masterAdmin.isMfaEnforced = true;
-    if (!masterAdmin.passwordHash) {
-      const salt = await bcrypt.genSalt(10);
-      masterAdmin.passwordHash = await bcrypt.hash('Admin1234!', salt);
+    if (adminCount === 0) {
+      logger.warn(
+        'No active ADMIN account found in production. Run `npm run provision:admin --workspace=apps/api` to provision one.'
+      );
     }
-    await masterAdmin.save();
-  }
-
-  // 2. Ensure Dark Store Order Hub Operator (fixes existing production DB upgrades where DB isn't re-seeded)
-  const omsOperator = await UserModel.findOne({ email: 'oms@cartpilot.com' });
-  if (!omsOperator) {
-    const salt = await bcrypt.genSalt(10);
-    const passwordHash = await bcrypt.hash('Oms1234!', salt);
-    await UserModel.create({
-      name: 'Arjun Verma (Dark Store Hub)',
-      email: 'oms@cartpilot.com',
-      passwordHash,
-      role: 'OMS_OPERATOR',
-      isActive: true,
-      tokenVersion: 0,
-      failedLoginAttempts: 0,
-      isSuspended: false,
-      isEmailVerified: true,
-      isPhoneVerified: true,
-    });
-    logger.info('📦 Dark Store Order Hub Operator provisioned (oms@cartpilot.com)');
-  } else {
-    omsOperator.role = 'OMS_OPERATOR';
-    omsOperator.isActive = true;
-    omsOperator.isSuspended = false;
-    omsOperator.failedLoginAttempts = 0;
-    omsOperator.lockoutUntil = null;
-    omsOperator.isEmailVerified = true;
-    if (!omsOperator.passwordHash) {
-      const salt = await bcrypt.genSalt(10);
-      omsOperator.passwordHash = await bcrypt.hash('Oms1234!', salt);
-    }
-    await omsOperator.save();
   }
 
   // 3. Backfill missing TKN-XXX queue token numbers on legacy orders
@@ -861,7 +1056,10 @@ export async function ensureOperationalBootstrap(): Promise<void> {
       },
     }));
     await OrderModel.bulkWrite(ops);
-    logger.info({ backfilledCount: ops.length }, '🏷️ Backfilled TKN-XXX queue tokens on existing orders');
+    logger.info(
+      { backfilledCount: ops.length },
+      '🏷️ Backfilled TKN-XXX queue tokens on existing orders'
+    );
   }
 }
 

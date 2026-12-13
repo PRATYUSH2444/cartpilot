@@ -54,22 +54,38 @@ authRouter.post('/clerk-webhook', clerkWebhook);
 authRouter.post('/register', authRateLimiter, validate(registerSchema), register);
 authRouter.post('/login', authRateLimiter, validate(loginSchema), login);
 authRouter.post('/refresh', validate(refreshSchema), refresh);
-authRouter.post('/forgot-password', authRateLimiter, validate(forgotPasswordSchema), forgotPassword);
+authRouter.post(
+  '/forgot-password',
+  authRateLimiter,
+  validate(forgotPasswordSchema),
+  forgotPassword
+);
 authRouter.post('/reset-password', authRateLimiter, validate(resetPasswordSchema), resetPassword);
 
 // Phone OTP Verification & Authentication Flow
-authRouter.post('/phone/send-otp', authRateLimiter, authenticateOptional, validate(phoneOtpSendSchema), sendPhoneOtp);
+authRouter.post(
+  '/phone/send-otp',
+  authRateLimiter,
+  authenticateOptional,
+  validate(phoneOtpSendSchema),
+  sendPhoneOtp
+);
 authRouter.post('/phone/verify-otp', authRateLimiter, authenticateOptional, verifyPhoneOtp);
 authRouter.post('/phone/login', authRateLimiter, validate(phoneOtpLoginSchema), loginWithPhoneOtp);
 
 // Master Admin Security Gate & MFA Guard Flow
 authRouter.get('/admin/status', getMasterAdminStatus);
 authRouter.post('/admin/login', authRateLimiter, validate(adminLoginSchema), adminLogin);
-authRouter.post('/admin/mfa/verify', authRateLimiter, validate(adminMfaVerifySchema), verifyAdminMfa);
+authRouter.post(
+  '/admin/mfa/verify',
+  authRateLimiter,
+  validate(adminMfaVerifySchema),
+  verifyAdminMfa
+);
 
 // Authenticated Session & Account Management (logout accepts optional auth to cleanly clear expired sessions)
-authRouter.post('/email/send-verification', authenticate, sendEmailVerification);
-authRouter.post('/email/verify', authenticate, verifyEmail);
+authRouter.post('/email/send-verification', authRateLimiter, authenticate, sendEmailVerification);
+authRouter.post('/email/verify', authRateLimiter, authenticate, verifyEmail);
 authRouter.post('/logout', authenticateOptional, logout);
 authRouter.post('/logout-all', authenticate, logoutAll);
 authRouter.get('/me', authenticate, getMe);
@@ -77,7 +93,12 @@ authRouter.get('/permissions', authenticate, getPermissions);
 authRouter.get('/sessions', authenticate, getSessions);
 authRouter.delete('/sessions/:sessionId', authenticate, revokeSession);
 authRouter.post('/change-password', authenticate, validate(changePasswordSchema), changePassword);
-authRouter.post('/force-change-password', authenticate, validate(forceChangePasswordSchema), forceChangePassword);
+authRouter.post(
+  '/force-change-password',
+  authenticate,
+  validate(forceChangePasswordSchema),
+  forceChangePassword
+);
 
 // Protected Admin Provisioning with Re-authentication
 authRouter.post(
@@ -96,12 +117,7 @@ authRouter.post(
 );
 
 // Protected Dark Store Order Hub Operator Provisioning (Admin Only)
-authRouter.get(
-  '/oms-operators',
-  authenticate,
-  requireRole('ADMIN'),
-  listOmsOperators
-);
+authRouter.get('/oms-operators', authenticate, requireRole('ADMIN'), listOmsOperators);
 authRouter.post(
   '/oms-operators',
   authenticate,

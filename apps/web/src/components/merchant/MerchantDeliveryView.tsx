@@ -175,7 +175,8 @@ export const MerchantDeliveryView: React.FC<MerchantDeliveryViewProps> = ({
                 </span>
               </h2>
               <p className="text-xs text-emerald-100 opacity-90">
-                Shoppers within {form.deliveryRadiusKm} km will see &quot;Delivery in {form.totalDeliveryMinutes} mins&quot;
+                Shoppers within {form.deliveryRadiusKm} km will see &quot;Delivery in{' '}
+                {form.totalDeliveryMinutes} mins&quot;
               </p>
             </div>
           </div>
@@ -268,9 +269,7 @@ export const MerchantDeliveryView: React.FC<MerchantDeliveryViewProps> = ({
               <span className="text-xl font-bold font-mono text-emerald-700 dark:text-emerald-400 block mt-0.5">
                 15 min total
               </span>
-              <span className="text-[11px] text-slate-400 block mt-1">
-                Prep: 10m + Travel: 5m
-              </span>
+              <span className="text-[11px] text-slate-400 block mt-1">Prep: 10m + Travel: 5m</span>
             </div>
           </div>
 
@@ -300,9 +299,7 @@ export const MerchantDeliveryView: React.FC<MerchantDeliveryViewProps> = ({
               <span className="text-xl font-bold font-mono text-emerald-700 dark:text-emerald-400 block mt-0.5">
                 30 min total
               </span>
-              <span className="text-[11px] text-slate-400 block mt-1">
-                Prep: 20m + Travel: 10m
-              </span>
+              <span className="text-[11px] text-slate-400 block mt-1">Prep: 20m + Travel: 10m</span>
             </div>
           </div>
 
@@ -332,9 +329,7 @@ export const MerchantDeliveryView: React.FC<MerchantDeliveryViewProps> = ({
               <span className="text-xl font-bold font-mono text-emerald-700 dark:text-emerald-400 block mt-0.5">
                 45 min total
               </span>
-              <span className="text-[11px] text-slate-400 block mt-1">
-                Prep: 30m + Travel: 15m
-              </span>
+              <span className="text-[11px] text-slate-400 block mt-1">Prep: 30m + Travel: 15m</span>
             </div>
           </div>
 
@@ -364,9 +359,7 @@ export const MerchantDeliveryView: React.FC<MerchantDeliveryViewProps> = ({
               <span className="text-xl font-bold font-mono text-emerald-700 dark:text-emerald-400 block mt-0.5">
                 60 min total
               </span>
-              <span className="text-[11px] text-slate-400 block mt-1">
-                Prep: 45m + Travel: 15m
-              </span>
+              <span className="text-[11px] text-slate-400 block mt-1">Prep: 45m + Travel: 15m</span>
             </div>
           </div>
         </div>
@@ -430,7 +423,8 @@ export const MerchantDeliveryView: React.FC<MerchantDeliveryViewProps> = ({
               <span>Automated Capacity & Rush Protection</span>
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Prevent kitchen bottlenecks and customer dissatisfaction by automatically adapting ETA.
+              Prevent kitchen bottlenecks and customer dissatisfaction by automatically adapting
+              ETA.
             </p>
           </div>
 
@@ -476,9 +470,7 @@ export const MerchantDeliveryView: React.FC<MerchantDeliveryViewProps> = ({
               <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-mono block mt-0.5">
                 → ETA: 35-45 min
               </span>
-              <span className="text-[10px] text-slate-400 block mt-1">
-                Normal queue processing
-              </span>
+              <span className="text-[10px] text-slate-400 block mt-1">Normal queue processing</span>
             </div>
 
             <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
@@ -504,7 +496,8 @@ export const MerchantDeliveryView: React.FC<MerchantDeliveryViewProps> = ({
             <span>Store Operating Hours & Afternoon Break</span>
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            During break times, customers will see your catalog but checkout is deferred to reopen time.
+            During break times, customers will see your catalog but checkout is deferred to reopen
+            time.
           </p>
         </div>
 

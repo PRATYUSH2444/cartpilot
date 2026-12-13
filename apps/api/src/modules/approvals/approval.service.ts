@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { AppError, NotFoundError } from '../../common/errors/app-error.js';
+import { AppError, BadRequestError, NotFoundError } from '../../common/errors/app-error.js';
 import { logger } from '../../common/logging/logger.js';
 import { auditService, computeSha256 } from '../audit/audit.service.js';
 import { CartService } from '../cart/cart.service.js';
@@ -116,6 +116,10 @@ export class ApprovalService {
    * Customer grants explicit cryptographic sign-off for proposed purchase.
    */
   async approve(userId: string, approvalId: string): Promise<ApprovalDocument> {
+    if (!mongoose.Types.ObjectId.isValid(approvalId)) {
+      throw new BadRequestError('Invalid approval ID format');
+    }
+
     const userObjectId = new mongoose.Types.ObjectId(userId);
     const approval = await ApprovalModel.findOne({
       _id: new mongoose.Types.ObjectId(approvalId),
@@ -218,6 +222,10 @@ export class ApprovalService {
    * Customer explicitly rejects proposed purchase.
    */
   async reject(userId: string, approvalId: string, reason?: string): Promise<ApprovalDocument> {
+    if (!mongoose.Types.ObjectId.isValid(approvalId)) {
+      throw new BadRequestError('Invalid approval ID format');
+    }
+
     const userObjectId = new mongoose.Types.ObjectId(userId);
     const approval = await ApprovalModel.findOne({
       _id: new mongoose.Types.ObjectId(approvalId),
@@ -226,6 +234,14 @@ export class ApprovalService {
 
     if (!approval) {
       throw new NotFoundError('Approval request not found');
+    }
+
+    if (approval.status !== 'PENDING') {
+      throw new AppError(
+        'APPROVAL_NOT_PENDING',
+        `Cannot reject approval in "${approval.status}" state`,
+        400
+      );
     }
 
     approval.status = 'REJECTED';
@@ -311,6 +327,49 @@ export class ApprovalService {
     });
 
     return approval;
+  }
+
+  /**
+   * Atomically consumes a granted APPROVED token for single-use checkout execution.
+   */
+  async consumeApprovedRecord(params: {
+    userId: string;
+    cartId: string;
+    cartVersion: number;
+    mandateVersion: number;
+    calculatedTotalPaise: number;
+  }): Promise<ApprovalDocument | null> {
+    const userObjectId = new mongoose.Types.ObjectId(params.userId);
+    const cartObjectId = new mongoose.Types.ObjectId(params.cartId);
+    const expectedHash = this.generateApprovalHash(params);
+
+    return ApprovalModel.findOneAndUpdate(
+      {
+        userId: userObjectId,
+        cartId: cartObjectId,
+        cartVersion: params.cartVersion,
+        mandateVersion: params.mandateVersion,
+        calculatedTotalPaise: params.calculatedTotalPaise,
+        approvalHash: expectedHash,
+        status: 'APPROVED',
+        expiresAt: { $gt: new Date() },
+      },
+      {
+        $set: { status: 'CONSUMED', consumedAt: new Date() },
+      },
+      { new: true }
+    );
+  }
+
+  /**
+   * Reverts a CONSUMED approval back to APPROVED if downstream checkout saga fails before order save.
+   */
+  async releaseConsumedApproval(approvalId: string): Promise<void> {
+    if (!mongoose.Types.ObjectId.isValid(approvalId)) return;
+    await ApprovalModel.updateOne(
+      { _id: new mongoose.Types.ObjectId(approvalId), status: 'CONSUMED' },
+      { $set: { status: 'APPROVED' }, $unset: { consumedAt: 1, consumedOrderId: 1 } }
+    );
   }
 }
 

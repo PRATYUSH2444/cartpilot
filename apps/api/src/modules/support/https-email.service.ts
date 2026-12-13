@@ -19,6 +19,14 @@ export interface EmailDispatchResult {
   error?: string;
 }
 
+const escHtml = (val?: string): string =>
+  String(val || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
 export class HttpsEmailService {
   /**
    * Dispatches support notification email to the configured admin email strictly via HTTPS carriers.
@@ -26,7 +34,7 @@ export class HttpsEmailService {
    */
   async sendSupportNotification(params: SendSupportEmailParams): Promise<EmailDispatchResult> {
     const sanitizeStr = (s?: string) => (s ? s.replace(/^['"]|['"]$/g, '').trim() : '');
-    const adminToEmail = sanitizeStr(env.SUPPORT_TO_EMAIL) || 'prakash.extra20@gmail.com';
+    const adminToEmail = sanitizeStr(env.SUPPORT_TO_EMAIL) || 'support@cartpilot.in';
     const fromEmail =
       sanitizeStr(env.SUPPORT_FROM_EMAIL) ||
       sanitizeStr(env.RESEND_FROM_EMAIL) ||
@@ -45,7 +53,12 @@ export class HttpsEmailService {
 
     if (!res.success) {
       logger.warn(
-        { ticketId: params.ticketId, intendedTo: adminToEmail, provider: res.provider, error: res.error },
+        {
+          ticketId: params.ticketId,
+          intendedTo: adminToEmail,
+          provider: res.provider,
+          error: res.error,
+        },
         'Support notification could not be delivered to exact admin email'
       );
     }
@@ -59,7 +72,7 @@ export class HttpsEmailService {
   }
 
   private buildSupportEmailHtml(params: SendSupportEmailParams): string {
-    const replyMailto = `mailto:${params.email}?subject=${encodeURIComponent(
+    const replyMailto = `mailto:${escHtml(params.email)}?subject=${encodeURIComponent(
       `Re: [CartPilot Support: ${params.topic}] Ticket #${params.ticketId}`
     )}`;
 
@@ -80,10 +93,10 @@ export class HttpsEmailService {
               CartPilot Customer Help Desk
             </div>
             <h1 style="margin: 0; font-size: 22px; font-weight: 800; color: #ffffff;">
-              New Support Inquiry: ${params.topic}
+              New Support Inquiry: ${escHtml(params.topic)}
             </h1>
             <div style="margin-top: 10px; display: inline-block; background: rgba(255, 255, 255, 0.2); padding: 4px 12px; border-radius: 20px; font-size: 13px; font-weight: 600;">
-              Ticket ID: #${params.ticketId}
+              Ticket ID: #${escHtml(params.ticketId)}
             </div>
           </div>
 
@@ -98,19 +111,19 @@ export class HttpsEmailService {
               <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
                 <tr>
                   <td style="padding: 4px 0; color: #64748b; width: 100px;">Name:</td>
-                  <td style="padding: 4px 0; font-weight: 600; color: #0f172a;">${params.name}</td>
+                  <td style="padding: 4px 0; font-weight: 600; color: #0f172a;">${escHtml(params.name)}</td>
                 </tr>
                 <tr>
                   <td style="padding: 4px 0; color: #64748b;">Email:</td>
                   <td style="padding: 4px 0; font-weight: 600; color: #0f172a;">
-                    <a href="mailto:${params.email}" style="color: #059669; text-decoration: none;">${params.email}</a>
+                    <a href="mailto:${escHtml(params.email)}" style="color: #059669; text-decoration: none;">${escHtml(params.email)}</a>
                   </td>
                 </tr>
                 ${
                   params.phone
                     ? `<tr>
                         <td style="padding: 4px 0; color: #64748b;">Phone:</td>
-                        <td style="padding: 4px 0; font-weight: 600; color: #0f172a;">${params.phone}</td>
+                        <td style="padding: 4px 0; font-weight: 600; color: #0f172a;">${escHtml(params.phone)}</td>
                       </tr>`
                     : ''
                 }
@@ -160,7 +173,10 @@ export class HttpsEmailService {
       return { success: false, provider: 'failed', error: 'Invalid recipient email' };
     }
 
-    const fromEmail = env.SUPPORT_FROM_EMAIL || env.RESEND_FROM_EMAIL || 'CartPilot Support <onboarding@resend.dev>';
+    const fromEmail =
+      env.SUPPORT_FROM_EMAIL ||
+      env.RESEND_FROM_EMAIL ||
+      'CartPilot Support <onboarding@resend.dev>';
     const subject = `[CartPilot] Ticket #${params.ticketId} Received: ${params.topic}`;
     const html = this.buildCustomerConfirmationHtml(params);
 

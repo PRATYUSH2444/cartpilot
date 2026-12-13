@@ -100,7 +100,10 @@ export async function getMyStore(
 ): Promise<void> {
   try {
     if (!req.user || !req.user.merchantId) {
-      res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'No merchant store linked' } });
+      res.status(403).json({
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'No merchant store linked' },
+      });
       return;
     }
 
@@ -121,7 +124,10 @@ export async function getMyStoreAnalytics(
 ): Promise<void> {
   try {
     if (!req.user || !req.user.merchantId) {
-      res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'No merchant store linked' } });
+      res.status(403).json({
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'No merchant store linked' },
+      });
       return;
     }
 
@@ -142,7 +148,10 @@ export async function updateMyStore(
 ): Promise<void> {
   try {
     if (!req.user || !req.user.merchantId) {
-      res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'No merchant store linked' } });
+      res.status(403).json({
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'No merchant store linked' },
+      });
       return;
     }
 
@@ -164,7 +173,10 @@ export async function getMyStoreFinance(
 ): Promise<void> {
   try {
     if (!req.user || !req.user.merchantId) {
-      res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'No merchant store linked' } });
+      res.status(403).json({
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'No merchant store linked' },
+      });
       return;
     }
 
@@ -186,7 +198,10 @@ export async function inviteStaff(
 ): Promise<void> {
   try {
     if (!req.user || !req.user.merchantId) {
-      res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'No merchant store linked' } });
+      res.status(403).json({
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'No merchant store linked' },
+      });
       return;
     }
 
@@ -235,7 +250,10 @@ export async function listStaff(
 ): Promise<void> {
   try {
     if (!req.user || !req.user.merchantId) {
-      res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'No merchant store linked' } });
+      res.status(403).json({
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'No merchant store linked' },
+      });
       return;
     }
 
@@ -256,13 +274,19 @@ export async function revokeStaff(
 ): Promise<void> {
   try {
     if (!req.user || !req.user.merchantId) {
-      res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'No merchant store linked' } });
+      res.status(403).json({
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'No merchant store linked' },
+      });
       return;
     }
 
     const { staffUserId } = req.params;
     if (!staffUserId) {
-      res.status(400).json({ success: false, error: { code: 'BAD_REQUEST', message: 'Staff user ID is required' } });
+      res.status(400).json({
+        success: false,
+        error: { code: 'BAD_REQUEST', message: 'Staff user ID is required' },
+      });
       return;
     }
     await MerchantService.revokeStaff(req.user.merchantId, req.user.id, staffUserId);
@@ -306,9 +330,13 @@ export async function adminUpdateMerchantStatus(
     const { reason } = req.body;
 
     const validActions = ['APPROVE', 'REJECT', 'SUSPEND', 'RESTORE'];
-    const upperAction = (action as string).toUpperCase() as 'APPROVE' | 'REJECT' | 'SUSPEND' | 'RESTORE';
+    const upperAction = (action as string).toUpperCase() as
+      'APPROVE' | 'REJECT' | 'SUSPEND' | 'RESTORE';
     if (!validActions.includes(upperAction)) {
-      res.status(400).json({ success: false, error: { code: 'BAD_REQUEST', message: `Invalid action '${action}'` } });
+      res.status(400).json({
+        success: false,
+        error: { code: 'BAD_REQUEST', message: `Invalid action '${action}'` },
+      });
       return;
     }
 
@@ -335,7 +363,10 @@ export async function addMyProduct(
 ): Promise<void> {
   try {
     if (!req.user) {
-      res.status(401).json({ success: false, error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
+      res.status(401).json({
+        success: false,
+        error: { code: 'UNAUTHORIZED', message: 'Authentication required' },
+      });
       return;
     }
 
@@ -347,7 +378,10 @@ export async function addMyProduct(
     }
 
     if (!merchantId) {
-      res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'No merchant store linked to this user' } });
+      res.status(403).json({
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'No merchant store linked to this user' },
+      });
       return;
     }
 
@@ -369,7 +403,10 @@ export async function updateMyProduct(
 ): Promise<void> {
   try {
     if (!req.user) {
-      res.status(401).json({ success: false, error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
+      res.status(401).json({
+        success: false,
+        error: { code: 'UNAUTHORIZED', message: 'Authentication required' },
+      });
       return;
     }
 
@@ -381,12 +418,20 @@ export async function updateMyProduct(
     }
 
     if (!merchantId) {
-      res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'No merchant store linked to this user' } });
+      res.status(403).json({
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'No merchant store linked to this user' },
+      });
       return;
     }
 
     const { productId } = req.params;
-    const product = await MerchantService.updateProduct(merchantId, req.user.id, productId as string, req.body);
+    const product = await MerchantService.updateProduct(
+      merchantId,
+      req.user.id,
+      productId as string,
+      req.body
+    );
     res.status(200).json({
       success: true,
       data: product,
@@ -418,7 +463,10 @@ export async function archiveMyProduct(
 ): Promise<void> {
   try {
     if (!req.user) {
-      res.status(401).json({ success: false, error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
+      res.status(401).json({
+        success: false,
+        error: { code: 'UNAUTHORIZED', message: 'Authentication required' },
+      });
       return;
     }
 
@@ -430,7 +478,10 @@ export async function archiveMyProduct(
     }
 
     if (!merchantId) {
-      res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'No merchant store linked to this user' } });
+      res.status(403).json({
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'No merchant store linked to this user' },
+      });
       return;
     }
 
@@ -446,7 +497,11 @@ export async function archiveMyProduct(
   }
 }
 
-export async function createMyStoreOrder(_req: AuthenticatedRequest, res: Response, _next: NextFunction): Promise<void> {
+export async function createMyStoreOrder(
+  _req: AuthenticatedRequest,
+  res: Response,
+  _next: NextFunction
+): Promise<void> {
   res.status(403).json({
     success: false,
     error: {

@@ -72,7 +72,9 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
       approved: products.filter((p) => (p.approvalStatus || 'APPROVED') === 'APPROVED').length,
       pending: products.filter((p) => p.approvalStatus === 'PENDING').length,
       rejected: products.filter((p) => p.approvalStatus === 'REJECTED').length,
-      outOfStock: products.filter((p) => p.availableStock === 0 && (p.approvalStatus || 'APPROVED') === 'APPROVED').length,
+      outOfStock: products.filter(
+        (p) => p.availableStock === 0 && (p.approvalStatus || 'APPROVED') === 'APPROVED'
+      ).length,
     };
   }, [products]);
 
@@ -84,12 +86,13 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
 
   // Filtered & Sorted products
   const filteredProducts = useMemo(() => {
-    let result = products.filter((p) => {
+    const result = products.filter((p) => {
       const approval = p.approvalStatus || 'APPROVED';
       if (activeTab === 'APPROVED' && approval !== 'APPROVED') return false;
       if (activeTab === 'PENDING' && approval !== 'PENDING') return false;
       if (activeTab === 'REJECTED' && approval !== 'REJECTED') return false;
-      if (activeTab === 'OUT_OF_STOCK' && (p.availableStock > 0 || approval !== 'APPROVED')) return false;
+      if (activeTab === 'OUT_OF_STOCK' && (p.availableStock > 0 || approval !== 'APPROVED'))
+        return false;
       if (categoryFilter !== 'ALL' && p.category !== categoryFilter) return false;
 
       if (searchQuery.trim()) {
@@ -192,7 +195,8 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
                 Supplier SKU Catalog
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {products.length} supplied items • Admin approves &amp; prices SKUs; stock enters via Dark Store GRN
+                {products.length} supplied items • Admin approves &amp; prices SKUs; stock enters
+                via Dark Store GRN
               </p>
             </div>
           </div>
@@ -398,9 +402,7 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
 
                       <td className="py-3 px-3">
                         <div className="flex flex-col">
-                          <span className="font-bold text-slate-900 dark:text-white">
-                            {p.name}
-                          </span>
+                          <span className="font-bold text-slate-900 dark:text-white">{p.name}</span>
                           <span className="text-[10px] text-slate-400">
                             {p.packageSize} {p.packageUnit} • Pure Veg
                           </span>
@@ -436,8 +438,8 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
                               isOut
                                 ? 'text-rose-600'
                                 : isLow
-                                ? 'text-amber-600'
-                                : 'text-slate-800 dark:text-slate-200'
+                                  ? 'text-amber-600'
+                                  : 'text-slate-800 dark:text-slate-200'
                             }`}
                           >
                             {p.availableStock}
@@ -695,7 +697,9 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
 
               <p className="text-xs text-slate-500">
                 Paste CSV data or write lines with format:{' '}
-                <code className="text-emerald-600 font-mono">Name, Category, SupplyPrice, ShelfLifeDays</code>
+                <code className="text-emerald-600 font-mono">
+                  Name, Category, SupplyPrice, ShelfLifeDays
+                </code>
               </p>
 
               <textarea
@@ -714,7 +718,8 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
                   <div className="space-y-1 text-xs font-mono text-slate-600 dark:text-slate-400">
                     {bulkParsedItems.map((item, i) => (
                       <div key={i}>
-                        {i + 1}. {item.name} — ₹{item.supplyPriceRupees} supply ({item.shelfLifeDays}d shelf life)
+                        {i + 1}. {item.name} — ₹{item.supplyPriceRupees} supply (
+                        {item.shelfLifeDays}d shelf life)
                       </div>
                     ))}
                   </div>
@@ -739,7 +744,9 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
                           name: it.name,
                           description: `Fresh ${it.name} pure vegetarian`,
                           category: it.category || 'FRUITS_VEGETABLES',
-                          supplyPricePaise: Math.round(parseFloat(it.supplyPriceRupees || '0') * 100),
+                          supplyPricePaise: Math.round(
+                            parseFloat(it.supplyPriceRupees || '0') * 100
+                          ),
                           packageSize: 1,
                           packageUnit: 'PIECE',
                           shelfLifeDays: parseInt(it.shelfLifeDays || '7', 10),

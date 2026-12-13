@@ -1,5 +1,6 @@
 import { logger } from '../../common/logging/logger.js';
 import { env } from '../../config/env.config.js';
+import { assertSafePublicUrl, httpRequest } from '../../common/http/http-client.js';
 
 export interface OrderEmailDetails {
   orderNumber: string;
@@ -132,7 +133,12 @@ export interface HttpsDispatchParams {
 }
 
 const cleanEnvStr = (val?: string): string =>
-  val ? val.trim().replace(/^['"]|['"]$/g, '').trim() : '';
+  val
+    ? val
+        .trim()
+        .replace(/^['"]|['"]$/g, '')
+        .trim()
+    : '';
 
 const extractEmailAddress = (raw?: string): string => {
   const cleaned = cleanEnvStr(raw);
@@ -184,12 +190,16 @@ export async function dispatchViaHttpsCarriers(
   const hasWebhook = Boolean(webhookUrl && /^https?:\/\//i.test(webhookUrl));
 
   if (!hasResend && !hasBrevo && !hasWebhook) {
-    logger.info({ to: recipient, subject: params.subject }, '📧 [Email Adapter - Unconfigured] No email carrier configured');
+    logger.info(
+      { to: recipient, subject: params.subject },
+      '📧 [Email Adapter - Unconfigured] No email carrier configured'
+    );
     return {
       success: false,
       provider: 'unconfigured',
       recipient,
-      error: 'No live email provider configured (set BREVO_API_KEY, RESEND_API_KEY with verified domain, or EMAIL_WEBHOOK_URL).',
+      error:
+        'No live email provider configured (set BREVO_API_KEY, RESEND_API_KEY with verified domain, or EMAIL_WEBHOOK_URL).',
     };
   }
 
@@ -225,7 +235,7 @@ export async function dispatchViaHttpsCarriers(
           extractEmailAddress(env.SUPPORT_TO_EMAIL) ||
           'support@cartpilot.app';
 
-        const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        const res = await httpRequest('https://api.brevo.com/v3/smtp/email', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -238,11 +248,16 @@ export async function dispatchViaHttpsCarriers(
             subject: params.subject,
             htmlContent: params.html,
           }),
+          timeoutMs: 10000,
+          serviceName: 'brevo-email',
         });
 
         if (res.ok) {
           const data = (await res.json().catch(() => ({}))) as any;
-          logger.info({ messageId: data?.messageId, to: recipient, subject: params.subject }, '✅ Brevo HTTPS email dispatched strictly to recipient');
+          logger.info(
+            { messageId: data?.messageId, to: recipient, subject: params.subject },
+            '✅ Brevo HTTPS email dispatched strictly to recipient'
+          );
           return {
             success: true,
             provider: 'brevo',
@@ -264,7 +279,8 @@ export async function dispatchViaHttpsCarriers(
 
     if (carrier === 'webhook') {
       try {
-        const res = await fetch(webhookUrl, {
+        const safeWebhookUrl = assertSafePublicUrl(webhookUrl).toString();
+        const res = await httpRequest(safeWebhookUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -275,16 +291,23 @@ export async function dispatchViaHttpsCarriers(
             senderName,
             ...(webhookSecret ? { secret: webhookSecret } : {}),
           }),
+          timeoutMs: 10000,
+          serviceName: 'email-webhook-relay',
         });
 
         const rawText = await res.text();
         let parsed: any = null;
         try {
           parsed = JSON.parse(rawText);
-        } catch {}
+        } catch {
+          // Response may be non-JSON plain text
+        }
 
         if (res.ok && (!parsed || parsed.success !== false)) {
-          logger.info({ to: recipient, subject: params.subject }, '✅ HTTPS Mail Relay webhook dispatched strictly to recipient');
+          logger.info(
+            { to: recipient, subject: params.subject },
+            '✅ HTTPS Mail Relay webhook dispatched strictly to recipient'
+          );
           return {
             success: true,
             provider: 'webhook',
@@ -306,7 +329,7 @@ export async function dispatchViaHttpsCarriers(
     if (carrier === 'resend') {
       try {
         let activeFrom = resendFrom;
-        let res = await fetch('https://api.resend.com/emails', {
+        let res = await httpRequest('https://api.resend.com/emails', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -319,14 +342,19 @@ export async function dispatchViaHttpsCarriers(
             subject: params.subject,
             html: params.html,
           }),
+          timeoutMs: 10000,
+          serviceName: 'resend-email',
         });
 
         if (!res.ok) {
           let errorText = await res.text();
           // Only retry sender switch if domain is unverified; NEVER rewrite `to` recipient
-          if (!activeFrom.includes('@resend.dev') && (errorText.includes('domain') || errorText.includes('verify') || res.status === 403)) {
+          if (
+            !activeFrom.includes('@resend.dev') &&
+            (errorText.includes('domain') || errorText.includes('verify') || res.status === 403)
+          ) {
             activeFrom = `${senderName} <onboarding@resend.dev>`;
-            res = await fetch('https://api.resend.com/emails', {
+            res = await httpRequest('https://api.resend.com/emails', {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
@@ -339,6 +367,8 @@ export async function dispatchViaHttpsCarriers(
                 subject: params.subject,
                 html: params.html,
               }),
+              timeoutMs: 10000,
+              serviceName: 'resend-email-fallback-from',
             });
             if (!res.ok) {
               errorText = await res.text();
@@ -349,7 +379,8 @@ export async function dispatchViaHttpsCarriers(
             lastProvider = 'resend';
             const isSandboxRestriction =
               res.status === 403 &&
-              (errorText.includes('your own email address') || errorText.includes('verify a domain'));
+              (errorText.includes('your own email address') ||
+                errorText.includes('verify a domain'));
 
             if (isSandboxRestriction) {
               sandboxBlocked = true;
@@ -360,13 +391,19 @@ export async function dispatchViaHttpsCarriers(
               errors.push(`Resend (${res.status}): ${errorText}`);
             }
 
-            logger.warn({ status: res.status, errorText, to: recipient }, 'Resend API rejected strict recipient delivery');
+            logger.warn(
+              { status: res.status, errorText, to: recipient },
+              'Resend API rejected strict recipient delivery'
+            );
             continue;
           }
         }
 
         const data = (await res.json()) as any;
-        logger.info({ id: data?.id, to: recipient, subject: params.subject }, '✅ Resend API email dispatched strictly to recipient');
+        logger.info(
+          { id: data?.id, to: recipient, subject: params.subject },
+          '✅ Resend API email dispatched strictly to recipient'
+        );
         return {
           success: true,
           provider: 'resend',
@@ -390,7 +427,23 @@ export async function dispatchViaHttpsCarriers(
   };
 }
 
+export interface AreaLaunchEmailDetails {
+  pincode: string;
+  locality?: string;
+  city?: string;
+  state?: string;
+}
+
+const escapeHtml = (raw: string): string =>
+  String(raw ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
 export interface IEmailAdapter {
+  sendAreaLaunchNotificationEmail(email: string, details: AreaLaunchEmailDetails): Promise<boolean>;
   sendPasswordResetEmail(email: string, resetToken: string): Promise<boolean>;
   sendStaffInvitationEmail(
     email: string,
@@ -409,13 +462,28 @@ export interface IEmailAdapter {
   sendOrderConfirmationEmail(email: string, details: OrderEmailDetails): Promise<boolean>;
   sendOrderDeliveredInvoiceEmail(email: string, details: InvoiceEmailDetails): Promise<boolean>;
   sendTaxInvoiceEmail(email: string, invoice: TaxInvoiceEmailPayload): Promise<boolean>;
-  sendTaxInvoiceEmailWithDetails(email: string, invoice: TaxInvoiceEmailPayload): Promise<CarrierDispatchResult>;
+  sendTaxInvoiceEmailWithDetails(
+    email: string,
+    invoice: TaxInvoiceEmailPayload
+  ): Promise<CarrierDispatchResult>;
   sendPaymentFailureEmail(email: string, details: PaymentFailureDetails): Promise<boolean>;
   sendLowBalanceAlertEmail(email: string, balanceRupees: number): Promise<boolean>;
-  sendRefundConfirmationEmail(email: string, orderNumber: string, refundRupees: number): Promise<boolean>;
+  sendRefundConfirmationEmail(
+    email: string,
+    orderNumber: string,
+    refundRupees: number
+  ): Promise<boolean>;
   sendMerchantWelcomeEmail(email: string, storeName: string): Promise<boolean>;
-  sendMerchantSettlementEmail(email: string, storeName: string, details: SettlementEmailDetails): Promise<boolean>;
-  sendMerchantPickupSummaryEmail(email: string, storeName: string, details: PickupSummaryDetails): Promise<boolean>;
+  sendMerchantSettlementEmail(
+    email: string,
+    storeName: string,
+    details: SettlementEmailDetails
+  ): Promise<boolean>;
+  sendMerchantPickupSummaryEmail(
+    email: string,
+    storeName: string,
+    details: PickupSummaryDetails
+  ): Promise<boolean>;
   sendAdminNewMerchantAlertEmail(details: MerchantAlertDetails): Promise<boolean>;
   sendSystemAlertEmail(details: SystemAlertDetails): Promise<boolean>;
 }
@@ -429,7 +497,11 @@ export class ResendEmailAdapter implements IEmailAdapter {
     this.fromEmail = fromEmail || env.RESEND_FROM_EMAIL || 'CartPilot <onboarding@resend.dev>';
   }
 
-  private async dispatchEmailWithDetails(to: string, subject: string, html: string): Promise<CarrierDispatchResult> {
+  private async dispatchEmailWithDetails(
+    to: string,
+    subject: string,
+    html: string
+  ): Promise<CarrierDispatchResult> {
     return dispatchViaHttpsCarriers({
       to,
       subject,
@@ -547,28 +619,40 @@ export class ResendEmailAdapter implements IEmailAdapter {
   }
 
   async sendSystemAlertEmail(details: SystemAlertDetails): Promise<boolean> {
-    const adminToEmail = env.SUPPORT_TO_EMAIL || 'prakash.extra20@gmail.com';
-    const level = details.level || 'ERROR';
+    const adminToEmail = env.SUPPORT_TO_EMAIL || 'support@cartpilot.in';
+    const level = escapeHtml(details.level || 'ERROR');
+    const safeTitle = escapeHtml(details.title);
+    const safeMessage = escapeHtml(details.message);
+    const safeStack = details.stack ? escapeHtml(details.stack) : '';
+    const safeContext = details.context ? escapeHtml(JSON.stringify(details.context, null, 2)) : '';
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 640px; margin: 0 auto; padding: 24px; border: 1px solid #fecaca; border-radius: 12px; background-color: #ffffff;">
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; border-bottom: 1px solid #fee2e2; padding-bottom: 12px;">
           <h2 style="color: #dc2626; margin: 0; font-size: 18px;">⚠️ CartPilot System Incident [${level}]</h2>
           <span style="font-family: monospace; font-size: 12px; background: #fef2f2; color: #991b1b; padding: 4px 8px; border-radius: 4px; font-weight: 700;">${new Date().toISOString()}</span>
         </div>
-        <p style="font-size: 16px; font-weight: 700; color: #111827; margin: 0 0 10px 0;">${details.title}</p>
-        <p style="font-size: 14px; color: #374151; line-height: 1.5; margin: 0 0 16px 0;">${details.message}</p>
-        ${details.stack ? `
+        <p style="font-size: 16px; font-weight: 700; color: #111827; margin: 0 0 10px 0;">${safeTitle}</p>
+        <p style="font-size: 14px; color: #374151; line-height: 1.5; margin: 0 0 16px 0;">${safeMessage}</p>
+        ${
+          safeStack
+            ? `
           <div style="background: #1e293b; color: #f8fafc; border-radius: 8px; padding: 12px; font-family: monospace; font-size: 12px; overflow-x: auto; white-space: pre-wrap; margin: 16px 0;">
-            ${details.stack}
+            ${safeStack}
           </div>
-        ` : ''}
-        ${details.context ? `
+        `
+            : ''
+        }
+        ${
+          safeContext
+            ? `
           <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; font-family: monospace; font-size: 12px; overflow-x: auto; margin: 16px 0;">
-            <pre style="margin: 0;">${JSON.stringify(details.context, null, 2)}</pre>
+            <pre style="margin: 0;">${safeContext}</pre>
           </div>
-        ` : ''}
+        `
+            : ''
+        }
         <hr style="border: 0; border-top: 1px solid #e5e7eb; margin: 20px 0 12px 0;" />
-        <p style="font-size: 11px; color: #9ca3af; margin: 0;">Dispatched automatically by CartPilot Reliability & Monitoring to Admin: ${adminToEmail}</p>
+        <p style="font-size: 11px; color: #9ca3af; margin: 0;">Dispatched automatically by CartPilot Reliability & Monitoring to Admin: ${escapeHtml(adminToEmail)}</p>
       </div>
     `;
     return this.dispatchEmail(adminToEmail, `[CartPilot ${level}] ${details.title}`, html);
@@ -624,10 +708,18 @@ export class ResendEmailAdapter implements IEmailAdapter {
         <p style="font-size: 12px; color: #94a3b8; margin-top: 24px;">Zero transaction fees on all CartPilot 1-tap wallet top-ups.</p>
       </div>
     `;
-    return this.dispatchEmail(email, `CartPilot Balance Notice: ₹${balanceRupees.toFixed(0)} Remaining`, html);
+    return this.dispatchEmail(
+      email,
+      `CartPilot Balance Notice: ₹${balanceRupees.toFixed(0)} Remaining`,
+      html
+    );
   }
 
-  async sendRefundConfirmationEmail(email: string, orderNumber: string, refundRupees: number): Promise<boolean> {
+  async sendRefundConfirmationEmail(
+    email: string,
+    orderNumber: string,
+    refundRupees: number
+  ): Promise<boolean> {
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px; background-color: #ffffff;">
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px;">
@@ -646,7 +738,11 @@ export class ResendEmailAdapter implements IEmailAdapter {
         <p style="font-size: 12px; color: #94a3b8; margin-top: 24px;">CartPilot Agentic Commerce — Pure Vegetarian Quick Delivery</p>
       </div>
     `;
-    return this.dispatchEmail(email, `Refund Credited: ₹${refundRupees.toFixed(2)} for #${orderNumber}`, html);
+    return this.dispatchEmail(
+      email,
+      `Refund Credited: ₹${refundRupees.toFixed(2)} for #${orderNumber}`,
+      html
+    );
   }
 
   async sendWelcomeEmail(email: string, name: string): Promise<boolean> {
@@ -678,10 +774,17 @@ export class ResendEmailAdapter implements IEmailAdapter {
         <p style="font-size: 11px; color: #9ca3af; text-align: center; margin: 0;">Need assistance? We're here for you at support@cartpilot.app</p>
       </div>
     `;
-    return this.dispatchEmail(email, 'Welcome to CartPilot! Fresh harvest delivered to your doorstep 🌱', html);
+    return this.dispatchEmail(
+      email,
+      'Welcome to CartPilot! Fresh harvest delivered to your doorstep 🌱',
+      html
+    );
   }
 
-  async sendOrderDeliveredInvoiceEmail(email: string, details: InvoiceEmailDetails): Promise<boolean> {
+  async sendOrderDeliveredInvoiceEmail(
+    email: string,
+    details: InvoiceEmailDetails
+  ): Promise<boolean> {
     const ordersUrl = `${env.isProduction ? 'https://cartpilot.app' : 'http://localhost:5173'}/shopper`;
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px; background-color: #ffffff;">
@@ -713,12 +816,23 @@ export class ResendEmailAdapter implements IEmailAdapter {
         <p style="font-size: 11px; color: #9ca3af;">Official Delivery Confirmation &amp; Tax Invoice Summary (${details.invoiceNumber || `INV-${details.orderNumber.replace(/^CP-/, '')}`}). Questions? support@cartpilot.app</p>
       </div>
     `;
-    return this.dispatchEmail(email, `Delivered: Your CartPilot Order #${details.orderNumber} Bill`, html);
+    return this.dispatchEmail(
+      email,
+      `Delivered: Your CartPilot Order #${details.orderNumber} Bill`,
+      html
+    );
   }
 
-  async sendTaxInvoiceEmailWithDetails(email: string, invoice: TaxInvoiceEmailPayload): Promise<CarrierDispatchResult> {
+  async sendTaxInvoiceEmailWithDetails(
+    email: string,
+    invoice: TaxInvoiceEmailPayload
+  ): Promise<CarrierDispatchResult> {
     const html = this.buildTaxInvoiceHtml(invoice);
-    return this.dispatchEmailWithDetails(email, `Tax Invoice ${invoice.invoiceNumber} — Order #${invoice.orderNumber}`, html);
+    return this.dispatchEmailWithDetails(
+      email,
+      `Tax Invoice ${invoice.invoiceNumber} — Order #${invoice.orderNumber}`,
+      html
+    );
   }
 
   async sendTaxInvoiceEmail(email: string, invoice: TaxInvoiceEmailPayload): Promise<boolean> {
@@ -876,7 +990,11 @@ export class ResendEmailAdapter implements IEmailAdapter {
     return this.dispatchEmail(email, `Application Received: ${storeName} on CartPilot`, html);
   }
 
-  async sendMerchantSettlementEmail(email: string, storeName: string, details: SettlementEmailDetails): Promise<boolean> {
+  async sendMerchantSettlementEmail(
+    email: string,
+    storeName: string,
+    details: SettlementEmailDetails
+  ): Promise<boolean> {
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px; background-color: #ffffff;">
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px;">
@@ -909,10 +1027,18 @@ export class ResendEmailAdapter implements IEmailAdapter {
         <p style="font-size: 11px; color: #9ca3af;">CartPilot Financial Operations — support@cartpilot.app</p>
       </div>
     `;
-    return this.dispatchEmail(email, `Settlement Initiated: ₹${details.netRupees.toFixed(2)} for ${storeName}`, html);
+    return this.dispatchEmail(
+      email,
+      `Settlement Initiated: ₹${details.netRupees.toFixed(2)} for ${storeName}`,
+      html
+    );
   }
 
-  async sendMerchantPickupSummaryEmail(email: string, storeName: string, details: PickupSummaryDetails): Promise<boolean> {
+  async sendMerchantPickupSummaryEmail(
+    email: string,
+    storeName: string,
+    details: PickupSummaryDetails
+  ): Promise<boolean> {
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px; background-color: #ffffff;">
         <h2 style="color: #059669; margin: 0 0 16px 0; font-size: 20px;">Batch Pickup Manifest Ready</h2>
@@ -927,37 +1053,76 @@ export class ResendEmailAdapter implements IEmailAdapter {
         <p style="font-size: 11px; color: #9ca3af;">CartPilot Dispatch & Logistics — support@cartpilot.app</p>
       </div>
     `;
-    return this.dispatchEmail(email, `Pickup Manifest: ${details.readyOrdersCount} orders scheduled for ${details.slotWindow}`, html);
+    return this.dispatchEmail(
+      email,
+      `Pickup Manifest: ${details.readyOrdersCount} orders scheduled for ${details.slotWindow}`,
+      html
+    );
   }
 
   async sendAdminNewMerchantAlertEmail(details: MerchantAlertDetails): Promise<boolean> {
-    const adminToEmail = env.SUPPORT_TO_EMAIL || 'prakash.extra20@gmail.com';
+    const adminToEmail = env.SUPPORT_TO_EMAIL || 'support@cartpilot.in';
     const adminUrl = `${env.isProduction ? 'https://cartpilot.app' : 'http://localhost:5173'}/admin`;
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #cbd5e1; border-radius: 12px; background-color: #ffffff;">
         <h2 style="color: #059669; margin: 0 0 16px 0; font-size: 18px;">🏪 New Merchant Application Submitted</h2>
         <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 16px 0;">
-          <div style="margin-bottom: 8px;"><strong>Store Name:</strong> ${details.storeName}</div>
-          <div style="margin-bottom: 8px;"><strong>Owner Email:</strong> ${details.ownerEmail}</div>
-          <div style="margin-bottom: 8px;"><strong>Phone:</strong> ${details.phone}</div>
-          <div style="margin-bottom: 8px;"><strong>City:</strong> ${details.city}</div>
-          <div><strong>FSSAI Number:</strong> ${details.fssaiNumber || 'Pending'}</div>
+          <div style="margin-bottom: 8px;"><strong>Store Name:</strong> ${escapeHtml(details.storeName)}</div>
+          <div style="margin-bottom: 8px;"><strong>Owner Email:</strong> ${escapeHtml(details.ownerEmail)}</div>
+          <div style="margin-bottom: 8px;"><strong>Phone:</strong> ${escapeHtml(details.phone)}</div>
+          <div style="margin-bottom: 8px;"><strong>City:</strong> ${escapeHtml(details.city)}</div>
+          <div><strong>FSSAI Number:</strong> ${escapeHtml(details.fssaiNumber || 'Pending')}</div>
         </div>
         <p style="margin: 20px 0;">
           <a href="${adminUrl}" style="background-color: #059669; color: white; padding: 10px 20px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 13px; display: inline-block;">Review in Admin Panel</a>
         </p>
         <hr style="border: 0; border-top: 1px solid #e5e7eb; margin: 20px 0 12px 0;" />
-        <p style="font-size: 11px; color: #9ca3af;">Sent to Admin: ${adminToEmail}</p>
+        <p style="font-size: 11px; color: #9ca3af;">Sent to Admin: ${escapeHtml(adminToEmail)}</p>
       </div>
     `;
-    return this.dispatchEmail(adminToEmail, `[CartPilot Admin] New Merchant Application: ${details.storeName}`, html);
+    return this.dispatchEmail(
+      adminToEmail,
+      `[CartPilot Admin] New Merchant Application: ${details.storeName}`,
+      html
+    );
+  }
+
+  async sendAreaLaunchNotificationEmail(
+    email: string,
+    details: AreaLaunchEmailDetails
+  ): Promise<boolean> {
+    const areaLabel = escapeHtml(details.locality || details.city || `PIN ${details.pincode}`);
+    const cityState = escapeHtml([details.city, details.state].filter(Boolean).join(', '));
+    const safePin = escapeHtml(details.pincode);
+    const shopUrl = `${env.isProduction ? 'https://cartpilot-nine.vercel.app' : 'http://localhost:5173'}/shopper`;
+    const html = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px;">
+        <h2 style="color: #059669; margin-bottom: 12px;">CartPilot is now live in ${areaLabel}!</h2>
+        <p style="font-size: 15px; color: #374151;">Good news! Fresh groceries and Dark Store scheduled delivery are now available for <strong>PIN ${safePin}</strong>${cityState ? ` (${cityState})` : ''}.</p>
+        <p style="margin: 24px 0;">
+          <a href="${shopUrl}" style="background-color: #059669; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600; display: inline-block;">Start Shopping</a>
+        </p>
+      </div>
+    `;
+    return this.dispatchEmail(
+      email,
+      `CartPilot is now delivering to ${areaLabel} (${safePin})!`,
+      html
+    );
   }
 }
 
 export class ConsoleEmailAdapter implements IEmailAdapter {
   async sendPasswordResetEmail(email: string, resetToken: string): Promise<boolean> {
     const resetUrl = `${env.isProduction ? 'https://cartpilot.app' : 'http://localhost:5173'}/reset-password?token=${resetToken}`;
-    logger.info({ to: email, type: 'PASSWORD_RESET', resetUrl }, '📧 [Console Email] Password reset dispatch');
+    logger.info(
+      {
+        to: email,
+        type: 'PASSWORD_RESET',
+        ...(env.isProduction ? { redacted: true } : { resetUrl }),
+      },
+      '📧 [Console Email] Password reset dispatch'
+    );
     return true;
   }
 
@@ -968,7 +1133,15 @@ export class ConsoleEmailAdapter implements IEmailAdapter {
     permissions: string[]
   ): Promise<boolean> {
     const inviteUrl = `${env.isProduction ? 'https://cartpilot.app' : 'http://localhost:5173'}/accept-invite?token=${inviteToken}`;
-    logger.info({ to: email, storeName, permissions, inviteUrl }, '📧 [Console Email] Staff invitation dispatch');
+    logger.info(
+      {
+        to: email,
+        storeName,
+        permissions,
+        ...(env.isProduction ? { redacted: true } : { inviteUrl }),
+      },
+      '📧 [Console Email] Staff invitation dispatch'
+    );
     return true;
   }
 
@@ -978,18 +1151,24 @@ export class ConsoleEmailAdapter implements IEmailAdapter {
     status: 'APPROVED' | 'REJECTED' | 'SUSPENDED' | 'RESTORED',
     reason?: string
   ): Promise<boolean> {
-    logger.info({ to: email, storeName, status, reason }, '📧 [Console Email] Merchant status dispatch');
+    logger.info(
+      { to: email, storeName, status, reason },
+      '📧 [Console Email] Merchant status dispatch'
+    );
     return true;
   }
 
   async sendEmailVerification(email: string, token: string): Promise<boolean> {
     const verifyUrl = `${env.isProduction ? 'https://cartpilot.app' : 'http://localhost:5173'}/verify-email?token=${token}`;
-    logger.info({ to: email, code: token, verifyUrl }, '📧 [Console Email] Verification code dispatch');
+    logger.info(
+      { to: email, ...(env.isProduction ? { redacted: true } : { code: token, verifyUrl }) },
+      '📧 [Console Email] Verification code dispatch'
+    );
     return true;
   }
 
   async sendSystemAlertEmail(details: SystemAlertDetails): Promise<boolean> {
-    const adminToEmail = env.SUPPORT_TO_EMAIL || 'prakash.extra20@gmail.com';
+    const adminToEmail = env.SUPPORT_TO_EMAIL || 'support@cartpilot.in';
     logger.warn({ to: adminToEmail, details }, '📧 [Console Email] System incident alert dispatch');
     return true;
   }
@@ -1004,17 +1183,33 @@ export class ConsoleEmailAdapter implements IEmailAdapter {
     return true;
   }
 
-  async sendOrderDeliveredInvoiceEmail(email: string, details: InvoiceEmailDetails): Promise<boolean> {
+  async sendOrderDeliveredInvoiceEmail(
+    email: string,
+    details: InvoiceEmailDetails
+  ): Promise<boolean> {
     logger.info({ to: email, details }, '📧 [Console Email] Order delivered invoice dispatch');
     return true;
   }
 
-  async sendTaxInvoiceEmailWithDetails(email: string, invoice: TaxInvoiceEmailPayload): Promise<CarrierDispatchResult> {
+  async sendTaxInvoiceEmailWithDetails(
+    email: string,
+    invoice: TaxInvoiceEmailPayload
+  ): Promise<CarrierDispatchResult> {
     logger.info(
-      { to: email, invoiceNumber: invoice.invoiceNumber, orderNumber: invoice.orderNumber, total: invoice.pricing.total },
+      {
+        to: email,
+        invoiceNumber: invoice.invoiceNumber,
+        orderNumber: invoice.orderNumber,
+        total: invoice.pricing.total,
+      },
       '📧 [Console Email] Official Tax Invoice dispatch'
     );
-    return { success: true, provider: 'unconfigured', recipient: email, messageId: `console_${Date.now()}` };
+    return {
+      success: true,
+      provider: 'unconfigured',
+      recipient: email,
+      messageId: `console_${Date.now()}`,
+    };
   }
 
   async sendTaxInvoiceEmail(email: string, invoice: TaxInvoiceEmailPayload): Promise<boolean> {
@@ -1032,8 +1227,15 @@ export class ConsoleEmailAdapter implements IEmailAdapter {
     return true;
   }
 
-  async sendRefundConfirmationEmail(email: string, orderNumber: string, refundRupees: number): Promise<boolean> {
-    logger.info({ to: email, orderNumber, refundRupees }, '📧 [Console Email] Refund confirmation dispatch');
+  async sendRefundConfirmationEmail(
+    email: string,
+    orderNumber: string,
+    refundRupees: number
+  ): Promise<boolean> {
+    logger.info(
+      { to: email, orderNumber, refundRupees },
+      '📧 [Console Email] Refund confirmation dispatch'
+    );
     return true;
   }
 
@@ -1042,19 +1244,44 @@ export class ConsoleEmailAdapter implements IEmailAdapter {
     return true;
   }
 
-  async sendMerchantSettlementEmail(email: string, storeName: string, details: SettlementEmailDetails): Promise<boolean> {
-    logger.info({ to: email, storeName, details }, '📧 [Console Email] Merchant settlement dispatch');
+  async sendMerchantSettlementEmail(
+    email: string,
+    storeName: string,
+    details: SettlementEmailDetails
+  ): Promise<boolean> {
+    logger.info(
+      { to: email, storeName, details },
+      '📧 [Console Email] Merchant settlement dispatch'
+    );
     return true;
   }
 
-  async sendMerchantPickupSummaryEmail(email: string, storeName: string, details: PickupSummaryDetails): Promise<boolean> {
-    logger.info({ to: email, storeName, details }, '📧 [Console Email] Merchant pickup summary dispatch');
+  async sendMerchantPickupSummaryEmail(
+    email: string,
+    storeName: string,
+    details: PickupSummaryDetails
+  ): Promise<boolean> {
+    logger.info(
+      { to: email, storeName, details },
+      '📧 [Console Email] Merchant pickup summary dispatch'
+    );
     return true;
   }
 
   async sendAdminNewMerchantAlertEmail(details: MerchantAlertDetails): Promise<boolean> {
-    const adminToEmail = env.SUPPORT_TO_EMAIL || 'prakash.extra20@gmail.com';
-    logger.info({ to: adminToEmail, details }, '📧 [Console Email] Admin new merchant alert dispatch');
+    const adminToEmail = env.SUPPORT_TO_EMAIL || 'support@cartpilot.in';
+    logger.info(
+      { to: adminToEmail, details },
+      '📧 [Console Email] Admin new merchant alert dispatch'
+    );
+    return true;
+  }
+
+  async sendAreaLaunchNotificationEmail(
+    email: string,
+    details: AreaLaunchEmailDetails
+  ): Promise<boolean> {
+    logger.info({ to: email, details }, '📧 [Console Email] Area launch notification dispatch');
     return true;
   }
 }
@@ -1066,10 +1293,16 @@ export class EmailService {
     if (!this.instance) {
       const hasResend = isRealKey(env.RESEND_API_KEY, 'your_resend_api_key_here');
       const hasBrevo = isRealKey(env.BREVO_API_KEY, 'your_brevo_api_key_here');
-      const hasWebhook = Boolean(cleanEnvStr(env.EMAIL_WEBHOOK_URL) && /^https?:\/\//i.test(cleanEnvStr(env.EMAIL_WEBHOOK_URL)));
+      const hasWebhook = Boolean(
+        cleanEnvStr(env.EMAIL_WEBHOOK_URL) &&
+        /^https?:\/\//i.test(cleanEnvStr(env.EMAIL_WEBHOOK_URL))
+      );
 
       if (hasResend || hasBrevo || hasWebhook) {
-        logger.info({ hasResend, hasBrevo, hasWebhook }, 'Initializing Real Multi-Carrier HTTPS Email Service');
+        logger.info(
+          { hasResend, hasBrevo, hasWebhook },
+          'Initializing Real Multi-Carrier HTTPS Email Service'
+        );
         this.instance = new ResendEmailAdapter(env.RESEND_API_KEY, env.RESEND_FROM_EMAIL);
       } else {
         logger.info('Initializing Console Email Service (No live email carrier key configured)');
@@ -1089,23 +1322,38 @@ export class EmailService {
 }
 
 export const emailAdapter: IEmailAdapter = {
-  sendPasswordResetEmail: (email, token) => EmailService.getAdapter().sendPasswordResetEmail(email, token),
+  sendPasswordResetEmail: (email, token) =>
+    EmailService.getAdapter().sendPasswordResetEmail(email, token),
   sendStaffInvitationEmail: (email, storeName, inviteToken, permissions) =>
     EmailService.getAdapter().sendStaffInvitationEmail(email, storeName, inviteToken, permissions),
   sendMerchantStatusEmail: (email, storeName, status, reason) =>
     EmailService.getAdapter().sendMerchantStatusEmail(email, storeName, status, reason),
-  sendEmailVerification: (email, token) => EmailService.getAdapter().sendEmailVerification(email, token),
+  sendEmailVerification: (email, token) =>
+    EmailService.getAdapter().sendEmailVerification(email, token),
   sendWelcomeEmail: (email, name) => EmailService.getAdapter().sendWelcomeEmail(email, name),
-  sendOrderConfirmationEmail: (email, details) => EmailService.getAdapter().sendOrderConfirmationEmail(email, details),
-  sendOrderDeliveredInvoiceEmail: (email, details) => EmailService.getAdapter().sendOrderDeliveredInvoiceEmail(email, details),
-  sendTaxInvoiceEmail: (email, invoice) => EmailService.getAdapter().sendTaxInvoiceEmail(email, invoice),
-  sendTaxInvoiceEmailWithDetails: (email, invoice) => EmailService.getAdapter().sendTaxInvoiceEmailWithDetails(email, invoice),
-  sendPaymentFailureEmail: (email, details) => EmailService.getAdapter().sendPaymentFailureEmail(email, details),
-  sendLowBalanceAlertEmail: (email, balanceRupees) => EmailService.getAdapter().sendLowBalanceAlertEmail(email, balanceRupees),
-  sendRefundConfirmationEmail: (email, orderNumber, refundRupees) => EmailService.getAdapter().sendRefundConfirmationEmail(email, orderNumber, refundRupees),
-  sendMerchantWelcomeEmail: (email, storeName) => EmailService.getAdapter().sendMerchantWelcomeEmail(email, storeName),
-  sendMerchantSettlementEmail: (email, storeName, details) => EmailService.getAdapter().sendMerchantSettlementEmail(email, storeName, details),
-  sendMerchantPickupSummaryEmail: (email, storeName, details) => EmailService.getAdapter().sendMerchantPickupSummaryEmail(email, storeName, details),
-  sendAdminNewMerchantAlertEmail: (details) => EmailService.getAdapter().sendAdminNewMerchantAlertEmail(details),
+  sendOrderConfirmationEmail: (email, details) =>
+    EmailService.getAdapter().sendOrderConfirmationEmail(email, details),
+  sendOrderDeliveredInvoiceEmail: (email, details) =>
+    EmailService.getAdapter().sendOrderDeliveredInvoiceEmail(email, details),
+  sendTaxInvoiceEmail: (email, invoice) =>
+    EmailService.getAdapter().sendTaxInvoiceEmail(email, invoice),
+  sendTaxInvoiceEmailWithDetails: (email, invoice) =>
+    EmailService.getAdapter().sendTaxInvoiceEmailWithDetails(email, invoice),
+  sendPaymentFailureEmail: (email, details) =>
+    EmailService.getAdapter().sendPaymentFailureEmail(email, details),
+  sendLowBalanceAlertEmail: (email, balanceRupees) =>
+    EmailService.getAdapter().sendLowBalanceAlertEmail(email, balanceRupees),
+  sendRefundConfirmationEmail: (email, orderNumber, refundRupees) =>
+    EmailService.getAdapter().sendRefundConfirmationEmail(email, orderNumber, refundRupees),
+  sendMerchantWelcomeEmail: (email, storeName) =>
+    EmailService.getAdapter().sendMerchantWelcomeEmail(email, storeName),
+  sendMerchantSettlementEmail: (email, storeName, details) =>
+    EmailService.getAdapter().sendMerchantSettlementEmail(email, storeName, details),
+  sendMerchantPickupSummaryEmail: (email, storeName, details) =>
+    EmailService.getAdapter().sendMerchantPickupSummaryEmail(email, storeName, details),
+  sendAreaLaunchNotificationEmail: (email, details) =>
+    EmailService.getAdapter().sendAreaLaunchNotificationEmail(email, details),
+  sendAdminNewMerchantAlertEmail: (details) =>
+    EmailService.getAdapter().sendAdminNewMerchantAlertEmail(details),
   sendSystemAlertEmail: (details) => EmailService.getAdapter().sendSystemAlertEmail(details),
 };

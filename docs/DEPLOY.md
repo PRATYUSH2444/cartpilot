@@ -17,11 +17,11 @@ This guide details the exact environment variables, secret keys, and deployment 
 
 In your Vercel Dashboard, go to **Settings > Environment Variables** and configure:
 
-| Variable Name | Required | Example / Description | Where to Obtain |
-|---|---|---|---|
-| `VITE_API_URL` | **Yes** | `https://cartpilot-api.onrender.com/api/v1` | Your deployed Render API service URL |
-| `VITE_CLERK_PUBLISHABLE_KEY` | **Yes** | `pk_test_...` or `pk_live_...` | [Clerk Dashboard](https://dashboard.clerk.com) > API Keys |
-| `VITE_PUBLIC_SUPPORT_EMAIL` | **Optional** | `support@cartpilot.app` | The official support email shown in the UI |
+| Variable Name                | Required     | Example / Description                       | Where to Obtain                                           |
+| ---------------------------- | ------------ | ------------------------------------------- | --------------------------------------------------------- |
+| `VITE_API_URL`               | **Yes**      | `https://cartpilot-api.onrender.com/api/v1` | Your deployed Render API service URL                      |
+| `VITE_CLERK_PUBLISHABLE_KEY` | **Yes**      | `pk_test_...` or `pk_live_...`              | [Clerk Dashboard](https://dashboard.clerk.com) > API Keys |
+| `VITE_PUBLIC_SUPPORT_EMAIL`  | **Optional** | `support@cartpilot.app`                     | The official support email shown in the UI                |
 
 ---
 
@@ -30,24 +30,28 @@ In your Vercel Dashboard, go to **Settings > Environment Variables** and configu
 In your Render Dashboard, select your Web Service and navigate to **Environment**:
 
 ### A. Core Server & Security
-| Variable Name | Required | Default / Example | Purpose |
-|---|---|---|---|
-| `NODE_ENV` | **Yes** | `production` | Enables production optimizations & strict security validations |
-| `PORT` | **Yes** | `10000` (Render default) or `5000` | Port for the Express server to listen on |
-| `CORS_ORIGIN` | **Yes** | `https://cartpilot-nine.vercel.app` | Allowed frontend origin for Cross-Origin Resource Sharing |
-| `CLIENT_ORIGIN` | **Yes** | `https://cartpilot-nine.vercel.app` | Validates CSRF origin and CORS requests |
-| `JWT_ACCESS_SECRET` | **Yes** | `min-32-chars-random-string` | Cryptographic secret for signing access tokens |
-| `JWT_REFRESH_SECRET` | **Yes** | `min-32-chars-random-string` | Cryptographic secret for signing refresh tokens |
+
+| Variable Name        | Required | Default / Example                   | Purpose                                                        |
+| -------------------- | -------- | ----------------------------------- | -------------------------------------------------------------- |
+| `NODE_ENV`           | **Yes**  | `production`                        | Enables production optimizations & strict security validations |
+| `PORT`               | **Yes**  | `10000` (Render default) or `5000`  | Port for the Express server to listen on                       |
+| `CORS_ORIGIN`        | **Yes**  | `https://cartpilot-nine.vercel.app` | Allowed frontend origin for Cross-Origin Resource Sharing      |
+| `CLIENT_ORIGIN`      | **Yes**  | `https://cartpilot-nine.vercel.app` | Validates CSRF origin and CORS requests                        |
+| `JWT_ACCESS_SECRET`  | **Yes**  | `min-32-chars-random-string`        | Cryptographic secret for signing access tokens                 |
+| `JWT_REFRESH_SECRET` | **Yes**  | `min-32-chars-random-string`        | Cryptographic secret for signing refresh tokens                |
 
 ### B. Database (MongoDB Atlas)
-| Variable Name | Required | Example |
-|---|---|---|
-| `MONGODB_URI` | **Yes** | `mongodb+srv://<user>:<pwd>@cluster0.xxxxx.mongodb.net/cartpilot?retryWrites=true&w=majority` |
+
+| Variable Name | Required | Example                                                                                       |
+| ------------- | -------- | --------------------------------------------------------------------------------------------- |
+| `MONGODB_URI` | **Yes**  | `mongodb+srv://<user>:<pwd>@cluster0.xxxxx.mongodb.net/cartpilot?retryWrites=true&w=majority` |
 
 ### C. HTTPS Email Delivery (Render Free Tier Safe)
+
 CartPilot supports **Brevo** or **Resend**. Choose at least one:
 
 #### Option 1: Brevo (Recommended — generous free tier, 300 emails/day)
+
 1. Sign up at [https://brevo.com](https://brevo.com).
 2. Go to **SMTP & API** > **API Keys**.
 3. Generate a new API Key (starts with `xkeysib-...`).
@@ -57,6 +61,7 @@ CartPilot supports **Brevo** or **Resend**. Choose at least one:
    - `SUPPORT_FROM_EMAIL`: `CartPilot Support <your-verified-brevo-sender@domain.com>`
 
 #### Option 2: Resend
+
 1. Sign up at [https://resend.com](https://resend.com).
 2. Go to **API Keys** and generate a key (starts with `re_...`).
 3. Set in Render:
@@ -66,20 +71,22 @@ CartPilot supports **Brevo** or **Resend**. Choose at least one:
    - `SUPPORT_FROM_EMAIL`: `CartPilot Support <onboarding@resend.dev>`
 
 ### D. Clerk Authentication Integration
-| Variable Name | Required | Where to Obtain |
-|---|---|---|
-| `CLERK_PUBLISHABLE_KEY` | **Yes** | [Clerk Dashboard](https://dashboard.clerk.com) > API Keys |
-| `CLERK_SECRET_KEY` | **Yes** | [Clerk Dashboard](https://dashboard.clerk.com) > API Keys (`sk_test_...` or `sk_live_...`) |
-| `CLERK_WEBHOOK_SECRET` | Optional | Webhook secret for syncing user events from Clerk |
+
+| Variable Name           | Required | Where to Obtain                                                                            |
+| ----------------------- | -------- | ------------------------------------------------------------------------------------------ |
+| `CLERK_PUBLISHABLE_KEY` | **Yes**  | [Clerk Dashboard](https://dashboard.clerk.com) > API Keys                                  |
+| `CLERK_SECRET_KEY`      | **Yes**  | [Clerk Dashboard](https://dashboard.clerk.com) > API Keys (`sk_test_...` or `sk_live_...`) |
+| `CLERK_WEBHOOK_SECRET`  | Optional | Webhook secret for syncing user events from Clerk                                          |
 
 ### E. AI Engine & Payment Gateway
-| Variable Name | Required | Example |
-|---|---|---|
-| `AI_PROVIDER` | **Yes** | `gemini` (or `openai`) |
-| `GEMINI_API_KEY` | **Yes** (if `gemini`) | Get at [Google AI Studio](https://aistudio.google.com) |
-| `GEMINI_MODEL` | Optional | `gemini-3.5-flash-lite` |
-| `RAZORPAY_KEY_ID` | Optional | `rzp_test_...` from Razorpay dashboard |
-| `RAZORPAY_KEY_SECRET` | Optional | Razorpay key secret |
+
+| Variable Name         | Required              | Example                                                |
+| --------------------- | --------------------- | ------------------------------------------------------ |
+| `AI_PROVIDER`         | **Yes**               | `gemini` (or `openai`)                                 |
+| `GEMINI_API_KEY`      | **Yes** (if `gemini`) | Get at [Google AI Studio](https://aistudio.google.com) |
+| `GEMINI_MODEL`        | Optional              | `gemini-3.5-flash-lite`                                |
+| `RAZORPAY_KEY_ID`     | Optional              | `rzp_test_...` from Razorpay dashboard                 |
+| `RAZORPAY_KEY_SECRET` | Optional              | Razorpay key secret                                    |
 
 ---
 

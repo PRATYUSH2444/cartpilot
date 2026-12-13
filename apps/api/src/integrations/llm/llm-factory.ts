@@ -19,7 +19,9 @@ export class LLMFactory {
 
     const isGeminiConfigured = Boolean(
       this.runtimeGeminiKey ||
-      (env.GEMINI_API_KEY && !env.GEMINI_API_KEY.includes('placeholder') && env.GEMINI_API_KEY.trim().length > 10)
+      (env.GEMINI_API_KEY &&
+        !env.GEMINI_API_KEY.includes('placeholder') &&
+        env.GEMINI_API_KEY.trim().length > 10)
     );
 
     if (env.NODE_ENV === 'test' && !isGeminiConfigured && !this.runtimeOpenAIKey) {

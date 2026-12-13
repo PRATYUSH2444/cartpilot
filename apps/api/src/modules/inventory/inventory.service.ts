@@ -86,27 +86,33 @@ export class InventoryService {
    */
   public static async ensureStoreInventoryItem(
     storeId: string,
-    productId: string | mongoose.Types.ObjectId
+    productId: string | mongoose.Types.ObjectId,
+    session?: mongoose.ClientSession
   ): Promise<IInventoryItem> {
+    const sessOpt = session ? { session } : {};
     const pId = new mongoose.Types.ObjectId(productId);
-    let item = await InventoryItemModel.findOne({ storeId, productId: pId });
+    let item = await InventoryItemModel.findOne({ storeId, productId: pId }, null, sessOpt);
     if (item) {
       return item;
     }
 
-    const product = await ProductModel.findById(pId).lean();
+    const product = await ProductModel.findById(pId, null, sessOpt).lean();
     if (!product) {
       throw new NotFoundError(`Product not found: ${productId}`);
     }
 
     // Check if another store already holds ledgered stock for this product
-    const existingAnyStore = await InventoryItemModel.findOne({ productId: pId }).lean();
+    const existingAnyStore = await InventoryItemModel.findOne(
+      { productId: pId },
+      null,
+      sessOpt
+    ).lean();
     const initialAvailable = existingAnyStore ? 0 : Math.max(0, product.availableStock || 0);
     const initialReserved = existingAnyStore ? 0 : Math.max(0, product.reservedStock || 0);
     const initialOnHand = initialAvailable + initialReserved;
 
     try {
-      item = await InventoryItemModel.create({
+      const createdItem = new InventoryItemModel({
         storeId,
         productId: pId,
         supplierId: product.merchantId,
@@ -118,22 +124,26 @@ export class InventoryService {
         returned: 0,
         defaultBinLocation: 'A1-01',
       });
+      await createdItem.save(sessOpt);
+      item = createdItem;
 
       if (initialOnHand > 0) {
-        const batch = await InventoryBatchModel.create({
+        const batch = new InventoryBatchModel({
           storeId,
           productId: pId,
           supplierId: product.merchantId,
           batchNumber: `BASE-${pId.toString().slice(-6).toUpperCase()}`,
           binLocation: 'A1-01',
           expiryDate: new Date(Date.now() + (product.shelfLifeDays || 30) * 24 * 60 * 60 * 1000),
-          unitSupplyPricePaise: product.supplyPricePaise ?? Math.round((product.pricePaise || 0) * 0.8),
+          unitSupplyPricePaise:
+            product.supplyPricePaise ?? Math.round((product.pricePaise || 0) * 0.8),
           initialQty: initialOnHand,
           qtyRemaining: initialOnHand,
           status: 'ACTIVE',
         });
+        await batch.save(sessOpt);
 
-        await InventoryLedgerModel.create({
+        const ledgerEntry = new InventoryLedgerModel({
           storeId,
           productId: pId,
           supplierId: product.merchantId,
@@ -153,12 +163,13 @@ export class InventoryService {
           referenceType: 'BASELINE',
           referenceId: batch.batchNumber,
         });
+        await ledgerEntry.save(sessOpt);
       }
 
       return item;
     } catch (err: any) {
       if (err?.code === 11000) {
-        const found = await InventoryItemModel.findOne({ storeId, productId: pId });
+        const found = await InventoryItemModel.findOne({ storeId, productId: pId }, null, sessOpt);
         if (found) return found;
       }
       throw err;
@@ -169,12 +180,14 @@ export class InventoryService {
    * Synchronizes aggregate sellable stock back to ProductModel so search/catalog/cart stay strictly accurate.
    */
   public static async syncProductAggregateStock(
-    productId: string | mongoose.Types.ObjectId
+    productId: string | mongoose.Types.ObjectId,
+    session?: mongoose.ClientSession
   ): Promise<{ onHand: number; reserved: number; availableStock: number }> {
+    const sessOpt = session ? { session } : {};
     const pId = new mongoose.Types.ObjectId(productId);
-    const rows = await InventoryItemModel.find({ productId: pId }).lean();
+    const rows = await InventoryItemModel.find({ productId: pId }, null, sessOpt).lean();
     if (rows.length === 0) {
-      const p = await ProductModel.findById(pId).select('availableStock reservedStock').lean();
+      const p = await ProductModel.findById(pId, 'availableStock reservedStock', sessOpt).lean();
       return {
         onHand: (p?.availableStock || 0) + (p?.reservedStock || 0),
         reserved: p?.reservedStock || 0,
@@ -188,7 +201,8 @@ export class InventoryService {
 
     await ProductModel.updateOne(
       { _id: pId },
-      { $set: { availableStock, reservedStock: totalReserved } }
+      { $set: { availableStock, reservedStock: totalReserved } },
+      sessOpt
     );
 
     return { onHand: totalOnHand, reserved: totalReserved, availableStock };
@@ -229,7 +243,10 @@ export class InventoryService {
 
       if (expireQty > 0) {
         const updated = await InventoryItemModel.findOneAndUpdate(
-          { _id: invItem._id, onHand: { $gte: expireQty } },
+          {
+            _id: invItem._id,
+            $expr: { $gte: [{ $subtract: ['$onHand', '$reserved'] }, expireQty] },
+          },
           { $inc: { onHand: -expireQty, expired: expireQty } },
           { new: true }
         );
@@ -279,19 +296,37 @@ export class InventoryService {
     storeId: string,
     productId: string | mongoose.Types.ObjectId,
     quantity: number
-  ): Promise<Array<{ batchId: string; batchNumber: string; binLocation: string; quantity: number }>> {
+  ): Promise<
+    Array<{ batchId: string; batchNumber: string; binLocation: string; quantity: number }>
+  > {
     const pId = new mongoose.Types.ObjectId(productId);
     await this.sweepExpiredBatches(storeId, pId.toString());
 
-    const activeBatches = await InventoryBatchModel.find({
+    const now = new Date();
+    const expiringBatches = await InventoryBatchModel.find({
       storeId,
       productId: pId,
       status: 'ACTIVE',
       qtyRemaining: { $gt: 0 },
-      $or: [{ expiryDate: { $gt: new Date() } }, { expiryDate: { $exists: false } }, { expiryDate: null }],
+      expiryDate: { $gt: now },
     }).sort({ expiryDate: 1, createdAt: 1 });
 
-    const allocations: Array<{ batchId: string; batchNumber: string; binLocation: string; quantity: number }> = [];
+    const nonExpiringBatches = await InventoryBatchModel.find({
+      storeId,
+      productId: pId,
+      status: 'ACTIVE',
+      qtyRemaining: { $gt: 0 },
+      $or: [{ expiryDate: { $exists: false } }, { expiryDate: null }],
+    }).sort({ createdAt: 1 });
+
+    const activeBatches = [...expiringBatches, ...nonExpiringBatches];
+
+    const allocations: Array<{
+      batchId: string;
+      batchNumber: string;
+      binLocation: string;
+      quantity: number;
+    }> = [];
     let remaining = quantity;
 
     for (const batch of activeBatches) {
@@ -334,19 +369,21 @@ export class InventoryService {
     shipmentId: string | mongoose.Types.ObjectId;
     lines: ReceiveLineInput[];
     actorId: string;
+    session?: mongoose.ClientSession;
   }): Promise<IInventoryBatch[]> {
     const createdBatches: IInventoryBatch[] = [];
     const supplierObjId = new mongoose.Types.ObjectId(params.supplierId);
     const grnObjId = new mongoose.Types.ObjectId(params.grnId);
     const shipmentObjId = new mongoose.Types.ObjectId(params.shipmentId);
+    const sessOpt = params.session ? { session: params.session } : {};
 
     for (const line of params.lines) {
       if (line.acceptedQty <= 0) continue;
 
       const pId = new mongoose.Types.ObjectId(line.productId);
-      const item = await this.ensureStoreInventoryItem(params.storeId, pId);
+      const item = await this.ensureStoreInventoryItem(params.storeId, pId, params.session);
 
-      const batch = await InventoryBatchModel.create({
+      const batch = new InventoryBatchModel({
         storeId: params.storeId,
         productId: pId,
         supplierId: supplierObjId,
@@ -360,6 +397,7 @@ export class InventoryService {
         qtyRemaining: line.acceptedQty,
         status: 'ACTIVE',
       });
+      await batch.save(sessOpt);
       createdBatches.push(batch);
 
       const updatedItem = await InventoryItemModel.findOneAndUpdate(
@@ -371,11 +409,11 @@ export class InventoryService {
             defaultBinLocation: line.binLocation.trim() || item.defaultBinLocation,
           },
         },
-        { new: true }
+        { new: true, ...sessOpt }
       );
 
       if (updatedItem) {
-        await InventoryLedgerModel.create({
+        const ledgerEntry = new InventoryLedgerModel({
           storeId: params.storeId,
           productId: pId,
           supplierId: supplierObjId,
@@ -395,8 +433,9 @@ export class InventoryService {
           referenceType: 'GRN',
           referenceId: grnObjId.toString(),
         });
+        await ledgerEntry.save(sessOpt);
 
-        const agg = await this.syncProductAggregateStock(pId);
+        const agg = await this.syncProductAggregateStock(pId, params.session);
         realtimeService.emitStockChanged({
           storeId: params.storeId,
           productId: pId.toString(),
@@ -418,7 +457,10 @@ export class InventoryService {
   public static async adjustStock(params: {
     storeId: string;
     productId: string;
-    type: Extract<InventoryLedgerType, 'ADJUSTED' | 'DAMAGED' | 'EXPIRED' | 'SENT_BACK' | 'RETURNED'>;
+    type: Extract<
+      InventoryLedgerType,
+      'ADJUSTED' | 'DAMAGED' | 'EXPIRED' | 'SENT_BACK' | 'RETURNED'
+    >;
     quantityDelta: number;
     reason: string;
     actorId: string;
@@ -427,7 +469,9 @@ export class InventoryService {
     binLocation?: string;
   }) {
     if (!params.reason || params.reason.trim().length < 3) {
-      throw new BadRequestError('A detailed reason (at least 3 characters) is mandatory for stock adjustments');
+      throw new BadRequestError(
+        'A detailed reason (at least 3 characters) is mandatory for stock adjustments'
+      );
     }
     if (!Number.isInteger(params.quantityDelta) || params.quantityDelta === 0) {
       throw new BadRequestError('quantityDelta must be a non-zero integer');
@@ -455,7 +499,9 @@ export class InventoryService {
     const updatedItem = await InventoryItemModel.findOneAndUpdate(
       {
         _id: item._id,
-        onHand: { $gte: params.quantityDelta < 0 ? Math.abs(params.quantityDelta) + item.reserved : 0 },
+        onHand: {
+          $gte: params.quantityDelta < 0 ? Math.abs(params.quantityDelta) + item.reserved : 0,
+        },
       },
       {
         $inc: { onHand: params.quantityDelta, ...extraInc },
@@ -473,7 +519,11 @@ export class InventoryService {
     let resolvedSupplyPrice: number | undefined;
 
     if (params.batchId && mongoose.Types.ObjectId.isValid(params.batchId)) {
-      const batch = await InventoryBatchModel.findOne({ _id: params.batchId, storeId: params.storeId, productId: pId });
+      const batch = await InventoryBatchModel.findOne({
+        _id: params.batchId,
+        storeId: params.storeId,
+        productId: pId,
+      });
       if (batch) {
         resolvedBatchId = batch._id;
         resolvedBatchNumber = batch.batchNumber;
@@ -487,7 +537,11 @@ export class InventoryService {
         await batch.save();
       }
     } else if (params.quantityDelta < 0) {
-      const allocs = await this.allocateFefoBatches(params.storeId, pId, Math.abs(params.quantityDelta));
+      const allocs = await this.allocateFefoBatches(
+        params.storeId,
+        pId,
+        Math.abs(params.quantityDelta)
+      );
       if (allocs[0]) {
         resolvedBatchNumber = allocs.map((a) => `${a.batchNumber}(x${a.quantity})`).join(', ');
       }
@@ -566,69 +620,74 @@ export class InventoryService {
 
     try {
       for (const item of items) {
+        if (!Number.isInteger(item.quantity) || item.quantity < 1) {
+          throw new BadRequestError('Reservation quantity must be a positive integer');
+        }
         const productObjId = new mongoose.Types.ObjectId(item.productId);
         // Ensure store inventory baseline & sweep any expired batches before reservation check
         const storeInv = await this.ensureStoreInventoryItem(resolvedStoreId, productObjId);
         await this.sweepExpiredBatches(resolvedStoreId, productObjId.toString());
 
-        const updatedProduct = await ProductModel.findOneAndUpdate(
-          {
-            _id: productObjId,
-            availableStock: { $gte: item.quantity },
-            isActive: true,
-          },
-          {
-            $inc: {
-              availableStock: -item.quantity,
-              reservedStock: item.quantity,
-            },
-          },
-          { new: true }
-        );
-
-        if (!updatedProduct) {
-          const product = await ProductModel.findById(productObjId);
-          const productName = product ? product.name : item.productId.toString();
-          const available = product ? product.availableStock : 0;
-
+        const product = await ProductModel.findOne({ _id: productObjId, isActive: true }).lean();
+        if (!product) {
           throw new AppError(
             'INSUFFICIENT_STOCK',
-            `Insufficient stock for "${productName}". Requested: ${item.quantity}, Available: ${available}`,
+            `Product "${item.productId}" is inactive or unavailable`,
             409,
-            { productId: item.productId, requested: item.quantity, available }
+            { productId: item.productId, requested: item.quantity, available: 0 }
           );
         }
 
+        // Atomic store-scoped reserve check: enforce per-store (onHand - reserved >= quantity)
         const updatedInv = await InventoryItemModel.findOneAndUpdate(
-          { _id: storeInv._id },
+          {
+            _id: storeInv._id,
+            $expr: { $gte: [{ $subtract: ['$onHand', '$reserved'] }, item.quantity] },
+          },
           { $inc: { reserved: item.quantity } },
           { new: true }
         );
 
-        if (updatedInv) {
-          await InventoryLedgerModel.create({
-            storeId: resolvedStoreId,
-            productId: productObjId,
-            supplierId: updatedInv.supplierId,
-            type: 'RESERVED',
-            quantityDelta: 0,
-            reservedDelta: item.quantity,
-            onHandBefore: updatedInv.onHand,
-            onHandAfter: updatedInv.onHand,
-            reservedBefore: updatedInv.reserved - item.quantity,
-            reservedAfter: updatedInv.reserved,
-            actorId: userId.toString(),
-            actorRole: 'CUSTOMER',
-            reason: 'Checkout stock reservation',
-            referenceType: 'CART',
-            referenceId: cartId.toString(),
-          });
+        if (!updatedInv) {
+          const freshInv = await InventoryItemModel.findById(storeInv._id).lean();
+          const storeAvailable = freshInv ? Math.max(0, freshInv.onHand - freshInv.reserved) : 0;
+          throw new AppError(
+            'INSUFFICIENT_STOCK',
+            `Insufficient stock for "${product.name}" at store ${resolvedStoreId}. Requested: ${item.quantity}, Available: ${storeAvailable}`,
+            409,
+            {
+              productId: item.productId,
+              storeId: resolvedStoreId,
+              requested: item.quantity,
+              available: storeAvailable,
+            }
+          );
         }
+
+        await this.syncProductAggregateStock(productObjId);
+
+        await InventoryLedgerModel.create({
+          storeId: resolvedStoreId,
+          productId: productObjId,
+          supplierId: updatedInv.supplierId,
+          type: 'RESERVED',
+          quantityDelta: 0,
+          reservedDelta: item.quantity,
+          onHandBefore: updatedInv.onHand,
+          onHandAfter: updatedInv.onHand,
+          reservedBefore: updatedInv.reserved - item.quantity,
+          reservedAfter: updatedInv.reserved,
+          actorId: userId.toString(),
+          actorRole: 'CUSTOMER',
+          reason: 'Checkout stock reservation',
+          referenceType: 'CART',
+          referenceId: cartId.toString(),
+        });
 
         reservedSoFar.push({
           productId: productObjId,
           quantity: item.quantity,
-          supplierId: updatedProduct.merchantId,
+          supplierId: product.merchantId,
         });
       }
 
@@ -643,8 +702,13 @@ export class InventoryService {
       });
 
       for (const r of reservedSoFar) {
-        const p = await ProductModel.findById(r.productId).select('availableStock reservedStock').lean();
-        const inv = await InventoryItemModel.findOne({ storeId: resolvedStoreId, productId: r.productId }).lean();
+        const p = await ProductModel.findById(r.productId)
+          .select('availableStock reservedStock')
+          .lean();
+        const inv = await InventoryItemModel.findOne({
+          storeId: resolvedStoreId,
+          productId: r.productId,
+        }).lean();
         if (p) {
           realtimeService.emitStockChanged({
             storeId: resolvedStoreId,
@@ -658,7 +722,12 @@ export class InventoryService {
       }
 
       logger.info(
-        { reservationId: reservation._id, storeId: resolvedStoreId, userId, itemCount: items.length },
+        {
+          reservationId: reservation._id,
+          storeId: resolvedStoreId,
+          userId,
+          itemCount: items.length,
+        },
         'Stock reservation created successfully'
       );
 
@@ -666,7 +735,10 @@ export class InventoryService {
     } catch (err) {
       // Rollback any items reserved in this batch
       if (reservedSoFar.length > 0) {
-        logger.warn({ count: reservedSoFar.length }, 'Rolling back partial stock reservations due to failure');
+        logger.warn(
+          { count: reservedSoFar.length },
+          'Rolling back partial stock reservations due to failure'
+        );
         for (const reserved of reservedSoFar) {
           await ProductModel.updateOne(
             { _id: reserved.productId },
@@ -678,7 +750,11 @@ export class InventoryService {
             }
           );
           const inv = await InventoryItemModel.findOneAndUpdate(
-            { storeId: resolvedStoreId, productId: reserved.productId, reserved: { $gte: reserved.quantity } },
+            {
+              storeId: resolvedStoreId,
+              productId: reserved.productId,
+              reserved: { $gte: reserved.quantity },
+            },
             { $inc: { reserved: -reserved.quantity } },
             { new: true }
           );
@@ -744,7 +820,9 @@ export class InventoryService {
 
       if (inv) {
         const allocations = await this.allocateFefoBatches(storeId, item.productId, item.quantity);
-        const prod = await ProductModel.findById(item.productId).select('supplyPricePaise pricePaise merchantId').lean();
+        const prod = await ProductModel.findById(item.productId)
+          .select('supplyPricePaise pricePaise merchantId')
+          .lean();
         const supplyUnit = prod?.supplyPricePaise ?? Math.round((prod?.pricePaise || 0) * 0.8);
 
         await InventoryLedgerModel.create({
@@ -779,7 +857,10 @@ export class InventoryService {
       }
     }
 
-    logger.info({ reservationId }, 'Stock reservation consumed with FEFO batch allocation and SOLD ledger entry');
+    logger.info(
+      { reservationId },
+      'Stock reservation consumed with FEFO batch allocation and SOLD ledger entry'
+    );
     return reservation;
   }
 
@@ -803,7 +884,7 @@ export class InventoryService {
 
     for (const item of reservation.items) {
       await ProductModel.updateOne(
-        { _id: item.productId },
+        { _id: item.productId, reservedStock: { $gte: item.quantity } },
         {
           $inc: {
             availableStock: item.quantity,
@@ -874,7 +955,9 @@ export class InventoryService {
       );
 
       if (updatedInv) {
-        const prod = await ProductModel.findById(pId).select('supplyPricePaise pricePaise merchantId').lean();
+        const prod = await ProductModel.findById(pId)
+          .select('supplyPricePaise pricePaise merchantId')
+          .lean();
         await InventoryBatchModel.create({
           storeId,
           productId: pId,
@@ -942,7 +1025,7 @@ export class InventoryService {
         const storeId = updated.storeId || (await this.getOrResolveDefaultStoreId());
         for (const item of res.items) {
           await ProductModel.updateOne(
-            { _id: item.productId },
+            { _id: item.productId, reservedStock: { $gte: item.quantity } },
             {
               $inc: {
                 availableStock: item.quantity,
@@ -1018,7 +1101,10 @@ export class InventoryService {
     }
     const generatedId =
       input.storeId?.trim() ||
-      `store_${input.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 18)}_${Date.now().toString(36).slice(-4)}`;
+      `store_${input.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .slice(0, 18)}_${Date.now().toString(36).slice(-4)}`;
 
     if (input.isDefault) {
       await StoreModel.updateMany({}, { $set: { isDefault: false } });
@@ -1127,20 +1213,110 @@ export class InventoryService {
     const targetStoreId = storeId || (await this.getOrResolveDefaultStoreId());
     await this.sweepExpiredBatches(targetStoreId);
 
-    // Ensure every approved product has a store inventory row visible in Admin
-    const approvedProducts = await ProductModel.find({
-      approvalStatus: { $ne: 'REJECTED' },
-    })
-      .populate('merchantId', 'businessName')
-      .lean();
+    // Bulk backfill missing store inventory rows without N+1 roundtrips
+    const [approvedProducts, existingForStore, existingAnyStoreProductIds] = await Promise.all([
+      ProductModel.find({ approvalStatus: { $ne: 'REJECTED' } })
+        .select(
+          '_id merchantId availableStock reservedStock supplyPricePaise pricePaise shelfLifeDays'
+        )
+        .lean(),
+      InventoryItemModel.find({ storeId: targetStoreId }).select('productId').lean(),
+      InventoryItemModel.distinct('productId'),
+    ]);
 
-    for (const prod of approvedProducts) {
-      await this.ensureStoreInventoryItem(targetStoreId, prod._id);
+    const storeSet = new Set(existingForStore.map((r) => r.productId.toString()));
+    const anyStoreSet = new Set(existingAnyStoreProductIds.map((id) => id.toString()));
+    const missingProducts = approvedProducts.filter((p) => !storeSet.has(p._id.toString()));
+
+    if (missingProducts.length > 0) {
+      const itemsToInsert: any[] = [];
+      const batchesToInsert: any[] = [];
+      const ledgersToInsert: any[] = [];
+
+      for (const prod of missingProducts) {
+        const pIdStr = prod._id.toString();
+        const hasElsewhere = anyStoreSet.has(pIdStr);
+        const initialAvailable = hasElsewhere ? 0 : Math.max(0, prod.availableStock || 0);
+        const initialReserved = hasElsewhere ? 0 : Math.max(0, prod.reservedStock || 0);
+        const initialOnHand = initialAvailable + initialReserved;
+
+        itemsToInsert.push({
+          storeId: targetStoreId,
+          productId: prod._id,
+          supplierId: prod.merchantId,
+          onHand: initialOnHand,
+          reserved: initialReserved,
+          damaged: 0,
+          expired: 0,
+          inTransit: 0,
+          returned: 0,
+          defaultBinLocation: 'A1-01',
+        });
+
+        if (initialOnHand > 0) {
+          const batchId = new mongoose.Types.ObjectId();
+          const batchNumber = `BASE-${pIdStr.slice(-6).toUpperCase()}`;
+          const unitSupplyPricePaise =
+            prod.supplyPricePaise ?? Math.round((prod.pricePaise || 0) * 0.8);
+          batchesToInsert.push({
+            _id: batchId,
+            storeId: targetStoreId,
+            productId: prod._id,
+            supplierId: prod.merchantId,
+            batchNumber,
+            binLocation: 'A1-01',
+            expiryDate: new Date(Date.now() + (prod.shelfLifeDays || 30) * 24 * 60 * 60 * 1000),
+            unitSupplyPricePaise,
+            initialQty: initialOnHand,
+            qtyRemaining: initialOnHand,
+            status: 'ACTIVE',
+          });
+          ledgersToInsert.push({
+            storeId: targetStoreId,
+            productId: prod._id,
+            supplierId: prod.merchantId,
+            batchId,
+            batchNumber,
+            type: 'RECEIVED',
+            quantityDelta: initialOnHand,
+            reservedDelta: 0,
+            onHandBefore: 0,
+            onHandAfter: initialOnHand,
+            reservedBefore: 0,
+            reservedAfter: initialReserved,
+            unitSupplyPricePaise,
+            actorId: 'SYSTEM',
+            actorRole: 'SYSTEM',
+            reason: 'Initial Dark Store inventory baseline sync',
+            referenceType: 'BASELINE',
+            referenceId: batchNumber,
+          });
+        }
+      }
+
+      if (itemsToInsert.length > 0) {
+        await InventoryItemModel.insertMany(itemsToInsert, { ordered: false }).catch((err: any) => {
+          if (err?.code !== 11000) throw err;
+        });
+      }
+      if (batchesToInsert.length > 0) {
+        await InventoryBatchModel.insertMany(batchesToInsert, { ordered: false }).catch(
+          () => undefined
+        );
+      }
+      if (ledgersToInsert.length > 0) {
+        await InventoryLedgerModel.insertMany(ledgersToInsert, { ordered: false }).catch(
+          () => undefined
+        );
+      }
     }
 
     const [items, batches] = await Promise.all([
       InventoryItemModel.find({ storeId: targetStoreId })
-        .populate('productId', 'name category pricePaise mrpPaise supplyPricePaise packageSize packageUnit approvalStatus isActive lowStockThreshold')
+        .populate(
+          'productId',
+          'name category pricePaise mrpPaise supplyPricePaise packageSize packageUnit approvalStatus isActive lowStockThreshold'
+        )
         .populate('supplierId', 'businessName')
         .lean(),
       InventoryBatchModel.find({ storeId: targetStoreId, qtyRemaining: { $gt: 0 } })

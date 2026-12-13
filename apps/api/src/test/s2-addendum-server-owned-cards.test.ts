@@ -98,7 +98,7 @@ describe('S2 Addendum 1: Server-Owned Chat Cards Security & Authority', () => {
     expect(res.body.error.message).toMatch(/does not exist/i);
   });
 
-  it("rejects an order card when the order belongs to another user with 403 Forbidden", async () => {
+  it('rejects an order card when the order belongs to another user with 403 Forbidden', async () => {
     // Create an order owned by User B
     const merchantId = new mongoose.Types.ObjectId();
     const orderB = await OrderModel.create({

@@ -31,7 +31,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { API_BASE, getWsUrl } from '../../config/api';
+import { API_BASE, connectRealtimeSocket } from '../../config/api';
 import { useAuth } from '../../context/AuthContext';
 import { InvoiceModal } from '../../components/shopper/InvoiceModal';
 import {
@@ -46,7 +46,12 @@ import {
 import { OmsLockScreen, OmsPrintDocument } from './oms.ui';
 import { OmsOrdersSection } from './OmsOrdersSection';
 import { OmsOrderDrawer } from './OmsOrderDrawer';
-import { OmsDispatchView, OmsPackingView, OmsPickingView, OmsTodayView } from './OmsFulfilmentSections';
+import {
+  OmsDispatchView,
+  OmsPackingView,
+  OmsPickingView,
+  OmsTodayView,
+} from './OmsFulfilmentSections';
 import {
   OmsExceptionsView,
   OmsHistoryView,
@@ -69,7 +74,9 @@ const VALID_SECTIONS: OmsSectionId[] = [
   'settings',
 ];
 
-function resolveSectionFromPath(pathname: string): OmsSectionId | 'REDIRECT_ORDERS' | 'REDIRECT_PACKING' {
+function resolveSectionFromPath(
+  pathname: string
+): OmsSectionId | 'REDIRECT_ORDERS' | 'REDIRECT_PACKING' {
   const clean = pathname.replace(/\/+$/, '').toLowerCase();
   if (clean === '/oms' || clean === '/orders-hub') return 'REDIRECT_ORDERS';
   if (clean.endsWith('/fulfilment')) return 'REDIRECT_PACKING';
@@ -108,9 +115,13 @@ export const OmsWorkspace: React.FC = () => {
     }
   });
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [darkMode, setDarkMode] = useState<boolean>(() =>
-    document.documentElement.classList.contains('dark')
-  );
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('cartpilot_theme');
+      if (saved) return saved === 'dark';
+    } catch {}
+    return document.documentElement.classList.contains('dark');
+  });
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
     try {
       return localStorage.getItem('oms_sound_enabled') !== '0';
@@ -170,12 +181,22 @@ export const OmsWorkspace: React.FC = () => {
   const [showManualModal, setShowManualModal] = useState(false);
   const [invoiceOrder, setInvoiceOrder] = useState<OmsOrder | null>(null);
   const [printJob, setPrintJob] = useState<OmsPrintJob | null>(null);
-  const [notifications, setNotifications] = useState<Array<{ id: string; text: string; time: string }>>([]);
+  const [notifications, setNotifications] = useState<
+    Array<{ id: string; text: string; time: string }>
+  >([]);
   const [showNotifMenu, setShowNotifMenu] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
-  const [toast, setToast] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
+  const [toast, setToast] = useState<{
+    type: 'success' | 'error' | 'info';
+    message: string;
+  } | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const activeSectionRef = useRef(activeSection);
+  activeSectionRef.current = activeSection;
+  const selectedOrderRef = useRef(selectedOrder);
+  selectedOrderRef.current = selectedOrder;
+  const lastWsEventTsRef = useRef<number>(0);
 
   const showToast = useCallback((type: 'success' | 'error' | 'info', message: string) => {
     setToast({ type, message });
@@ -187,11 +208,11 @@ export const OmsWorkspace: React.FC = () => {
     return () => clearTimeout(t);
   }, [toast]);
 
-  // Persist theme & preferences
+  // Persist theme & preferences (unified cartpilot_theme key)
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
     try {
-      localStorage.setItem('theme', darkMode ? 'dark' : 'light');
+      localStorage.setItem('cartpilot_theme', darkMode ? 'dark' : 'light');
     } catch {}
   }, [darkMode]);
 
@@ -271,7 +292,18 @@ export const OmsWorkspace: React.FC = () => {
         if (!silent) setLoadingOrders(false);
       }
     },
-    [token, storeId, statusFilter, slotFilter, paymentFilter, lateOnly, debouncedSearch, sortMode, authFetch, showToast]
+    [
+      token,
+      storeId,
+      statusFilter,
+      slotFilter,
+      paymentFilter,
+      lateOnly,
+      debouncedSearch,
+      sortMode,
+      authFetch,
+      showToast,
+    ]
   );
 
   useEffect(() => {
@@ -294,7 +326,7 @@ export const OmsWorkspace: React.FC = () => {
       if (closedByEffect) return;
       setWsState('RECONNECTING');
       try {
-        ws = new WebSocket(getWsUrl(token));
+        ws = connectRealtimeSocket(token, lastWsEventTsRef.current);
         ws.onopen = () => {
           attempt = 0;
           setWsState('LIVE');
@@ -302,12 +334,16 @@ export const OmsWorkspace: React.FC = () => {
         ws.onmessage = (evt) => {
           try {
             const msg = JSON.parse(evt.data);
+            if (typeof msg.timestamp === 'number') {
+              lastWsEventTsRef.current = Math.max(lastWsEventTsRef.current, msg.timestamp);
+            }
             if (msg.event === 'order:created' || msg.event === 'order:updated') {
-              const num = msg.payload?.orderNumber || 'Order';
+              const evtData = msg.data || msg.payload || {};
+              const num = evtData.orderNumber || 'Order';
               setNotifications((prev) => [
                 {
                   id: `${Date.now()}_${Math.random()}`,
-                  text: `${num} ${msg.event === 'order:created' ? 'placed' : `updated (${msg.payload?.status || 'live'})`}`,
+                  text: `${num} ${msg.event === 'order:created' ? 'placed' : `updated (${evtData.status || 'live'})`}`,
                   time: formatIstTimestamp(new Date().toISOString()),
                 },
                 ...prev.slice(0, 14),
@@ -315,7 +351,7 @@ export const OmsWorkspace: React.FC = () => {
               if (msg.event === 'order:created' && soundEnabled) {
                 playNotificationBeep(soundVolume);
               }
-              if (activeSection === 'orders' && selectedOrder) {
+              if (activeSectionRef.current === 'orders' && selectedOrderRef.current) {
                 setPendingNewCount((c) => c + 1);
               } else {
                 loadSummaryAndOrders(true);
@@ -350,7 +386,7 @@ export const OmsWorkspace: React.FC = () => {
         } catch {}
       }
     };
-  }, [token, soundEnabled, soundVolume, activeSection, selectedOrder, loadSummaryAndOrders]);
+  }, [token, soundEnabled, soundVolume, loadSummaryAndOrders]);
 
   // Global keyboard shortcuts (/, Ctrl+K, N, Esc)
   useEffect(() => {
@@ -464,8 +500,18 @@ export const OmsWorkspace: React.FC = () => {
     {
       label: 'Live Operations',
       items: [
-        { id: 'today' as OmsSectionId, label: 'Today', icon: LayoutDashboard, badge: summary?.todayOrders },
-        { id: 'orders' as OmsSectionId, label: 'Orders', icon: ShoppingBag, badge: summary?.activeOrders },
+        {
+          id: 'today' as OmsSectionId,
+          label: 'Today',
+          icon: LayoutDashboard,
+          badge: summary?.todayOrders,
+        },
+        {
+          id: 'orders' as OmsSectionId,
+          label: 'Orders',
+          icon: ShoppingBag,
+          badge: summary?.activeOrders,
+        },
         {
           id: 'picking' as OmsSectionId,
           label: 'Picking',
@@ -478,7 +524,12 @@ export const OmsWorkspace: React.FC = () => {
           icon: Package,
           badge: (summary?.packing ?? 0) + (summary?.packed ?? 0),
         },
-        { id: 'dispatch' as OmsSectionId, label: 'Dispatch', icon: Truck, badge: summary?.outForDelivery },
+        {
+          id: 'dispatch' as OmsSectionId,
+          label: 'Dispatch',
+          icon: Truck,
+          badge: summary?.outForDelivery,
+        },
       ],
     },
     {
@@ -535,7 +586,11 @@ export const OmsWorkspace: React.FC = () => {
               title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             >
-              {sidebarCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+              {sidebarCollapsed ? (
+                <PanelLeftOpen className="w-4 h-4" />
+              ) : (
+                <PanelLeftClose className="w-4 h-4" />
+              )}
             </button>
           </div>
 
@@ -600,7 +655,9 @@ export const OmsWorkspace: React.FC = () => {
               <div className="flex items-center justify-between gap-2 text-xs">
                 <div className="min-w-0">
                   <div className="font-semibold truncate">{user?.name || 'Operator'}</div>
-                  <div className="text-[10px] font-mono text-[var(--oms-muted)] truncate">{user?.role}</div>
+                  <div className="text-[10px] font-mono text-[var(--oms-muted)] truncate">
+                    {user?.role}
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -734,7 +791,9 @@ export const OmsWorkspace: React.FC = () => {
               title={`Last synced ${formatIstTimestamp(lastSyncedAt)}`}
             >
               {wsState === 'LIVE' ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
-              <span>{wsState === 'LIVE' ? 'Live' : wsState === 'RECONNECTING' ? 'Syncing' : 'Offline'}</span>
+              <span>
+                {wsState === 'LIVE' ? 'Live' : wsState === 'RECONNECTING' ? 'Syncing' : 'Offline'}
+              </span>
             </div>
 
             <button
@@ -782,13 +841,19 @@ export const OmsWorkspace: React.FC = () => {
                       onClick={() => setSoundEnabled((s) => !s)}
                       className="inline-flex items-center gap-1 text-[11px] text-[var(--oms-muted)] hover:text-[var(--oms-ink)] cursor-pointer"
                     >
-                      {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                      {soundEnabled ? (
+                        <Volume2 className="w-3.5 h-3.5" />
+                      ) : (
+                        <VolumeX className="w-3.5 h-3.5" />
+                      )}
                       <span>{soundEnabled ? 'Sound On' : 'Muted'}</span>
                     </button>
                   </div>
                   <div className="max-h-60 oms-scroll divide-y divide-[var(--oms-line)]">
                     {notifications.length === 0 ? (
-                      <div className="p-4 text-center text-[var(--oms-muted)]">No live events in this session yet</div>
+                      <div className="p-4 text-center text-[var(--oms-muted)]">
+                        No live events in this session yet
+                      </div>
                     ) : (
                       notifications.map((n) => (
                         <div key={n.id} className="px-3 py-2">
@@ -822,8 +887,12 @@ export const OmsWorkspace: React.FC = () => {
               {showProfileMenu && (
                 <div className="absolute right-0 mt-1.5 w-56 rounded-xl border border-[var(--oms-line)] bg-[var(--oms-surface)] shadow-xl z-40 py-1 text-xs">
                   <div className="px-3 py-2 border-b border-[var(--oms-line)]">
-                    <div className="font-semibold truncate">{user?.name || 'Dark Store Operator'}</div>
-                    <div className="text-[11px] text-[var(--oms-muted)] truncate">{user?.email}</div>
+                    <div className="font-semibold truncate">
+                      {user?.name || 'Dark Store Operator'}
+                    </div>
+                    <div className="text-[11px] text-[var(--oms-muted)] truncate">
+                      {user?.email}
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -977,7 +1046,12 @@ export const OmsWorkspace: React.FC = () => {
           )}
 
           {activeSection === 'inventory' && (
-            <OmsInventoryView storeId={storeId} stores={stores} authFetch={authFetch} onNotify={showToast} />
+            <OmsInventoryView
+              storeId={storeId}
+              stores={stores}
+              authFetch={authFetch}
+              onNotify={showToast}
+            />
           )}
 
           {activeSection === 'exceptions' && (
@@ -1000,7 +1074,9 @@ export const OmsWorkspace: React.FC = () => {
             />
           )}
 
-          {activeSection === 'reports' && <OmsReportsView storeId={storeId} authFetch={authFetch} />}
+          {activeSection === 'reports' && (
+            <OmsReportsView storeId={storeId} authFetch={authFetch} />
+          )}
 
           {activeSection === 'settings' && (
             <OmsSettingsView
@@ -1034,7 +1110,9 @@ export const OmsWorkspace: React.FC = () => {
               type="button"
               onClick={() => navigateTo(b.id)}
               className={`h-full flex flex-col items-center justify-center gap-0.5 ${
-                activeSection === b.id ? 'text-[var(--oms-ink)] font-bold' : 'text-[var(--oms-muted)]'
+                activeSection === b.id
+                  ? 'text-[var(--oms-ink)] font-bold'
+                  : 'text-[var(--oms-muted)]'
               }`}
             >
               <b.icon className="w-4 h-4" />

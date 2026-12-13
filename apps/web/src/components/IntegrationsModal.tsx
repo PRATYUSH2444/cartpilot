@@ -78,11 +78,11 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({ isOpen, on
   const [emailCarrier, setEmailCarrier] = useState<'brevo' | 'webhook' | 'resend'>('brevo');
   const [emailApiKey, setEmailApiKey] = useState('');
   const [emailFrom, setEmailFrom] = useState('');
-  const [supportToEmail, setSupportToEmail] = useState('prakash.extra20@gmail.com');
+  const [supportToEmail, setSupportToEmail] = useState('');
   const [webhookUrl, setWebhookUrl] = useState('');
   const [showEmailKey, setShowEmailKey] = useState(false);
   const [savingEmail, setSavingEmail] = useState(false);
-  const [testEmailTarget, setTestEmailTarget] = useState('prakash.extra20@gmail.com');
+  const [testEmailTarget, setTestEmailTarget] = useState('');
   const [testingEmail, setTestingEmail] = useState(false);
   const [emailTestResult, setEmailTestResult] = useState<{
     success: boolean;
@@ -217,7 +217,9 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({ isOpen, on
 
       const data = await res.json();
       if (data.success) {
-        setSaveSuccess(`Saved ${emailCarrier.toUpperCase()} email carrier configuration to server & database.`);
+        setSaveSuccess(
+          `Saved ${emailCarrier.toUpperCase()} email carrier configuration to server & database.`
+        );
         setEmailApiKey('');
         fetchIntegrations();
       } else {
@@ -446,14 +448,23 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({ isOpen, on
               {activeTab === 'email' ? (
                 <div className="space-y-4">
                   <div className="p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60 text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed">
-                    <strong>Why did emails go to one inbox earlier?</strong> Resend&apos;s sandbox sender (<code>onboarding@resend.dev</code>) rejects every recipient except the Resend account owner. Choose <strong>Brevo</strong> (free, works with Gmail sender verification), a <strong>Gmail Apps Script Relay</strong>, or a <strong>Verified Resend Domain</strong> below to deliver bills &amp; support mail directly to each real recipient.
+                    <strong>Why did emails go to one inbox earlier?</strong> Resend&apos;s sandbox
+                    sender (<code>onboarding@resend.dev</code>) rejects every recipient except the
+                    Resend account owner. Choose <strong>Brevo</strong> (free, works with Gmail
+                    sender verification), a <strong>Gmail Apps Script Relay</strong>, or a{' '}
+                    <strong>Verified Resend Domain</strong> below to deliver bills &amp; support
+                    mail directly to each real recipient.
                   </div>
 
                   <form onSubmit={handleSaveEmailConfig} className="space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                       {[
                         { id: 'brevo', label: 'Brevo HTTPS', sub: 'Free • Works with Gmail' },
-                        { id: 'webhook', label: 'Gmail Relay URL', sub: 'Apps Script • Zero domain' },
+                        {
+                          id: 'webhook',
+                          label: 'Gmail Relay URL',
+                          sub: 'Apps Script • Zero domain',
+                        },
                         { id: 'resend', label: 'Resend Domain', sub: 'Custom verified domain' },
                       ].map((opt) => (
                         <button
@@ -487,7 +498,10 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({ isOpen, on
                           />
                           <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-1.5">
                             <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500">
-                              <span>10-line Google Apps Script Relay (Deploy as Web App -&gt; Execute as Me -&gt; Anyone)</span>
+                              <span>
+                                10-line Google Apps Script Relay (Deploy as Web App -&gt; Execute as
+                                Me -&gt; Anyone)
+                              </span>
                               <button
                                 type="button"
                                 onClick={() => {
@@ -497,25 +511,37 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({ isOpen, on
                                 }}
                                 className="inline-flex items-center gap-1 text-emerald-600 hover:underline cursor-pointer"
                               >
-                                {copiedSnippet ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                                {copiedSnippet ? (
+                                  <Check className="w-3 h-3" />
+                                ) : (
+                                  <Copy className="w-3 h-3" />
+                                )}
                                 <span>{copiedSnippet ? 'Copied' : 'Copy Code'}</span>
                               </button>
                             </div>
-                            <pre className="text-[10px] font-mono text-slate-600 dark:text-slate-300 overflow-x-auto">{GAS_RELAY_SNIPPET}</pre>
+                            <pre className="text-[10px] font-mono text-slate-600 dark:text-slate-300 overflow-x-auto">
+                              {GAS_RELAY_SNIPPET}
+                            </pre>
                           </div>
                         </div>
                       ) : (
                         <>
                           <div>
                             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                              {emailCarrier === 'brevo' ? 'Brevo API Key (xkeysib-...)' : 'Resend API Key (re_...)'}
+                              {emailCarrier === 'brevo'
+                                ? 'Brevo API Key (xkeysib-...)'
+                                : 'Resend API Key (re_...)'}
                             </label>
                             <div className="relative">
                               <input
                                 type={showEmailKey ? 'text' : 'password'}
                                 value={emailApiKey}
                                 onChange={(e) => setEmailApiKey(e.target.value)}
-                                placeholder={emailCarrier === 'brevo' ? 'Paste xkeysib-... key' : 'Paste re_... key'}
+                                placeholder={
+                                  emailCarrier === 'brevo'
+                                    ? 'Paste xkeysib-... key'
+                                    : 'Paste re_... key'
+                                }
                                 className="w-full pl-3.5 pr-10 py-2.5 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-900 dark:text-white"
                               />
                               <button
@@ -523,7 +549,11 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({ isOpen, on
                                 onClick={() => setShowEmailKey(!showEmailKey)}
                                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
                               >
-                                {showEmailKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                {showEmailKey ? (
+                                  <EyeOff className="w-4 h-4" />
+                                ) : (
+                                  <Eye className="w-4 h-4" />
+                                )}
                               </button>
                             </div>
                           </div>
@@ -538,7 +568,7 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({ isOpen, on
                               onChange={(e) => setEmailFrom(e.target.value)}
                               placeholder={
                                 emailCarrier === 'brevo'
-                                  ? 'e.g. prakash.pratyush20@gmail.com'
+                                  ? 'e.g. sender@yourdomain.com'
                                   : 'e.g. CartPilot <billing@yourdomain.com>'
                               }
                               className="w-full px-3.5 py-2.5 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-900 dark:text-white"
@@ -555,7 +585,7 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({ isOpen, on
                           type="email"
                           value={supportToEmail}
                           onChange={(e) => setSupportToEmail(e.target.value)}
-                          placeholder="prakash.extra20@gmail.com"
+                          placeholder="support@cartpilot.in"
                           className="w-full px-3.5 py-2.5 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-900 dark:text-white"
                         />
                       </div>
@@ -566,7 +596,11 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({ isOpen, on
                       disabled={savingEmail}
                       className="px-5 py-2.5 text-xs font-semibold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-40 transition-colors flex items-center gap-1.5 shadow-sm cursor-pointer"
                     >
-                      {savingEmail ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                      {savingEmail ? (
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Check className="w-3.5 h-3.5" />
+                      )}
                       <span>{savingEmail ? 'Saving...' : 'Save & Activate Email Carrier'}</span>
                     </button>
                   </form>
@@ -581,7 +615,7 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({ isOpen, on
                         type="email"
                         value={testEmailTarget}
                         onChange={(e) => setTestEmailTarget(e.target.value)}
-                        placeholder="Recipient email (e.g. prakash.pratyushx24@gmail.com)"
+                        placeholder="Recipient email (e.g. support@yourdomain.com)"
                         className="flex-1 px-3.5 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-900 dark:text-white"
                       />
                       <button
@@ -590,7 +624,11 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({ isOpen, on
                         disabled={testingEmail || !testEmailTarget.trim()}
                         className="px-4 py-2 text-xs font-semibold rounded-xl border border-emerald-500/40 bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-700 dark:text-emerald-300 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                       >
-                        {testingEmail ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                        {testingEmail ? (
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Send className="w-3.5 h-3.5" />
+                        )}
                         <span>{testingEmail ? 'Sending...' : 'Send Test Email'}</span>
                       </button>
                     </div>
@@ -637,7 +675,9 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({ isOpen, on
                       </div>
                       <div>
                         <div className="text-xs font-bold">Google Gemini</div>
-                        <div className="text-[10px] text-slate-400">gemini-3.5-flash-lite / native tools</div>
+                        <div className="text-[10px] text-slate-400">
+                          gemini-3.5-flash-lite / native tools
+                        </div>
                       </div>
                     </button>
 
@@ -663,14 +703,18 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({ isOpen, on
                       </div>
                       <div>
                         <div className="text-xs font-bold">OpenAI</div>
-                        <div className="text-[10px] text-slate-400">gpt-4o-mini / function calling</div>
+                        <div className="text-[10px] text-slate-400">
+                          gpt-4o-mini / function calling
+                        </div>
                       </div>
                     </button>
                   </div>
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                      {selectedProvider === 'gemini' ? 'Google AI Studio API Key' : 'OpenAI API Key'}
+                      {selectedProvider === 'gemini'
+                        ? 'Google AI Studio API Key'
+                        : 'OpenAI API Key'}
                     </label>
                     <div className="relative">
                       <input

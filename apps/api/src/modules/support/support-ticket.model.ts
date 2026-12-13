@@ -8,12 +8,7 @@ export type SupportTopic =
   | 'Rating & Feedback';
 
 export type SupportStatus =
-  | 'OPEN'
-  | 'IN_PROGRESS'
-  | 'RESOLVED'
-  | 'CLOSED'
-  | 'EMAIL_SENT'
-  | 'EMAIL_FAILED';
+  'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED' | 'EMAIL_SENT' | 'EMAIL_FAILED';
 
 export type SupportPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
 export type SupportSenderRole = 'CUSTOMER' | 'MERCHANT' | 'ADMIN' | 'GUEST';
@@ -81,7 +76,13 @@ const SupportTicketSchema = new Schema<ISupportTicket>(
     topic: {
       type: String,
       required: true,
-      enum: ['Order & Delivery', 'Payment & Wallet', 'Item Quality', 'General Question', 'Rating & Feedback'],
+      enum: [
+        'Order & Delivery',
+        'Payment & Wallet',
+        'Item Quality',
+        'General Question',
+        'Rating & Feedback',
+      ],
       index: true,
     },
     priority: {

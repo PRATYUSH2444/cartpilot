@@ -9,7 +9,11 @@ const REFRESH_COOKIE_NAME = 'cartpilot_refresh_token';
 function getClientContext(req: Request): ClientContext {
   return {
     userAgent: req.headers['user-agent'],
-    ipAddress: (req.headers['x-forwarded-for'] as string) || req.ip || req.socket.remoteAddress || '127.0.0.1',
+    ipAddress:
+      (req.headers['x-forwarded-for'] as string) ||
+      req.ip ||
+      req.socket.remoteAddress ||
+      '127.0.0.1',
     requestId: req.headers['x-request-id'] as string,
   };
 }
@@ -113,7 +117,8 @@ export async function logout(
     const rawToken =
       (req.cookies && (req.cookies[REFRESH_COOKIE_NAME] as string)) ||
       (typeof req.body?.refreshToken === 'string' && req.body.refreshToken.trim()) ||
-      (typeof req.headers['x-refresh-token'] === 'string' && req.headers['x-refresh-token'].trim()) ||
+      (typeof req.headers['x-refresh-token'] === 'string' &&
+        req.headers['x-refresh-token'].trim()) ||
       undefined;
     if (req.user || rawToken) {
       await AuthService.logoutUser(req.user?.id, rawToken);
@@ -192,7 +197,10 @@ export async function revokeSession(
 
     const { sessionId } = req.params;
     if (!sessionId) {
-      res.status(400).json({ success: false, error: { code: 'BAD_REQUEST', message: 'Session ID is required' } });
+      res.status(400).json({
+        success: false,
+        error: { code: 'BAD_REQUEST', message: 'Session ID is required' },
+      });
       return;
     }
     await AuthService.revokeSession(req.user.id, sessionId);
@@ -336,11 +344,7 @@ export async function resetPassword(
   }
 }
 
-export async function sendPhoneOtp(
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> {
+export async function sendPhoneOtp(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { phone, purpose } = req.body;
     const defaultPurpose = (req as AuthenticatedRequest).user ? 'PHONE_VERIFY' : 'PHONE_LOGIN';
@@ -429,11 +433,94 @@ export async function syncClerkUser(
   next: NextFunction
 ): Promise<void> {
   try {
-    const { clerkUserId, email, name, phone, avatarUrl, role, isEmailVerified, isPhoneVerified } = req.body;
-    if (!clerkUserId || !email) {
-      res.status(400).json({
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      res.status(401).json({
         success: false,
-        error: { message: 'clerkUserId and email are required for identity sync' },
+        error: {
+          code: 'UNAUTHORIZED',
+          message: 'Verified Clerk Bearer token is required for identity sync',
+        },
+      });
+      return;
+    }
+
+    const clerkToken = authHeader.slice('Bearer '.length).trim();
+    if (!clerkToken || !env.CLERK_SECRET_KEY) {
+      res.status(401).json({
+        success: false,
+        error: {
+          code: 'UNAUTHORIZED',
+          message: 'Clerk authentication is not active or token missing',
+        },
+      });
+      return;
+    }
+
+    const { verifyToken, createClerkClient } = await import('@clerk/backend');
+    let verifiedPayload: Record<string, any>;
+    try {
+      verifiedPayload = (await verifyToken(clerkToken, {
+        secretKey: env.CLERK_SECRET_KEY,
+      })) as Record<string, any>;
+    } catch {
+      res.status(401).json({
+        success: false,
+        error: { code: 'UNAUTHORIZED', message: 'Invalid or expired Clerk authentication token' },
+      });
+      return;
+    }
+
+    const clerkUserId = typeof verifiedPayload?.sub === 'string' ? verifiedPayload.sub : '';
+    if (!clerkUserId) {
+      res.status(401).json({
+        success: false,
+        error: { code: 'UNAUTHORIZED', message: 'Clerk token missing subject claim' },
+      });
+      return;
+    }
+
+    // Resolve email and verification strictly from Clerk claims / authoritative Clerk Backend API
+    let email = typeof verifiedPayload.email === 'string' ? verifiedPayload.email : '';
+    let isEmailVerified = verifiedPayload.email_verified === true;
+    let name = typeof verifiedPayload.name === 'string' ? verifiedPayload.name : undefined;
+    let phone =
+      typeof verifiedPayload.phone_number === 'string' ? verifiedPayload.phone_number : undefined;
+    let isPhoneVerified = verifiedPayload.phone_number_verified === true;
+    let avatarUrl: string | undefined;
+
+    if (!email || !isEmailVerified) {
+      try {
+        const clerkClient = createClerkClient({ secretKey: env.CLERK_SECRET_KEY });
+        const clerkUser = await clerkClient.users.getUser(clerkUserId);
+        const primaryEmailObj =
+          clerkUser.emailAddresses.find((e) => e.id === clerkUser.primaryEmailAddressId) ||
+          clerkUser.emailAddresses[0];
+        if (primaryEmailObj?.emailAddress) {
+          email = primaryEmailObj.emailAddress;
+          isEmailVerified = primaryEmailObj.verification?.status === 'verified';
+        }
+        const primaryPhoneObj =
+          clerkUser.phoneNumbers.find((p) => p.id === clerkUser.primaryPhoneNumberId) ||
+          clerkUser.phoneNumbers[0];
+        if (primaryPhoneObj?.phoneNumber) {
+          phone = primaryPhoneObj.phoneNumber;
+          isPhoneVerified = primaryPhoneObj.verification?.status === 'verified';
+        }
+        name =
+          name ||
+          [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(' ').trim() ||
+          undefined;
+        avatarUrl = clerkUser.imageUrl || undefined;
+      } catch {
+        // If Clerk API user lookup is unavailable while token itself verified, fall back to token claims only
+      }
+    }
+
+    if (!email) {
+      res.status(401).json({
+        success: false,
+        error: { code: 'UNAUTHORIZED', message: 'Clerk token lacks a verified email address' },
       });
       return;
     }
@@ -441,10 +528,10 @@ export async function syncClerkUser(
     const user = await AuthService.syncClerkUser({
       clerkUserId,
       email,
-      name,
+      name: name || (typeof req.body?.name === 'string' ? req.body.name : undefined),
       phone,
-      avatarUrl,
-      role,
+      avatarUrl:
+        avatarUrl || (typeof req.body?.avatarUrl === 'string' ? req.body.avatarUrl : undefined),
       isEmailVerified,
       isPhoneVerified,
     });
@@ -482,11 +569,7 @@ export async function syncClerkUser(
   }
 }
 
-export async function clerkWebhook(
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> {
+export async function clerkWebhook(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const rawPayload =
       (req as any).rawBody ||
@@ -504,7 +587,10 @@ export async function clerkWebhook(
     if (!rawPayload || !headers['svix-id'] || !headers['svix-signature']) {
       res.status(400).json({
         success: false,
-        error: { code: 'BAD_REQUEST', message: 'Missing Svix webhook payload or signature headers' },
+        error: {
+          code: 'BAD_REQUEST',
+          message: 'Missing Svix webhook payload or signature headers',
+        },
       });
       return;
     }
@@ -523,7 +609,8 @@ export async function clerkSmsWebhook(
   next: NextFunction
 ): Promise<void> {
   try {
-    const rawPayload = (req as any).rawBody || (typeof req.body === 'string' ? req.body : JSON.stringify(req.body));
+    const rawPayload =
+      (req as any).rawBody || (typeof req.body === 'string' ? req.body : JSON.stringify(req.body));
     const headers = {
       'svix-id': (req.headers['svix-id'] as string) || '',
       'svix-timestamp': (req.headers['svix-timestamp'] as string) || '',
@@ -601,7 +688,11 @@ export async function adminLogin(req: Request, res: Response, next: NextFunction
   }
 }
 
-export async function verifyAdminMfa(req: Request, res: Response, next: NextFunction): Promise<void> {
+export async function verifyAdminMfa(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
   try {
     const context = getClientContext(req);
     const { mfaToken, code } = req.body;
@@ -621,7 +712,11 @@ export async function verifyAdminMfa(req: Request, res: Response, next: NextFunc
   }
 }
 
-export async function getMasterAdminStatus(_req: Request, res: Response, next: NextFunction): Promise<void> {
+export async function getMasterAdminStatus(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
   try {
     const status = await AuthService.getMasterAdminStatus();
     res.status(200).json({

@@ -88,7 +88,10 @@ export class AuthService {
    * Generates token lifetimes based on role specification in ROLE_CONTRACT.md:
    * Customer: 30 days, Merchant: 7 days, Admin: 1 day.
    */
-  public static getRefreshExpiry(role: UserRole): { expiresInStr: '1d' | '7d' | '30d'; durationMs: number } {
+  public static getRefreshExpiry(role: UserRole): {
+    expiresInStr: '1d' | '7d' | '30d';
+    durationMs: number;
+  } {
     switch (role) {
       case 'ADMIN':
         return { expiresInStr: '1d', durationMs: 1 * 24 * 60 * 60 * 1000 };
@@ -105,7 +108,14 @@ export class AuthService {
    * Generates a signed 15-minute in-memory access token.
    */
   public static generateAccessToken(
-    user: IUser | { _id: mongoose.Types.ObjectId | string; email: string; role: UserRole; tokenVersion: number },
+    user:
+      | IUser
+      | {
+          _id: mongoose.Types.ObjectId | string;
+          email: string;
+          role: UserRole;
+          tokenVersion: number;
+        },
     merchantId?: string,
     isStaff = false,
     staffPermissions: MerchantPermission[] = [],
@@ -122,7 +132,12 @@ export class AuthService {
       merchantId,
       isStaff,
       staffPermissions,
-      isMfaVerified: isMfaVerified !== undefined ? isMfaVerified : user.role === 'ADMIN' ? true : undefined,
+      isMfaVerified:
+        isMfaVerified !== undefined
+          ? isMfaVerified
+          : user.role === 'ADMIN' && env.isProduction
+            ? false
+            : undefined,
     };
 
     return jwt.sign(payload, env.JWT_ACCESS_SECRET, {
@@ -172,11 +187,18 @@ export class AuthService {
       ipAddress,
       deviceInfo,
       isRevoked: false,
+      isMfaVerified: Boolean(isMfaVerified),
       expiresAt,
       lastUsedAt: new Date(),
     });
 
-    const accessToken = this.generateAccessToken(user, merchantId, isStaff, staffPermissions, isMfaVerified);
+    const accessToken = this.generateAccessToken(
+      user,
+      merchantId,
+      isStaff,
+      staffPermissions,
+      isMfaVerified
+    );
 
     return { accessToken, refreshToken, session };
   }
@@ -185,10 +207,20 @@ export class AuthService {
    * Helper method for generating tokens in tests or legacy callers
    */
   public static generateTokens(
-    user: IUser | { _id?: mongoose.Types.ObjectId | string; userId?: string; email: string; role: UserRole; tokenVersion: number },
+    user:
+      | (IUser & { isMfaVerified?: boolean })
+      | {
+          _id?: mongoose.Types.ObjectId | string;
+          userId?: string;
+          email: string;
+          role: UserRole;
+          tokenVersion: number;
+          isMfaVerified?: boolean;
+        },
     merchantId?: string
   ): { accessToken: string; refreshToken: string } {
-    const rawId = '_id' in user && user._id ? user._id : 'userId' in user ? (user.userId as string) : '';
+    const rawId =
+      '_id' in user && user._id ? user._id : 'userId' in user ? (user.userId as string) : '';
     const userIdStr = typeof rawId === 'string' ? rawId : rawId?.toString() || '';
 
     const payload: TokenPayload = {
@@ -197,11 +229,19 @@ export class AuthService {
       role: user.role,
       tokenVersion: user.tokenVersion,
       merchantId,
+      isMfaVerified: 'isMfaVerified' in user ? user.isMfaVerified : undefined,
     };
 
-    const accessToken = jwt.sign(payload, env.JWT_ACCESS_SECRET, { expiresIn: (env.JWT_ACCESS_EXPIRES_IN || '30d') as any });
+    const accessToken = jwt.sign(payload, env.JWT_ACCESS_SECRET, {
+      expiresIn: (env.JWT_ACCESS_EXPIRES_IN || '30d') as any,
+    });
     const refreshToken = jwt.sign(
-      { userId: userIdStr, familyId: crypto.randomUUID(), sessionId: new mongoose.Types.ObjectId().toString(), tokenVersion: user.tokenVersion },
+      {
+        userId: userIdStr,
+        familyId: crypto.randomUUID(),
+        sessionId: new mongoose.Types.ObjectId().toString(),
+        tokenVersion: user.tokenVersion,
+      },
       env.JWT_REFRESH_SECRET,
       { expiresIn: '7d' }
     );
@@ -212,15 +252,22 @@ export class AuthService {
   /**
    * Register a customer publicly.
    */
-  public static async registerUser(input: RegisterInput, context: ClientContext = {}): Promise<AuthResult> {
+  public static async registerUser(
+    input: RegisterInput,
+    context: ClientContext = {}
+  ): Promise<AuthResult> {
     const requestedRole = (input as { role?: string }).role;
     if (requestedRole === 'ADMIN' || requestedRole === 'OMS_OPERATOR') {
-      throw new ForbiddenError('Self-registration for privileged Dark Store or Admin roles is strictly forbidden');
+      throw new ForbiddenError(
+        'Self-registration for privileged Dark Store or Admin roles is strictly forbidden'
+      );
     }
 
     const passwordCheck = validatePasswordStrength(input.password);
     if (!passwordCheck.isValid) {
-      throw new BadRequestError(passwordCheck.message || 'Password does not meet security requirements');
+      throw new BadRequestError(
+        passwordCheck.message || 'Password does not meet security requirements'
+      );
     }
 
     const normalizedEmail = input.email.toLowerCase().trim();
@@ -281,7 +328,10 @@ export class AuthService {
   /**
    * Sign in with progressive lockout and account suspension checks.
    */
-  public static async loginUser(input: LoginInput, context: ClientContext = {}): Promise<AuthResult> {
+  public static async loginUser(
+    input: LoginInput,
+    context: ClientContext = {}
+  ): Promise<AuthResult> {
     const normalizedEmail = input.email.toLowerCase().trim();
     const user = await UserModel.findOne({ email: normalizedEmail });
 
@@ -321,7 +371,9 @@ export class AuthService {
 
     // 4. Verify password
     if (!user.passwordHash) {
-      throw new UnauthorizedError('This account is configured with Clerk SSO. Please sign in with Clerk or Google.');
+      throw new UnauthorizedError(
+        'This account is configured with Clerk SSO. Please sign in with Clerk or Google.'
+      );
     }
     const isMatch = await bcrypt.compare(input.password, user.passwordHash);
     if (!isMatch) {
@@ -346,7 +398,11 @@ export class AuthService {
         actorRole: user.role,
         resourceId: user._id.toString(),
         resourceType: 'USER',
-        payload: { email: normalizedEmail, reason: 'INVALID_CREDENTIALS', failedAttempts: user.failedLoginAttempts },
+        payload: {
+          email: normalizedEmail,
+          reason: 'INVALID_CREDENTIALS',
+          failedAttempts: user.failedLoginAttempts,
+        },
       });
 
       await user.save();
@@ -370,6 +426,14 @@ export class AuthService {
         isStaff = mapping.role === 'STAFF';
         staffPermissions = mapping.permissions || [];
       }
+    }
+
+    // In production, Master Administrators must authenticate through /auth/admin/login + MFA gate
+    if (user.role === 'ADMIN' && env.isProduction) {
+      throw new ForbiddenError(
+        'Master Administrators must sign in through the Master Admin MFA Gate (/admin/login)',
+        'MFA_REQUIRED'
+      );
     }
 
     // 7. Create tracked refresh session and tokens
@@ -414,7 +478,10 @@ export class AuthService {
   /**
    * Refreshes access token with family-based rotation and reuse detection.
    */
-  public static async refreshAccessToken(rawRefreshToken: string, context: ClientContext = {}): Promise<AuthResult> {
+  public static async refreshAccessToken(
+    rawRefreshToken: string,
+    context: ClientContext = {}
+  ): Promise<AuthResult> {
     if (!rawRefreshToken) {
       throw new UnauthorizedError('Refresh token is required');
     }
@@ -486,6 +553,21 @@ export class AuthService {
       throw new UnauthorizedError('Session has been revoked due to credential changes');
     }
 
+    // Atomically claim the non-revoked session before issuing a rotated pair
+    const claimedSession = await SessionModel.findOneAndUpdate(
+      { _id: session._id, refreshTokenHash: tokenHash, isRevoked: false },
+      { $set: { isRevoked: true, rotatedAt: new Date() } },
+      { new: false }
+    );
+    if (!claimedSession) {
+      await SessionModel.updateMany({ familyId: session.familyId }, { isRevoked: true });
+      await UserModel.updateOne({ _id: session.userId }, { $inc: { tokenVersion: 1 } });
+      throw new UnauthorizedError(
+        'Security alert: Concurrent refresh token reuse detected. All sessions in this family have been terminated.',
+        'TOKEN_REUSE_DETECTED'
+      );
+    }
+
     let merchantId: string | undefined;
     let isStaff = false;
     let staffPermissions: MerchantPermission[] = [];
@@ -499,21 +581,28 @@ export class AuthService {
       }
     }
 
+    const preservedMfa = user.role === 'ADMIN' ? Boolean(claimedSession.isMfaVerified) : undefined;
+
     // 1. Issue rotated session in the SAME family
-    const { accessToken, refreshToken: newRefreshToken, session: newSession } = await this.createSessionTokens(
+    const {
+      accessToken,
+      refreshToken: newRefreshToken,
+      session: newSession,
+    } = await this.createSessionTokens(
       user,
       context,
       session.familyId,
       merchantId,
       isStaff,
-      staffPermissions
+      staffPermissions,
+      preservedMfa
     );
 
-    // 2. Mark current session as rotated with timestamp and link to new session
-    session.isRevoked = true;
-    session.rotatedAt = new Date();
-    session.rotatedToSessionId = newSession._id;
-    await session.save();
+    // 2. Link rotated session pointer
+    await SessionModel.updateOne(
+      { _id: claimedSession._id },
+      { $set: { rotatedToSessionId: newSession._id } }
+    );
 
     return {
       user: {
@@ -527,6 +616,7 @@ export class AuthService {
         staffPermissions,
         mustChangePassword: user.mustChangePassword,
         isEmailVerified: user.isEmailVerified,
+        ...(user.role === 'ADMIN' ? { isMfaVerified: Boolean(preservedMfa) } : {}),
         readNotificationIds: user.readNotificationIds || [],
         dismissedNotificationIds: user.dismissedNotificationIds || [],
       },
@@ -583,7 +673,10 @@ export class AuthService {
       throw new BadRequestError('Invalid user ID');
     }
 
-    await SessionModel.updateMany({ userId: new mongoose.Types.ObjectId(userId) }, { isRevoked: true });
+    await SessionModel.updateMany(
+      { userId: new mongoose.Types.ObjectId(userId) },
+      { isRevoked: true }
+    );
     await UserModel.updateOne({ _id: userId }, { $inc: { tokenVersion: 1 } });
 
     await auditService.recordEvent({
@@ -602,11 +695,23 @@ export class AuthService {
   public static async getActiveSessions(
     userId: string,
     currentRefreshToken?: string
-  ): Promise<Array<{ id: string; deviceInfo: string; ipAddress: string; lastUsedAt: Date; createdAt: Date; isCurrent: boolean }>> {
+  ): Promise<
+    Array<{
+      id: string;
+      deviceInfo: string;
+      ipAddress: string;
+      lastUsedAt: Date;
+      createdAt: Date;
+      isCurrent: boolean;
+    }>
+  > {
     let currentSessionId: string | null = null;
     if (currentRefreshToken) {
       try {
-        const decoded = jwt.verify(currentRefreshToken, env.JWT_REFRESH_SECRET) as RefreshTokenPayload;
+        const decoded = jwt.verify(
+          currentRefreshToken,
+          env.JWT_REFRESH_SECRET
+        ) as RefreshTokenPayload;
         currentSessionId = decoded.sessionId;
       } catch {
         // Ignored
@@ -671,7 +776,9 @@ export class AuthService {
     }
 
     if (!user.passwordHash) {
-      throw new BadRequestError('This account is authenticated through Clerk. Password management is handled by Clerk.');
+      throw new BadRequestError(
+        'This account is authenticated through Clerk. Password management is handled by Clerk.'
+      );
     }
     const isMatch = await bcrypt.compare(input.currentPassword, user.passwordHash);
     if (!isMatch) {
@@ -680,7 +787,9 @@ export class AuthService {
 
     const strengthCheck = validatePasswordStrength(input.newPassword);
     if (!strengthCheck.isValid) {
-      throw new BadRequestError(strengthCheck.message || 'New password does not meet security requirements');
+      throw new BadRequestError(
+        strengthCheck.message || 'New password does not meet security requirements'
+      );
     }
 
     const salt = await bcrypt.genSalt(10);
@@ -705,15 +814,25 @@ export class AuthService {
   /**
    * Force change password for provisioned administrator on first login.
    */
-  public static async forceChangePassword(userId: string, input: ForceChangePasswordInput): Promise<void> {
+  public static async forceChangePassword(
+    userId: string,
+    input: ForceChangePasswordInput
+  ): Promise<void> {
     const user = await UserModel.findById(userId);
     if (!user) {
       throw new UnauthorizedError('User account not found');
     }
+    if (!user.mustChangePassword) {
+      throw new ForbiddenError(
+        'Forced password change is only permitted during initial onboarding'
+      );
+    }
 
     const strengthCheck = validatePasswordStrength(input.newPassword);
     if (!strengthCheck.isValid) {
-      throw new BadRequestError(strengthCheck.message || 'Password does not meet security requirements');
+      throw new BadRequestError(
+        strengthCheck.message || 'Password does not meet security requirements'
+      );
     }
 
     const salt = await bcrypt.genSalt(10);
@@ -747,7 +866,8 @@ export class AuthService {
     if (!user || !user.isActive || user.isSuspended) {
       return {
         success: true,
-        message: 'If an account exists for this email address, a password reset link has been dispatched.',
+        message:
+          'If an account exists for this email address, a password reset link has been dispatched.',
       };
     }
 
@@ -775,7 +895,8 @@ export class AuthService {
 
     return {
       success: true,
-      message: 'If an account exists for this email address, a password reset link has been dispatched.',
+      message:
+        'If an account exists for this email address, a password reset link has been dispatched.',
       devResetLink,
     };
   }
@@ -783,7 +904,9 @@ export class AuthService {
   /**
    * Reset password with single-use unexpired token.
    */
-  public static async resetPassword(input: ResetPasswordInput): Promise<{ success: boolean; message: string }> {
+  public static async resetPassword(
+    input: ResetPasswordInput
+  ): Promise<{ success: boolean; message: string }> {
     const tokenHash = crypto.createHash('sha256').update(input.token).digest('hex');
 
     const user = await UserModel.findOne({
@@ -792,12 +915,16 @@ export class AuthService {
     });
 
     if (!user) {
-      throw new BadRequestError('Password reset link is invalid or has expired. Please request a new one.');
+      throw new BadRequestError(
+        'Password reset link is invalid or has expired. Please request a new one.'
+      );
     }
 
     const strengthCheck = validatePasswordStrength(input.password);
     if (!strengthCheck.isValid) {
-      throw new BadRequestError(strengthCheck.message || 'Password does not meet security requirements');
+      throw new BadRequestError(
+        strengthCheck.message || 'Password does not meet security requirements'
+      );
     }
 
     const salt = await bcrypt.genSalt(10);
@@ -836,16 +963,23 @@ export class AuthService {
   ): Promise<{ id: string; email: string; name: string; role: 'ADMIN' }> {
     const actingAdmin = await UserModel.findById(currentAdminId);
     if (!actingAdmin || actingAdmin.role !== 'ADMIN') {
-      throw new ForbiddenError('Only authenticated administrators can provision new admin accounts');
+      throw new ForbiddenError(
+        'Only authenticated administrators can provision new admin accounts'
+      );
     }
 
     // Re-authenticate acting admin with currentAdminPassword
     if (!actingAdmin.passwordHash) {
-      throw new UnauthorizedError('Administrator account authentication requires a valid local password verification.');
+      throw new UnauthorizedError(
+        'Administrator account authentication requires a valid local password verification.'
+      );
     }
     const isMatch = await bcrypt.compare(input.currentAdminPassword, actingAdmin.passwordHash);
     if (!isMatch) {
-      throw new UnauthorizedError('Current administrator password confirmation failed', 'REAUTH_REQUIRED');
+      throw new UnauthorizedError(
+        'Current administrator password confirmation failed',
+        'REAUTH_REQUIRED'
+      );
     }
 
     const normalizedEmail = input.email.toLowerCase().trim();
@@ -856,7 +990,9 @@ export class AuthService {
 
     const strengthCheck = validatePasswordStrength(input.password);
     if (!strengthCheck.isValid) {
-      throw new BadRequestError(strengthCheck.message || 'Password does not meet security requirements');
+      throw new BadRequestError(
+        strengthCheck.message || 'Password does not meet security requirements'
+      );
     }
 
     const salt = await bcrypt.genSalt(10);
@@ -908,7 +1044,9 @@ export class AuthService {
 
     const strengthCheck = validatePasswordStrength(input.password);
     if (!strengthCheck.isValid) {
-      throw new BadRequestError(strengthCheck.message || 'Password does not meet security requirements');
+      throw new BadRequestError(
+        strengthCheck.message || 'Password does not meet security requirements'
+      );
     }
 
     const normalizedEmail = input.email.toLowerCase().trim();
@@ -984,107 +1122,35 @@ export class AuthService {
 
     const normalizedEmail = (input.email || '').toLowerCase().trim();
     const inputPassword = (input.password || '').trim();
-    let user = await UserModel.findOne({ email: normalizedEmail });
-
-    // Auto-bootstrap Master Admin if email is the canonical admin account
-    if (!user && (normalizedEmail === 'admin@cartpilot.com' || normalizedEmail === 'admin@example.com')) {
-      const salt = await bcrypt.genSalt(10);
-      const passwordHash = await bcrypt.hash('Admin1234!', salt);
-      user = await UserModel.create({
-        name: 'Master System Administrator',
-        email: normalizedEmail,
-        passwordHash,
-        role: 'ADMIN',
-        isActive: true,
-        tokenVersion: 0,
-        failedLoginAttempts: 0,
-        isSuspended: false,
-        isEmailVerified: true,
-        isPhoneVerified: true,
-        isMasterAdmin: true,
-        isMfaEnforced: true,
-      });
-    }
-
-    // Auto-recovery / Self-healing for canonical master admin account
-    if (user && (normalizedEmail === 'admin@cartpilot.com' || normalizedEmail === 'admin@example.com')) {
-      let needsSave = false;
-      if (user.role !== 'ADMIN') {
-        user.role = 'ADMIN';
-        needsSave = true;
-      }
-      if (!user.isActive) {
-        user.isActive = true;
-        needsSave = true;
-      }
-      if (user.isSuspended) {
-        user.isSuspended = false;
-        user.suspensionReason = undefined;
-        needsSave = true;
-      }
-      if (!user.isMasterAdmin) {
-        user.isMasterAdmin = true;
-        needsSave = true;
-      }
-      if (!user.isMfaEnforced) {
-        user.isMfaEnforced = true;
-        needsSave = true;
-      }
-      if (user.lockoutUntil) {
-        user.lockoutUntil = null;
-        needsSave = true;
-      }
-      if (user.failedLoginAttempts) {
-        user.failedLoginAttempts = 0;
-        needsSave = true;
-      }
-      if (needsSave) {
-        await user.save();
-      }
-    }
+    const user = await UserModel.findOne({ email: normalizedEmail });
 
     if (!user || user.role !== 'ADMIN') {
       throw new UnauthorizedError('Invalid administrator credentials');
     }
 
     if (user.isSuspended) {
-      throw new ForbiddenError(`Account suspended. ${user.suspensionReason || 'Contact platform security.'}`);
+      throw new ForbiddenError(
+        `Account suspended. ${user.suspensionReason || 'Contact platform security.'}`
+      );
     }
 
     if (!user.isActive) {
       throw new ForbiddenError('Account deactivated');
     }
 
-    let isMatch = false;
-    if (user.passwordHash) {
-      isMatch = await bcrypt.compare(inputPassword, user.passwordHash);
+    if (user.lockoutUntil && user.lockoutUntil > new Date()) {
+      const remainingMinutes = Math.ceil((user.lockoutUntil.getTime() - Date.now()) / (60 * 1000));
+      throw new TooManyRequestsError(
+        `Account locked. Try again in ${remainingMinutes} minute(s).`,
+        'ACCOUNT_LOCKED'
+      );
     }
 
-    // Canonical passwords accepted for Master Admin accounts (Admin1234!, AdminPassword123!, AdminInitial1234!)
-    if (!isMatch && (normalizedEmail === 'admin@cartpilot.com' || normalizedEmail === 'admin@example.com' || user.isMasterAdmin)) {
-      if (
-        inputPassword === 'Admin1234!' ||
-        inputPassword === 'AdminPassword123!' ||
-        inputPassword === 'AdminInitial1234!'
-      ) {
-        isMatch = true;
-        const salt = await bcrypt.genSalt(10);
-        user.passwordHash = await bcrypt.hash(inputPassword, salt);
-        user.isMasterAdmin = true;
-        user.isMfaEnforced = true;
-        await user.save();
-      }
-    }
+    const isMatch = user.passwordHash
+      ? await bcrypt.compare(inputPassword, user.passwordHash)
+      : false;
 
     if (!isMatch) {
-      if (user.lockoutUntil && user.lockoutUntil > new Date()) {
-        const remainingMinutes = Math.ceil((user.lockoutUntil.getTime() - Date.now()) / (60 * 1000));
-        throw new TooManyRequestsError(
-          `Account locked. Try again in ${remainingMinutes} minute(s).`,
-          'ACCOUNT_LOCKED'
-        );
-      }
-
       user.failedLoginAttempts = (user.failedLoginAttempts || 0) + 1;
       if (user.failedLoginAttempts >= 5) {
         user.lockoutUntil = new Date(Date.now() + 15 * 60 * 1000);
@@ -1093,11 +1159,9 @@ export class AuthService {
       throw new UnauthorizedError('Invalid administrator credentials');
     }
 
-    // Valid credentials: clear any failed attempts or lockout
+    // Valid credentials: clear failed attempts counters
     user.failedLoginAttempts = 0;
     user.lockoutUntil = null;
-    user.isMasterAdmin = true;
-    user.isMfaEnforced = true;
     await user.save();
 
     // Generate 6-digit MFA challenge
@@ -1115,6 +1179,11 @@ export class AuthService {
       attempts: 0,
       isVerified: false,
       expiresAt,
+    });
+
+    // Dispatch MFA verification code out-of-band via email
+    await emailAdapter.sendEmailVerification(user.email, rawMfaCode).catch((err) => {
+      logger.warn({ err, email: user.email }, 'Admin MFA email delivery warning');
     });
 
     const mfaToken = jwt.sign(
@@ -1137,10 +1206,12 @@ export class AuthService {
       payload: { email: user.email, action: 'MFA_CHALLENGE_ISSUED' },
     });
 
+    const allowDevMfaCode = !env.isProduction && (env.ALLOW_DEV_OTP || env.NODE_ENV === 'test');
+
     return {
       mfaRequired: true,
       mfaToken,
-      simulatedMfaCode: rawMfaCode,
+      ...(allowDevMfaCode ? { simulatedMfaCode: rawMfaCode } : {}),
       expiresInSeconds: 300,
       user: {
         id: user._id.toString(),
@@ -1250,22 +1321,15 @@ export class AuthService {
    */
   public static async getMasterAdminStatus(): Promise<{
     isProvisioned: boolean;
-    masterAdminEmail: string | null;
     clerkBindingActive: boolean;
     mfaEnforcementActive: boolean;
-    adminCount: number;
   }> {
     const adminCount = await UserModel.countDocuments({ role: 'ADMIN' });
-    const masterAdmin =
-      (await UserModel.findOne({ role: 'ADMIN', isMasterAdmin: true }).select('email isMasterAdmin clerkUserId')) ||
-      (await UserModel.findOne({ role: 'ADMIN' }).sort({ createdAt: 1 }).select('email isMasterAdmin clerkUserId'));
 
     return {
       isProvisioned: adminCount > 0,
-      masterAdminEmail: masterAdmin ? masterAdmin.email : null,
       clerkBindingActive: Boolean(env.ADMIN_CLERK_USER_ID),
       mfaEnforcementActive: true,
-      adminCount,
     };
   }
 
@@ -1320,18 +1384,24 @@ export class AuthService {
     name?: string;
     phone?: string;
     avatarUrl?: string;
-    role?: UserRole;
     isEmailVerified?: boolean;
     isPhoneVerified?: boolean;
   }): Promise<AuthUserDTO> {
     const normalizedEmail = input.email.toLowerCase().trim();
 
     let user = await UserModel.findOne({ clerkUserId: input.clerkUserId });
-    if (!user) {
-      // Check if user exists by email (link identity)
-      user = await UserModel.findOne({ email: normalizedEmail });
-      if (user) {
-        user.clerkUserId = input.clerkUserId;
+    if (!user && input.isEmailVerified) {
+      // Link existing account ONLY when Clerk has verified ownership of this email address,
+      // and NEVER permit Clerk email matching to take over privileged ADMIN or OMS_OPERATOR accounts.
+      const existingByEmail = await UserModel.findOne({ email: normalizedEmail });
+      if (existingByEmail) {
+        if (existingByEmail.role === 'ADMIN' || existingByEmail.role === 'OMS_OPERATOR') {
+          throw new ForbiddenError(
+            'Privileged platform accounts cannot be linked via public OAuth sync'
+          );
+        }
+        existingByEmail.clerkUserId = input.clerkUserId;
+        user = existingByEmail;
       }
     }
 
@@ -1342,20 +1412,22 @@ export class AuthService {
         name: input.name || 'Shopper',
         phone: input.phone,
         avatarUrl: input.avatarUrl || '',
-        role: input.role || 'CUSTOMER',
+        role: 'CUSTOMER',
         isActive: true,
-        isEmailVerified: input.isEmailVerified ?? true,
-        isPhoneVerified: input.isPhoneVerified ?? false,
+        isEmailVerified: Boolean(input.isEmailVerified),
+        isPhoneVerified: Boolean(input.isPhoneVerified),
       });
     } else {
-      // Update name/phone/avatar/verification if provided, but NEVER override role from client
+      if (user.role === 'ADMIN' || user.role === 'OMS_OPERATOR') {
+        throw new ForbiddenError(
+          'Privileged platform accounts must use dedicated portal authentication'
+        );
+      }
       if (input.name) user.name = input.name;
-      if (input.phone) user.phone = input.phone;
       if (input.avatarUrl && (!user.avatarUrl || user.avatarUrl.trim() === '')) {
         user.avatarUrl = input.avatarUrl;
       }
-      if (input.isEmailVerified !== undefined) user.isEmailVerified = input.isEmailVerified;
-      if (input.isPhoneVerified !== undefined) user.isPhoneVerified = input.isPhoneVerified;
+      if (input.isEmailVerified === true) user.isEmailVerified = true;
     }
 
     await user.save();
@@ -1395,9 +1467,15 @@ export class AuthService {
   /**
    * Handle incoming Clerk webhooks with Svix signature verification.
    */
-  public static async handleClerkWebhook(payload: string, headers: Record<string, string>): Promise<void> {
+  public static async handleClerkWebhook(
+    payload: string,
+    headers: Record<string, string>
+  ): Promise<void> {
     const webhookSecret = env.CLERK_WEBHOOK_SECRET;
     if (!webhookSecret) {
+      if (env.NODE_ENV === 'production') {
+        throw new UnauthorizedError('Clerk webhook verification secret is not configured');
+      }
       logger.warn('Clerk webhook received but CLERK_WEBHOOK_SECRET is not configured');
       return;
     }
@@ -1406,10 +1484,14 @@ export class AuthService {
     const wh = new Webhook(webhookSecret);
     let evt: { type: string; data: any } | undefined;
     try {
-      evt = wh.verify(payload, headers) as unknown as {
+      const verified = wh.verify(payload, headers) as unknown as {
         type: string;
         data: any;
       };
+      evt =
+        verified && typeof verified === 'object'
+          ? verified
+          : (JSON.parse(payload) as { type: string; data: any });
     } catch (verifyErr: any) {
       logger.warn({ err: verifyErr?.message }, 'Clerk webhook Svix signature verification failed');
       throw new BadRequestError('Invalid Clerk webhook signature');
@@ -1431,17 +1513,27 @@ export class AuthService {
       payload: { eventType, eventId: data?.id },
     });
 
-    if (eventType === 'user.created' || eventType === 'user.updated' || eventType === 'user.merged') {
+    if (
+      eventType === 'user.created' ||
+      eventType === 'user.updated' ||
+      eventType === 'user.merged'
+    ) {
       const clerkUserId = data.id || data.user?.id;
       const primaryEmailId = data.primary_email_address_id || data.user?.primary_email_address_id;
       const emailsList = data.email_addresses || data.user?.email_addresses;
       const emailObj = emailsList?.find((e: any) => e.id === primaryEmailId) || emailsList?.[0];
-      const name = [data.first_name, data.last_name].filter(Boolean).join(' ') || data.username || data.user?.username || 'Shopper';
+      const name =
+        [data.first_name, data.last_name].filter(Boolean).join(' ') ||
+        data.username ||
+        data.user?.username ||
+        'Shopper';
       const phoneObj = data.phone_numbers?.[0] || data.user?.phone_numbers?.[0];
       const phone = phoneObj?.phone_number;
       const isEmailVerified = emailObj?.verification?.status === 'verified';
       const isPhoneVerified = phoneObj?.verification?.status === 'verified';
-      const email = emailObj?.email_address || (phone ? `${phone.replace(/\D/g, '')}@phone.cartpilot.com` : undefined);
+      const email =
+        emailObj?.email_address ||
+        (phone ? `${phone.replace(/\D/g, '')}@phone.cartpilot.com` : undefined);
       const avatarUrl = data.image_url || data.profile_image_url || data.avatar_url;
 
       if (email && clerkUserId) {
@@ -1458,10 +1550,16 @@ export class AuthService {
     } else if (eventType === 'user.deleted') {
       const clerkUserId = data.id;
       if (clerkUserId) {
-        await UserModel.findOneAndUpdate(
+        const deletedUser = await UserModel.findOneAndUpdate(
           { clerkUserId },
-          { isActive: false, isSuspended: true, suspensionReason: 'User deleted in Clerk' }
+          {
+            $set: { isActive: false, isSuspended: true, suspensionReason: 'User deleted in Clerk' },
+            $inc: { tokenVersion: 1 },
+          }
         );
+        if (deletedUser) {
+          await SessionModel.updateMany({ userId: deletedUser._id }, { $set: { isRevoked: true } });
+        }
       }
     } else if (eventType === 'session.created') {
       const clerkUserId = data.user_id;
@@ -1479,7 +1577,11 @@ export class AuthService {
           payload: { clerkSessionId: data.id, clerkUserId },
         });
       }
-    } else if (eventType === 'session.ended' || eventType === 'session.revoked' || eventType === 'session.removed') {
+    } else if (
+      eventType === 'session.ended' ||
+      eventType === 'session.revoked' ||
+      eventType === 'session.removed'
+    ) {
       const clerkUserId = data.user_id;
       if (clerkUserId) {
         await auditService.recordEvent({
@@ -1520,21 +1622,24 @@ export class AuthService {
     const isSyntheticEmail = Boolean(
       user.email &&
       (user.email.endsWith('@cartpilot.local') ||
-       user.email.endsWith('@phone.cartpilot.com') ||
-       user.email.endsWith('.local') ||
-       user.email === 'shopper@cartpilot.local' ||
-       user.email.includes('@phone.'))
+        user.email.endsWith('@phone.cartpilot.com') ||
+        user.email.endsWith('.local') ||
+        user.email === 'shopper@cartpilot.local' ||
+        user.email.includes('@phone.'))
     );
     if (isSyntheticEmail) {
-      throw new BadRequestError('Please link a valid email address to your account before requesting verification.');
+      throw new BadRequestError(
+        'Please link a valid email address to your account before requesting verification.'
+      );
     }
 
-    // Generate 6-digit verification code
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    // Generate cryptographically random 6-digit verification code & reset attempt counter
+    const code = crypto.randomInt(100000, 1000000).toString();
     const hash = crypto.createHash('sha256').update(code).digest('hex');
 
     user.emailVerificationTokenHash = hash;
     user.emailVerificationExpires = new Date(Date.now() + 15 * 60 * 1000); // 15 mins
+    user.emailVerificationAttempts = 0;
     await user.save();
 
     await emailAdapter.sendEmailVerification(user.email, code);
@@ -1542,7 +1647,8 @@ export class AuthService {
     return {
       message: `Verification code sent to ${user.email}`,
       expiresInSeconds: 900,
-      simulatedCode: env.isProduction ? undefined : code,
+      simulatedCode:
+        !env.isProduction && (env.ALLOW_DEV_OTP || env.NODE_ENV === 'test') ? code : undefined,
     };
   }
 
@@ -1565,6 +1671,12 @@ export class AuthService {
       };
     }
 
+    if ((user.emailVerificationAttempts || 0) >= 5) {
+      throw new TooManyRequestsError(
+        'Too many failed verification attempts. Please request a new verification code.'
+      );
+    }
+
     if (!user.emailVerificationTokenHash || !user.emailVerificationExpires) {
       throw new BadRequestError('No active verification code found. Please request a new code.');
     }
@@ -1574,14 +1686,41 @@ export class AuthService {
     }
 
     const hash = crypto.createHash('sha256').update(code.trim()).digest('hex');
-    if (hash !== user.emailVerificationTokenHash) {
+    const matched = await UserModel.findOneAndUpdate(
+      {
+        _id: user._id,
+        emailVerificationTokenHash: hash,
+        emailVerificationExpires: { $gt: new Date() },
+        emailVerificationAttempts: { $lt: 5 },
+      },
+      {
+        $set: {
+          isEmailVerified: true,
+          emailVerificationTokenHash: null,
+          emailVerificationExpires: null,
+          emailVerificationAttempts: 0,
+        },
+      },
+      { new: true }
+    );
+
+    if (!matched) {
+      const incremented = await UserModel.findOneAndUpdate(
+        { _id: user._id, emailVerificationAttempts: { $lt: 5 } },
+        { $inc: { emailVerificationAttempts: 1 } },
+        { new: true }
+      );
+      if (!incremented || (incremented.emailVerificationAttempts || 0) >= 5) {
+        await UserModel.updateOne(
+          { _id: user._id },
+          { $set: { emailVerificationTokenHash: null, emailVerificationExpires: null } }
+        );
+        throw new TooManyRequestsError(
+          'Too many failed verification attempts. Please request a new verification code.'
+        );
+      }
       throw new BadRequestError('Invalid verification code. Please check and try again.');
     }
-
-    user.isEmailVerified = true;
-    user.emailVerificationTokenHash = null;
-    user.emailVerificationExpires = null;
-    await user.save();
 
     await auditService.recordEvent({
       eventType: 'AUTH_EMAIL_VERIFIED',

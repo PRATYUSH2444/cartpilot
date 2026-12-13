@@ -41,7 +41,8 @@ export const MerchantSidebar: React.FC<MerchantSidebarProps> = ({
   const getActivePrimaryTab = (): 'home' | 'fulfilment' | 'products' | 'shop' => {
     if (activeTab === 'home' || activeTab === 'overview') return 'home';
     if (activeTab === 'fulfilment') return 'fulfilment';
-    if (activeTab === 'products' || activeTab === 'inventory' || activeTab === 'categories') return 'products';
+    if (activeTab === 'products' || activeTab === 'inventory' || activeTab === 'categories')
+      return 'products';
     return 'shop';
   };
 
@@ -107,7 +108,11 @@ export const MerchantSidebar: React.FC<MerchantSidebarProps> = ({
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
             title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
-            {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+            {isCollapsed ? (
+              <ChevronRight className="w-4 h-4" />
+            ) : (
+              <ChevronLeft className="w-4 h-4" />
+            )}
           </button>
         </div>
 
@@ -217,7 +222,11 @@ export const MerchantSidebar: React.FC<MerchantSidebarProps> = ({
                 <div className="flex items-center gap-2 min-w-0">
                   <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 flex items-center justify-center shrink-0 overflow-hidden">
                     {user.avatarUrl ? (
-                      <img src={user.avatarUrl} alt={user.name || 'Merchant'} className="w-full h-full object-cover" />
+                      <img
+                        src={user.avatarUrl}
+                        alt={user.name || 'Merchant'}
+                        className="w-full h-full object-cover"
+                      />
                     ) : (
                       <User className="w-4 h-4" />
                     )}

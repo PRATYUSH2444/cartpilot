@@ -43,7 +43,17 @@ const InventoryLedgerSchema = new Schema<IInventoryLedgerEntry>(
     batchNumber: { type: String, trim: true },
     type: {
       type: String,
-      enum: ['RECEIVED', 'RESERVED', 'RELEASED', 'SOLD', 'RETURNED', 'DAMAGED', 'EXPIRED', 'ADJUSTED', 'SENT_BACK'],
+      enum: [
+        'RECEIVED',
+        'RESERVED',
+        'RELEASED',
+        'SOLD',
+        'RETURNED',
+        'DAMAGED',
+        'EXPIRED',
+        'ADJUSTED',
+        'SENT_BACK',
+      ],
       required: true,
       index: true,
     },
@@ -72,6 +82,7 @@ const InventoryLedgerSchema = new Schema<IInventoryLedgerEntry>(
 
 InventoryLedgerSchema.index({ storeId: 1, productId: 1, createdAt: -1 });
 InventoryLedgerSchema.index({ supplierId: 1, type: 1, createdAt: -1 });
+InventoryLedgerSchema.index({ referenceType: 1, referenceId: 1 });
 
 // Enforce append-only immutability
 const rejectMutation = function (next: (err?: Error) => void) {
@@ -87,4 +98,8 @@ InventoryLedgerSchema.pre('findOneAndDelete', rejectMutation);
 
 export const InventoryLedgerModel: Model<IInventoryLedgerEntry> =
   mongoose.models.InventoryLedger ||
-  mongoose.model<IInventoryLedgerEntry>('InventoryLedger', InventoryLedgerSchema, 'inventory_ledger');
+  mongoose.model<IInventoryLedgerEntry>(
+    'InventoryLedger',
+    InventoryLedgerSchema,
+    'inventory_ledger'
+  );

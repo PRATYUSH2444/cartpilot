@@ -31,6 +31,10 @@ import {
   NotFoundError,
 } from '../../common/errors/app-error.js';
 
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 const OMS_ALLOWED_TRANSITIONS: Record<string, OrderStatus[]> = {
   PENDING_PAYMENT: ['CONFIRMED', 'ON_HOLD', 'CANCELLED'],
   PAID: ['CONFIRMED', 'ACCEPTED', 'ON_HOLD', 'CANCELLED'],
@@ -95,7 +99,14 @@ const ACTIVE_STATUS_SET = new Set([
   'OUT_FOR_DELIVERY',
 ]);
 
-const HISTORY_STATUS_SET = new Set(['DELIVERED', 'CANCELLED', 'REJECTED', 'FAILED', 'REFUNDED', 'RETURNED']);
+const HISTORY_STATUS_SET = new Set([
+  'DELIVERED',
+  'CANCELLED',
+  'REJECTED',
+  'FAILED',
+  'REFUNDED',
+  'RETURNED',
+]);
 
 const SLA_TARGET_MINUTES = 45;
 
@@ -111,7 +122,9 @@ export class OmsService {
     if (!orders.length) return [];
 
     const orderIds = orders.map((o: any) => o._id);
-    const userIds = Array.from(new Set(orders.map((o: any) => o.userId?.toString()).filter(Boolean)));
+    const userIds = Array.from(
+      new Set(orders.map((o: any) => o.userId?.toString()).filter(Boolean))
+    );
     const pincodes = Array.from(
       new Set(orders.map((o: any) => o.shippingAddressSnapshot?.postalCode).filter(Boolean))
     );
@@ -119,7 +132,9 @@ export class OmsService {
     const [payments, users, stores, serviceAreas] = await Promise.all([
       PaymentModel.find({ orderId: { $in: orderIds } }).lean(),
       userIds.length
-        ? UserModel.find({ _id: { $in: userIds } }).select('name phone email').lean()
+        ? UserModel.find({ _id: { $in: userIds } })
+            .select('name phone email')
+            .lean()
         : Promise.resolve([]),
       StoreModel.find({}).select('storeId code name').lean(),
       pincodes.length
@@ -145,7 +160,8 @@ export class OmsService {
         safeOrder.shippingAddressSnapshot?.name?.trim() ||
         user?.name?.trim() ||
         `Guest #${safeOrder._id.toString().slice(-4)}`;
-      const resolvedPhone = safeOrder.shippingAddressSnapshot?.phone?.trim() || user?.phone?.trim() || '';
+      const resolvedPhone =
+        safeOrder.shippingAddressSnapshot?.phone?.trim() || user?.phone?.trim() || '';
 
       const placedMs = new Date(safeOrder.placedAt || safeOrder.createdAt).getTime();
       const ageMinutes = Math.max(0, Math.floor((nowMs - placedMs) / 60000));
@@ -161,7 +177,10 @@ export class OmsService {
 
       const pickedCount = (safeOrder.items || []).filter(
         (it: any) =>
-          it.isPicked || it.itemStatus === 'PACKED' || it.itemStatus === 'SHORTAGE' || it.itemStatus === 'SUBSTITUTED'
+          it.isPicked ||
+          it.itemStatus === 'PACKED' ||
+          it.itemStatus === 'SHORTAGE' ||
+          it.itemStatus === 'SUBSTITUTED'
       ).length;
       const totalLines = (safeOrder.items || []).length;
 
@@ -184,7 +203,8 @@ export class OmsService {
 
       return {
         ...safeOrder,
-        tokenNumber: safeOrder.tokenNumber || `TKN-${String(safeOrder.orderNumber || '').slice(-3) || '100'}`,
+        tokenNumber:
+          safeOrder.tokenNumber || `TKN-${String(safeOrder.orderNumber || '').slice(-3) || '100'}`,
         statusLabel: STATUS_LABELS[safeOrder.status] || safeOrder.status,
         nextStep: NEXT_STAGE_STEP[safeOrder.status] || null,
         customerName: resolvedName,
@@ -192,8 +212,11 @@ export class OmsService {
         customerPhoneMasked: maskPhoneNumber(resolvedPhone),
         deliveryNote: cleanCustomerNote(safeOrder.deliveryNote),
         rawDeliveryNoteSystemFlag:
-          safeOrder.deliveryNote && /^Paid via /i.test(safeOrder.deliveryNote.trim()) ? true : false,
-        storeName: storeInfo?.name || (unassignedStore ? 'Unassigned Dark Store' : safeOrder.storeId),
+          safeOrder.deliveryNote && /^Paid via /i.test(safeOrder.deliveryNote.trim())
+            ? true
+            : false,
+        storeName:
+          storeInfo?.name || (unassignedStore ? 'Unassigned Dark Store' : safeOrder.storeId),
         storeCode: storeInfo?.code || safeOrder.storeId || 'UNASSIGNED',
         unassignedStore,
         expectedStoreId,
@@ -228,7 +251,9 @@ export class OmsService {
 
     const [orders, deliveredToday, pendingApprovals, pendingSubstitutions] = await Promise.all([
       OrderModel.find(filter)
-        .select('status storeId pricingSnapshot refundedAmountPaise createdAt placedAt deliveredAt items shippingAddressSnapshot.postalCode')
+        .select(
+          'status storeId pricingSnapshot refundedAmountPaise createdAt placedAt deliveredAt items shippingAddressSnapshot.postalCode'
+        )
         .lean(),
       OrderModel.find({
         ...filter,
@@ -241,7 +266,9 @@ export class OmsService {
       SubstitutionRequestModel.countDocuments({ status: 'PENDING' }),
     ]);
 
-    const areas = await ServiceAreaModel.find({ status: 'active' }).select('pincode storeId').lean();
+    const areas = await ServiceAreaModel.find({ status: 'active' })
+      .select('pincode storeId')
+      .lean();
     const areaByPin = new Map(areas.map((a: any) => [a.pincode, a.storeId]));
 
     const summary = {
@@ -280,7 +307,8 @@ export class OmsService {
       else if (o.status === 'DELIVERED') summary.delivered++;
       else if (o.status === 'ON_HOLD') summary.onHold++;
       else if (o.status === 'DELIVERY_FAILED') summary.deliveryFailed++;
-      else if (['CANCELLED', 'REJECTED', 'FAILED', 'REFUNDED', 'RETURNED'].includes(o.status)) summary.cancelled++;
+      else if (['CANCELLED', 'REJECTED', 'FAILED', 'REFUNDED', 'RETURNED'].includes(o.status))
+        summary.cancelled++;
 
       const placed = new Date(o.placedAt || o.createdAt);
       if (placed >= startUtc && placed < endUtc) {
@@ -320,7 +348,8 @@ export class OmsService {
       summary.outForDelivery;
 
     summary.todayRevenuePaise = deliveredToday.reduce(
-      (acc, o) => acc + Math.max(0, (o.pricingSnapshot?.totalPaise || 0) - (o.refundedAmountPaise || 0)),
+      (acc, o) =>
+        acc + Math.max(0, (o.pricingSnapshot?.totalPaise || 0) - (o.refundedAmountPaise || 0)),
       0
     );
 
@@ -362,10 +391,13 @@ export class OmsService {
     }
 
     if (filters?.status && filters.status !== 'ALL') {
-      if (filters.status === 'NEW') query.status = { $in: ['PENDING_PAYMENT', 'PAID', 'CONFIRMED'] };
+      if (filters.status === 'NEW')
+        query.status = { $in: ['PENDING_PAYMENT', 'PAID', 'CONFIRMED'] };
       else if (filters.status === 'PICKING') query.status = { $in: ['PREPARING'] };
-      else if (filters.status === 'PACKED') query.status = { $in: ['PACKED', 'READY_FOR_HANDOVER'] };
-      else if (filters.status === 'OUT_FOR_DELIVERY') query.status = { $in: ['OUT_FOR_DELIVERY', 'DISPATCHED'] };
+      else if (filters.status === 'PACKED')
+        query.status = { $in: ['PACKED', 'READY_FOR_HANDOVER'] };
+      else if (filters.status === 'OUT_FOR_DELIVERY')
+        query.status = { $in: ['OUT_FOR_DELIVERY', 'DISPATCHED'] };
       else query.status = filters.status;
     }
 
@@ -382,10 +414,13 @@ export class OmsService {
       query.paymentMethod = filters.paymentMethod;
     }
     if (filters?.pincode?.trim()) {
-      query['shippingAddressSnapshot.postalCode'] = new RegExp(filters.pincode.trim(), 'i');
+      query['shippingAddressSnapshot.postalCode'] = new RegExp(
+        escapeRegex(filters.pincode.trim()),
+        'i'
+      );
     }
     if (filters?.rider?.trim()) {
-      query.riderName = new RegExp(filters.rider.trim(), 'i');
+      query.riderName = new RegExp(escapeRegex(filters.rider.trim()), 'i');
     }
     if (filters?.dateFrom || filters?.dateTo) {
       query.placedAt = {};
@@ -419,9 +454,29 @@ export class OmsService {
       ];
     }
 
+    const page = Math.max(1, Number(filters?.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(filters?.limit) || 50));
+    const canPaginateInDb =
+      filters?.sort === 'newest' &&
+      !filters?.lateOnly &&
+      (!filters?.paymentStatus || filters.paymentStatus === 'ALL');
+
+    if (canPaginateInDb) {
+      const [total, rawPage] = await Promise.all([
+        OrderModel.countDocuments(query),
+        OrderModel.find(query)
+          .sort({ placedAt: -1, createdAt: -1 })
+          .skip((page - 1) * limit)
+          .limit(limit)
+          .lean(),
+      ]);
+      const orders = await this.hydrateOrdersForOps(rawPage);
+      const totalPages = Math.max(1, Math.ceil(total / limit));
+      return { orders, total, page, limit, totalPages };
+    }
+
     const raw = await OrderModel.find(query)
       .sort({ placedAt: filters?.sort === 'newest' ? -1 : 1, createdAt: -1 })
-      .limit(500)
       .lean();
 
     let hydrated = await this.hydrateOrdersForOps(raw);
@@ -440,8 +495,6 @@ export class OmsService {
       });
     }
 
-    const page = Math.max(1, Number(filters?.page) || 1);
-    const limit = Math.min(100, Math.max(1, Number(filters?.limit) || 50));
     const total = hydrated.length;
     const totalPages = Math.max(1, Math.ceil(total / limit));
     const sliced = hydrated.slice((page - 1) * limit, page * limit);
@@ -496,7 +549,9 @@ export class OmsService {
       })
         .sort({ expiryDate: 1, createdAt: 1 })
         .lean(),
-      ProductModel.find({ _id: { $in: productIds } }).select('name sku imageUrl').lean(),
+      ProductModel.find({ _id: { $in: productIds } })
+        .select('name sku imageUrl')
+        .lean(),
     ]);
 
     const invMap = new Map(invItems.map((i) => [i.productId.toString(), i]));
@@ -514,7 +569,8 @@ export class OmsService {
         const inv = invMap.get(pid);
         const prod = prodMap.get(pid);
         const itemBatches = batchMap.get(pid) || [];
-        const resolvedBin = it.binLocation || itemBatches[0]?.binLocation || inv?.defaultBinLocation || 'A1-01';
+        const resolvedBin =
+          it.binLocation || itemBatches[0]?.binLocation || inv?.defaultBinLocation || 'A1-01';
         return {
           productId: pid,
           sku: prod?.sku || pid.slice(-6).toUpperCase(),
@@ -583,7 +639,9 @@ export class OmsService {
       throw new BadRequestError('Invalid order ID');
     }
     if (!Number.isInteger(input.expectedVersion) || input.expectedVersion < 1) {
-      throw new BadRequestError('expectedVersion integer is required for optimistic concurrency control');
+      throw new BadRequestError(
+        'expectedVersion integer is required for optimistic concurrency control'
+      );
     }
 
     const existing = await OrderModel.findById(orderId).select('+handoverOtpHash');
@@ -690,7 +748,8 @@ export class OmsService {
     if (input.riderName !== undefined) updates.riderName = input.riderName.trim();
     if (input.riderPhone !== undefined) updates.riderPhone = input.riderPhone.trim();
     if (input.deliverySlot !== undefined) updates.deliverySlot = input.deliverySlot;
-    if (input.bagCount !== undefined && input.bagCount >= 1) updates.bagCount = Math.floor(input.bagCount);
+    if (input.bagCount !== undefined && input.bagCount >= 1)
+      updates.bagCount = Math.floor(input.bagCount);
     if (input.notes !== undefined) updates.internalNotes = input.notes.trim().slice(0, 1000);
 
     if (['PACKED', 'READY_FOR_HANDOVER'].includes(input.targetStatus)) {
@@ -727,11 +786,16 @@ export class OmsService {
       updates.deliveryFailedReason = (input.reason || input.notes || '').trim().slice(0, 500);
       updates.deliveryFailedAt = new Date();
     } else if (input.targetStatus === 'ON_HOLD') {
-      updates.onHoldReason = (input.reason || input.notes || 'Placed on hold by Order Hub').trim().slice(0, 500);
+      updates.onHoldReason = (input.reason || input.notes || 'Placed on hold by Order Hub')
+        .trim()
+        .slice(0, 500);
     }
 
     // Ensure stock reservation is permanently consumed once accepted/packing starts
-    if (existing.reservationId && ['ACCEPTED', 'PREPARING', 'PACKING', 'PACKED'].includes(input.targetStatus)) {
+    if (
+      existing.reservationId &&
+      ['ACCEPTED', 'PREPARING', 'PACKING', 'PACKED'].includes(input.targetStatus)
+    ) {
       await InventoryService.consumeReservation(existing.reservationId).catch(() => null);
     }
 
@@ -775,7 +839,9 @@ export class OmsService {
         try {
           const user = await UserModel.findById(updated.userId);
           const cleanEmail =
-            user?.email && !user.email.endsWith('.local') && !user.email.endsWith('@cartpilot.local')
+            user?.email &&
+            !user.email.endsWith('.local') &&
+            !user.email.endsWith('@cartpilot.local')
               ? user.email
               : undefined;
           await notificationService.dispatchOrderDelivered({
@@ -880,12 +946,24 @@ export class OmsService {
     if (input.shippingAddress) {
       order.shippingAddressSnapshot = {
         ...order.shippingAddressSnapshot,
-        ...(input.shippingAddress.name !== undefined ? { name: input.shippingAddress.name.trim() } : {}),
-        ...(input.shippingAddress.phone !== undefined ? { phone: input.shippingAddress.phone.trim() } : {}),
-        ...(input.shippingAddress.street !== undefined ? { street: input.shippingAddress.street.trim() } : {}),
-        ...(input.shippingAddress.city !== undefined ? { city: input.shippingAddress.city.trim() } : {}),
-        ...(input.shippingAddress.state !== undefined ? { state: input.shippingAddress.state.trim() } : {}),
-        ...(input.shippingAddress.postalCode !== undefined ? { postalCode: input.shippingAddress.postalCode.trim() } : {}),
+        ...(input.shippingAddress.name !== undefined
+          ? { name: input.shippingAddress.name.trim() }
+          : {}),
+        ...(input.shippingAddress.phone !== undefined
+          ? { phone: input.shippingAddress.phone.trim() }
+          : {}),
+        ...(input.shippingAddress.street !== undefined
+          ? { street: input.shippingAddress.street.trim() }
+          : {}),
+        ...(input.shippingAddress.city !== undefined
+          ? { city: input.shippingAddress.city.trim() }
+          : {}),
+        ...(input.shippingAddress.state !== undefined
+          ? { state: input.shippingAddress.state.trim() }
+          : {}),
+        ...(input.shippingAddress.postalCode !== undefined
+          ? { postalCode: input.shippingAddress.postalCode.trim() }
+          : {}),
       };
     }
 
@@ -895,21 +973,31 @@ export class OmsService {
       }
       order.deliverySlot = input.deliverySlot;
     }
-    if (input.deliveryNote !== undefined) order.deliveryNote = input.deliveryNote.trim().slice(0, 500);
-    if (input.internalNotes !== undefined) order.internalNotes = input.internalNotes.trim().slice(0, 1000);
+    if (input.deliveryNote !== undefined)
+      order.deliveryNote = input.deliveryNote.trim().slice(0, 500);
+    if (input.internalNotes !== undefined)
+      order.internalNotes = input.internalNotes.trim().slice(0, 1000);
     if (input.pickerName !== undefined) order.pickerName = input.pickerName.trim();
     if (input.riderName !== undefined) order.riderName = input.riderName.trim();
     if (input.riderPhone !== undefined) order.riderPhone = input.riderPhone.trim();
 
     if (input.items !== undefined) {
-      const editableItemStatuses = new Set(['PAID', 'CONFIRMED', 'ACCEPTED', 'PREPARING', 'PACKING']);
+      const editableItemStatuses = new Set([
+        'PAID',
+        'CONFIRMED',
+        'ACCEPTED',
+        'PREPARING',
+        'PACKING',
+      ]);
       if (!editableItemStatuses.has(order.status)) {
         throw new BadRequestError(
           `Order line items can only be edited while pre-pack (${Array.from(editableItemStatuses).join(', ')})`
         );
       }
       if (!Array.isArray(input.items) || input.items.length === 0) {
-        throw new BadRequestError('Order must contain at least one item (use Cancel Order instead)');
+        throw new BadRequestError(
+          'Order must contain at least one item (use Cancel Order instead)'
+        );
       }
 
       // Ensure reservation is consumed into onHand ledger before applying delta adjustments
@@ -930,7 +1018,10 @@ export class OmsService {
         }
         const qty = Math.floor(Number(rawLine.quantity));
         if (qty <= 0) continue;
-        mergedNewQtyByPid.set(rawLine.productId, (mergedNewQtyByPid.get(rawLine.productId) || 0) + qty);
+        mergedNewQtyByPid.set(
+          rawLine.productId,
+          (mergedNewQtyByPid.get(rawLine.productId) || 0) + qty
+        );
       }
 
       if (mergedNewQtyByPid.size === 0) {
@@ -1105,7 +1196,10 @@ export class OmsService {
       `phone_${input.customerPhone.replace(/\D/g, '') || Date.now()}@phone.cartpilot.com`;
 
     let customer = await UserModel.findOne({
-      $or: [{ email: cleanEmail }, ...(input.customerPhone ? [{ phone: input.customerPhone.trim() }] : [])],
+      $or: [
+        { email: cleanEmail },
+        ...(input.customerPhone ? [{ phone: input.customerPhone.trim() }] : []),
+      ],
     });
 
     if (!customer) {
@@ -1137,7 +1231,11 @@ export class OmsService {
         throw new NotFoundError(`Product ${line.productId} not found or inactive`);
       }
       if (!primaryMerchantId) primaryMerchantId = prod.merchantId;
-      const qty = Math.max(1, Math.floor(Number(line.quantity)));
+      const parsedQty = Number(line.quantity);
+      if (!Number.isFinite(parsedQty) || parsedQty < 1) {
+        throw new BadRequestError(`Invalid quantity for product ${line.productId}`);
+      }
+      const qty = Math.floor(parsedQty);
       const sub = prod.pricePaise * qty;
 
       itemSnapshots.push({
@@ -1154,7 +1252,11 @@ export class OmsService {
         itemStatus: 'PENDING_PROCUREMENT' as const,
       });
 
-      pricingItems.push({ productId: prod._id.toString(), pricePaise: prod.pricePaise, quantity: qty });
+      pricingItems.push({
+        productId: prod._id.toString(),
+        pricePaise: prod.pricePaise,
+        quantity: qty,
+      });
       reserveItems.push({ productId: prod._id, quantity: qty });
     }
 
@@ -1211,7 +1313,10 @@ export class OmsService {
         shippingAddressSnapshot: {
           name: input.customerName.trim(),
           phone: input.customerPhone.trim(),
-          email: cleanEmail.endsWith('.com') && !cleanEmail.includes('@phone.cartpilot.com') ? cleanEmail : undefined,
+          email:
+            cleanEmail.endsWith('.com') && !cleanEmail.includes('@phone.cartpilot.com')
+              ? cleanEmail
+              : undefined,
           street: input.street.trim(),
           city: input.city.trim(),
           state: input.state.trim(),
@@ -1264,7 +1369,7 @@ export class OmsService {
         },
       });
 
-      realtimeService.emitOrderUpdated(customer._id.toString(), order);
+      realtimeService.emitOrderCreated(customer._id.toString(), order);
 
       return {
         order: sanitizeOrderForRole(order as any, 'OMS_OPERATOR'),
@@ -1297,7 +1402,9 @@ export class OmsService {
 
     const prePackStatuses = new Set(['CONFIRMED', 'PAID', 'ACCEPTED', 'PREPARING', 'PACKING']);
     if (!prePackStatuses.has(order.status)) {
-      throw new BadRequestError(`Substitutions only allowed before PACKED (current: ${order.status})`);
+      throw new BadRequestError(
+        `Substitutions only allowed before PACKED (current: ${order.status})`
+      );
     }
 
     const origLine = order.items.find((i) => i.productId.toString() === input.originalProductId);
@@ -1315,9 +1422,16 @@ export class OmsService {
       throw new NotFoundError('Substitute product not found or not active in Dark Store catalog');
     }
 
-    const subQty = Math.max(1, Math.floor(Number(input.substituteQty || origLine.quantity)));
+    const rawSubQty =
+      input.substituteQty !== undefined ? Number(input.substituteQty) : origLine.quantity;
+    if (!Number.isFinite(rawSubQty) || rawSubQty < 1) {
+      throw new BadRequestError('substituteQty must be a positive integer');
+    }
+    const subQty = Math.floor(rawSubQty);
     if (subProduct.availableStock < subQty) {
-      throw new BadRequestError(`Insufficient substitute stock (${subProduct.availableStock} left)`);
+      throw new BadRequestError(
+        `Insufficient substitute stock (${subProduct.availableStock} left)`
+      );
     }
 
     const priceDeltaPaise = subProduct.pricePaise * subQty - origLine.subtotalPaise;
@@ -1354,7 +1468,11 @@ export class OmsService {
       },
     });
 
-    realtimeService.emitToUser(order.userId.toString(), 'substitution:requested', reqDoc.toObject());
+    realtimeService.emitToUser(
+      order.userId.toString(),
+      'substitution:requested',
+      reqDoc.toObject()
+    );
     realtimeService.emitToAdmins('substitution:requested', reqDoc.toObject());
 
     return reqDoc;
@@ -1371,8 +1489,9 @@ export class OmsService {
 
   public static async respondToSubstitution(
     reqId: string,
-    shopperUserId: string,
-    decision: 'APPROVE' | 'REJECT'
+    actorUserId: string,
+    decision: 'APPROVE' | 'REJECT',
+    actorRole: string = 'CUSTOMER'
   ) {
     if (!['APPROVE', 'REJECT'].includes(decision)) {
       throw new BadRequestError('decision must be APPROVE or REJECT');
@@ -1381,7 +1500,7 @@ export class OmsService {
     if (!subReq) {
       throw new NotFoundError('Substitution request not found');
     }
-    if (subReq.userId.toString() !== shopperUserId) {
+    if (actorRole !== 'ADMIN' && subReq.userId.toString() !== actorUserId) {
       throw new ForbiddenError('You can only respond to substitutions on your own orders');
     }
     if (subReq.status !== 'PENDING') {
@@ -1393,73 +1512,159 @@ export class OmsService {
       throw new NotFoundError('Parent order not found');
     }
 
-    if (decision === 'APPROVE') {
-      const storeId = order.storeId || (await InventoryService.getOrResolveDefaultStoreId());
-      const subProd = await ProductModel.findById(subReq.substituteProductId);
-      if (!subProd || subProd.availableStock < subReq.substituteQty) {
-        throw new BadRequestError('Substitute item is no longer available in stock');
-      }
-
-      // Restore original item back to Dark Store shelf + deduct substitute item cleanly
-      await InventoryService.adjustStock({
-        storeId,
-        productId: subReq.originalProductId.toString(),
-        type: 'RETURNED',
-        quantityDelta: subReq.originalQty,
-        reason: `Pre-pack substitution swap out (${order.orderNumber})`,
-        actorId: shopperUserId,
-      });
-
-      await InventoryService.adjustStock({
-        storeId,
-        productId: subReq.substituteProductId.toString(),
-        type: 'ADJUSTED',
-        quantityDelta: -subReq.substituteQty,
-        reason: `Pre-pack substitution swap in (${order.orderNumber})`,
-        actorId: shopperUserId,
-      });
-
-      const lineIndex = order.items.findIndex(
-        (i) => i.productId.toString() === subReq.originalProductId.toString()
-      );
-      if (lineIndex >= 0) {
-        order.items[lineIndex] = {
-          productId: subProd._id,
-          merchantId: subProd.merchantId,
-          name: subProd.name,
-          category: subProd.category,
-          unitPricePaise: subProd.pricePaise,
-          quantity: subReq.substituteQty,
-          subtotalPaise: subProd.pricePaise * subReq.substituteQty,
-          packageSize: subProd.packageSize,
-          packageUnit: subProd.packageUnit,
-          commissionPaise: Math.round(subProd.pricePaise * 0.1),
-          itemStatus: 'SUBSTITUTED',
-        };
-      }
-      order.version = (order.version || 1) + 1;
-      await order.save();
+    const claimedSub = await SubstitutionRequestModel.findOneAndUpdate(
+      { _id: subReq._id, status: 'PENDING' },
+      {
+        $set: { status: decision === 'APPROVE' ? 'APPROVED' : 'REJECTED', respondedAt: new Date() },
+      },
+      { new: true }
+    );
+    if (!claimedSub) {
+      throw new BadRequestError('Substitution request already resolved or in progress');
     }
 
-    subReq.status = decision === 'APPROVE' ? 'APPROVED' : 'REJECTED';
-    subReq.respondedAt = new Date();
-    await subReq.save();
+    let refundedDifferencePaise = 0;
+
+    try {
+      if (decision === 'APPROVE') {
+        const storeId = order.storeId || (await InventoryService.getOrResolveDefaultStoreId());
+        const subProd = await ProductModel.findById(subReq.substituteProductId);
+        if (!subProd || subProd.availableStock < subReq.substituteQty) {
+          throw new BadRequestError('Substitute item is no longer available in stock');
+        }
+
+        const prevTotalPaise = order.pricingSnapshot.totalPaise;
+        const lineIndex = order.items.findIndex(
+          (i) => i.productId.toString() === subReq.originalProductId.toString()
+        );
+        if (lineIndex >= 0) {
+          order.items[lineIndex] = {
+            productId: subProd._id,
+            merchantId: subProd.merchantId,
+            name: subProd.name,
+            category: subProd.category,
+            unitPricePaise: subProd.pricePaise,
+            quantity: subReq.substituteQty,
+            subtotalPaise: subProd.pricePaise * subReq.substituteQty,
+            packageSize: subProd.packageSize,
+            packageUnit: subProd.packageUnit,
+            commissionPaise: Math.round(subProd.pricePaise * 0.1),
+            itemStatus: 'SUBSTITUTED',
+          };
+        }
+
+        const darkStore = await StoreModel.findOne({ storeId }).lean();
+        const pricingItems = order.items.map((it) => ({
+          productId: it.productId.toString(),
+          pricePaise: it.unitPricePaise,
+          quantity: it.quantity,
+        }));
+        const pricing = PricingService.calculate(
+          pricingItems,
+          order.pricingSnapshot?.discountPaise || 0,
+          0,
+          darkStore
+            ? {
+                deliveryFeePaise: darkStore.deliveryFeePaise,
+                freeDeliveryThresholdPaise: darkStore.freeDeliveryThresholdPaise,
+              }
+            : undefined
+        );
+
+        const priceDiffPaise = prevTotalPaise - pricing.totalPaise;
+        if (priceDiffPaise < 0 && order.paymentMethod !== 'COD') {
+          const { WalletService } = await import('../wallet/wallet.service.js');
+          await WalletService.debitForOrder(
+            order.userId.toString(),
+            Math.abs(priceDiffPaise),
+            order._id.toString(),
+            `sub_charge_${subReq._id.toString()}`
+          );
+        }
+
+        // Restore original item back to Dark Store shelf + deduct substitute item cleanly
+        await InventoryService.adjustStock({
+          storeId,
+          productId: subReq.originalProductId.toString(),
+          type: 'RETURNED',
+          quantityDelta: subReq.originalQty,
+          reason: `Pre-pack substitution swap out (${order.orderNumber})`,
+          actorId: actorUserId,
+        });
+
+        await InventoryService.adjustStock({
+          storeId,
+          productId: subReq.substituteProductId.toString(),
+          type: 'ADJUSTED',
+          quantityDelta: -subReq.substituteQty,
+          reason: `Pre-pack substitution swap in (${order.orderNumber})`,
+          actorId: actorUserId,
+        });
+
+        order.pricingSnapshot = {
+          subtotalPaise: pricing.subtotalPaise,
+          deliveryFeePaise: pricing.deliveryFeePaise,
+          platformFeePaise: pricing.platformFeePaise,
+          taxPaise: pricing.taxPaise,
+          discountPaise: pricing.discountPaise,
+          totalPaise: pricing.totalPaise,
+        };
+        order.version = (order.version || 1) + 1;
+        await order.save();
+
+        if (priceDiffPaise > 0 && order.paymentMethod !== 'COD') {
+          const { WalletService } = await import('../wallet/wallet.service.js');
+          await WalletService.refundToWallet(
+            order.userId.toString(),
+            priceDiffPaise,
+            order._id.toString(),
+            `Substitution savings refund (${subReq.originalName} -> ${subProd.name})`,
+            `sub_refund_${subReq._id.toString()}`
+          );
+          refundedDifferencePaise = priceDiffPaise;
+          await OrderModel.updateOne(
+            { _id: order._id },
+            {
+              $inc: { refundedAmountPaise: priceDiffPaise },
+              $set: { refundStatus: 'PROCESSED' },
+            }
+          );
+        }
+      }
+    } catch (err) {
+      await SubstitutionRequestModel.updateOne(
+        { _id: subReq._id, status: claimedSub.status },
+        { $set: { status: 'PENDING' }, $unset: { respondedAt: 1 } }
+      ).catch(() => {});
+      throw err;
+    }
 
     await auditService.recordEvent({
       eventType: 'ORDER_SUBSTITUTION_DECIDED',
-      actorId: shopperUserId,
-      actorRole: 'CUSTOMER',
+      actorId: actorUserId,
+      actorRole: actorRole === 'ADMIN' ? 'ADMIN' : 'CUSTOMER',
       resourceId: order._id.toString(),
       resourceType: 'ORDER',
       payload: {
-        substitutionRequestId: subReq._id.toString(),
+        substitutionRequestId: claimedSub._id.toString(),
         decision,
+        refundedDifferencePaise,
+        newTotalPaise: order.pricingSnapshot.totalPaise,
       },
     });
 
-    realtimeService.emitToUser(order.userId.toString(), 'substitution:decided', subReq.toObject());
+    realtimeService.emitToUser(
+      order.userId.toString(),
+      'substitution:decided',
+      claimedSub.toObject()
+    );
+    realtimeService.emitToAdmins('substitution:decided', claimedSub.toObject());
     realtimeService.emitOrderUpdated(order.userId.toString(), order);
-    return { substitution: subReq, order };
+    return {
+      substitution: claimedSub,
+      order: sanitizeOrderForRole(order as any, actorRole),
+      refundedDifferencePaise,
+    };
   }
 
   /**
@@ -1584,7 +1789,11 @@ export class OmsService {
 
     // PARTIAL_REFUND
     const prevTotalPaise = order.pricingSnapshot.totalPaise;
-    const availQty = Math.max(0, Math.floor(Number(input.availableQuantity ?? 0)));
+    const rawAvail = Number(input.availableQuantity ?? 0);
+    if (!Number.isFinite(rawAvail) || rawAvail < 0) {
+      throw new BadRequestError('availableQuantity must be a non-negative integer');
+    }
+    const availQty = Math.floor(rawAvail);
     const nextItems = order.items
       .map((it) => ({
         productId: it.productId.toString(),
@@ -1613,10 +1822,13 @@ export class OmsService {
 
     if (diffPaise > 0 && order.paymentMethod !== 'COD') {
       const { WalletService } = await import('../wallet/wallet.service.js');
+      const shortQty = Math.max(1, (line.quantity || 1) - availQty);
       await WalletService.refundToWallet(
         order.userId.toString(),
         diffPaise,
-        order._id.toString()
+        order._id.toString(),
+        `Short-pick refund: ${line.name} (${input.reason})`,
+        `short_pick_${order._id.toString()}_${input.productId}_${shortQty}_${updatedOrder.version || 1}`
       );
       await OrderModel.updateOne(
         { _id: order._id },
@@ -1656,11 +1868,17 @@ export class OmsService {
     if (!order) {
       throw new NotFoundError('Order not found');
     }
-    if (!['PACKED', 'READY_FOR_HANDOVER', 'OUT_FOR_DELIVERY', 'DISPATCHED'].includes(order.status)) {
-      throw new BadRequestError(`OTP can only be sent once order is Packed or Dispatched (current: ${order.status})`);
+    if (
+      !['PACKED', 'READY_FOR_HANDOVER', 'OUT_FOR_DELIVERY', 'DISPATCHED'].includes(order.status)
+    ) {
+      throw new BadRequestError(
+        `OTP can only be sent once order is Packed or Dispatched (current: ${order.status})`
+      );
     }
     if (order.handoverOtpLastSentAt && Date.now() - order.handoverOtpLastSentAt.getTime() < 30000) {
-      const waitSec = Math.ceil((30000 - (Date.now() - order.handoverOtpLastSentAt.getTime())) / 1000);
+      const waitSec = Math.ceil(
+        (30000 - (Date.now() - order.handoverOtpLastSentAt.getTime())) / 1000
+      );
       throw new AppError('OTP_COOLDOWN', `Please wait ${waitSec}s before resending OTP.`, 429);
     }
 
@@ -1702,7 +1920,12 @@ export class OmsService {
       throw new BadRequestError('Select at least one order for bulk action');
     }
 
-    const results: Array<{ orderId: string; orderNumber?: string; success: boolean; error?: string }> = [];
+    const results: Array<{
+      orderId: string;
+      orderNumber?: string;
+      success: boolean;
+      error?: string;
+    }> = [];
     for (const id of input.orderIds) {
       try {
         const ord = await OrderModel.findById(id).select('orderNumber version status').lean();
@@ -1919,7 +2142,10 @@ export class OmsService {
 
       if (o.status === 'DELIVERED') {
         deliveredCount += 1;
-        const net = Math.max(0, (o.pricingSnapshot?.totalPaise || 0) - (o.refundedAmountPaise || 0));
+        const net = Math.max(
+          0,
+          (o.pricingSnapshot?.totalPaise || 0) - (o.refundedAmountPaise || 0)
+        );
         deliveredRevenueNetPaise += net;
         if (o.deliveredAt) {
           const totalMin = (new Date(o.deliveredAt).getTime() - placed.getTime()) / 60000;
@@ -1935,7 +2161,9 @@ export class OmsService {
       totalRefundedPaise += o.refundedAmountPaise || 0;
 
       if (o.packedAt) {
-        pickDurationsMin.push(Math.max(0, (new Date(o.packedAt).getTime() - placed.getTime()) / 60000));
+        pickDurationsMin.push(
+          Math.max(0, (new Date(o.packedAt).getTime() - placed.getTime()) / 60000)
+        );
       }
       if (o.dispatchedAt && o.packedAt) {
         dispatchDurationsMin.push(
@@ -1962,8 +2190,12 @@ export class OmsService {
       totalOrders: orders.length,
       deliveredCount,
       cancelledCount,
-      cancellationRatePercent: orders.length ? Math.round((cancelledCount / orders.length) * 1000) / 10 : 0,
-      onTimeRatePercent: deliveredCount ? Math.round((onTimeCount / deliveredCount) * 1000) / 10 : null,
+      cancellationRatePercent: orders.length
+        ? Math.round((cancelledCount / orders.length) * 1000) / 10
+        : 0,
+      onTimeRatePercent: deliveredCount
+        ? Math.round((onTimeCount / deliveredCount) * 1000) / 10
+        : null,
       avgPackMinutes: avg(pickDurationsMin),
       avgDispatchMinutes: avg(dispatchDurationsMin),
       deliveredRevenueNetPaise,
@@ -1988,7 +2220,9 @@ export class OmsService {
     const users = await UserModel.find(query).select('name email phone').limit(15).lean();
     const userIds = users.map((u) => u._id);
     const addresses = userIds.length
-      ? await AddressModel.find({ userId: { $in: userIds } }).sort({ isDefault: -1 }).lean()
+      ? await AddressModel.find({ userId: { $in: userIds } })
+          .sort({ isDefault: -1 })
+          .lean()
       : [];
     const addrByUser = new Map<string, any[]>();
     for (const a of addresses) {
@@ -2039,10 +2273,16 @@ export class OmsService {
       .lean();
 
     const actorIds = Array.from(
-      new Set(events.map((e: any) => e.actorId).filter((id: string) => mongoose.Types.ObjectId.isValid(id)))
+      new Set(
+        events
+          .map((e: any) => e.actorId)
+          .filter((id: string) => mongoose.Types.ObjectId.isValid(id))
+      )
     );
     const users = actorIds.length
-      ? await UserModel.find({ _id: { $in: actorIds } }).select('name email role').lean()
+      ? await UserModel.find({ _id: { $in: actorIds } })
+          .select('name email role')
+          .lean()
       : [];
     const userById = new Map(users.map((u: any) => [u._id.toString(), u]));
 

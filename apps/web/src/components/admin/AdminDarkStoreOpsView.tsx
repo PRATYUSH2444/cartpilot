@@ -17,7 +17,8 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE } from '../../config/api';
 
-type DarkStoreSubTab = 'catalog' | 'receiving' | 'inventory' | 'ledger' | 'stores' | 'payouts' | 'intelligence';
+type DarkStoreSubTab =
+  'catalog' | 'receiving' | 'inventory' | 'ledger' | 'stores' | 'payouts' | 'intelligence';
 
 interface AdminDarkStoreOpsViewProps {
   initialSection?: DarkStoreSubTab;
@@ -51,26 +52,52 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
   });
 
   // 2. Catalog Proposals
-  const [catalogFilter, setCatalogFilter] = useState<'PENDING' | 'APPROVED' | 'REJECTED' | 'ALL'>('PENDING');
+  const [catalogFilter, setCatalogFilter] = useState<'PENDING' | 'APPROVED' | 'REJECTED' | 'ALL'>(
+    'PENDING'
+  );
   const [proposals, setProposals] = useState<any[]>([]);
-  const [reviewPriceInputs, setReviewPriceInputs] = useState<Record<string, { price: string; mrp: string; reason: string }>>({});
+  const [reviewPriceInputs, setReviewPriceInputs] = useState<
+    Record<string, { price: string; mrp: string; reason: string }>
+  >({});
 
   // 3. Shipments / GRN
   const [shipments, setShipments] = useState<any[]>([]);
   const [activeGrnShipment, setActiveGrnShipment] = useState<any | null>(null);
   const [grnNotes, setGrnNotes] = useState('');
-  const [grnLinesInput, setGrnLinesInput] = useState<Record<string, { receivedQty: string; acceptedQty: string; rejectedQty: string; binLocation: string; batchNumber: string; rejectionReason: string }>>({});
+  const [grnLinesInput, setGrnLinesInput] = useState<
+    Record<
+      string,
+      {
+        receivedQty: string;
+        acceptedQty: string;
+        rejectedQty: string;
+        binLocation: string;
+        batchNumber: string;
+        rejectionReason: string;
+      }
+    >
+  >({});
 
   // 4. Inventory & Ledger
   const [inventoryItems, setInventoryItems] = useState<any[]>([]);
   const [ledgerEntries, setLedgerEntries] = useState<any[]>([]);
   const [adjustModalItem, setAdjustModalItem] = useState<any | null>(null);
-  const [adjustForm, setAdjustForm] = useState({ type: 'ADJUSTED', delta: '0', reason: '', binLocation: '' });
+  const [adjustForm, setAdjustForm] = useState({
+    type: 'ADJUSTED',
+    delta: '0',
+    reason: '',
+    binLocation: '',
+  });
 
   // 5. Supplier Consignment Statements & Payouts
   const [statements, setStatements] = useState<any[]>([]);
   const [payoutTarget, setPayoutTarget] = useState<any | null>(null);
-  const [payoutForm, setPayoutForm] = useState({ amountRupees: '', referenceNumber: '', periodLabel: 'Current Cycle', notes: '' });
+  const [payoutForm, setPayoutForm] = useState({
+    amountRupees: '',
+    referenceNumber: '',
+    periodLabel: 'Current Cycle',
+    notes: '',
+  });
 
   // 6. Ops Intelligence Report
   const [intelReport, setIntelReport] = useState<any | null>(null);
@@ -110,7 +137,9 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
           setInventoryItems(j.data || []);
         }
       } else if (section === 'ledger') {
-        const q = selectedStoreId ? `?storeId=${encodeURIComponent(selectedStoreId)}&limit=100` : '?limit=100';
+        const q = selectedStoreId
+          ? `?storeId=${encodeURIComponent(selectedStoreId)}&limit=100`
+          : '?limit=100';
         const res = await authFetch(`${API_BASE}/inventory/ledger${q}`);
         if (res.ok) {
           const j = await res.json();
@@ -183,7 +212,8 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
     }
     const initialMap: Record<string, any> = {};
     for (const line of shipment.items || []) {
-      const pid = typeof line.productId === 'string' ? line.productId : line.productId?._id || line.productId;
+      const pid =
+        typeof line.productId === 'string' ? line.productId : line.productId?._id || line.productId;
       initialMap[pid] = {
         receivedQty: String(line.submittedQty),
         acceptedQty: String(line.submittedQty),
@@ -202,7 +232,8 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
     e.preventDefault();
     if (!activeGrnShipment) return;
     const lines = (activeGrnShipment.items || []).map((line: any) => {
-      const pid = typeof line.productId === 'string' ? line.productId : line.productId?._id || line.productId;
+      const pid =
+        typeof line.productId === 'string' ? line.productId : line.productId?._id || line.productId;
       const inp = grnLinesInput[pid];
       return {
         productId: pid,
@@ -215,11 +246,14 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
       };
     });
 
-    const res = await authFetch(`${API_BASE}/supply/admin/shipments/${activeGrnShipment._id}/receive`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ notes: grnNotes, lines }),
-    });
+    const res = await authFetch(
+      `${API_BASE}/supply/admin/shipments/${activeGrnShipment._id}/receive`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ notes: grnNotes, lines }),
+      }
+    );
     const j = await res.json();
     if (res.ok) {
       showBanner('success', j.message || 'GRN recorded cleanly');
@@ -294,7 +328,9 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
           .map((p) => p.trim())
           .filter(Boolean),
         deliveryFeePaise: Math.round(parseFloat(newStore.deliveryFeeRupees || '25') * 100),
-        freeDeliveryThresholdPaise: Math.round(parseFloat(newStore.freeDeliveryThresholdRupees || '199') * 100),
+        freeDeliveryThresholdPaise: Math.round(
+          parseFloat(newStore.freeDeliveryThresholdRupees || '199') * 100
+        ),
         minOrderPaise: Math.round(parseFloat(newStore.minOrderRupees || '99') * 100),
         operatingHours: newStore.operatingHours,
       }),
@@ -368,19 +404,20 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          {(section === 'inventory' || section === 'ledger' || section === 'intelligence') && stores.length > 0 && (
-            <select
-              value={selectedStoreId}
-              onChange={(e) => setSelectedStoreId(e.target.value)}
-              className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
-            >
-              {stores.map((s) => (
-                <option key={s.storeId} value={s.storeId}>
-                  {s.name} ({s.code || s.storeId})
-                </option>
-              ))}
-            </select>
-          )}
+          {(section === 'inventory' || section === 'ledger' || section === 'intelligence') &&
+            stores.length > 0 && (
+              <select
+                value={selectedStoreId}
+                onChange={(e) => setSelectedStoreId(e.target.value)}
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+              >
+                {stores.map((s) => (
+                  <option key={s.storeId} value={s.storeId}>
+                    {s.name} ({s.code || s.storeId})
+                  </option>
+                ))}
+              </select>
+            )}
           <button
             onClick={loadSectionData}
             disabled={isLoading}
@@ -425,7 +462,9 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
                 >
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-bold text-sm text-slate-900 dark:text-white">{p.name}</span>
+                      <span className="font-bold text-sm text-slate-900 dark:text-white">
+                        {p.name}
+                      </span>
                       <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">
                         {p.packageSize} {p.packageUnit} • Shelf {p.shelfLifeDays || 7}d
                       </span>
@@ -442,7 +481,8 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
                       </span>
                     </div>
                     <p className="text-xs text-slate-500 mt-1">
-                      Supplier: <strong>{p.merchantId?.businessName || 'Supplier'}</strong> • Supply Cost:{' '}
+                      Supplier: <strong>{p.merchantId?.businessName || 'Supplier'}</strong> • Supply
+                      Cost:{' '}
                       <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
                         ₹{(((p.supplyPricePaise ?? p.pricePaise) || 0) / 100).toFixed(2)}
                       </span>{' '}
@@ -545,7 +585,10 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
 
               <div className="space-y-2.5 text-xs">
                 {(activeGrnShipment.items || []).map((line: any) => {
-                  const pid = typeof line.productId === 'string' ? line.productId : line.productId?._id || line.productId;
+                  const pid =
+                    typeof line.productId === 'string'
+                      ? line.productId
+                      : line.productId?._id || line.productId;
                   const val = grnLinesInput[pid] || {
                     receivedQty: String(line.submittedQty),
                     acceptedQty: String(line.submittedQty),
@@ -560,7 +603,9 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
                       className="grid grid-cols-1 md:grid-cols-12 gap-2 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 items-end"
                     >
                       <div className="md:col-span-3">
-                        <div className="font-bold text-slate-900 dark:text-white">{line.productName}</div>
+                        <div className="font-bold text-slate-900 dark:text-white">
+                          {line.productName}
+                        </div>
                         <div className="text-[10px] font-mono text-slate-400">
                           Sent: {line.submittedQty} • Batch {line.batchNumber}
                         </div>
@@ -591,7 +636,11 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
                             const rej = Math.max(0, Number(line.submittedQty) - acc);
                             setGrnLinesInput((p) => ({
                               ...p,
-                              [pid]: { ...val, acceptedQty: e.target.value, rejectedQty: String(rej) },
+                              [pid]: {
+                                ...val,
+                                acceptedQty: e.target.value,
+                                rejectedQty: String(rej),
+                              },
                             }));
                           }}
                           className="w-full p-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-white dark:bg-slate-900 font-mono font-bold"
@@ -683,13 +732,15 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
                     </span>
                     {sh.grnId && (
                       <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">
-                        {sh.grnId.grnNumber} (+{sh.grnId.totalAccepted} acc / {sh.grnId.totalRejected} rej)
+                        {sh.grnId.grnNumber} (+{sh.grnId.totalAccepted} acc /{' '}
+                        {sh.grnId.totalRejected} rej)
                       </span>
                     )}
                   </div>
                   <p className="text-xs text-slate-500 mt-0.5">
                     Supplier: <strong>{sh.supplierId?.businessName || 'Supplier'}</strong> • Hub{' '}
-                    <span className="font-mono">{sh.storeId}</span> • {sh.totalSubmittedUnits} units submitted
+                    <span className="font-mono">{sh.storeId}</span> • {sh.totalSubmittedUnits} units
+                    submitted
                   </p>
                 </div>
 
@@ -732,9 +783,14 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
             >
               <div className="flex items-center justify-between">
                 <h4 className="font-bold text-sm">
-                  Manual Stock Adjustment — {adjustModalItem.productId?.name || 'SKU'} ({adjustModalItem.storeId})
+                  Manual Stock Adjustment — {adjustModalItem.productId?.name || 'SKU'} (
+                  {adjustModalItem.storeId})
                 </h4>
-                <button type="button" onClick={() => setAdjustModalItem(null)} className="text-slate-400 cursor-pointer">
+                <button
+                  type="button"
+                  onClick={() => setAdjustModalItem(null)}
+                  className="text-slate-400 cursor-pointer"
+                >
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -803,11 +859,15 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
                         </div>
                       </td>
                       <td className="py-3 px-3 text-right font-mono font-bold">{item.onHand}</td>
-                      <td className="py-3 px-3 text-right font-mono text-amber-600">{item.reserved}</td>
+                      <td className="py-3 px-3 text-right font-mono text-amber-600">
+                        {item.reserved}
+                      </td>
                       <td className="py-3 px-3 text-right font-mono font-black text-emerald-600">
                         {item.available ?? Math.max(0, item.onHand - item.reserved)}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono text-sky-600">{item.inTransit}</td>
+                      <td className="py-3 px-3 text-right font-mono text-sky-600">
+                        {item.inTransit}
+                      </td>
                       <td className="py-3 px-3 text-right font-mono text-rose-500">
                         {(item.damaged || 0) + (item.expired || 0)}
                       </td>
@@ -821,7 +881,12 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
                       <td className="py-3 px-4 text-right">
                         <button
                           onClick={() => {
-                            setAdjustForm({ type: 'ADJUSTED', delta: '-1', reason: '', binLocation: item.defaultBinLocation || '' });
+                            setAdjustForm({
+                              type: 'ADJUSTED',
+                              delta: '-1',
+                              reason: '',
+                              binLocation: item.defaultBinLocation || '',
+                            });
                             setAdjustModalItem(item);
                           }}
                           className="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
@@ -927,7 +992,9 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
               <input
                 placeholder="Pincodes (comma-separated)"
                 value={newStore.serviceablePincodes}
-                onChange={(e) => setNewStore((s) => ({ ...s, serviceablePincodes: e.target.value }))}
+                onChange={(e) =>
+                  setNewStore((s) => ({ ...s, serviceablePincodes: e.target.value }))
+                }
                 className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
               />
               <button
@@ -946,7 +1013,9 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
                 className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 text-xs"
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-mono font-bold text-emerald-600">{s.code || s.storeId}</span>
+                  <span className="font-mono font-bold text-emerald-600">
+                    {s.code || s.storeId}
+                  </span>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">
                     {s.status} {s.isDefault ? '• DEFAULT' : ''}
                   </span>
@@ -955,7 +1024,10 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
                 <p className="text-slate-500">{s.address}</p>
                 <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-1">
                   {(s.serviceablePincodes || []).map((pin: string) => (
-                    <span key={pin} className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[10px]">
+                    <span
+                      key={pin}
+                      className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[10px]"
+                    >
                       {pin}
                     </span>
                   ))}
@@ -976,7 +1048,11 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
             >
               <div className="sm:col-span-4 flex justify-between font-bold text-sm">
                 <span>Record Consignment Payout — {payoutTarget.businessName}</span>
-                <button type="button" onClick={() => setPayoutTarget(null)} className="text-slate-400 cursor-pointer">
+                <button
+                  type="button"
+                  onClick={() => setPayoutTarget(null)}
+                  className="text-slate-400 cursor-pointer"
+                >
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -1031,7 +1107,9 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
                   {statements.map((st) => (
                     <tr key={st.supplierId}>
                       <td className="py-3 px-4">
-                        <div className="font-bold text-slate-900 dark:text-white">{st.businessName}</div>
+                        <div className="font-bold text-slate-900 dark:text-white">
+                          {st.businessName}
+                        </div>
                         <div className="text-[10px] text-slate-400">{st.contactEmail}</div>
                       </td>
                       <td className="py-3 px-3 text-right font-mono">{st.totalUnitsSold}</td>
@@ -1077,22 +1155,30 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
               <div className="p-5 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                    <Sparkles className="w-4 h-4" /> Dark Store Operations Intelligence Briefing ({intelReport.storeId})
+                    <Sparkles className="w-4 h-4" /> Dark Store Operations Intelligence Briefing (
+                    {intelReport.storeId})
                   </span>
-                  <span className="text-[10px] font-mono text-slate-500 uppercase">{intelReport.generatedBy}</span>
+                  <span className="text-[10px] font-mono text-slate-500 uppercase">
+                    {intelReport.generatedBy}
+                  </span>
                 </div>
-                <p className="text-xs text-slate-800 dark:text-slate-100 leading-relaxed">{intelReport.narrativeSummary}</p>
+                <p className="text-xs text-slate-800 dark:text-slate-100 leading-relaxed">
+                  {intelReport.narrativeSummary}
+                </p>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                 <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                   <div className="text-slate-400">7-Day Units Sold</div>
-                  <div className="mt-1 text-xl font-black font-mono">{intelReport.summary?.totalUnitsSold7d ?? 0}</div>
+                  <div className="mt-1 text-xl font-black font-mono">
+                    {intelReport.summary?.totalUnitsSold7d ?? 0}
+                  </div>
                 </div>
                 <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                   <div className="text-slate-400">Out / Low Stock</div>
                   <div className="mt-1 text-xl font-black font-mono text-rose-600">
-                    {intelReport.summary?.outOfStockSkus ?? 0} / {intelReport.summary?.lowStockSkus ?? 0}
+                    {intelReport.summary?.outOfStockSkus ?? 0} /{' '}
+                    {intelReport.summary?.lowStockSkus ?? 0}
                   </div>
                 </div>
                 <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
@@ -1128,8 +1214,12 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
                           <tr key={r.productId}>
                             <td className="py-2 font-semibold">{r.name}</td>
                             <td className="py-2 text-right font-mono">{r.available}</td>
-                            <td className="py-2 text-right font-mono">{r.soldLast7Days} ({r.dailyVelocity}/day)</td>
-                            <td className="py-2 text-right font-mono font-bold text-emerald-600">+{r.recommendedReorderQty}</td>
+                            <td className="py-2 text-right font-mono">
+                              {r.soldLast7Days} ({r.dailyVelocity}/day)
+                            </td>
+                            <td className="py-2 text-right font-mono font-bold text-emerald-600">
+                              +{r.recommendedReorderQty}
+                            </td>
                             <td className="py-2 text-right font-mono font-bold">{r.urgency}</td>
                           </tr>
                         ))}

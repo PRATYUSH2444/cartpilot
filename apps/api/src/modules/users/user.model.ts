@@ -36,6 +36,7 @@ export interface IUser extends Document {
   isEmailVerified: boolean;
   emailVerificationTokenHash?: string | null;
   emailVerificationExpires?: Date | null;
+  emailVerificationAttempts?: number;
   isPhoneVerified: boolean;
   mustChangePassword: boolean;
   isStaff: boolean;
@@ -168,6 +169,11 @@ const UserSchema = new Schema<IUser>(
       type: Date,
       default: null,
     },
+    emailVerificationAttempts: {
+      type: Number,
+      default: 0,
+      required: true,
+    },
     isPhoneVerified: {
       type: Boolean,
       default: false,
@@ -235,6 +241,22 @@ const UserSchema = new Schema<IUser>(
   {
     timestamps: true,
     versionKey: false,
+  }
+);
+
+// Normalize empty phone string to undefined so sparse/partial unique index skips unset phones cleanly
+UserSchema.pre('save', function (next) {
+  if (typeof this.phone === 'string' && this.phone.trim() === '') {
+    this.phone = undefined;
+  }
+  next();
+});
+
+UserSchema.index(
+  { phone: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { phone: { $type: 'string', $gt: '' } },
   }
 );
 

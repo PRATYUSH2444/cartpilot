@@ -28,9 +28,7 @@ export const StickyCartBar: React.FC<StickyCartBarProps> = ({ cart, onOpenCart }
             <span className="text-xs font-bold block font-display">
               {cart.itemCount} {cart.itemCount === 1 ? 'item' : 'items'} in Cart
             </span>
-            <span className="text-[10px] text-emerald-100 font-mono">
-              Pure server-side pricing
-            </span>
+            <span className="text-[10px] text-emerald-100 font-mono">Pure server-side pricing</span>
           </div>
         </div>
 

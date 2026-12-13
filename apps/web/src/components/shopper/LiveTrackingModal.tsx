@@ -102,8 +102,12 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <Package className="w-10 h-10 text-stone-300 mx-auto" />
-            <h3 className="text-base font-bold text-stone-900 dark:text-white">No Order Selected</h3>
-            <p className="text-xs text-stone-500">Select an order from Your Orders to inspect live fulfillment.</p>
+            <h3 className="text-base font-bold text-stone-900 dark:text-white">
+              No Order Selected
+            </h3>
+            <p className="text-xs text-stone-500">
+              Select an order from Your Orders to inspect live fulfillment.
+            </p>
             <button
               type="button"
               onClick={onClose}
@@ -253,7 +257,11 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h2 className="text-base sm:text-lg font-extrabold text-stone-900 dark:text-white leading-none">
-                    {isCancelled ? 'Order Cancelled' : isDelivered ? 'Order Delivered' : 'Live Fulfillment Tracking'}
+                    {isCancelled
+                      ? 'Order Cancelled'
+                      : isDelivered
+                        ? 'Order Delivered'
+                        : 'Live Fulfillment Tracking'}
                   </h2>
                   <span
                     className={`text-[10px] uppercase font-mono font-bold px-2 py-0.5 rounded-full border ${
@@ -266,7 +274,8 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
                   </span>
                 </div>
                 <p className="text-[11px] font-mono text-stone-500 dark:text-zinc-400 mt-1">
-                  {order.tokenNumber ? `${order.tokenNumber} • ` : ''}#{order.orderNumber} &bull; ₹{totalRupees}
+                  {order.tokenNumber ? `${order.tokenNumber} • ` : ''}#{order.orderNumber} &bull; ₹
+                  {totalRupees}
                 </p>
               </div>
             </div>
@@ -280,7 +289,9 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
                   aria-label="Refresh status"
                   title="Refresh live status"
                 >
-                  <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-emerald-600' : ''}`} />
+                  <RefreshCw
+                    className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-emerald-600' : ''}`}
+                  />
                 </button>
               )}
               <button
@@ -309,13 +320,12 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
                   )}
                 </div>
                 <p className="text-xs text-stone-700 dark:text-zinc-300">
-                  Reason: <strong>{order.cancellationReason || 'Order cancelled prior to dispatch'}</strong>
+                  Reason:{' '}
+                  <strong>{order.cancellationReason || 'Order cancelled prior to dispatch'}</strong>
                 </p>
                 {order.refundStatus === 'PROCESSED' && (order.refundedAmountPaise || 0) > 0 && (
                   <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-300 flex items-center justify-between gap-2">
-                    <span className="font-semibold">
-                      Refund Initiated / Credited
-                    </span>
+                    <span className="font-semibold">Refund Initiated / Credited</span>
                     <span className="font-mono font-black">
                       ₹{((order.refundedAmountPaise || 0) / 100).toFixed(2)}
                     </span>
@@ -348,21 +358,29 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
                   <div className="p-3 rounded-xl bg-white/80 dark:bg-zinc-950/60 border border-stone-200/80 dark:border-zinc-800 flex items-start gap-2.5">
                     <Package className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                     <div>
-                      <span className="text-[10px] font-mono uppercase text-stone-400 block">Dispatch Hub</span>
+                      <span className="text-[10px] font-mono uppercase text-stone-400 block">
+                        Dispatch Hub
+                      </span>
                       <span className="font-semibold text-stone-900 dark:text-white">
-                        {shipping.city ? `${shipping.city} Dark-Store Hub` : 'CartPilot Verified Hub'}
+                        {shipping.city
+                          ? `${shipping.city} Dark-Store Hub`
+                          : 'CartPilot Verified Hub'}
                       </span>
                     </div>
                   </div>
                   <div className="p-3 rounded-xl bg-white/80 dark:bg-zinc-950/60 border border-stone-200/80 dark:border-zinc-800 flex items-start gap-2.5">
                     <MapPin className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
                     <div className="min-w-0">
-                      <span className="text-[10px] font-mono uppercase text-stone-400 block">Doorstep Destination</span>
+                      <span className="text-[10px] font-mono uppercase text-stone-400 block">
+                        Doorstep Destination
+                      </span>
                       <span className="font-semibold text-stone-900 dark:text-white truncate block">
                         {shipping.street}
                       </span>
                       <span className="text-[11px] text-stone-500">
-                        {shipping.city}{shipping.state ? `, ${shipping.state}` : ''}{shipping.postalCode ? ` - ${shipping.postalCode}` : ''}
+                        {shipping.city}
+                        {shipping.state ? `, ${shipping.state}` : ''}
+                        {shipping.postalCode ? ` - ${shipping.postalCode}` : ''}
                       </span>
                     </div>
                   </div>
@@ -466,7 +484,8 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
                 </div>
                 {order.review ? (
                   <p className="text-xs text-stone-700 dark:text-zinc-300">
-                    {'★'.repeat(order.review.rating)}{'☆'.repeat(5 - order.review.rating)}
+                    {'★'.repeat(order.review.rating)}
+                    {'☆'.repeat(5 - order.review.rating)}
                     {order.review.comment ? ` — "${order.review.comment}"` : ''}
                   </p>
                 ) : (
@@ -481,7 +500,9 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
                         >
                           <Star
                             className={`w-5 h-5 ${
-                              star <= rating ? 'fill-amber-400 text-amber-500' : 'text-stone-300 dark:text-zinc-700'
+                              star <= rating
+                                ? 'fill-amber-400 text-amber-500'
+                                : 'text-stone-300 dark:text-zinc-700'
                             }`}
                           />
                         </button>
@@ -512,7 +533,8 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
             {confirmCancel && isCancellable && onCancelOrder && (
               <div className="p-4 rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/30 space-y-3">
                 <p className="text-xs font-bold text-rose-800 dark:text-rose-200">
-                  Cancel Order #{order.orderNumber}? Prepaid wallet/Razorpay amounts are refunded automatically.
+                  Cancel Order #{order.orderNumber}? Prepaid wallet/Razorpay amounts are refunded
+                  automatically.
                 </p>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <select
@@ -522,7 +544,9 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
                   >
                     <option value="Changed my mind">Changed my mind</option>
                     <option value="Ordered by mistake">Ordered by mistake</option>
-                    <option value="Need to change delivery address or slot">Need to change delivery address or slot</option>
+                    <option value="Need to change delivery address or slot">
+                      Need to change delivery address or slot
+                    </option>
                     <option value="Found items elsewhere">Found items elsewhere</option>
                   </select>
                   <div className="flex items-center gap-2">

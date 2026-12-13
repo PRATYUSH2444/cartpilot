@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
-import mongoose from 'mongoose';
 import { createApp } from '../app.js';
+import { env } from '../config/env.config.js';
 import { connectDatabase, disconnectDatabase } from '../database/connection.js';
 
 describe('Preflight (d): CSRF Defense & Cross-Origin Rejection Tests', () => {
@@ -70,36 +70,58 @@ describe('Preflight (d): CSRF Defense & Cross-Origin Rejection Tests', () => {
   });
 
   it('allows safe read-only GET requests from any origin', async () => {
-    const res = await request(app)
-      .get('/api/v1/health')
-      .set('Origin', 'http://evil-attacker.com');
+    const res = await request(app).get('/api/v1/health').set('Origin', 'http://evil-attacker.com');
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
   });
 
-  it('permits CORS preflight OPTIONS on /api/v1/auth/refresh from *.vercel.app with x-refresh-token', async () => {
+  it('rejects arbitrary *.vercel.app origins unless explicitly configured in CORS_ORIGIN/CLIENT_ORIGIN', async () => {
     const res = await request(app)
-      .options('/api/v1/auth/refresh')
-      .set('Origin', 'https://cartpilot-nine.vercel.app')
-      .set('Access-Control-Request-Method', 'POST')
-      .set('Access-Control-Request-Headers', 'content-type,x-refresh-token');
+      .post('/api/v1/cart/items')
+      .set('Origin', 'https://attacker-clone.vercel.app')
+      .send({ productId: '507f1f77bcf86cd799439011', quantity: 1 });
 
-    expect(res.status).toBe(204);
-    expect(res.headers['access-control-allow-origin']).toBe('https://cartpilot-nine.vercel.app');
-    expect(res.headers['access-control-allow-credentials']).toBe('true');
-    expect(String(res.headers['access-control-allow-headers']).toLowerCase()).toContain('x-refresh-token');
+    expect(res.status).toBe(403);
+    expect(res.headers['access-control-allow-origin']).toBeUndefined();
   });
 
-  it('allows cross-origin POST /api/v1/auth/refresh from *.vercel.app without custom headers', async () => {
-    const res = await request(app)
-      .post('/api/v1/auth/refresh')
-      .set('Origin', 'https://cartpilot-nine.vercel.app')
-      .set('Content-Type', 'application/json')
-      .send({ refreshToken: 'invalid_token_placeholder' });
+  it('permits CORS preflight OPTIONS on /api/v1/auth/refresh when explicit Vercel URL is configured', async () => {
+    const prevCors = env.CORS_ORIGIN;
+    try {
+      env.CORS_ORIGIN = 'https://cartpilot-nine.vercel.app';
+      const res = await request(app)
+        .options('/api/v1/auth/refresh')
+        .set('Origin', 'https://cartpilot-nine.vercel.app')
+        .set('Access-Control-Request-Method', 'POST')
+        .set('Access-Control-Request-Headers', 'content-type,x-refresh-token');
 
-    // Passes CORS + CSRF (401 invalid refresh token, not 403 CSRF)
-    expect(res.status).toBe(401);
-    expect(res.headers['access-control-allow-origin']).toBe('https://cartpilot-nine.vercel.app');
+      expect(res.status).toBe(204);
+      expect(res.headers['access-control-allow-origin']).toBe('https://cartpilot-nine.vercel.app');
+      expect(res.headers['access-control-allow-credentials']).toBe('true');
+      expect(String(res.headers['access-control-allow-headers']).toLowerCase()).toContain(
+        'x-refresh-token'
+      );
+    } finally {
+      env.CORS_ORIGIN = prevCors;
+    }
+  });
+
+  it('allows cross-origin POST /api/v1/auth/refresh from explicitly configured Vercel origin without custom headers', async () => {
+    const prevCors = env.CORS_ORIGIN;
+    try {
+      env.CORS_ORIGIN = 'https://cartpilot-nine.vercel.app';
+      const res = await request(app)
+        .post('/api/v1/auth/refresh')
+        .set('Origin', 'https://cartpilot-nine.vercel.app')
+        .set('Content-Type', 'application/json')
+        .send({ refreshToken: 'invalid_token_placeholder' });
+
+      // Passes CORS + CSRF (401 invalid refresh token, not 403 CSRF)
+      expect(res.status).toBe(401);
+      expect(res.headers['access-control-allow-origin']).toBe('https://cartpilot-nine.vercel.app');
+    } finally {
+      env.CORS_ORIGIN = prevCors;
+    }
   });
 });

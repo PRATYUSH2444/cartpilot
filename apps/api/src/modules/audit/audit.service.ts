@@ -170,30 +170,20 @@ export class AuditService {
     message: string;
     latestHash?: string;
   }> {
-    const events = await AuditEventModel.find().sort({ sequenceNumber: 1 }).lean();
-
-    if (events.length === 0) {
-      return {
-        valid: true,
-        totalEvents: 0,
-        message: 'Audit ledger is empty (valid genesis state)',
-        latestHash: GENESIS_HASH,
-      };
-    }
-
+    let totalEvents = 0;
     let expectedPreviousHash = GENESIS_HASH;
+    const cursor = AuditEventModel.find().sort({ sequenceNumber: 1 }).lean().cursor();
 
-    for (let i = 0; i < events.length; i++) {
-      const event = events[i];
-      if (!event) continue;
+    for await (const event of cursor) {
+      totalEvents += 1;
 
       // Check 1: Sequence number continuity
-      if (event.sequenceNumber !== i + 1) {
+      if (event.sequenceNumber !== totalEvents) {
         return {
           valid: false,
-          totalEvents: events.length,
+          totalEvents,
           compromisedAtSequence: event.sequenceNumber,
-          message: `Sequence discontinuity detected at position ${i + 1}, found sequence ${event.sequenceNumber}`,
+          message: `Sequence discontinuity detected at position ${totalEvents}, found sequence ${event.sequenceNumber}`,
         };
       }
 
@@ -201,7 +191,7 @@ export class AuditService {
       if (event.previousHash !== expectedPreviousHash) {
         return {
           valid: false,
-          totalEvents: events.length,
+          totalEvents,
           compromisedAtSequence: event.sequenceNumber,
           message: `Previous hash mismatch at sequence ${event.sequenceNumber}. Expected ${expectedPreviousHash}, found ${event.previousHash}`,
         };
@@ -212,7 +202,7 @@ export class AuditService {
       if (event.payloadHash !== recalculatedPayloadHash) {
         return {
           valid: false,
-          totalEvents: events.length,
+          totalEvents,
           compromisedAtSequence: event.sequenceNumber,
           message: `Payload tampering detected at sequence ${event.sequenceNumber}. Stored hash ${event.payloadHash} does not match recalculated ${recalculatedPayloadHash}`,
         };
@@ -231,7 +221,7 @@ export class AuditService {
       if (event.currentHash !== recalculatedCurrentHash) {
         return {
           valid: false,
-          totalEvents: events.length,
+          totalEvents,
           compromisedAtSequence: event.sequenceNumber,
           message: `Block digest tampering detected at sequence ${event.sequenceNumber}. Stored currentHash ${event.currentHash} does not match recalculated ${recalculatedCurrentHash}`,
         };
@@ -240,11 +230,20 @@ export class AuditService {
       expectedPreviousHash = event.currentHash;
     }
 
+    if (totalEvents === 0) {
+      return {
+        valid: true,
+        totalEvents: 0,
+        message: 'Audit ledger is empty (valid genesis state)',
+        latestHash: GENESIS_HASH,
+      };
+    }
+
     return {
       valid: true,
-      totalEvents: events.length,
+      totalEvents,
       latestHash: expectedPreviousHash,
-      message: `Cryptographic verification succeeded. All ${events.length} audit blocks verified against SHA-256 chain.`,
+      message: `Cryptographic verification succeeded. All ${totalEvents} audit blocks verified against SHA-256 chain.`,
     };
   }
 

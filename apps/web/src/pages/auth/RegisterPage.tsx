@@ -91,7 +91,11 @@ export const RegisterPage: React.FC = () => {
     }
 
     setIsLoading(true);
-    const fullPhone = phone.trim() ? (phone.startsWith('+91') ? phone.trim() : `+91${phone.trim()}`) : undefined;
+    const fullPhone = phone.trim()
+      ? phone.startsWith('+91')
+        ? phone.trim()
+        : `+91${phone.trim()}`
+      : undefined;
     const result = await register(name.trim(), email.trim(), password, fullPhone);
     setIsLoading(false);
 
@@ -104,7 +108,6 @@ export const RegisterPage: React.FC = () => {
 
   return (
     <div className="w-full h-[100dvh] max-h-[100dvh] overflow-hidden flex flex-col lg:flex-row bg-[#FAFAF7] dark:bg-[#0E0F10] text-stone-900 dark:text-[#F2F3F4] select-none transition-colors duration-200">
-      
       {/* ── Left Column: Brand Showcase (Desktop only >= 1024px) ──────────────── */}
       <aside className="hidden lg:flex lg:w-[46%] xl:w-[44%] shrink-0 h-full flex-col justify-between p-8 xl:p-12 border-r border-stone-200/80 dark:border-[#2A2D31] bg-gradient-to-br from-white via-[#F7F8F5] to-emerald-50/25 dark:from-[#0E0F10] dark:via-[#14171A] dark:to-emerald-950/20 relative overflow-hidden">
         {/* Subtle Ambient Glow */}
@@ -150,7 +153,8 @@ export const RegisterPage: React.FC = () => {
               <span className="text-emerald-700 dark:text-emerald-400">Grocery Revolution</span>.
             </h1>
             <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed max-w-md">
-              Enjoy automated morning deliveries, household budget guardrails, and fresh farm harvests delivered every morning.
+              Enjoy automated morning deliveries, household budget guardrails, and fresh farm
+              harvests delivered every morning.
             </p>
           </div>
 
@@ -159,33 +163,49 @@ export const RegisterPage: React.FC = () => {
             <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-[#16181A]/80 border border-stone-200/80 dark:border-[#2A2D31] shadow-2xs backdrop-blur-xs space-y-1">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span className="font-heading font-bold text-xs text-stone-900 dark:text-white">100% Certified Veg</span>
+                <span className="font-heading font-bold text-xs text-stone-900 dark:text-white">
+                  100% Certified Veg
+                </span>
               </div>
-              <p className="text-[11px] text-stone-500 dark:text-stone-400">Strictly meat-free, organic certified pantry items.</p>
+              <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                Strictly meat-free, organic certified pantry items.
+              </p>
             </div>
 
             <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-[#16181A]/80 border border-stone-200/80 dark:border-[#2A2D31] shadow-2xs backdrop-blur-xs space-y-1">
               <div className="flex items-center gap-2">
                 <Clock className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span className="font-heading font-bold text-xs text-stone-900 dark:text-white">Order Till Midnight</span>
+                <span className="font-heading font-bold text-xs text-stone-900 dark:text-white">
+                  Order Till Midnight
+                </span>
               </div>
-              <p className="text-[11px] text-stone-500 dark:text-stone-400">Next-day morning drops 6:00 AM – 10:00 AM.</p>
+              <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                Next-day morning drops 6:00 AM – 10:00 AM.
+              </p>
             </div>
 
             <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-[#16181A]/80 border border-stone-200/80 dark:border-[#2A2D31] shadow-2xs backdrop-blur-xs space-y-1">
               <div className="flex items-center gap-2">
                 <CreditCard className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span className="font-heading font-bold text-xs text-stone-900 dark:text-white">Zero Gateway Fees</span>
+                <span className="font-heading font-bold text-xs text-stone-900 dark:text-white">
+                  Zero Gateway Fees
+                </span>
               </div>
-              <p className="text-[11px] text-stone-500 dark:text-stone-400">1-tap wallet checkout with zero transaction fees.</p>
+              <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                1-tap wallet checkout with zero transaction fees.
+              </p>
             </div>
 
             <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-[#16181A]/80 border border-stone-200/80 dark:border-[#2A2D31] shadow-2xs backdrop-blur-xs space-y-1">
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span className="font-heading font-bold text-xs text-stone-900 dark:text-white">Agentic AI Recipes</span>
+                <span className="font-heading font-bold text-xs text-stone-900 dark:text-white">
+                  Agentic AI Recipes
+                </span>
               </div>
-              <p className="text-[11px] text-stone-500 dark:text-stone-400">Automatic meal ingredient calculation & auto-cart.</p>
+              <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                Automatic meal ingredient calculation & auto-cart.
+              </p>
             </div>
           </div>
         </div>
@@ -193,7 +213,10 @@ export const RegisterPage: React.FC = () => {
         {/* Bottom Navigation */}
         <div className="pt-4 border-t border-stone-200/60 dark:border-[#2A2D31] flex items-center justify-between text-xs text-stone-500 dark:text-stone-400 relative z-10">
           <span>Already registered with CartPilot?</span>
-          <Link to="/login" className="font-bold text-emerald-700 dark:text-emerald-400 hover:underline">
+          <Link
+            to="/login"
+            className="font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
+          >
             Sign In to account →
           </Link>
         </div>
@@ -201,7 +224,6 @@ export const RegisterPage: React.FC = () => {
 
       {/* ── Right Column: Registration Form Panel ───────────────────────────── */}
       <main className="flex-1 h-full flex flex-col justify-between items-center px-4 py-5 sm:px-8 sm:py-8 lg:px-10 lg:py-6 overflow-y-auto lg:overflow-hidden relative">
-        
         {/* Mobile Header Bar */}
         <div className="w-full flex lg:hidden items-center justify-between pb-3 shrink-0">
           <Link to="/" className="flex items-center gap-2.5">
@@ -225,7 +247,6 @@ export const RegisterPage: React.FC = () => {
 
         {/* Central Registration Form Card */}
         <div className="w-full max-w-md my-auto space-y-4">
-          
           <div className="text-left space-y-0.5">
             <div className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-100/70 dark:bg-emerald-950/50 px-2.5 py-0.5 rounded-full mb-1">
               <span>Quick Registration</span>
@@ -317,7 +338,11 @@ export const RegisterPage: React.FC = () => {
                     onClick={() => setShowPassword(!showPassword)}
                     className="text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 transition-colors ml-1"
                   >
-                    {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    {showPassword ? (
+                      <EyeOff className="w-3.5 h-3.5" />
+                    ) : (
+                      <Eye className="w-3.5 h-3.5" />
+                    )}
                   </button>
                 </div>
               </div>
@@ -375,10 +400,22 @@ export const RegisterPage: React.FC = () => {
                   className="w-full py-2.5 px-4 rounded-xl bg-white dark:bg-[#16181A] hover:bg-stone-50 dark:hover:bg-[#1E2124] border border-stone-300 dark:border-[#2A2D31] text-stone-800 dark:text-stone-200 font-bold text-xs flex items-center justify-center gap-2.5 transition-colors cursor-pointer shadow-2xs"
                 >
                   <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+                    <path
+                      fill="#4285F4"
+                      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                    />
                   </svg>
                   <span>Sign up with Google</span>
                 </button>
@@ -388,7 +425,10 @@ export const RegisterPage: React.FC = () => {
 
           <div className="text-center text-xs text-stone-500 dark:text-stone-400 pt-1">
             <span>Already have an account? </span>
-            <Link to="/login" className="font-bold text-emerald-700 dark:text-emerald-400 hover:underline">
+            <Link
+              to="/login"
+              className="font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
+            >
               Sign In →
             </Link>
           </div>

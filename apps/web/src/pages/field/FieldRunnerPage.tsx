@@ -92,7 +92,9 @@ export const FieldRunnerPage: React.FC = () => {
         <div className="max-w-md w-full p-6 rounded-2xl bg-stone-900 border border-stone-800 text-center space-y-4">
           <AlertCircle className="w-12 h-12 text-rose-500 mx-auto" />
           <h2 className="text-lg font-heading font-black">Run Sheet Unavailable</h2>
-          <p className="text-xs text-stone-400">{error || 'This link may have expired or already been completed.'}</p>
+          <p className="text-xs text-stone-400">
+            {error || 'This link may have expired or already been completed.'}
+          </p>
           <button
             onClick={fetchRun}
             className="px-4 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-xs font-bold"
@@ -115,7 +117,9 @@ export const FieldRunnerPage: React.FC = () => {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Truck className="w-5 h-5 text-emerald-400" />
-              <span className="font-heading font-black text-sm tracking-tight">CartPilot Field Collection</span>
+              <span className="font-heading font-black text-sm tracking-tight">
+                CartPilot Field Collection
+              </span>
             </div>
             <span
               className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full uppercase ${
@@ -137,7 +141,9 @@ export const FieldRunnerPage: React.FC = () => {
             <Store className="w-4 h-4" />
             <span>Pickup From:</span>
           </div>
-          <div className="text-sm font-bold text-white">{merchant.businessName || 'Partner Merchant'}</div>
+          <div className="text-sm font-bold text-white">
+            {merchant.businessName || 'Partner Merchant'}
+          </div>
           {merchant.contactPhone && (
             <div className="text-xs text-stone-400 flex items-center gap-1.5">
               <Phone className="w-3.5 h-3.5" />
@@ -185,7 +191,9 @@ export const FieldRunnerPage: React.FC = () => {
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div
                       className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
-                        isChecked ? 'bg-emerald-600 border-emerald-500 text-white' : 'border-stone-600'
+                        isChecked
+                          ? 'bg-emerald-600 border-emerald-500 text-white'
+                          : 'border-stone-600'
                       }`}
                     >
                       {isChecked && <Check className="w-3.5 h-3.5" />}
@@ -199,7 +207,9 @@ export const FieldRunnerPage: React.FC = () => {
                   </div>
 
                   <div className="text-right shrink-0">
-                    <div className="text-xs font-heading font-black text-white">Qty: {item.totalQuantity}</div>
+                    <div className="text-xs font-heading font-black text-white">
+                      Qty: {item.totalQuantity}
+                    </div>
                     <div className="text-[10px] text-stone-400">{item.orderCount} orders</div>
                   </div>
                 </div>

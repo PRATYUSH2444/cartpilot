@@ -54,7 +54,10 @@ export class CartService {
   private static normalizeCartItems(cart: ICart): boolean {
     if (!cart.items || cart.items.length === 0) return false;
 
-    const mergedMap = new Map<string, { productId: mongoose.Types.ObjectId; quantity: number; addedAt: Date }>();
+    const mergedMap = new Map<
+      string,
+      { productId: mongoose.Types.ObjectId; quantity: number; addedAt: Date }
+    >();
     let hasDuplicates = false;
 
     for (const item of cart.items) {
@@ -106,6 +109,62 @@ export class CartService {
   }
 
   /**
+   * Executes an optimistic-locked read-compute-CAS mutation against the user's active cart
+   * with bounded retries so concurrent requests never overwrite each other or skip versions.
+   */
+  private static async mutateCartAtomically(
+    userId: string,
+    mutator: (cart: ICart) => Promise<{ items?: ICart['items']; deliveryNote?: string } | void>
+  ): Promise<ICart> {
+    const userObjectId = new mongoose.Types.ObjectId(userId);
+    const MAX_ATTEMPTS = 6;
+
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      let cart = await CartModel.findOne({ userId: userObjectId, status: 'ACTIVE' });
+      if (!cart) {
+        try {
+          cart = await CartModel.create({
+            userId: userObjectId,
+            items: [],
+            version: 1,
+            status: 'ACTIVE',
+          });
+        } catch {
+          cart = await CartModel.findOne({ userId: userObjectId, status: 'ACTIVE' });
+          if (!cart) throw new NotFoundError('Active cart not found');
+        }
+      }
+
+      const expectedVersion = cart.version;
+      this.normalizeCartItems(cart);
+      const patch = await mutator(cart);
+
+      const updateFields: Record<string, any> = {
+        items: patch?.items ?? cart.items,
+      };
+      if (patch?.deliveryNote !== undefined) {
+        updateFields.deliveryNote = patch.deliveryNote;
+      }
+
+      const updated = await CartModel.findOneAndUpdate(
+        { _id: cart._id, version: expectedVersion },
+        { $set: updateFields, $inc: { version: 1 } },
+        { new: true }
+      );
+
+      if (updated) {
+        return updated;
+      }
+    }
+
+    throw new AppError(
+      'CART_CONCURRENCY_CONFLICT',
+      'Your cart is being updated concurrently. Please retry in a moment.',
+      409
+    );
+  }
+
+  /**
    * Adds an item to the user's active cart. Atomic stock safety & monotonic version increment.
    */
   public static async addItem(
@@ -113,62 +172,42 @@ export class CartService {
     productId: string,
     quantity: number
   ): Promise<CartResponse> {
-    const userObjectId = new mongoose.Types.ObjectId(userId);
     const productObjectId = new mongoose.Types.ObjectId(productId);
 
-    // 1. Validate Product existence, activity, and stock
     const product = await ProductModel.findOne({ _id: productObjectId, isActive: true });
     if (!product) {
       throw new NotFoundError('Product not found or is currently unavailable');
     }
 
-    // 2. Fetch or create cart
-    let cart = await CartModel.findOne({ userId: userObjectId, status: 'ACTIVE' });
-    if (!cart) {
-      cart = new CartModel({
-        userId: userObjectId,
-        items: [],
-        version: 1,
-        status: 'ACTIVE',
-      });
-    }
+    const updatedCart = await this.mutateCartAtomically(userId, async (cart) => {
+      const existingIndex = cart.items.findIndex((item) => item.productId.equals(productObjectId));
+      const existingItem = existingIndex > -1 ? cart.items[existingIndex] : undefined;
+      const existingQty = existingItem ? existingItem.quantity : 0;
+      const requestedTotalQty = existingQty + quantity;
 
-    // Deduplicate any preexisting items
-    this.normalizeCartItems(cart);
+      if (requestedTotalQty > product.availableStock) {
+        throw new AppError(
+          'INSUFFICIENT_STOCK',
+          `Requested quantity (${requestedTotalQty}) exceeds available stock (${product.availableStock}) for ${product.name}`,
+          409,
+          { availableStock: product.availableStock, requestedQuantity: requestedTotalQty }
+        );
+      }
 
-    // 3. Check existing quantity
-    const existingIndex = cart.items.findIndex((item) => item.productId.equals(productObjectId));
-    const existingItem = existingIndex > -1 ? cart.items[existingIndex] : undefined;
-    const existingQty = existingItem ? existingItem.quantity : 0;
-    const requestedTotalQty = existingQty + quantity;
+      if (existingItem) {
+        existingItem.quantity = requestedTotalQty;
+        existingItem.addedAt = new Date();
+      } else {
+        cart.items.push({
+          productId: productObjectId,
+          quantity,
+          addedAt: new Date(),
+        });
+      }
+    });
 
-    if (requestedTotalQty > product.availableStock) {
-      throw new AppError(
-        'INSUFFICIENT_STOCK',
-        `Requested quantity (${requestedTotalQty}) exceeds available stock (${product.availableStock}) for ${product.name}`,
-        409,
-        { availableStock: product.availableStock, requestedQuantity: requestedTotalQty }
-      );
-    }
-
-    // 4. Update cart items array
-    if (existingItem) {
-      existingItem.quantity = requestedTotalQty;
-      existingItem.addedAt = new Date();
-    } else {
-      cart.items.push({
-        productId: productObjectId,
-        quantity,
-        addedAt: new Date(),
-      });
-    }
-
-    // Monotonic version bump
-    cart.version += 1;
-    await cart.save();
-    await approvalService.invalidateApprovalsForCart(cart._id.toString());
-
-    return this.buildCartResponse(cart);
+    await approvalService.invalidateApprovalsForCart(updatedCart._id.toString());
+    return this.buildCartResponse(updatedCart);
   }
 
   /**
@@ -180,135 +219,115 @@ export class CartService {
     productId: string,
     quantity: number
   ): Promise<CartResponse> {
-    const userObjectId = new mongoose.Types.ObjectId(userId);
     const productObjectId = new mongoose.Types.ObjectId(productId);
-
-    const cart = await CartModel.findOne({ userId: userObjectId, status: 'ACTIVE' });
-    if (!cart) {
+    const existingCartCheck = await CartModel.findOne({
+      userId: new mongoose.Types.ObjectId(userId),
+      status: 'ACTIVE',
+    }).lean();
+    if (!existingCartCheck) {
       throw new NotFoundError('Active cart not found');
     }
 
-    this.normalizeCartItems(cart);
-
-    const itemIndex = cart.items.findIndex((item) => item.productId.equals(productObjectId));
-
-    if (quantity <= 0) {
-      // If quantity <= 0, remove item idempotently without throwing 404
-      cart.items = cart.items.filter((item) => !item.productId.equals(productObjectId));
-      cart.version += 1;
-      await cart.save();
-      await approvalService.invalidateApprovalsForCart(cart._id.toString());
-      return this.buildCartResponse(cart);
-    }
-
-    const product = await ProductModel.findOne({ _id: productObjectId, isActive: true });
-    if (!product) {
+    const product =
+      quantity > 0 ? await ProductModel.findOne({ _id: productObjectId, isActive: true }) : null;
+    if (quantity > 0 && !product) {
       throw new NotFoundError('Product not found or unavailable');
     }
 
-    if (quantity > product.availableStock) {
-      throw new AppError(
-        'INSUFFICIENT_STOCK',
-        `Requested quantity (${quantity}) exceeds available stock (${product.availableStock}) for ${product.name}`,
-        409,
-        { availableStock: product.availableStock, requestedQuantity: quantity }
-      );
-    }
-
-    if (itemIndex > -1) {
-      const currentItem = cart.items[itemIndex];
-      if (currentItem) {
-        currentItem.quantity = quantity;
+    const updatedCart = await this.mutateCartAtomically(userId, async (cart) => {
+      if (quantity <= 0) {
+        cart.items = cart.items.filter((item) => !item.productId.equals(productObjectId)) as any;
+        return;
       }
-    } else {
-      cart.items.push({
-        productId: productObjectId,
-        quantity,
-        addedAt: new Date(),
-      });
-    }
 
-    cart.version += 1;
-    await cart.save();
-    await approvalService.invalidateApprovalsForCart(cart._id.toString());
+      if (product && quantity > product.availableStock) {
+        throw new AppError(
+          'INSUFFICIENT_STOCK',
+          `Requested quantity (${quantity}) exceeds available stock (${product.availableStock}) for ${product.name}`,
+          409,
+          { availableStock: product.availableStock, requestedQuantity: quantity }
+        );
+      }
 
-    return this.buildCartResponse(cart);
+      const itemIndex = cart.items.findIndex((item) => item.productId.equals(productObjectId));
+      if (itemIndex > -1 && cart.items[itemIndex]) {
+        cart.items[itemIndex]!.quantity = quantity;
+      } else {
+        cart.items.push({
+          productId: productObjectId,
+          quantity,
+          addedAt: new Date(),
+        });
+      }
+    });
+
+    await approvalService.invalidateApprovalsForCart(updatedCart._id.toString());
+    return this.buildCartResponse(updatedCart);
   }
 
   /**
    * Removes a specific item from the cart idempotently.
    */
   public static async removeItem(userId: string, productId: string): Promise<CartResponse> {
-    const userObjectId = new mongoose.Types.ObjectId(userId);
     const productObjectId = new mongoose.Types.ObjectId(productId);
-
-    const cart = await CartModel.findOne({ userId: userObjectId, status: 'ACTIVE' });
-    if (!cart) {
+    const existingCartCheck = await CartModel.findOne({
+      userId: new mongoose.Types.ObjectId(userId),
+      status: 'ACTIVE',
+    }).lean();
+    if (!existingCartCheck) {
       throw new NotFoundError('Active cart not found');
     }
 
-    this.normalizeCartItems(cart);
+    const updatedCart = await this.mutateCartAtomically(userId, async (cart) => {
+      cart.items = cart.items.filter((item) => !item.productId.equals(productObjectId)) as any;
+    });
 
-    // Idempotent removal: filter out all occurrences of productId
-    cart.items = cart.items.filter((item) => !item.productId.equals(productObjectId));
-
-    cart.version += 1;
-    await cart.save();
-    await approvalService.invalidateApprovalsForCart(cart._id.toString());
-
-    return this.buildCartResponse(cart);
+    await approvalService.invalidateApprovalsForCart(updatedCart._id.toString());
+    return this.buildCartResponse(updatedCart);
   }
 
   /**
    * Clears all items in the active cart.
    */
   public static async clearCart(userId: string): Promise<CartResponse> {
-    const userObjectId = new mongoose.Types.ObjectId(userId);
-
-    const cart = await CartModel.findOne({ userId: userObjectId, status: 'ACTIVE' });
-    if (!cart) {
+    const existingCartCheck = await CartModel.findOne({
+      userId: new mongoose.Types.ObjectId(userId),
+      status: 'ACTIVE',
+    }).lean();
+    if (!existingCartCheck) {
       return this.getOrCreateActiveCart(userId);
     }
 
-    cart.items = [];
-    cart.version += 1;
-    await cart.save();
-    await approvalService.invalidateApprovalsForCart(cart._id.toString());
+    const updatedCart = await this.mutateCartAtomically(userId, async (cart) => {
+      cart.items = [] as any;
+    });
 
-    return this.buildCartResponse(cart);
+    await approvalService.invalidateApprovalsForCart(updatedCart._id.toString());
+    return this.buildCartResponse(updatedCart);
   }
 
   /**
    * Updates the shopper delivery note on the active cart.
    */
-  public static async updateDeliveryNote(userId: string, deliveryNote: string): Promise<CartResponse> {
-    const userObjectId = new mongoose.Types.ObjectId(userId);
-    let cart = await CartModel.findOne({ userId: userObjectId, status: 'ACTIVE' });
-    if (!cart) {
-      cart = await CartModel.create({
-        userId: userObjectId,
-        items: [],
-        version: 1,
-        status: 'ACTIVE',
-        deliveryNote: deliveryNote.trim(),
-      });
-    } else {
-      cart.deliveryNote = deliveryNote.trim();
-      cart.version += 1;
-      await cart.save();
-    }
-
-    return this.buildCartResponse(cart);
+  public static async updateDeliveryNote(
+    userId: string,
+    deliveryNote: string
+  ): Promise<CartResponse> {
+    const updatedCart = await this.mutateCartAtomically(userId, async () => ({
+      deliveryNote: deliveryNote.trim(),
+    }));
+    return this.buildCartResponse(updatedCart);
   }
 
   /**
    * Helper that populates product details and applies authoritative pure server pricing.
    */
-  private static async buildCartResponse(cart: ICart): Promise<CartResponse> {
+  public static async buildCartResponse(cart: ICart): Promise<CartResponse> {
     this.normalizeCartItems(cart);
 
     const productIds = cart.items.map((i) => i.productId);
-    const products = productIds.length > 0 ? await ProductModel.find({ _id: { $in: productIds } }) : [];
+    const products =
+      productIds.length > 0 ? await ProductModel.find({ _id: { $in: productIds } }) : [];
 
     // Real-time merchant delivery estimate lookup
     let deliveryEstimate: CartDeliveryEstimate = {
@@ -331,7 +350,7 @@ export class CartService {
       }
       if (merchant?.deliverySettings) {
         const ds = merchant.deliverySettings;
-        const total = ds.totalDeliveryMinutes || (ds.currentPrepMinutes + ds.estimatedTravelMinutes);
+        const total = ds.totalDeliveryMinutes || ds.currentPrepMinutes + ds.estimatedTravelMinutes;
         deliveryEstimate = {
           prepMinutes: ds.currentPrepMinutes || 30,
           travelMinutes: ds.estimatedTravelMinutes || 15,

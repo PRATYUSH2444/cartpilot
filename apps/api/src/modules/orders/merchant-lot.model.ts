@@ -1,6 +1,7 @@
 import mongoose, { Schema, Document, Model } from 'mongoose';
 
-export type MerchantLotStatus = 'CREATED' | 'NOTIFIED' | 'READY_FOR_PICKUP' | 'COLLECTED' | 'CANCELLED';
+export type MerchantLotStatus =
+  'CREATED' | 'NOTIFIED' | 'READY_FOR_PICKUP' | 'COLLECTED' | 'CANCELLED';
 
 export interface IMerchantLotItem {
   productId: mongoose.Types.ObjectId;
@@ -26,6 +27,7 @@ export interface IMerchantLot extends Document {
   totalUnits: number;
   totalPayoutPaise: number;
   token: string; // Ephemeral token for runner collection link
+  tokenExpiresAt?: Date;
   collectedAt?: Date;
   notes?: string;
   createdAt: Date;
@@ -124,6 +126,7 @@ const MerchantLotSchema = new Schema<IMerchantLot>(
       unique: true,
       index: true,
     },
+    tokenExpiresAt: { type: Date },
     collectedAt: { type: Date },
     notes: { type: String, trim: true },
   },

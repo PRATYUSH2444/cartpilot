@@ -5,6 +5,7 @@ Save this as `docs/ROLE_CONTRACT.md`. Every phase must obey it.
 ## OPERATING MODEL
 
 CartPilot is a **company-run Dark Store–First Quick Commerce** platform:
+
 - The **Company** owns Dark Stores, sellable inventory, catalog pricing, checkout, packing, dispatch, and last-mile delivery.
 - **Suppliers** (`MERCHANT` role in identity storage, operating strictly as Inventory Suppliers) register with the company, propose catalog products, send stock shipments to designated Dark Stores, and view aggregate stock totals & consignment statements.
 - **No merchant order access:** Suppliers **never** view customer orders, customer PII, delivery routes, picking/packing tasks, or other suppliers' inventory.

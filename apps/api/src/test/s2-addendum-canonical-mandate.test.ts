@@ -97,11 +97,11 @@ describe('S2 Addendum 3: Canonical Mandate & Presets Harmonization', () => {
       // Verify the saved mandate in the database matches preset values exactly
       const savedMandate = await MandateModel.findOne({ userId: user._id });
       expect(savedMandate).not.toBeNull();
-      expect(savedMandate?.autoApproveUpToPaise).toBe(preset.autoApproveUpToPaise);
-      expect(savedMandate?.perOrderCapPaise).toBe(preset.perOrderCapPaise);
-      expect(savedMandate?.maxOrderAmountPaise).toBe(preset.perOrderCapPaise);
-      expect(savedMandate?.dailyCapPaise).toBe(preset.dailyCapPaise);
-      expect(savedMandate?.dailyBudgetPaise).toBe(preset.dailyCapPaise);
+      expect(savedMandate?.autoApproveUpToPaise).toBe(preset!.autoApproveUpToPaise);
+      expect(savedMandate?.perOrderCapPaise).toBe(preset!.perOrderCapPaise);
+      expect(savedMandate?.maxOrderAmountPaise).toBe(preset!.perOrderCapPaise);
+      expect(savedMandate?.dailyCapPaise).toBe(preset!.dailyCapPaise);
+      expect(savedMandate?.dailyBudgetPaise).toBe(preset!.dailyCapPaise);
     }
   });
 

@@ -12,6 +12,7 @@
     "seed": "tsx src/database/seed.ts",
     "seed:clean": "tsx src/database/seed.ts --clean",
     "provision:admin": "tsx src/scripts/provision-admin.ts",
+    "migrate:phase2": "tsx src/scripts/migrations/phase-02-indexes-and-ttl.ts",
     "db:reset": "tsx src/scripts/reset-dev-database.ts",
     "lint": "eslint src --ext .ts"
   },

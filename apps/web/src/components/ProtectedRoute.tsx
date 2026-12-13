@@ -25,7 +25,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowe
   // Strip OAuth callback query parameters and anchor authenticated history
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (isAuthenticated && (window.location.search.includes('__clerk') || window.location.search.includes('status'))) {
+    if (isAuthenticated && window.location.search.includes('__clerk')) {
       window.history.replaceState({ cartpilotAuth: true }, '', window.location.pathname);
     }
   }, [isAuthenticated, location.pathname]);
@@ -64,21 +64,21 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowe
     const isTargetingAdmin =
       location.pathname.startsWith('/admin') ||
       (!isTargetingOms &&
-        Boolean(allowedRoles && allowedRoles.includes('ADMIN') && !allowedRoles.includes('CUSTOMER')));
-    const redirectUrl = isTargetingOms ? '/oms/login' : isTargetingAdmin ? '/admin/login' : '/login';
+        Boolean(
+          allowedRoles && allowedRoles.includes('ADMIN') && !allowedRoles.includes('CUSTOMER')
+        ));
+    const redirectUrl = isTargetingOms
+      ? '/oms/login'
+      : isTargetingAdmin
+        ? '/admin/login'
+        : '/login';
     return <Navigate to={redirectUrl} state={{ from: location }} replace />;
   }
 
-  // Role validation & authorization hierarchy:
-  // - Platform ADMIN has super-user visibility across /admin, /oms, and workspaces.
-  // - OMS_OPERATOR is scoped strictly to Dark Store Order Hub (/oms, /orders-hub) & account security.
-  // - Supplier (MERCHANT) is isolated strictly to Supplier Portal (/supplier, /merchant).
-  // - Customer is isolated strictly to Customer App (/shopper).
   if (allowedRoles && allowedRoles.length > 0) {
     const isDirectlyAllowed = allowedRoles.includes(user.role);
-    const isAdminSuperUser = user.role === 'ADMIN';
 
-    if (!isDirectlyAllowed && !isAdminSuperUser) {
+    if (!isDirectlyAllowed) {
       return <AccessDeniedPage userRole={user.role} allowedRoles={allowedRoles} />;
     }
   }

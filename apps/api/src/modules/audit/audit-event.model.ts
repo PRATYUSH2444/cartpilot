@@ -19,6 +19,7 @@ export type AuditResourceType =
   | 'GRN'
   | 'SUPPLIER_PAYOUT'
   | 'DARK_STORE'
+  | 'MERCHANT_LOT'
   | 'SUPPORT_TICKET';
 
 export type AuditEventType =
@@ -68,6 +69,7 @@ export type AuditEventType =
   | 'ORDER_CANCELLED'
   | 'ORDER_REVIEWED'
   | 'ORDER_RETURN_INSPECTED'
+  | 'FIELD_RUN_LOT_COLLECTED'
   | 'ORDER_SUBSTITUTION_REQUESTED'
   | 'ORDER_SUBSTITUTION_DECIDED'
   | 'OMS_MANUAL_ORDER_CREATED'
@@ -171,6 +173,7 @@ const auditEventSchema = new Schema<AuditEventDocument>(
         'GRN',
         'SUPPLIER_PAYOUT',
         'DARK_STORE',
+        'MERCHANT_LOT',
         'SUPPORT_TICKET',
       ],
       required: true,

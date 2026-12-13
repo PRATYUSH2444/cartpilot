@@ -1,11 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import {
-  Download,
-  RefreshCw,
-  Loader2,
-  Wallet,
-  CheckCircle2,
-} from 'lucide-react';
+import { Download, RefreshCw, Loader2, Wallet, CheckCircle2 } from 'lucide-react';
 import { MerchantStoreData } from './types';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE } from '../../config/api';
@@ -102,7 +96,9 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({ store 
           const d = m.date ? new Date(m.date).toLocaleString('en-IN') : '';
           return `"${d}","${m.productName}","${m.type}",${m.units},${(
             m.unitSupplyPricePaise / 100
-          ).toFixed(2)},${(m.amountPaise / 100).toFixed(2)},"${m.storeId}","${m.batchNumber || ''}"`;
+          ).toFixed(
+            2
+          )},${(m.amountPaise / 100).toFixed(2)},"${m.storeId}","${m.batchNumber || ''}"`;
         })
         .join('\n');
     const encoded = encodeURI('data:text/csv;charset=utf-8,' + csv);
@@ -121,7 +117,8 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({ store 
             Consignment Statements &amp; Payouts
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Live consignment accounting: sold units credited at wholesale supply rate minus verified returns &amp; recorded Admin payouts
+            Live consignment accounting: sold units credited at wholesale supply rate minus verified
+            returns &amp; recorded Admin payouts
           </p>
         </div>
 
@@ -132,7 +129,11 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({ store 
             disabled={isLoading}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50"
           >
-            {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+            {isLoading ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="w-3.5 h-3.5" />
+            )}
             <span>Sync</span>
           </button>
 
@@ -150,7 +151,9 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({ store 
       {/* 4 Consignment Financial KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs">
-          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">Earned on Sold Units</span>
+          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">
+            Earned on Sold Units
+          </span>
           <div className="mt-2 text-2xl font-bold font-mono text-slate-900 dark:text-white">
             ₹{(summary.earnedSoldPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
           </div>
@@ -160,9 +163,14 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({ store 
         </div>
 
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs">
-          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">Returns Deduction</span>
+          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">
+            Returns Deduction
+          </span>
           <div className="mt-2 text-2xl font-bold font-mono text-rose-600 dark:text-rose-400">
-            -₹{(summary.returnsDeductionPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+            -₹
+            {(summary.returnsDeductionPaise / 100).toLocaleString('en-IN', {
+              maximumFractionDigits: 2,
+            })}
           </div>
           <span className="text-[11px] text-slate-400 mt-1 inline-block">
             {summary.totalUnitsReturned} unit(s) returned / sent back
@@ -170,7 +178,9 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({ store 
         </div>
 
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs">
-          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">Paid to Date</span>
+          <span className="text-slate-500 dark:text-slate-400 text-xs font-medium">
+            Paid to Date
+          </span>
           <div className="mt-2 text-2xl font-bold font-mono text-slate-900 dark:text-white">
             ₹{(summary.totalPaidPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
           </div>
@@ -180,7 +190,9 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({ store 
         </div>
 
         <div className="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/60 shadow-2xs">
-          <span className="text-emerald-700 dark:text-emerald-300 text-xs font-semibold">Amount Owed (Receivable)</span>
+          <span className="text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
+            Amount Owed (Receivable)
+          </span>
           <div className="mt-2 text-2xl font-bold font-mono text-emerald-700 dark:text-emerald-300">
             ₹{(summary.amountOwedPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
           </div>
@@ -202,7 +214,9 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({ store 
                 Consignment Supplier: {store.businessName}
               </h3>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                Reconciliation notices dispatched to <span className="font-mono text-slate-700 dark:text-slate-300">{store.email}</span> • Ownership remains yours until sold.
+                Reconciliation notices dispatched to{' '}
+                <span className="font-mono text-slate-700 dark:text-slate-300">{store.email}</span>{' '}
+                • Ownership remains yours until sold.
               </p>
             </div>
           </div>
@@ -215,7 +229,9 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({ store 
       {/* Recorded Admin Payouts */}
       {payouts.length > 0 && (
         <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs space-y-3">
-          <h3 className="text-sm font-bold text-slate-900 dark:text-white">Recorded Settlements &amp; Payouts</h3>
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+            Recorded Settlements &amp; Payouts
+          </h3>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
@@ -230,14 +246,18 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({ store 
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
                 {payouts.map((p) => (
                   <tr key={p._id}>
-                    <td className="py-2.5 font-mono font-bold text-emerald-600">{p.payoutNumber}</td>
+                    <td className="py-2.5 font-mono font-bold text-emerald-600">
+                      {p.payoutNumber}
+                    </td>
                     <td className="py-2.5 text-slate-700 dark:text-slate-300">{p.periodLabel}</td>
                     <td className="py-2.5 font-mono text-slate-500">{p.referenceNumber}</td>
-                    <td className="py-2.5 text-slate-500">{new Date(p.paidAt).toLocaleDateString('en-IN')}</td>
+                    <td className="py-2.5 text-slate-500">
+                      {new Date(p.paidAt).toLocaleDateString('en-IN')}
+                    </td>
                     <td className="py-2.5 text-right font-mono font-bold text-slate-900 dark:text-white">
                       <span className="inline-flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                        ₹{(p.amountPaise / 100).toFixed(2)}
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />₹
+                        {(p.amountPaise / 100).toFixed(2)}
                       </span>
                     </td>
                   </tr>
@@ -250,7 +270,9 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({ store 
 
       {/* Consignment Movement Ledger Table */}
       <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs space-y-4">
-        <h3 className="text-sm font-bold text-slate-900 dark:text-white">Immutable Stock-to-Payout Movements</h3>
+        <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+          Immutable Stock-to-Payout Movements
+        </h3>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
@@ -268,9 +290,16 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({ store 
               {movements.map((m) => (
                 <tr key={m.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                   <td className="py-3 text-slate-500 font-mono text-[11px]">
-                    {m.date ? new Date(m.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '—'}
+                    {m.date
+                      ? new Date(m.date).toLocaleDateString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                        })
+                      : '—'}
                   </td>
-                  <td className="py-3 font-semibold text-slate-900 dark:text-white">{m.productName}</td>
+                  <td className="py-3 font-semibold text-slate-900 dark:text-white">
+                    {m.productName}
+                  </td>
                   <td className="py-3 font-mono text-[11px] text-slate-500">
                     {m.storeId}
                     {m.batchNumber ? ` • ${m.batchNumber}` : ''}

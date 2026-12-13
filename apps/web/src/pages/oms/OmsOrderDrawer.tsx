@@ -92,7 +92,9 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
   const [pickingLines, setPickingLines] = useState<any[]>([]);
   const [barcodeInput, setBarcodeInput] = useState('');
   const [shortPickItem, setShortPickItem] = useState<any | null>(null);
-  const [shortPickAction, setShortPickAction] = useState<'PARTIAL_REFUND' | 'SUBSTITUTE' | 'CANCEL'>('PARTIAL_REFUND');
+  const [shortPickAction, setShortPickAction] = useState<
+    'PARTIAL_REFUND' | 'SUBSTITUTE' | 'CANCEL'
+  >('PARTIAL_REFUND');
   const [shortPickReason, setShortPickReason] = useState('Shelf stock exhausted');
   const [shortPickQty, setShortPickQty] = useState(0);
   const [substituteSkuId, setSubstituteSkuId] = useState('');
@@ -120,7 +122,9 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
   const [selectedStoreForOrder, setSelectedStoreForOrder] = useState('');
 
   // Return inspection
-  const [returnCondition, setReturnCondition] = useState<'DAMAGED' | 'EXPIRED' | 'UNOPENED' | 'WRONG_ITEM'>('UNOPENED');
+  const [returnCondition, setReturnCondition] = useState<
+    'DAMAGED' | 'EXPIRED' | 'UNOPENED' | 'WRONG_ITEM'
+  >('UNOPENED');
   const [returnRefundPercent, setReturnRefundPercent] = useState(100);
 
   useEffect(() => {
@@ -177,7 +181,8 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
         const d = await res.json();
         setTimeline(d.data || []);
       }
-    } catch {} finally {
+    } catch {
+    } finally {
       setTimelineLoading(false);
     }
   }, [order?._id, authFetch]);
@@ -213,7 +218,9 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
   if (!order) return null;
 
   const isCodCollect = order.paymentMethod === 'COD' && order.paymentStatus !== 'PAID';
-  const editableStatus = ['PENDING_PAYMENT', 'CONFIRMED', 'PICKING', 'PACKING', 'ON_HOLD'].includes(order.status);
+  const editableStatus = ['PENDING_PAYMENT', 'CONFIRMED', 'PICKING', 'PACKING', 'ON_HOLD'].includes(
+    order.status
+  );
   const allPickedOrResolved =
     order.items?.length > 0 &&
     order.items.every((i) => i.isPicked || i.substitutionStatus === 'OUT_OF_STOCK');
@@ -242,10 +249,7 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
     }
   };
 
-  const executeTransition = async (
-    targetStatus: string,
-    extra: Record<string, any> = {}
-  ) => {
+  const executeTransition = async (targetStatus: string, extra: Record<string, any> = {}) => {
     setBusyAction(targetStatus);
     setErrorBanner(null);
     setConflictNotice(null);
@@ -264,7 +268,8 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
       const data = await res.json().catch(() => null);
       if (res.status === 409) {
         setConflictNotice(
-          data?.error?.message || 'This order was updated by another operator. Reload latest version.'
+          data?.error?.message ||
+            'This order was updated by another operator. Reload latest version.'
         );
         return false;
       }
@@ -327,7 +332,9 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
       (i: any) =>
         String(i.productId).toLowerCase() === query ||
         String(i.binLocation || '').toLowerCase() === query ||
-        String(i.name || '').toLowerCase().includes(query)
+        String(i.name || '')
+          .toLowerCase()
+          .includes(query)
     );
     if (!match) {
       onNotify('error', `No item matching "${barcodeInput}" in this order`);
@@ -515,10 +522,14 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                 <span className="px-2 py-0.5 rounded bg-[var(--oms-accent)] text-[var(--oms-accent-ink)] font-mono text-xs font-bold">
                   {order.tokenNumber || `TKN-${order.orderNumber.slice(-3)}`}
                 </span>
-                <span className="font-mono text-sm font-bold text-[var(--oms-ink)]">{order.orderNumber}</span>
+                <span className="font-mono text-sm font-bold text-[var(--oms-ink)]">
+                  {order.orderNumber}
+                </span>
                 <OmsStatusBadge status={order.status} />
                 <OmsSlaChip order={order} />
-                <span className="font-mono text-[10px] text-[var(--oms-muted)]">v{order.version}</span>
+                <span className="font-mono text-[10px] text-[var(--oms-muted)]">
+                  v{order.version}
+                </span>
               </div>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[var(--oms-muted)]">
                 <span>{formatIstTimestamp(order.placedAt)}</span>
@@ -578,7 +589,9 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                       className="w-full px-3 py-2 text-left hover:bg-[var(--oms-surface-2)] flex items-center gap-2 cursor-pointer"
                     >
                       <Package className="w-3.5 h-3.5" />
-                      <span>Bag Sticker ({bagCount} bag{bagCount > 1 ? 's' : ''})</span>
+                      <span>
+                        Bag Sticker ({bagCount} bag{bagCount > 1 ? 's' : ''})
+                      </span>
                     </button>
                     <button
                       type="button"
@@ -607,7 +620,10 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
           </div>
 
           {/* Alerts: Conflict / Errors / Legacy Store Warning */}
-          {(conflictNotice || errorBanner || order.unassignedStore || order.storeAssignmentMismatch) && (
+          {(conflictNotice ||
+            errorBanner ||
+            order.unassignedStore ||
+            order.storeAssignmentMismatch) && (
             <div className="px-4 py-2.5 border-b border-[var(--oms-line)] space-y-2 bg-[var(--oms-surface-2)] shrink-0">
               {conflictNotice && (
                 <div className="p-2.5 rounded-lg border border-[var(--oms-warn)]/40 bg-[var(--oms-warn-bg)] text-xs flex items-center justify-between gap-2">
@@ -715,9 +731,15 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                           onClick={() => setRevealPhone((r) => !r)}
                           className="p-1 rounded border border-[var(--oms-line)] bg-[var(--oms-surface)] hover:bg-[var(--oms-surface-2)] text-[var(--oms-muted)] cursor-pointer"
                           title={revealPhone ? 'Mask phone' : 'Reveal full phone'}
-                          aria-label={revealPhone ? 'Mask phone number' : 'Reveal full phone number'}
+                          aria-label={
+                            revealPhone ? 'Mask phone number' : 'Reveal full phone number'
+                          }
                         >
-                          {revealPhone ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                          {revealPhone ? (
+                            <EyeOff className="w-3 h-3" />
+                          ) : (
+                            <Eye className="w-3 h-3" />
+                          )}
                         </button>
                       )}
                       <button
@@ -727,7 +749,11 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                         title="Copy phone number"
                         aria-label="Copy phone number"
                       >
-                        {copiedPhone ? <Check className="w-3 h-3 text-[var(--oms-ok)]" /> : <Copy className="w-3 h-3" />}
+                        {copiedPhone ? (
+                          <Check className="w-3 h-3 text-[var(--oms-ok)]" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
                       </button>
                     </div>
                   </div>
@@ -742,7 +768,8 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                   )}
                   {(order.onHoldReason || order.deliveryFailedReason || order.cancelReason) && (
                     <div className="px-2.5 py-1.5 rounded-lg bg-[var(--oms-late-bg)] border border-[var(--oms-late)]/25 text-[11px] text-[var(--oms-late)]">
-                      Reason: {order.onHoldReason || order.deliveryFailedReason || order.cancelReason}
+                      Reason:{' '}
+                      {order.onHoldReason || order.deliveryFailedReason || order.cancelReason}
                     </div>
                   )}
                 </div>
@@ -754,7 +781,8 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                       Fulfilment Actions
                     </h4>
                     <span className="text-[11px] text-[var(--oms-muted)] oms-tabular">
-                      {formatItemCount(order.items)} · {formatCurrencyPaiseExact(order.pricingSnapshot?.totalPaise)}
+                      {formatItemCount(order.items)} ·{' '}
+                      {formatCurrencyPaiseExact(order.pricingSnapshot?.totalPaise)}
                     </span>
                   </div>
 
@@ -787,7 +815,9 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                         type="button"
                         disabled={!!busyAction}
                         onClick={() =>
-                          executeTransition('PICKING', { pickerName: pickerName.trim() || undefined })
+                          executeTransition('PICKING', {
+                            pickerName: pickerName.trim() || undefined,
+                          })
                         }
                         className="w-full py-2 rounded-lg bg-[var(--oms-accent)] text-[var(--oms-accent-ink)] text-xs font-semibold cursor-pointer hover:opacity-90 disabled:opacity-50"
                       >
@@ -802,8 +832,12 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                         <span>
                           Picked lines:{' '}
                           <strong className="oms-tabular">
-                            {order.items.filter((i) => i.isPicked || i.substitutionStatus === 'OUT_OF_STOCK').length} /{' '}
-                            {order.items.length}
+                            {
+                              order.items.filter(
+                                (i) => i.isPicked || i.substitutionStatus === 'OUT_OF_STOCK'
+                              ).length
+                            }{' '}
+                            / {order.items.length}
                           </strong>
                         </span>
                         <button
@@ -816,7 +850,9 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                       </div>
 
                       <div className="flex items-center gap-2">
-                        <label className="text-[11px] text-[var(--oms-muted)] shrink-0">Sealed Bags:</label>
+                        <label className="text-[11px] text-[var(--oms-muted)] shrink-0">
+                          Sealed Bags:
+                        </label>
                         <input
                           type="number"
                           min={1}
@@ -831,7 +867,11 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                         <button
                           type="button"
                           disabled={!!busyAction}
-                          onClick={() => executeTransition('PACKING', { pickerName: pickerName.trim() || undefined })}
+                          onClick={() =>
+                            executeTransition('PACKING', {
+                              pickerName: pickerName.trim() || undefined,
+                            })
+                          }
                           className="w-full py-2 rounded-lg border border-[var(--oms-line)] bg-[var(--oms-surface-2)] hover:bg-[var(--oms-line)] text-xs font-semibold text-[var(--oms-ink)] cursor-pointer"
                         >
                           Move to Packing Station
@@ -858,7 +898,9 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                     <div className="space-y-2.5">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div>
-                          <label className="block text-[11px] text-[var(--oms-muted)] mb-1">Rider Name *</label>
+                          <label className="block text-[11px] text-[var(--oms-muted)] mb-1">
+                            Rider Name *
+                          </label>
                           <input
                             type="text"
                             value={riderName}
@@ -868,7 +910,9 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] text-[var(--oms-muted)] mb-1">Rider Phone *</label>
+                          <label className="block text-[11px] text-[var(--oms-muted)] mb-1">
+                            Rider Phone *
+                          </label>
                           <input
                             type="tel"
                             value={riderPhone}
@@ -913,7 +957,11 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                           className="px-2.5 py-1.5 rounded-lg border border-[var(--oms-line)] bg-[var(--oms-surface)] hover:bg-[var(--oms-surface-2)] text-[11px] font-semibold text-[var(--oms-ink)] cursor-pointer disabled:opacity-50 inline-flex items-center gap-1"
                         >
                           <Send className="w-3 h-3" />
-                          <span>{otpResendCooldown > 0 ? `Resend (${otpResendCooldown}s)` : 'Resend OTP'}</span>
+                          <span>
+                            {otpResendCooldown > 0
+                              ? `Resend (${otpResendCooldown}s)`
+                              : 'Resend OTP'}
+                          </span>
                         </button>
                       </div>
 
@@ -927,7 +975,8 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                           </span>
                         </div>
                         <p className="text-[11px] text-[var(--oms-muted)]">
-                          Ask the customer for the 4-digit OTP displayed in their CartPilot app/SMS. Operators never view customer OTPs.
+                          Ask the customer for the 4-digit OTP displayed in their CartPilot app/SMS.
+                          Operators never view customer OTPs.
                         </p>
                         <div className="flex items-center gap-2">
                           {otpDigits.map((digit, idx) => (
@@ -941,7 +990,10 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                               maxLength={1}
                               value={digit}
                               onPaste={(e) => {
-                                const text = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 4);
+                                const text = e.clipboardData
+                                  .getData('text')
+                                  .replace(/\D/g, '')
+                                  .slice(0, 4);
                                 if (text.length > 0) {
                                   e.preventDefault();
                                   const next = ['', '', '', ''];
@@ -999,7 +1051,9 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
 
                   {order.status === 'RETURN_REQUESTED' && (
                     <div className="space-y-2.5 p-3 rounded-lg border border-[var(--oms-warn)]/30 bg-[var(--oms-warn-bg)]">
-                      <div className="text-xs font-semibold text-[var(--oms-warn)]">Return Inspection Required</div>
+                      <div className="text-xs font-semibold text-[var(--oms-warn)]">
+                        Return Inspection Required
+                      </div>
                       <div className="grid grid-cols-2 gap-2">
                         <select
                           value={returnCondition}
@@ -1092,7 +1146,9 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                 {/* Compact Items Preview */}
                 <div className="rounded-xl border border-[var(--oms-line)] bg-[var(--oms-surface)] p-3.5 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[var(--oms-ink)]">Order Line Summary</span>
+                    <span className="text-xs font-semibold text-[var(--oms-ink)]">
+                      Order Line Summary
+                    </span>
                     <button
                       type="button"
                       onClick={() => setActiveTab('items')}
@@ -1103,7 +1159,10 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                   </div>
                   <div className="divide-y divide-[var(--oms-line)]">
                     {order.items.map((item, idx) => (
-                      <div key={idx} className="py-1.5 flex items-center justify-between gap-2 text-xs">
+                      <div
+                        key={idx}
+                        className="py-1.5 flex items-center justify-between gap-2 text-xs"
+                      >
                         <div className="min-w-0 flex items-center gap-2">
                           <span
                             className={`w-2 h-2 rounded-full shrink-0 ${
@@ -1114,7 +1173,9 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                                   : 'bg-[var(--oms-line)]'
                             }`}
                           />
-                          <span className="truncate font-medium text-[var(--oms-ink)]">{item.name}</span>
+                          <span className="truncate font-medium text-[var(--oms-ink)]">
+                            {item.name}
+                          </span>
                           {item.binLocation && (
                             <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-[var(--oms-surface-2)] text-[var(--oms-muted)]">
                               {item.binLocation}
@@ -1170,7 +1231,9 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                           className="p-2 rounded-lg bg-[var(--oms-surface)] border border-[var(--oms-line)] flex items-center justify-between gap-2 text-xs"
                         >
                           <div className="min-w-0">
-                            <div className="font-medium truncate text-[var(--oms-ink)]">{d.name}</div>
+                            <div className="font-medium truncate text-[var(--oms-ink)]">
+                              {d.name}
+                            </div>
                             <div className="text-[11px] text-[var(--oms-muted)] font-mono">
                               {formatCurrencyPaiseExact(d.unitPricePaise)} each
                             </div>
@@ -1181,7 +1244,9 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                               onClick={() =>
                                 setDraftItems((prev) =>
                                   prev.map((row, i) =>
-                                    i === idx ? { ...row, quantity: Math.max(1, row.quantity - 1) } : row
+                                    i === idx
+                                      ? { ...row, quantity: Math.max(1, row.quantity - 1) }
+                                      : row
                                   )
                                 )
                               }
@@ -1189,12 +1254,16 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                             >
                               <Minus className="w-3 h-3" />
                             </button>
-                            <span className="w-6 text-center font-mono font-bold">{d.quantity}</span>
+                            <span className="w-6 text-center font-mono font-bold">
+                              {d.quantity}
+                            </span>
                             <button
                               type="button"
                               onClick={() =>
                                 setDraftItems((prev) =>
-                                  prev.map((row, i) => (i === idx ? { ...row, quantity: row.quantity + 1 } : row))
+                                  prev.map((row, i) =>
+                                    i === idx ? { ...row, quantity: row.quantity + 1 } : row
+                                  )
                                 )
                               }
                               className="p-1 rounded border border-[var(--oms-line)] hover:bg-[var(--oms-surface-2)] cursor-pointer"
@@ -1203,7 +1272,9 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                             </button>
                             <button
                               type="button"
-                              onClick={() => setDraftItems((prev) => prev.filter((_, i) => i !== idx))}
+                              onClick={() =>
+                                setDraftItems((prev) => prev.filter((_, i) => i !== idx))
+                              }
                               className="p-1 rounded text-[var(--oms-late)] hover:bg-[var(--oms-late-bg)] cursor-pointer ml-1"
                               title="Remove line item"
                             >
@@ -1216,7 +1287,9 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
 
                     {catalogProducts.length > 0 && (
                       <div>
-                        <label className="block text-[11px] text-[var(--oms-muted)] mb-1">Add SKU from Dark Store</label>
+                        <label className="block text-[11px] text-[var(--oms-muted)] mb-1">
+                          Add SKU from Dark Store
+                        </label>
                         <select
                           defaultValue=""
                           onChange={(e) => {
@@ -1241,7 +1314,8 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                           <option value="">+ Add catalog SKU...</option>
                           {catalogProducts.map((p) => (
                             <option key={p._id} value={p._id}>
-                              {p.name} ({p.packageSize} {p.packageUnit}) — {formatCurrencyPaiseExact(p.pricePaise)}
+                              {p.name} ({p.packageSize} {p.packageUnit}) —{' '}
+                              {formatCurrencyPaiseExact(p.pricePaise)}
                             </option>
                           ))}
                         </select>
@@ -1249,7 +1323,9 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                     )}
 
                     <div>
-                      <label className="block text-[11px] text-[var(--oms-muted)] mb-1">Customer / Packing Note</label>
+                      <label className="block text-[11px] text-[var(--oms-muted)] mb-1">
+                        Customer / Packing Note
+                      </label>
                       <input
                         type="text"
                         value={editNotes}
@@ -1287,71 +1363,81 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {(pickingLines.length ? pickingLines : order.items).map((item: any, idx: number) => (
-                      <div
-                        key={`${item.productId}_${idx}`}
-                        className={`p-3 rounded-xl border transition-colors ${
-                          item.isPicked
-                            ? 'border-[var(--oms-ok)]/35 bg-[var(--oms-ok-bg)]/40'
-                            : item.substitutionStatus === 'OUT_OF_STOCK'
-                              ? 'border-[var(--oms-late)]/35 bg-[var(--oms-late-bg)]/40'
-                              : 'border-[var(--oms-line)] bg-[var(--oms-surface)]'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <label className="flex items-start gap-2.5 cursor-pointer flex-1 min-w-0">
-                            <input
-                              type="checkbox"
-                              checked={!!item.isPicked}
-                              disabled={!editableStatus || busyAction === `PICK_${item.productId}`}
-                              onChange={(e) => handleTogglePickItem(item, e.target.checked)}
-                              className="mt-1 w-4 h-4 accent-[var(--oms-ink)] cursor-pointer"
-                            />
-                            <div className="min-w-0">
-                              <div className="text-xs font-semibold text-[var(--oms-ink)]">{item.name}</div>
-                              <div className="text-[11px] text-[var(--oms-muted)] flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
-                                <span className="font-mono">
-                                  Qty: <strong>{item.quantity}</strong>
-                                </span>
-                                {item.packageSize && (
-                                  <span>
-                                    ({item.packageSize} {item.packageUnit})
-                                  </span>
-                                )}
-                                <span className="font-mono px-1.5 rounded bg-[var(--oms-surface-2)] text-[var(--oms-ink)]">
-                                  Bin: {item.binLocation || 'A-01'}
-                                </span>
-                                {item.batchNumber && <span className="font-mono">Batch: {item.batchNumber}</span>}
-                                {item.expiryDate && (
+                    {(pickingLines.length ? pickingLines : order.items).map(
+                      (item: any, idx: number) => (
+                        <div
+                          key={`${item.productId}_${idx}`}
+                          className={`p-3 rounded-xl border transition-colors ${
+                            item.isPicked
+                              ? 'border-[var(--oms-ok)]/35 bg-[var(--oms-ok-bg)]/40'
+                              : item.substitutionStatus === 'OUT_OF_STOCK'
+                                ? 'border-[var(--oms-late)]/35 bg-[var(--oms-late-bg)]/40'
+                                : 'border-[var(--oms-line)] bg-[var(--oms-surface)]'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <label className="flex items-start gap-2.5 cursor-pointer flex-1 min-w-0">
+                              <input
+                                type="checkbox"
+                                checked={!!item.isPicked}
+                                disabled={
+                                  !editableStatus || busyAction === `PICK_${item.productId}`
+                                }
+                                onChange={(e) => handleTogglePickItem(item, e.target.checked)}
+                                className="mt-1 w-4 h-4 accent-[var(--oms-ink)] cursor-pointer"
+                              />
+                              <div className="min-w-0">
+                                <div className="text-xs font-semibold text-[var(--oms-ink)]">
+                                  {item.name}
+                                </div>
+                                <div className="text-[11px] text-[var(--oms-muted)] flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
                                   <span className="font-mono">
-                                    Exp: {new Date(item.expiryDate).toLocaleDateString('en-IN')}
+                                    Qty: <strong>{item.quantity}</strong>
                                   </span>
-                                )}
+                                  {item.packageSize && (
+                                    <span>
+                                      ({item.packageSize} {item.packageUnit})
+                                    </span>
+                                  )}
+                                  <span className="font-mono px-1.5 rounded bg-[var(--oms-surface-2)] text-[var(--oms-ink)]">
+                                    Bin: {item.binLocation || 'A-01'}
+                                  </span>
+                                  {item.batchNumber && (
+                                    <span className="font-mono">Batch: {item.batchNumber}</span>
+                                  )}
+                                  {item.expiryDate && (
+                                    <span className="font-mono">
+                                      Exp: {new Date(item.expiryDate).toLocaleDateString('en-IN')}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
-                            </div>
-                          </label>
+                            </label>
 
-                          <div className="text-right shrink-0 space-y-1">
-                            <div className="font-mono text-xs font-bold text-[var(--oms-ink)]">
-                              {formatCurrencyPaiseExact(item.subtotalPaise)}
+                            <div className="text-right shrink-0 space-y-1">
+                              <div className="font-mono text-xs font-bold text-[var(--oms-ink)]">
+                                {formatCurrencyPaiseExact(item.subtotalPaise)}
+                              </div>
+                              {editableStatus &&
+                                !item.isPicked &&
+                                item.substitutionStatus !== 'OUT_OF_STOCK' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setShortPickItem(item);
+                                      setShortPickAction('PARTIAL_REFUND');
+                                      setShortPickQty(0);
+                                    }}
+                                    className="text-[10px] font-semibold text-[var(--oms-warn)] hover:underline cursor-pointer"
+                                  >
+                                    Short-Pick / Sub
+                                  </button>
+                                )}
                             </div>
-                            {editableStatus && !item.isPicked && item.substitutionStatus !== 'OUT_OF_STOCK' && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setShortPickItem(item);
-                                  setShortPickAction('PARTIAL_REFUND');
-                                  setShortPickQty(0);
-                                }}
-                                className="text-[10px] font-semibold text-[var(--oms-warn)] hover:underline cursor-pointer"
-                              >
-                                Short-Pick / Sub
-                              </button>
-                            )}
                           </div>
                         </div>
-                      </div>
-                    ))}
+                      )
+                    )}
                   </div>
                 )}
 
@@ -1388,7 +1474,9 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                           min={0}
                           max={Math.max(0, (shortPickItem.quantity || 1) - 1)}
                           value={shortPickQty}
-                          onChange={(e) => setShortPickQty(Math.max(0, Number(e.target.value) || 0))}
+                          onChange={(e) =>
+                            setShortPickQty(Math.max(0, Number(e.target.value) || 0))
+                          }
                           placeholder="Available qty picked"
                           className="px-2.5 py-1.5 rounded-lg border border-[var(--oms-line)] bg-[var(--oms-surface)]"
                         />
@@ -1446,8 +1534,12 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                       className="p-3 rounded-xl border border-[var(--oms-line)] bg-[var(--oms-canvas)] space-y-1 text-xs"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono font-semibold text-[var(--oms-ink)]">{evt.eventType}</span>
-                        <span className="text-[11px] text-[var(--oms-muted)]">{formatIstTimestamp(evt.timestamp)}</span>
+                        <span className="font-mono font-semibold text-[var(--oms-ink)]">
+                          {evt.eventType}
+                        </span>
+                        <span className="text-[11px] text-[var(--oms-muted)]">
+                          {formatIstTimestamp(evt.timestamp)}
+                        </span>
                       </div>
                       <div className="text-[11px] text-[var(--oms-muted)] flex items-center gap-2">
                         <span>Actor: {evt.actorName || evt.actorRole || 'System'}</span>
@@ -1475,11 +1567,13 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                       {order.paymentStatus || order.paymentDetails?.status || 'VERIFIED'}
                     </span>
                   </div>
-                  {(order.paymentDetails?.razorpayPaymentId || order.paymentDetails?.gatewayPaymentId) && (
+                  {(order.paymentDetails?.razorpayPaymentId ||
+                    order.paymentDetails?.gatewayPaymentId) && (
                     <div className="flex items-center justify-between">
                       <span className="text-[var(--oms-muted)]">Gateway Ref</span>
                       <span className="font-mono text-[11px]">
-                        {order.paymentDetails.razorpayPaymentId || order.paymentDetails.gatewayPaymentId}
+                        {order.paymentDetails.razorpayPaymentId ||
+                          order.paymentDetails.gatewayPaymentId}
                       </span>
                     </div>
                   )}
@@ -1488,35 +1582,46 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                 <div className="rounded-xl border border-[var(--oms-line)] bg-[var(--oms-surface)] p-3.5 space-y-1.5">
                   <div className="flex justify-between">
                     <span className="text-[var(--oms-muted)]">Items Subtotal</span>
-                    <span className="font-mono">{formatCurrencyPaiseExact(order.pricingSnapshot?.subtotalPaise)}</span>
+                    <span className="font-mono">
+                      {formatCurrencyPaiseExact(order.pricingSnapshot?.subtotalPaise)}
+                    </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-[var(--oms-muted)]">Delivery &amp; Handling</span>
                     <span className="font-mono">
                       {formatCurrencyPaiseExact(
-                        (order.pricingSnapshot?.deliveryFeePaise || 0) + (order.pricingSnapshot?.platformFeePaise || 0)
+                        (order.pricingSnapshot?.deliveryFeePaise || 0) +
+                          (order.pricingSnapshot?.platformFeePaise || 0)
                       )}
                     </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-[var(--oms-muted)]">Taxes</span>
-                    <span className="font-mono">{formatCurrencyPaiseExact(order.pricingSnapshot?.taxPaise)}</span>
+                    <span className="font-mono">
+                      {formatCurrencyPaiseExact(order.pricingSnapshot?.taxPaise)}
+                    </span>
                   </div>
                   {(order.pricingSnapshot?.discountPaise || 0) > 0 && (
                     <div className="flex justify-between text-[var(--oms-ok)]">
                       <span>Discount</span>
-                      <span className="font-mono">-{formatCurrencyPaiseExact(order.pricingSnapshot?.discountPaise)}</span>
+                      <span className="font-mono">
+                        -{formatCurrencyPaiseExact(order.pricingSnapshot?.discountPaise)}
+                      </span>
                     </div>
                   )}
                   {(order.refundedAmountPaise || 0) > 0 && (
                     <div className="flex justify-between text-[var(--oms-late)]">
                       <span>Refunded Amount</span>
-                      <span className="font-mono">-{formatCurrencyPaiseExact(order.refundedAmountPaise)}</span>
+                      <span className="font-mono">
+                        -{formatCurrencyPaiseExact(order.refundedAmountPaise)}
+                      </span>
                     </div>
                   )}
                   <div className="pt-2 border-t border-[var(--oms-line)] flex justify-between text-sm font-bold">
                     <span>Grand Total</span>
-                    <span className="font-mono">{formatCurrencyPaiseExact(order.pricingSnapshot?.totalPaise)}</span>
+                    <span className="font-mono">
+                      {formatCurrencyPaiseExact(order.pricingSnapshot?.totalPaise)}
+                    </span>
                   </div>
                 </div>
 

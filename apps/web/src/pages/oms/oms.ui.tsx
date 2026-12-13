@@ -188,7 +188,11 @@ export const OmsConfirmDialog: React.FC<{
                   : 'bg-[var(--oms-surface-2)] text-[var(--oms-ink)]'
               }`}
             >
-              {tone === 'danger' ? <AlertTriangle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+              {tone === 'danger' ? (
+                <AlertTriangle className="w-4 h-4" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4" />
+              )}
             </div>
             <h3 id="oms-confirm-title" className="text-sm font-semibold text-[var(--oms-ink)]">
               {title}
@@ -289,7 +293,9 @@ export const OmsLockScreen: React.FC<{
             <Lock className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-[var(--oms-ink)]">Order Hub Terminal Locked</h2>
+            <h2 className="text-sm font-semibold text-[var(--oms-ink)]">
+              Order Hub Terminal Locked
+            </h2>
             <p className="text-xs text-[var(--oms-muted)] truncate">
               {operatorName} · {operatorEmail}
             </p>
@@ -355,7 +361,9 @@ export const OmsPrintDocument: React.FC<{ job: OmsPrintJob | null }> = ({ job })
       <div className="oms-print-only p-4 font-sans text-black">
         <div className="border-b-2 border-black pb-3 mb-4 flex items-center justify-between">
           <div>
-            <h1 className="text-lg font-bold tracking-tight">CARTPILOT DARK STORE — RIDER RUN SHEET</h1>
+            <h1 className="text-lg font-bold tracking-tight">
+              CARTPILOT DARK STORE — RIDER RUN SHEET
+            </h1>
             <p className="text-xs text-gray-600">
               Generated {formatIstTimestamp(new Date().toISOString())} · {job.orders.length} Stops
             </p>
@@ -398,7 +406,9 @@ export const OmsPrintDocument: React.FC<{ job: OmsPrintJob | null }> = ({ job })
                   <td className="py-2 pr-2 max-w-[220px]">{getShortAddress(o)}</td>
                   <td className="py-2 pr-2 font-mono">
                     {isCod ? (
-                      <strong>COD: {formatCurrencyPaiseExact(o.pricingSnapshot?.totalPaise)}</strong>
+                      <strong>
+                        COD: {formatCurrencyPaiseExact(o.pricingSnapshot?.totalPaise)}
+                      </strong>
                     ) : (
                       <span>PAID ({o.paymentMethod || 'ONLINE'})</span>
                     )}
@@ -421,9 +431,14 @@ export const OmsPrintDocument: React.FC<{ job: OmsPrintJob | null }> = ({ job })
       <div className="oms-print-only p-4 font-sans text-black">
         <div className="grid grid-cols-2 gap-4">
           {Array.from({ length: totalBags }).map((_, idx) => (
-            <div key={idx} className="border-2 border-black p-4 rounded space-y-2 break-inside-avoid">
+            <div
+              key={idx}
+              className="border-2 border-black p-4 rounded space-y-2 break-inside-avoid"
+            >
               <div className="flex items-center justify-between border-b border-black pb-1.5">
-                <span className="font-mono font-black text-base">{order.tokenNumber || order.orderNumber}</span>
+                <span className="font-mono font-black text-base">
+                  {order.tokenNumber || order.orderNumber}
+                </span>
                 <span className="font-mono font-bold text-xs border border-black px-2 py-0.5">
                   BAG {idx + 1} OF {totalBags}
                 </span>
@@ -515,9 +530,12 @@ export const OmsPrintDocument: React.FC<{ job: OmsPrintJob | null }> = ({ job })
               <div className="text-xs font-mono uppercase tracking-wider text-gray-600">
                 CARTPILOT DARK STORE PACKING SLIP
               </div>
-              <h1 className="text-xl font-bold tracking-tight mt-0.5">{order.storeName || 'CartPilot Dark Store'}</h1>
+              <h1 className="text-xl font-bold tracking-tight mt-0.5">
+                {order.storeName || 'CartPilot Dark Store'}
+              </h1>
               <p className="text-xs text-gray-600">
-                Placed {formatIstTimestamp(order.placedAt)} · Slot: {getDisplaySlot(order.deliverySlot)}
+                Placed {formatIstTimestamp(order.placedAt)} · Slot:{' '}
+                {getDisplaySlot(order.deliverySlot)}
               </p>
             </div>
             <div className="text-right font-mono">
@@ -537,7 +555,9 @@ export const OmsPrintDocument: React.FC<{ job: OmsPrintJob | null }> = ({ job })
               <div className="mt-0.5">{getShortAddress(order)}</div>
             </div>
             <div className="text-right space-y-1">
-              <div className="text-[10px] uppercase text-gray-500 font-semibold">Payment &amp; Rider</div>
+              <div className="text-[10px] uppercase text-gray-500 font-semibold">
+                Payment &amp; Rider
+              </div>
               <div className="font-semibold">
                 {order.paymentMethod === 'COD' && order.paymentStatus !== 'PAID'
                   ? `COD Collect: ${formatCurrencyPaiseExact(order.pricingSnapshot?.totalPaise)}`
@@ -573,8 +593,12 @@ export const OmsPrintDocument: React.FC<{ job: OmsPrintJob | null }> = ({ job })
                     {item.binLocation || 'A-01'} {item.batchNumber ? `· ${item.batchNumber}` : ''}
                   </td>
                   <td className="py-2 pr-2 text-right font-mono font-bold">{item.quantity}</td>
-                  <td className="py-2 pr-2 text-right font-mono">{formatCurrencyPaiseExact(item.subtotalPaise)}</td>
-                  <td className="py-2 text-center font-mono">{item.isPicked ? '[ ✓ ]' : '[   ]'}</td>
+                  <td className="py-2 pr-2 text-right font-mono">
+                    {formatCurrencyPaiseExact(item.subtotalPaise)}
+                  </td>
+                  <td className="py-2 text-center font-mono">
+                    {item.isPicked ? '[ ✓ ]' : '[   ]'}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -582,7 +606,9 @@ export const OmsPrintDocument: React.FC<{ job: OmsPrintJob | null }> = ({ job })
 
           <div className="flex items-center justify-between pt-2 border-t-2 border-black text-xs">
             <div className="text-gray-600">
-              {order.deliveryNote ? `Customer Note: ${order.deliveryNote}` : 'Customer Handover OTP verification required at doorstep.'}
+              {order.deliveryNote
+                ? `Customer Note: ${order.deliveryNote}`
+                : 'Customer Handover OTP verification required at doorstep.'}
             </div>
             <div className="font-mono font-bold text-sm">
               Total: {formatCurrencyPaiseExact(order.pricingSnapshot?.totalPaise)}

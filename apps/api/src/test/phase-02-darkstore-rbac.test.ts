@@ -103,10 +103,8 @@ describe('Phase 02 (CartPilot v2) — Dark Store RBAC & Zero Merchant Order Acce
     ];
 
     for (const ep of endpoints) {
-      const req = (request(app) as any)[ep.method](ep.path).set(
-        'Authorization',
-        `Bearer ${supplierToken}`
-      );
+      const client = request(app) as any;
+      const req = client[ep.method](ep.path).set('Authorization', `Bearer ${supplierToken}`);
       const res = ep.body ? await req.send(ep.body) : await req;
       expect(res.status, `${ep.method.toUpperCase()} ${ep.path} should return 403`).toBe(403);
     }
@@ -123,10 +121,8 @@ describe('Phase 02 (CartPilot v2) — Dark Store RBAC & Zero Merchant Order Acce
     ];
 
     for (const ep of opsEndpoints) {
-      const req = (request(app) as any)[ep.method](ep.path).set(
-        'Authorization',
-        `Bearer ${customerToken}`
-      );
+      const client = request(app) as any;
+      const req = client[ep.method](ep.path).set('Authorization', `Bearer ${customerToken}`);
       const res = ep.body ? await req.send(ep.body) : await req;
       expect(res.status).toBe(403);
     }
@@ -144,9 +140,18 @@ describe('Phase 02 (CartPilot v2) — Dark Store RBAC & Zero Merchant Order Acce
     const sentToAdmin: string[] = [];
     const sentToSupplier: string[] = [];
 
-    const mockCustSocket = { readyState: WebSocket.OPEN, send: (m: string) => sentToCustomer.push(m) } as any;
-    const mockAdminSocket = { readyState: WebSocket.OPEN, send: (m: string) => sentToAdmin.push(m) } as any;
-    const mockSupplierSocket = { readyState: WebSocket.OPEN, send: (m: string) => sentToSupplier.push(m) } as any;
+    const mockCustSocket = {
+      readyState: WebSocket.OPEN,
+      send: (m: string) => sentToCustomer.push(m),
+    } as any;
+    const mockAdminSocket = {
+      readyState: WebSocket.OPEN,
+      send: (m: string) => sentToAdmin.push(m),
+    } as any;
+    const mockSupplierSocket = {
+      readyState: WebSocket.OPEN,
+      send: (m: string) => sentToSupplier.push(m),
+    } as any;
 
     const svc: any = realtimeService;
     svc.userClients.set(customerId, new Set([mockCustSocket]));

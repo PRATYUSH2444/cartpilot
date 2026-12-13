@@ -1,5 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { Shield, CheckCircle2, AlertTriangle, Sliders, Sparkles, Play, Zap, Users } from 'lucide-react';
+import {
+  Shield,
+  CheckCircle2,
+  AlertTriangle,
+  Sliders,
+  Sparkles,
+  Play,
+  Zap,
+  Users,
+} from 'lucide-react';
 import { MandateRules, PolicyEvaluation } from '../../types';
 import { API_BASE } from '../../config/api';
 import { useAuth } from '../../context/AuthContext';
@@ -53,10 +62,7 @@ export const RulesCard: React.FC<RulesCardProps> = ({
   const dailyCapRupees = (dailyCapPaise / 100).toFixed(2);
   const cartRupees = (currentCartTotalPaise / 100).toFixed(2);
 
-  const percentUsed = Math.min(
-    100,
-    Math.round((currentCartTotalPaise / autoApprovePaise) * 100)
-  );
+  const percentUsed = Math.min(100, Math.round((currentCartTotalPaise / autoApprovePaise) * 100));
 
   // Policy Playground Simulator State
   const [showPlayground, setShowPlayground] = useState(false);
@@ -176,7 +182,8 @@ export const RulesCard: React.FC<RulesCardProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           {PRESET_OPTIONS.map((p) => {
             const isActive =
-              activePresetKey === p.key || (p.key === 'family' && activePresetKey === 'family_week');
+              activePresetKey === p.key ||
+              (p.key === 'family' && activePresetKey === 'family_week');
             const isPending = isApplyingPreset === p.key;
             const Icon = p.Icon;
             return (

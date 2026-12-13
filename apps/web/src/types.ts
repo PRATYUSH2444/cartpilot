@@ -292,7 +292,6 @@ export interface ToolCallItem {
   durationMs?: number;
 }
 
-
 export interface ChatMessage {
   id: string;
   sender: 'user' | 'agent' | 'system';
@@ -349,7 +348,7 @@ export interface OrderProofBundle {
     taxPaise: number;
     discountPaise: number;
     totalPaise: number;
-  freeDeliveryThresholdPaise?: number;
+    freeDeliveryThresholdPaise?: number;
   };
   shippingAddress: {
     street: string;
@@ -395,7 +394,6 @@ export interface ProofVerificationResult {
   totalAuditEventsVerified: number;
   message: string;
 }
-
 
 export type UserGender = 'MALE' | 'FEMALE' | 'OTHER' | 'PREFER_NOT_TO_SAY';
 export type AddressType = 'HOME' | 'WORK' | 'OTHER';

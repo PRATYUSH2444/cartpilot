@@ -3,11 +3,7 @@ import mongoose, { Schema, Document, Model } from 'mongoose';
 export type MerchantRole = 'OWNER' | 'MANAGER' | 'STAFF';
 
 export type MerchantPermission =
-  | 'orders.update'
-  | 'products.edit'
-  | 'stock.adjust'
-  | 'pricing.edit'
-  | 'settings.edit';
+  'orders.update' | 'products.edit' | 'stock.adjust' | 'pricing.edit' | 'settings.edit';
 
 export interface IMerchantUser extends Document {
   _id: mongoose.Types.ObjectId;

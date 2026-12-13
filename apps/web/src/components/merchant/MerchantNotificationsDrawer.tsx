@@ -1,11 +1,5 @@
 import React, { useState } from 'react';
-import {
-  X,
-  Bell,
-  AlertTriangle,
-  Clock,
-  CheckCheck,
-} from 'lucide-react';
+import { X, Bell, AlertTriangle, Clock, CheckCheck } from 'lucide-react';
 import { Product } from './types';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
@@ -124,7 +118,8 @@ export const MerchantNotificationsDrawer: React.FC<NotificationsDrawerProps> = (
         id: notifId,
         type: 'system',
         title: `SKU Rejected: ${p.name}`,
-        description: p.rejectionReason || 'Update proposal details and re-submit for catalog review',
+        description:
+          p.rejectionReason || 'Update proposal details and re-submit for catalog review',
         timeAgo: formatTimeAgo((p as any).updatedAt),
         unread: !readIds.has(notifId),
       });
@@ -133,9 +128,7 @@ export const MerchantNotificationsDrawer: React.FC<NotificationsDrawerProps> = (
     return list;
   }, [products, alerts, readIds, dismissedIds]);
 
-  const filtered = notifications.filter(
-    (n) => activeFilter === 'all' || n.type === activeFilter
-  );
+  const filtered = notifications.filter((n) => activeFilter === 'all' || n.type === activeFilter);
 
   const markAllAsRead = () => {
     const allIds = new Set(notifications.map((n) => n.id));
@@ -153,7 +146,10 @@ export const MerchantNotificationsDrawer: React.FC<NotificationsDrawerProps> = (
     setDismissedIds((prev) => {
       const next = new Set([...prev, ...allIds]);
       try {
-        localStorage.setItem('cartpilot_merchant_dismissed_notifs', JSON.stringify(Array.from(next)));
+        localStorage.setItem(
+          'cartpilot_merchant_dismissed_notifs',
+          JSON.stringify(Array.from(next))
+        );
       } catch {}
       return next;
     });
@@ -164,7 +160,10 @@ export const MerchantNotificationsDrawer: React.FC<NotificationsDrawerProps> = (
     setDismissedIds((prev) => {
       const next = new Set([...prev, id]);
       try {
-        localStorage.setItem('cartpilot_merchant_dismissed_notifs', JSON.stringify(Array.from(next)));
+        localStorage.setItem(
+          'cartpilot_merchant_dismissed_notifs',
+          JSON.stringify(Array.from(next))
+        );
       } catch {}
       return next;
     });
@@ -190,9 +189,7 @@ export const MerchantNotificationsDrawer: React.FC<NotificationsDrawerProps> = (
                 <Bell className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Notifications
-                </h3>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">Notifications</h3>
                 <p className="text-[11px] text-slate-400">
                   Stock alerts, GRN updates &amp; supply notifications
                 </p>
@@ -244,9 +241,7 @@ export const MerchantNotificationsDrawer: React.FC<NotificationsDrawerProps> = (
                 <div className="w-12 h-12 mx-auto rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shadow-xs">
                   <CheckCheck className="w-6 h-6 stroke-[2]" />
                 </div>
-                <h4 className="font-bold text-sm text-slate-900 dark:text-white">
-                  All caught up!
-                </h4>
+                <h4 className="font-bold text-sm text-slate-900 dark:text-white">All caught up!</h4>
                 <p className="text-xs text-slate-400 max-w-xs mx-auto">
                   No active alerts. Supply, stock, and GRN alerts will appear here in real time.
                 </p>

@@ -70,7 +70,7 @@ export class ChatController {
 
   public async appendCard(req: AuthenticatedRequest, res: Response): Promise<void> {
     const sessionId = req.params.id as string;
-    const { type, cardType, resourceId, cardData, sender, content } = req.body || {};
+    const { type, cardType, resourceId, cardData, content } = req.body || {};
 
     const targetType = type || cardType;
     const targetResourceId =
@@ -82,12 +82,15 @@ export class ChatController {
       cardData?.cartId ||
       cardData?.mandateId;
 
+    // Never trust client-supplied sender (prevents spoofing sender: 'SYSTEM')
+    const safeSender = 'AGENT';
+
     const message = await ChatService.appendCardMessage(
       sessionId,
       req.user!.id,
       targetType,
       targetResourceId,
-      sender || 'AGENT',
+      safeSender,
       content
     );
 

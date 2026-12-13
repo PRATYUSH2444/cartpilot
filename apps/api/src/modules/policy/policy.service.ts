@@ -1,6 +1,9 @@
+import mongoose from 'mongoose';
 import { logger } from '../../common/logging/logger.js';
+import { BadRequestError } from '../../common/errors/app-error.js';
 import { approvalService } from '../approvals/approval.service.js';
 import { auditService } from '../audit/audit.service.js';
+import { ProductModel } from '../catalog/product.model.js';
 import { CartResponse, CartService } from '../cart/cart.service.js';
 import { MandateDocument } from '../mandates/mandate.model.js';
 import { mandateService } from '../mandates/mandate.service.js';
@@ -91,15 +94,15 @@ export class PolicyService {
 
     // Resolve canonical cap values (spec §7.2 & UX_CONTRACT)
     const autoApproveUpToPaise: number =
-      mandate.autoApproveUpToPaise !== undefined
-        ? mandate.autoApproveUpToPaise
-        : 30000;
+      mandate.autoApproveUpToPaise !== undefined ? mandate.autoApproveUpToPaise : 30000;
     const perOrderCapPaise: number =
-      (mandate as any).perOrderCapPaise !== undefined && (mandate as any).maxOrderAmountPaise !== undefined
+      (mandate as any).perOrderCapPaise !== undefined &&
+      (mandate as any).maxOrderAmountPaise !== undefined
         ? Math.min((mandate as any).perOrderCapPaise, (mandate as any).maxOrderAmountPaise)
         : ((mandate as any).perOrderCapPaise ?? (mandate as any).maxOrderAmountPaise ?? 100000);
     const dailyCapPaise: number =
-      (mandate as any).dailyCapPaise !== undefined && (mandate as any).dailyBudgetPaise !== undefined
+      (mandate as any).dailyCapPaise !== undefined &&
+      (mandate as any).dailyBudgetPaise !== undefined
         ? Math.min((mandate as any).dailyCapPaise, (mandate as any).dailyBudgetPaise)
         : ((mandate as any).dailyCapPaise ?? (mandate as any).dailyBudgetPaise ?? 150000);
 
@@ -129,7 +132,9 @@ export class PolicyService {
     }
 
     // Rule 2: ACCOUNT_SUSPENDED — Check real UserModel suspension/deactivation status
-    const userRecord = await UserModel.findById(userId).select('isSuspended isActive suspensionReason').lean();
+    const userRecord = await UserModel.findById(userId)
+      .select('isSuspended isActive suspensionReason')
+      .lean();
     if (userRecord && (userRecord.isSuspended || userRecord.isActive === false)) {
       const result = this._buildResult({
         outcome: 'DENY',
@@ -228,7 +233,40 @@ export class PolicyService {
 
     // Rule 6: MERCHANT_NOT_ALLOWED
     if (mandate.allowedMerchantIds && mandate.allowedMerchantIds.length > 0) {
-      // Cart items don't expose merchantId directly; left open for multi-vendor enforcement
+      const allowedSet = new Set(mandate.allowedMerchantIds.map((m) => m.toString()));
+      const cartProductIds = cart.items
+        .map((i) => i.productId)
+        .filter((id) => mongoose.Types.ObjectId.isValid(id))
+        .map((id) => new mongoose.Types.ObjectId(id));
+      const prods = await ProductModel.find({ _id: { $in: cartProductIds } })
+        .select('merchantId name')
+        .lean();
+      const disallowedProd = prods.find(
+        (p) => !p.merchantId || !allowedSet.has(p.merchantId.toString())
+      );
+      if (disallowedProd) {
+        const result = this._buildResult({
+          outcome: 'DENY',
+          reasonCode: 'MERCHANT_NOT_ALLOWED',
+          explanation: `Item "${disallowedProd.name}" belongs to a merchant not included in your allowedMerchantIds mandate list.`,
+          dailyCapPaise,
+          perOrderCapPaise,
+          autoApproveUpToPaise,
+          todaySpentPaise,
+          cartTotalPaise,
+          requiresApproval: false,
+          remedies: [
+            {
+              id: 'r_merchant',
+              label: 'Swap to an approved merchant item',
+              effect: 'Removes non-allowlisted vendor items from cart',
+              action: 'CHANGE_MERCHANT',
+            },
+          ],
+        });
+        await this.logPolicyAuditEvent(userId, cart.id, result);
+        return result;
+      }
     }
 
     // Rule 7: ITEM_RESTRICTED — blocked categories
@@ -421,18 +459,18 @@ export class PolicyService {
     // Resolve caps — draft rules override if provided
     const perOrderCapPaise: number =
       input.draftRules?.perOrderCapPaise ??
-      ((mandate as any).perOrderCapPaise !== undefined && (mandate as any).maxOrderAmountPaise !== undefined
+      ((mandate as any).perOrderCapPaise !== undefined &&
+      (mandate as any).maxOrderAmountPaise !== undefined
         ? Math.min((mandate as any).perOrderCapPaise, (mandate as any).maxOrderAmountPaise)
         : ((mandate as any).perOrderCapPaise ?? (mandate as any).maxOrderAmountPaise ?? 100000));
     const dailyCapPaise: number =
       input.draftRules?.dailyCapPaise ??
-      ((mandate as any).dailyCapPaise !== undefined && (mandate as any).dailyBudgetPaise !== undefined
+      ((mandate as any).dailyCapPaise !== undefined &&
+      (mandate as any).dailyBudgetPaise !== undefined
         ? Math.min((mandate as any).dailyCapPaise, (mandate as any).dailyBudgetPaise)
         : ((mandate as any).dailyCapPaise ?? (mandate as any).dailyBudgetPaise ?? 150000));
     const autoApproveUpToPaise: number =
-      input.draftRules?.autoApproveUpToPaise ??
-      (mandate as any).autoApproveUpToPaise ??
-      30000;
+      input.draftRules?.autoApproveUpToPaise ?? (mandate as any).autoApproveUpToPaise ?? 30000;
 
     let cartTotalPaise = 0;
     if (input.amountPaise !== undefined) {
@@ -592,6 +630,12 @@ export class PolicyService {
     const mandate = await mandateService.getOrCreateMandate(userId);
 
     if (input.action === 'RAISE_CAP') {
+      if (
+        input.requiredCapPaise !== undefined &&
+        (!Number.isFinite(input.requiredCapPaise) || input.requiredCapPaise <= 0)
+      ) {
+        throw new BadRequestError('requiredCapPaise must be a positive integer');
+      }
       const cart = await CartService.getOrCreateActiveCart(userId);
       const newCap =
         input.requiredCapPaise ||

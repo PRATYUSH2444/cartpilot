@@ -30,9 +30,6 @@ export interface ServiceabilityResult {
   message: string;
 }
 
-// Serviceable PIN code prefixes in quick-commerce operational zones
-const BLOCKED_OR_REMOTE_PINCODES = ['000000', '999999'];
-
 export class AddressService {
   public static async getUserAddresses(userId: string): Promise<IAddress[]> {
     const userObjectId = new mongoose.Types.ObjectId(userId);
@@ -69,12 +66,16 @@ export class AddressService {
     let lng = input.longitude;
     if ((lat === undefined || lng === undefined) && input.areaLocality && input.city) {
       try {
-        const geo = await MapsService.geocode(`${input.houseFlat} ${input.apartmentStreet} ${input.areaLocality} ${input.city} ${input.pincode}`);
+        const geo = await MapsService.geocode(
+          `${input.houseFlat} ${input.apartmentStreet} ${input.areaLocality} ${input.city} ${input.pincode}`
+        );
         if (geo) {
           lat = geo.latitude;
           lng = geo.longitude;
         }
-      } catch {}
+      } catch {
+        // Non-fatal geocoding fallback miss
+      }
     }
 
     const serviceCheck = await MapsService.checkServiceability(lat, lng, input.pincode);
@@ -124,12 +125,13 @@ export class AddressService {
     const address = await this.getAddressById(addressId, userId);
     const userObjectId = new mongoose.Types.ObjectId(userId);
 
+    let coordsOrPinChanged = false;
     if (input.pincode) {
-      if (!/^[1-9][0-9]{5}$/.test(input.pincode)) {
+      if (!/^[1-9][0-9]{5}$/.test(input.pincode.trim())) {
         throw new BadRequestError('PIN code must be a valid 6-digit Indian postal code');
       }
       address.pincode = input.pincode.trim();
-      address.isServiceable = !BLOCKED_OR_REMOTE_PINCODES.includes(input.pincode);
+      coordsOrPinChanged = true;
     }
 
     if (input.fullName !== undefined) address.fullName = input.fullName.trim();
@@ -141,9 +143,25 @@ export class AddressService {
     if (input.city !== undefined) address.city = input.city.trim();
     if (input.state !== undefined) address.state = input.state.trim();
     if (input.addressType !== undefined) address.addressType = input.addressType;
-    if (input.deliveryInstructions !== undefined) address.deliveryInstructions = input.deliveryInstructions.trim();
-    if (input.latitude !== undefined) address.latitude = input.latitude;
-    if (input.longitude !== undefined) address.longitude = input.longitude;
+    if (input.deliveryInstructions !== undefined)
+      address.deliveryInstructions = input.deliveryInstructions.trim();
+    if (input.latitude !== undefined) {
+      address.latitude = input.latitude;
+      coordsOrPinChanged = true;
+    }
+    if (input.longitude !== undefined) {
+      address.longitude = input.longitude;
+      coordsOrPinChanged = true;
+    }
+
+    if (coordsOrPinChanged) {
+      const servCheck = await MapsService.checkServiceability(
+        address.latitude,
+        address.longitude,
+        address.pincode
+      );
+      address.isServiceable = servCheck.isServiceable;
+    }
 
     if (input.isDefault) {
       await AddressModel.updateMany({ userId: userObjectId }, { isDefault: false });
@@ -163,7 +181,9 @@ export class AddressService {
 
     // If deleted address was default, promote another address to default if one exists
     if (address.isDefault) {
-      const nextAddress = await AddressModel.findOne({ userId: userObjectId }).sort({ createdAt: -1 });
+      const nextAddress = await AddressModel.findOne({ userId: userObjectId }).sort({
+        createdAt: -1,
+      });
       if (nextAddress) {
         nextAddress.isDefault = true;
         await nextAddress.save();

@@ -1,15 +1,5 @@
 import React, { useState } from 'react';
-import {
-  Search,
-  Bell,
-  Sun,
-  Moon,
-  Calendar,
-  LogOut,
-  User,
-  ShieldCheck,
-  Menu,
-} from 'lucide-react';
+import { Search, Bell, Sun, Moon, Calendar, LogOut, User, ShieldCheck, Menu } from 'lucide-react';
 import { MerchantStoreData, MerchantTab } from './types';
 import { useLiveClock } from '../../hooks/useLiveClock';
 
@@ -48,13 +38,14 @@ export const MerchantHeader: React.FC<MerchantHeaderProps> = ({
   const ownerName = user?.name || store?.businessName || 'Supplier Owner';
   const ownerEmail = user?.email || store?.email || 'supplier@cartpilot.com';
   const roleLabel = user?.isStaff ? 'Supplier Staff' : 'Supplier Owner';
-  const initials = ownerName
-    .split(' ')
-    .filter(Boolean)
-    .map((w) => w[0])
-    .join('')
-    .toUpperCase()
-    .slice(0, 2) || 'S';
+  const initials =
+    ownerName
+      .split(' ')
+      .filter(Boolean)
+      .map((w) => w[0])
+      .join('')
+      .toUpperCase()
+      .slice(0, 2) || 'S';
 
   const isSupplierActive = store?.status === 'APPROVED' && (store?.isActive ?? true);
 
@@ -102,7 +93,9 @@ export const MerchantHeader: React.FC<MerchantHeaderProps> = ({
           <Calendar className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
           <span className="whitespace-nowrap">{clock.formattedDate}</span>
           <span className="text-slate-300 dark:text-zinc-600">•</span>
-          <span className="font-semibold text-slate-800 dark:text-zinc-100 whitespace-nowrap">{clock.formattedTime}</span>
+          <span className="font-semibold text-slate-800 dark:text-zinc-100 whitespace-nowrap">
+            {clock.formattedTime}
+          </span>
         </div>
 
         {/* Theme Toggle */}
@@ -148,10 +141,7 @@ export const MerchantHeader: React.FC<MerchantHeaderProps> = ({
           {/* Profile Dropdown */}
           {isProfileMenuOpen && (
             <>
-              <div
-                className="fixed inset-0 z-30"
-                onClick={() => setIsProfileMenuOpen(false)}
-              />
+              <div className="fixed inset-0 z-30" onClick={() => setIsProfileMenuOpen(false)} />
               <div className="absolute right-0 mt-2 w-56 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-xl py-2 z-40 text-xs animate-in fade-in zoom-in-95 duration-100">
                 <div className="px-4 py-2 border-b border-slate-100 dark:border-slate-700/60">
                   <p className="font-semibold text-slate-900 dark:text-white">{ownerName}</p>

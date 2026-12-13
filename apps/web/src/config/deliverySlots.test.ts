@@ -1,9 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  DELIVERY_SLOTS,
-  getNextDayDeliveryDate,
-  formatFullDeliverySlot,
-} from './deliverySlots';
+import { DELIVERY_SLOTS, getNextDayDeliveryDate, formatFullDeliverySlot } from './deliverySlots';
 
 describe('deliverySlots', () => {
   it('defines Morning (6-10 AM) and Evening (5-9 PM) slots', () => {

@@ -154,7 +154,6 @@ export const BecomeMerchantPage: React.FC = () => {
 
   return (
     <div className="w-full h-[100dvh] max-h-[100dvh] overflow-hidden flex flex-col lg:flex-row bg-[#FAFAF7] dark:bg-[#0E0F10] text-stone-900 dark:text-[#F2F3F4] font-sans antialiased">
-      
       {/* ── Left Column: Value Proposition & Partner Brand Showcase ────── */}
       <aside className="hidden lg:flex lg:w-[40%] xl:w-[38%] shrink-0 h-full flex-col justify-between p-8 xl:p-10 border-r border-stone-200/80 dark:border-[#2A2D31] bg-stone-50/50 dark:bg-[#121416] relative overflow-hidden">
         {/* Subtle decorative glow */}
@@ -201,7 +200,8 @@ export const BecomeMerchantPage: React.FC = () => {
           </h1>
 
           <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed max-w-md">
-            Join the certified vegetarian hyper-local marketplace. AI agents autonomously route grocery demand to your shelves with guaranteed morning and evening delivery fulfillment.
+            Join the certified vegetarian hyper-local marketplace. AI agents autonomously route
+            grocery demand to your shelves with guaranteed morning and evening delivery fulfillment.
           </p>
 
           {/* Key Merchant Benefits */}
@@ -209,33 +209,49 @@ export const BecomeMerchantPage: React.FC = () => {
             <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-[#16181A]/80 border border-stone-200/80 dark:border-[#2A2D31] shadow-2xs backdrop-blur-xs space-y-1">
               <div className="flex items-center gap-2">
                 <CreditCard className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span className="font-heading font-bold text-xs text-stone-900 dark:text-white">0% Listing Fee</span>
+                <span className="font-heading font-bold text-xs text-stone-900 dark:text-white">
+                  0% Listing Fee
+                </span>
               </div>
-              <p className="text-[11px] text-stone-500 dark:text-stone-400">Zero onboarding fee. Keep maximum margin on your sales.</p>
+              <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                Zero onboarding fee. Keep maximum margin on your sales.
+              </p>
             </div>
 
             <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-[#16181A]/80 border border-stone-200/80 dark:border-[#2A2D31] shadow-2xs backdrop-blur-xs space-y-1">
               <div className="flex items-center gap-2">
                 <TrendingUp className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span className="font-heading font-bold text-xs text-stone-900 dark:text-white">Next-Day Payout</span>
+                <span className="font-heading font-bold text-xs text-stone-900 dark:text-white">
+                  Next-Day Payout
+                </span>
               </div>
-              <p className="text-[11px] text-stone-500 dark:text-stone-400">Daily bank settlement with transparent ledger tracking.</p>
+              <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                Daily bank settlement with transparent ledger tracking.
+              </p>
             </div>
 
             <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-[#16181A]/80 border border-stone-200/80 dark:border-[#2A2D31] shadow-2xs backdrop-blur-xs space-y-1">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span className="font-heading font-bold text-xs text-stone-900 dark:text-white">100% Pure Veg</span>
+                <span className="font-heading font-bold text-xs text-stone-900 dark:text-white">
+                  100% Pure Veg
+                </span>
               </div>
-              <p className="text-[11px] text-stone-500 dark:text-stone-400">High-trust consumer pool seeking meat-free groceries.</p>
+              <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                High-trust consumer pool seeking meat-free groceries.
+              </p>
             </div>
 
             <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-[#16181A]/80 border border-stone-200/80 dark:border-[#2A2D31] shadow-2xs backdrop-blur-xs space-y-1">
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span className="font-heading font-bold text-xs text-stone-900 dark:text-white">Autonomous Flow</span>
+                <span className="font-heading font-bold text-xs text-stone-900 dark:text-white">
+                  Autonomous Flow
+                </span>
               </div>
-              <p className="text-[11px] text-stone-500 dark:text-stone-400">Automated dispatch, packing slips, and inventory sync.</p>
+              <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                Automated dispatch, packing slips, and inventory sync.
+              </p>
             </div>
           </div>
         </div>
@@ -258,10 +274,12 @@ export const BecomeMerchantPage: React.FC = () => {
 
       {/* ── Right Column: Application Form Panel (Scroll-Free Desktop) ───── */}
       <main className="flex-1 h-full flex flex-col justify-between items-center px-4 py-4 sm:px-8 sm:py-6 lg:px-8 lg:py-5 overflow-y-auto lg:overflow-hidden relative">
-        
         {/* Mobile Header Bar (< 1024px) */}
         <div className="w-full flex lg:hidden items-center justify-between pb-3 shrink-0">
-          <Link to="/login" className="flex items-center gap-2 text-xs font-semibold text-stone-600 dark:text-stone-300">
+          <Link
+            to="/login"
+            className="flex items-center gap-2 text-xs font-semibold text-stone-600 dark:text-stone-300"
+          >
             <ArrowLeft className="w-4 h-4" />
             <span>Sign In</span>
           </Link>
@@ -287,7 +305,6 @@ export const BecomeMerchantPage: React.FC = () => {
 
         {/* Central Application Form Container */}
         <div className="w-full max-w-xl my-auto space-y-3">
-          
           {/* Header Title */}
           <div>
             <div className="flex items-center gap-2">
@@ -408,7 +425,11 @@ export const BecomeMerchantPage: React.FC = () => {
                     onClick={() => setShowPassword(!showPassword)}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 dark:hover:text-stone-200"
                   >
-                    {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    {showPassword ? (
+                      <EyeOff className="w-3.5 h-3.5" />
+                    ) : (
+                      <Eye className="w-3.5 h-3.5" />
+                    )}
                   </button>
                 </div>
               </div>
@@ -516,7 +537,10 @@ export const BecomeMerchantPage: React.FC = () => {
 
             {/* Pure Vegetarian Certification Checkbox */}
             <div className="p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-900/40">
-              <label htmlFor="vegetarianDeclaration" className="flex items-start gap-2 cursor-pointer select-none">
+              <label
+                htmlFor="vegetarianDeclaration"
+                className="flex items-start gap-2 cursor-pointer select-none"
+              >
                 <input
                   type="checkbox"
                   id="vegetarianDeclaration"
@@ -526,7 +550,11 @@ export const BecomeMerchantPage: React.FC = () => {
                   required
                 />
                 <span className="text-[11px] text-stone-700 dark:text-stone-300 leading-snug">
-                  <strong className="text-emerald-800 dark:text-emerald-300">100% Vegetarian Pledge:</strong> I certify that all products listed by my store are free from meat, poultry, fish, seafood, and animal byproducts.
+                  <strong className="text-emerald-800 dark:text-emerald-300">
+                    100% Vegetarian Pledge:
+                  </strong>{' '}
+                  I certify that all products listed by my store are free from meat, poultry, fish,
+                  seafood, and animal byproducts.
                 </span>
               </label>
             </div>
@@ -554,7 +582,10 @@ export const BecomeMerchantPage: React.FC = () => {
           {/* Direct Sign In Switcher */}
           <div className="pt-2 text-center text-xs text-stone-500 dark:text-stone-400">
             <span>Already registered as a merchant or shopper? </span>
-            <Link to="/login" className="text-emerald-700 dark:text-emerald-400 font-bold hover:underline">
+            <Link
+              to="/login"
+              className="text-emerald-700 dark:text-emerald-400 font-bold hover:underline"
+            >
               Sign In here
             </Link>
           </div>
@@ -564,9 +595,13 @@ export const BecomeMerchantPage: React.FC = () => {
         <div className="w-full pt-2 flex items-center justify-between text-[11px] text-stone-400 dark:text-stone-500 shrink-0 border-t border-stone-200/60 dark:border-[#2A2D31]">
           <span>© 2026 CartPilot Commerce Inc.</span>
           <div className="flex items-center gap-3">
-            <Link to="/privacy" className="hover:underline">Privacy Policy</Link>
+            <Link to="/privacy" className="hover:underline">
+              Privacy Policy
+            </Link>
             <span>•</span>
-            <Link to="/terms" className="hover:underline">Terms of Service</Link>
+            <Link to="/terms" className="hover:underline">
+              Terms of Service
+            </Link>
           </div>
         </div>
       </main>

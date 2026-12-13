@@ -7,8 +7,8 @@ export type SlotId = 'morning' | 'evening';
 
 export interface DeliverySlotDefinition {
   id: SlotId;
-  label: string;      // "Morning Delivery" | "Evening Delivery"
-  timeRange: string;  // "6:00 AM – 10:00 AM" | "5:00 PM – 9:00 PM"
+  label: string; // "Morning Delivery" | "Evening Delivery"
+  timeRange: string; // "6:00 AM – 10:00 AM" | "5:00 PM – 9:00 PM"
   startHour: number;
   endHour: number;
 }
@@ -37,9 +37,9 @@ export const DELIVERY_SLOTS: DeliverySlotDefinition[] = [
 export function getNextDayDeliveryDate(now: Date = new Date()): {
   date: Date;
   isoDateString: string; // YYYY-MM-DD
-  dayOfWeek: string;     // e.g. "Sat"
-  dayOfMonth: number;    // e.g. 28
-  monthName: string;     // e.g. "Nov"
+  dayOfWeek: string; // e.g. "Sat"
+  dayOfMonth: number; // e.g. 28
+  monthName: string; // e.g. "Nov"
   formattedDate: string; // e.g. "Tomorrow, Sat 28 Nov"
 } {
   // Compute IST timestamp
@@ -52,7 +52,20 @@ export function getNextDayDeliveryDate(now: Date = new Date()): {
   nextDay.setDate(nextDay.getDate() + 1);
 
   const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
 
   const dayOfWeek = days[nextDay.getDay()];
   const monthName = months[nextDay.getMonth()];
