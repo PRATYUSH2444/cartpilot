@@ -43,6 +43,16 @@ jobs:
       - name: Typecheck API Including Test Suite
         run: npx tsc -p apps/api/tsconfig.test.json --noEmit
 
+      - name: Cache MongoDB Test Binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: ${{ runner.os }}-mongodb-memory-8.2.6
+
+      - name: Pre-download MongoDB Test Binary
+        run: |
+          node -e "import('mongodb-memory-server').then(async m => { await m.MongoBinary.getPath({ version: '8.2.6' }); })"
+
       - name: Run Tests
         run: npm run test
 
@@ -72,6 +82,16 @@ jobs:
 
       - name: Build Backend & Frontend
         run: npm run build
+
+      - name: Cache MongoDB Test Binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: ${{ runner.os }}-mongodb-memory-8.2.6
+
+      - name: Pre-download MongoDB Test Binary
+        run: |
+          node -e "import('mongodb-memory-server').then(async m => { await m.MongoBinary.getPath({ version: '8.2.6' }); })"
 
       - name: Run Playwright E2E Suite
         run: npm run test:e2e --workspace=@cartpilot/web

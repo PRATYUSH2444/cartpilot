@@ -5,7 +5,7 @@ export default defineConfig({
     environment: 'node',
     include: ['src/**/*.test.ts'],
     testTimeout: 20000,
-    hookTimeout: 30000,
+    hookTimeout: 60000,
     pool: 'forks',
     poolOptions: {
       forks: {

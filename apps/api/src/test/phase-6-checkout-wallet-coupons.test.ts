@@ -599,19 +599,27 @@ describe('Phase 6 — Checkout, Cart, Coupons, Payments & Wallet Concurrency Har
         },
       },
     });
-    const whSig = crypto
-      .createHmac('sha256', env.RAZORPAY_WEBHOOK_SECRET)
-      .update(whBody)
-      .digest('hex');
+    const prevWebhookSecret = env.RAZORPAY_WEBHOOK_SECRET;
+    if (!env.RAZORPAY_WEBHOOK_SECRET || env.RAZORPAY_WEBHOOK_SECRET.includes('placeholder')) {
+      env.RAZORPAY_WEBHOOK_SECRET = 'ci_test_wallet_webhook_secret_32chars';
+    }
+    try {
+      const whSig = crypto
+        .createHmac('sha256', env.RAZORPAY_WEBHOOK_SECRET)
+        .update(whBody)
+        .digest('hex');
 
-    const whTopupRes = await request(app)
-      .post('/api/v1/wallet/webhook/razorpay')
-      .set('x-razorpay-signature', whSig)
-      .set('Content-Type', 'application/json')
-      .send(whBody);
-    expect(whTopupRes.status).toBe(200);
+      const whTopupRes = await request(app)
+        .post('/api/v1/wallet/webhook/razorpay')
+        .set('x-razorpay-signature', whSig)
+        .set('Content-Type', 'application/json')
+        .send(whBody);
+      expect(whTopupRes.status).toBe(200);
 
-    const walletAfterWhTopup = await WalletModel.findOne({ userId: wUser._id }).lean();
-    expect(walletAfterWhTopup?.balancePaise).toBe(20000);
+      const walletAfterWhTopup = await WalletModel.findOne({ userId: wUser._id }).lean();
+      expect(walletAfterWhTopup?.balancePaise).toBe(20000);
+    } finally {
+      env.RAZORPAY_WEBHOOK_SECRET = prevWebhookSecret;
+    }
   });
 });
