@@ -41,6 +41,7 @@ import {
   createAdminSchema,
   createOmsOperatorSchema,
   phoneOtpSendSchema,
+  phoneOtpVerifySchema,
   phoneOtpLoginSchema,
   adminLoginSchema,
   adminMfaVerifySchema,
@@ -70,7 +71,13 @@ authRouter.post(
   validate(phoneOtpSendSchema),
   sendPhoneOtp
 );
-authRouter.post('/phone/verify-otp', authRateLimiter, authenticateOptional, verifyPhoneOtp);
+authRouter.post(
+  '/phone/verify-otp',
+  authRateLimiter,
+  authenticateOptional,
+  validate(phoneOtpVerifySchema),
+  verifyPhoneOtp
+);
 authRouter.post('/phone/login', authRateLimiter, validate(phoneOtpLoginSchema), loginWithPhoneOtp);
 
 // Master Admin Security Gate & MFA Guard Flow

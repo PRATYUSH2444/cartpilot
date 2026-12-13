@@ -72,7 +72,7 @@ export const LoginPage: React.FC = () => {
   // Phone OTP state
   const [phoneStep, setPhoneStep] = useState<'NUMBER' | 'OTP'>('NUMBER');
   const [phoneNumber, setPhoneNumber] = useState('');
-  const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '']);
+  const [otpDigits, setOtpDigits] = useState<string[]>(Array(6).fill(''));
   const [simulatedCode, setSimulatedCode] = useState<string | null>(null);
   const [copiedPill, setCopiedPill] = useState(false);
   const [phoneCooldown, setPhoneCooldown] = useState(60);
@@ -173,9 +173,10 @@ export const LoginPage: React.FC = () => {
       if (result.simulatedCode) {
         setSimulatedCode(result.simulatedCode);
       }
+      const targetLen = result.otpLength || 6;
       setPhoneStep('OTP');
       setPhoneCooldown(60);
-      setOtpDigits(['', '', '', '']);
+      setOtpDigits(Array(targetLen).fill(''));
       setTimeout(() => {
         digitRefs.current[0]?.focus();
       }, 100);
@@ -197,8 +198,9 @@ export const LoginPage: React.FC = () => {
       if (result.simulatedCode) {
         setSimulatedCode(result.simulatedCode);
       }
+      const targetLen = result.otpLength || otpDigits.length || 6;
       setPhoneCooldown(60);
-      setOtpDigits(['', '', '', '']);
+      setOtpDigits(Array(targetLen).fill(''));
       setTimeout(() => {
         digitRefs.current[0]?.focus();
       }, 100);
@@ -208,17 +210,34 @@ export const LoginPage: React.FC = () => {
   };
 
   const handleDigitChange = (index: number, value: string) => {
-    const sanitized = value.replace(/\D/g, '').slice(-1);
+    const digitsOnly = value.replace(/\D/g, '');
+    const targetLen = otpDigits.length;
+
+    // Support OS/browser SMS autofill (one-time-code) pasting the full OTP into a single input
+    if (digitsOnly.length > 1) {
+      const sliced = digitsOnly.slice(0, targetLen).split('');
+      const next = Array.from({ length: targetLen }, (_, idx) => sliced[idx] || '');
+      setOtpDigits(next);
+      const focusIdx = Math.min(sliced.length, targetLen - 1);
+      digitRefs.current[focusIdx]?.focus();
+      const fullCode = next.join('');
+      if (fullCode.length === targetLen) {
+        verifyPhoneOtp(fullCode);
+      }
+      return;
+    }
+
+    const sanitized = digitsOnly.slice(-1);
     const next = [...otpDigits];
     next[index] = sanitized;
     setOtpDigits(next);
 
-    if (sanitized && index < 3) {
+    if (sanitized && index < targetLen - 1) {
       digitRefs.current[index + 1]?.focus();
     }
 
     const fullCode = next.join('');
-    if (fullCode.length === 4) {
+    if (fullCode.length === targetLen) {
       verifyPhoneOtp(fullCode);
     }
   };
@@ -231,34 +250,33 @@ export const LoginPage: React.FC = () => {
 
   const handlePasteOtp = (e: React.ClipboardEvent<HTMLInputElement>) => {
     e.preventDefault();
-    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 4);
+    const targetLen = otpDigits.length;
+    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, targetLen);
     if (!pasted) return;
 
     const chars = pasted.split('');
-    const nextDigits = ['', '', '', ''];
-    chars.forEach((c, idx) => {
-      if (idx < 4) nextDigits[idx] = c;
-    });
+    const nextDigits = Array.from({ length: targetLen }, (_, idx) => chars[idx] || '');
     setOtpDigits(nextDigits);
 
-    if (chars.length === 4) {
+    if (chars.length === targetLen) {
       verifyPhoneOtp(pasted);
     } else {
-      const focusIndex = Math.min(chars.length, 3);
+      const focusIndex = Math.min(chars.length, targetLen - 1);
       digitRefs.current[focusIndex]?.focus();
     }
   };
 
   const autoFillSimulatedCode = (code: string) => {
-    const chars = code.slice(0, 4).split('');
-    const nextDigits = ['', '', '', ''];
-    chars.forEach((c, idx) => {
-      if (idx < 4) nextDigits[idx] = c;
-    });
+    const targetLen = otpDigits.length;
+    const cleanCode = code.replace(/\D/g, '').slice(0, targetLen);
+    const chars = cleanCode.split('');
+    const nextDigits = Array.from({ length: targetLen }, (_, idx) => chars[idx] || '');
     setOtpDigits(nextDigits);
     setCopiedPill(true);
     setTimeout(() => setCopiedPill(false), 2000);
-    verifyPhoneOtp(code);
+    if (cleanCode.length === targetLen) {
+      verifyPhoneOtp(cleanCode);
+    }
   };
 
   const verifyPhoneOtp = async (codeToVerify: string) => {
@@ -273,7 +291,7 @@ export const LoginPage: React.FC = () => {
       redirectAfterAuth(result.role);
     } else {
       setErrorMessage(result.error || 'Invalid OTP code. Please try again.');
-      setOtpDigits(['', '', '', '']);
+      setOtpDigits((prev) => Array(prev.length).fill(''));
       digitRefs.current[0]?.focus();
     }
   };
@@ -666,7 +684,7 @@ export const LoginPage: React.FC = () => {
                       <span>Change Number</span>
                     </button>
                     <span className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full">
-                      4-Digit OTP
+                      {otpDigits.length}-Digit OTP
                     </span>
                   </div>
 
@@ -696,27 +714,50 @@ export const LoginPage: React.FC = () => {
                       Verify Phone Number
                     </h2>
                     <p className="text-xs text-stone-500 dark:text-stone-400">
-                      Enter the 4-digit code sent to +91 {phoneNumber}
+                      Enter the {otpDigits.length}-digit code sent to +91 {phoneNumber}
                     </p>
                   </div>
 
-                  {/* 4 OTP Digits */}
-                  <div className="flex items-center justify-center gap-3">
+                  {/* 6 OTP Digits */}
+                  <div className="flex items-center justify-center gap-1.5 sm:gap-2.5">
                     {otpDigits.map((digit, idx) => (
                       <input
                         key={idx}
                         ref={(el) => (digitRefs.current[idx] = el)}
                         type="text"
                         inputMode="numeric"
-                        maxLength={1}
+                        autoComplete={idx === 0 ? 'one-time-code' : 'off'}
+                        aria-label={`OTP digit ${idx + 1} of ${otpDigits.length}`}
+                        maxLength={idx === 0 ? otpDigits.length : 1}
                         value={digit}
                         onChange={(e) => handleDigitChange(idx, e.target.value)}
                         onKeyDown={(e) => handleDigitKeyDown(idx, e)}
                         onPaste={handlePasteOtp}
-                        className="w-12 h-12 text-center text-xl font-heading font-black rounded-xl bg-white dark:bg-[#16181A] border-2 border-stone-300 dark:border-[#2A2D31] focus:border-emerald-600 focus:outline-none shadow-2xs"
+                        className={`w-10 sm:w-11 h-12 text-center text-lg sm:text-xl font-heading font-black rounded-xl border-2 focus:outline-none shadow-2xs transition-colors ${
+                          digit
+                            ? 'border-emerald-600 bg-emerald-50/40 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-white dark:bg-[#16181A] border-stone-300 dark:border-[#2A2D31] text-stone-900 dark:text-white focus:border-emerald-600'
+                        }`}
                       />
                     ))}
                   </div>
+
+                  {/* Manual Verify & Continue */}
+                  <button
+                    type="button"
+                    onClick={() => verifyPhoneOtp(otpDigits.join(''))}
+                    disabled={otpDigits.some((d) => d === '') || isLoading}
+                    className="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white font-heading font-bold text-xs flex items-center justify-center gap-2 shadow-md transition-all disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    {isLoading ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Verifying Code...</span>
+                      </>
+                    ) : (
+                      <span>Verify &amp; Continue</span>
+                    )}
+                  </button>
 
                   {/* Resend Timer */}
                   <div className="text-center text-xs text-stone-500 dark:text-stone-400">

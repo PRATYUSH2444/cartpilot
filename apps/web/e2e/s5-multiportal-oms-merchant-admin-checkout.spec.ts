@@ -65,6 +65,44 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
     expect(body.data.adminCount).toBeUndefined();
   });
 
+  test('Shopper Phone OTP: renders 6-digit inputs on mobile (360px) and completes 6-digit login', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    await page.goto('/login');
+    const phoneInput = page.getByPlaceholder('Enter 10-digit mobile number');
+    await expect(phoneInput).toBeVisible({ timeout: 10000 });
+
+    const mobileDigits = `97${String(Date.now()).slice(-8)}`;
+    await phoneInput.fill(mobileDigits);
+
+    const [otpRes] = await Promise.all([
+      page.waitForResponse((res) => res.url().includes('/api/v1/auth/phone/send-otp')),
+      page.getByRole('button', { name: /Continue with OTP/i }).click(),
+    ]);
+    expect(otpRes.status()).toBe(200);
+    const otpJson = await otpRes.json();
+    expect(otpJson.data.otpLength).toBe(6);
+
+    await expect(page.getByText('6-Digit OTP')).toBeVisible({ timeout: 10000 });
+    const otpInputs = page.locator('input[aria-label^="OTP digit"]');
+    await expect(otpInputs).toHaveCount(6);
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(overflow).toBe(false);
+
+    if (otpJson.data.simulatedCode) {
+      const code = String(otpJson.data.simulatedCode);
+      expect(code).toMatch(/^\d{6}$/);
+      for (let i = 0; i < 6; i += 1) {
+        await otpInputs.nth(i).fill(code[i]);
+      }
+      await expect(page).toHaveURL(/\/shopper/, { timeout: 15000 });
+    }
+  });
+
   test('Field Runner: invalid collection token renders Run Sheet Unavailable gracefully', async ({
     page,
   }) => {

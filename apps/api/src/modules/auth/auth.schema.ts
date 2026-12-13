@@ -28,9 +28,23 @@ export const phoneOtpSendSchema = z.object({
     .optional(),
 });
 
+export const phoneOtpVerifySchema = z.object({
+  phone: z.string().min(10, 'Valid 10-digit mobile number is required').trim(),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'Please enter a valid 6-digit verification code'),
+  purpose: z
+    .enum(['PHONE_VERIFICATION', 'LOGIN_2FA', 'PASSWORD_RESET', 'PHONE_LOGIN', 'PHONE_VERIFY'])
+    .optional(),
+});
+
 export const phoneOtpLoginSchema = z.object({
   phone: z.string().min(10, 'Valid 10-digit mobile number is required').trim(),
-  code: z.string().min(4, 'Valid verification code is required').max(6).trim(),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'Please enter a valid 6-digit verification code'),
   name: z.string().optional(),
 });
 

@@ -136,7 +136,11 @@ describe('Production Integrations, System Status, RBAC Security, OTP, and Locati
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(res.body.data.phone).toBe('+919876543210');
+      expect(res.body.data.otpLength).toBe(6);
       expect(res.body.data.expiresInSeconds).toBe(300);
+      if (res.body.data.simulatedCode) {
+        expect(res.body.data.simulatedCode).toMatch(/^\d{6}$/);
+      }
 
       // Verify OTP document was stored in database
       const otpDoc = await OtpVerificationModel.findOne({
@@ -170,6 +174,39 @@ describe('Production Integrations, System Status, RBAC Security, OTP, and Locati
 
       expect(res.status).toBe(400);
       expect(res.body.success).toBe(false);
+    });
+
+    it('should generate 6-digit PHONE_LOGIN OTP, reject 4-digit codes, and authenticate with 6-digit OTP', async () => {
+      const loginPhone = '+919876543219';
+      const sendRes = await request(app).post('/api/v1/auth/phone/send-otp').send({
+        phone: loginPhone,
+        purpose: 'PHONE_LOGIN',
+      });
+
+      expect(sendRes.status).toBe(200);
+      expect(sendRes.body.success).toBe(true);
+      expect(sendRes.body.data.otpLength).toBe(6);
+      expect(sendRes.body.data.simulatedCode).toMatch(/^\d{6}$/);
+
+      // Reject incomplete 4-digit OTP cleanly at schema validation
+      const shortRes = await request(app).post('/api/v1/auth/phone/login').send({
+        phone: loginPhone,
+        code: '1234',
+      });
+      expect(shortRes.status).toBe(400);
+      expect(shortRes.body.success).toBe(false);
+
+      // Verify end-to-end login with the issued 6-digit OTP
+      const loginRes = await request(app).post('/api/v1/auth/phone/login').send({
+        phone: loginPhone,
+        code: sendRes.body.data.simulatedCode,
+      });
+
+      expect(loginRes.status).toBe(200);
+      expect(loginRes.body.success).toBe(true);
+      expect(loginRes.body.data.accessToken).toBeDefined();
+      expect(loginRes.body.data.user.phone).toBe(loginPhone);
+      expect(loginRes.body.data.user.isPhoneVerified).toBe(true);
     });
   });
 

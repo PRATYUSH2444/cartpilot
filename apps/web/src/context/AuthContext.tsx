@@ -96,6 +96,7 @@ export interface AuthContextType {
     error?: string;
     message?: string;
     simulatedCode?: string;
+    otpLength?: number;
     expiresInSeconds?: number;
   }>;
   loginWithPhoneOtp: (
@@ -799,6 +800,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           success: true,
           message: data.data?.message || 'OTP sent successfully',
           simulatedCode: data.data?.simulatedCode,
+          otpLength: typeof data.data?.otpLength === 'number' ? data.data.otpLength : 6,
           expiresInSeconds: data.data?.expiresInSeconds || 600,
         };
       } else {

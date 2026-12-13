@@ -243,8 +243,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
   const handleVerifyOtp = async () => {
     const rawCode = otpCode.trim();
-    if (!rawCode) {
-      setOtpNotice({ type: 'error', text: 'Please enter the verification code.' });
+    if (!/^\d{6}$/.test(rawCode)) {
+      setOtpNotice({ type: 'error', text: 'Please enter the 6-digit verification code.' });
       return;
     }
     const cleanPhone = phone.trim().replace(/[\s\-()]/g, '');
@@ -737,14 +737,16 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                           autoComplete="one-time-code"
                           maxLength={6}
                           value={otpCode}
-                          onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
+                          onChange={(e) =>
+                            setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                          }
                           placeholder="••••••"
                           className="w-36 px-3 py-2 text-center font-mono tracking-[0.25em] text-base font-bold bg-white dark:bg-zinc-950 border border-stone-300 dark:border-zinc-700 rounded-lg text-stone-900 dark:text-white focus:outline-hidden focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
                         />
                         <button
                           type="button"
                           onClick={handleVerifyOtp}
-                          disabled={isVerifyingOtp || otpCode.trim().length < 4}
+                          disabled={isVerifyingOtp || otpCode.trim().length !== 6}
                           className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50 transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
                         >
                           {isVerifyingOtp && <Loader2 className="w-3.5 h-3.5 animate-spin" />}

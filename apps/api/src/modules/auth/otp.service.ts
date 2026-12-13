@@ -30,7 +30,7 @@ export class OtpService {
   }
 
   /**
-   * Generates and dispatches a 4-digit (for login) or 6-digit OTP code to the provided phone number.
+   * Generates and dispatches a 6-digit OTP code to the provided phone number.
    */
   public static async sendOtp(
     phone: string,
@@ -38,6 +38,7 @@ export class OtpService {
   ): Promise<{
     success: boolean;
     phone: string;
+    otpLength: number;
     expiresInSeconds: number;
     message: string;
     simulated?: boolean;
@@ -63,11 +64,8 @@ export class OtpService {
       throw new TooManyRequestsError('Please wait 60 seconds before requesting a new OTP');
     }
 
-    // Generate 4-digit code for phone login (matches reference UI), 6-digit for 2FA
-    const rawOtp =
-      purpose === 'PHONE_LOGIN'
-        ? crypto.randomInt(1000, 9999).toString()
-        : crypto.randomInt(100000, 999999).toString();
+    const otpLength = 6;
+    const rawOtp = crypto.randomInt(100000, 1000000).toString();
 
     const hashedOtp = await bcrypt.hash(rawOtp, 10);
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes TTL
@@ -126,6 +124,7 @@ export class OtpService {
     return {
       success: true,
       phone: cleanPhone,
+      otpLength,
       expiresInSeconds,
       message: dispatchedViaCarrier
         ? `Real verification code dispatched via Twilio SMS to ${cleanPhone}`

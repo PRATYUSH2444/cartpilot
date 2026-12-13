@@ -34,7 +34,7 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({ isOpen, onClos
   // Step 1: phone input, Step 2: otp verification
   const [step, setStep] = useState<'PHONE' | 'OTP'>('PHONE');
   const [phoneNumber, setPhoneNumber] = useState('');
-  const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '']);
+  const [otpDigits, setOtpDigits] = useState<string[]>(Array(6).fill(''));
   const [simulatedCode, setSimulatedCode] = useState<string | null>(null);
   const [copiedPill, setCopiedPill] = useState(false);
 
@@ -94,9 +94,10 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({ isOpen, onClos
       if (result.simulatedCode) {
         setSimulatedCode(result.simulatedCode);
       }
+      const targetLen = result.otpLength || 6;
       setStep('OTP');
       setCooldown(60);
-      setOtpDigits(['', '', '', '']);
+      setOtpDigits(Array(targetLen).fill(''));
       setTimeout(() => {
         digitRefs.current[0]?.focus();
       }, 100);
@@ -118,8 +119,9 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({ isOpen, onClos
       if (result.simulatedCode) {
         setSimulatedCode(result.simulatedCode);
       }
+      const targetLen = result.otpLength || otpDigits.length || 6;
       setCooldown(60);
-      setOtpDigits(['', '', '', '']);
+      setOtpDigits(Array(targetLen).fill(''));
       digitRefs.current[0]?.focus();
     } else {
       setErrorMessage(extractError(result.error, 'Unable to resend OTP.'));
@@ -128,10 +130,26 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({ isOpen, onClos
 
   const handleDigitChange = (index: number, val: string) => {
     const cleaned = val.replace(/\D/g, '');
+    const targetLen = otpDigits.length;
+
     if (!cleaned) {
       const copy = [...otpDigits];
       copy[index] = '';
       setOtpDigits(copy);
+      return;
+    }
+
+    // Support OS/browser SMS autofill (one-time-code) filling all digits into box 0
+    if (cleaned.length > 1) {
+      const chars = cleaned.slice(0, targetLen).split('');
+      const nextDigits = Array.from({ length: targetLen }, (_, idx) => chars[idx] || '');
+      setOtpDigits(nextDigits);
+      const focusIndex = Math.min(chars.length, targetLen - 1);
+      digitRefs.current[focusIndex]?.focus();
+      const completeCode = nextDigits.join('');
+      if (completeCode.length === targetLen) {
+        triggerVerification(completeCode);
+      }
       return;
     }
 
@@ -142,14 +160,14 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({ isOpen, onClos
     setOtpDigits(updated);
 
     // Auto-advance
-    if (index < 3 && char) {
+    if (index < targetLen - 1 && char) {
       digitRefs.current[index + 1]?.focus();
     }
 
-    // Check if all 4 digits are filled -> trigger auto verify
-    if (index === 3 || updated.every((d) => d !== '')) {
+    // Check if all digits are filled -> trigger auto verify
+    if (index === targetLen - 1 || updated.every((d) => d !== '')) {
       const completeCode = updated.join('');
-      if (completeCode.length === 4) {
+      if (completeCode.length === targetLen) {
         triggerVerification(completeCode);
       }
     }
@@ -163,34 +181,33 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({ isOpen, onClos
 
   const handleDigitPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
     e.preventDefault();
-    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 4);
+    const targetLen = otpDigits.length;
+    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, targetLen);
     if (!pasted) return;
 
     const chars = pasted.split('');
-    const nextDigits = ['', '', '', ''];
-    chars.forEach((c, idx) => {
-      if (idx < 4) nextDigits[idx] = c;
-    });
+    const nextDigits = Array.from({ length: targetLen }, (_, idx) => chars[idx] || '');
     setOtpDigits(nextDigits);
 
-    if (chars.length === 4) {
+    if (chars.length === targetLen) {
       triggerVerification(pasted);
     } else {
-      const focusIndex = Math.min(chars.length, 3);
+      const focusIndex = Math.min(chars.length, targetLen - 1);
       digitRefs.current[focusIndex]?.focus();
     }
   };
 
   const autoFillSimulatedCode = (code: string) => {
-    const chars = code.slice(0, 4).split('');
-    const nextDigits = ['', '', '', ''];
-    chars.forEach((c, idx) => {
-      if (idx < 4) nextDigits[idx] = c;
-    });
+    const targetLen = otpDigits.length;
+    const cleanCode = code.replace(/\D/g, '').slice(0, targetLen);
+    const chars = cleanCode.split('');
+    const nextDigits = Array.from({ length: targetLen }, (_, idx) => chars[idx] || '');
     setOtpDigits(nextDigits);
     setCopiedPill(true);
     setTimeout(() => setCopiedPill(false), 2000);
-    triggerVerification(code);
+    if (cleanCode.length === targetLen) {
+      triggerVerification(cleanCode);
+    }
   };
 
   const triggerVerification = async (codeToVerify: string) => {
@@ -206,7 +223,7 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({ isOpen, onClos
       onClose();
     } else {
       setErrorMessage(extractError(result.error, 'Invalid OTP code. Please try again.'));
-      setOtpDigits(['', '', '', '']);
+      setOtpDigits((prev) => Array(prev.length).fill(''));
       digitRefs.current[0]?.focus();
     }
   };
@@ -423,7 +440,7 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({ isOpen, onClos
                   Verify your number
                 </h2>
                 <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">
-                  Enter the 4-digit code sent to{' '}
+                  Enter the {otpDigits.length}-digit code sent to{' '}
                   <span className="font-semibold text-stone-800 dark:text-stone-200">
                     +91 {phoneNumber}
                   </span>
@@ -437,8 +454,8 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({ isOpen, onClos
                 </div>
               )}
 
-              {/* 4-Digit Input Boxes */}
-              <div className="flex items-center justify-center gap-3 my-6">
+              {/* 6-Digit Input Boxes */}
+              <div className="flex items-center justify-center gap-2 sm:gap-2.5 my-6">
                 {otpDigits.map((digit, idx) => (
                   <input
                     key={idx}
@@ -447,12 +464,14 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({ isOpen, onClos
                     }}
                     type="text"
                     inputMode="numeric"
-                    maxLength={1}
+                    autoComplete={idx === 0 ? 'one-time-code' : 'off'}
+                    aria-label={`OTP digit ${idx + 1} of ${otpDigits.length}`}
+                    maxLength={idx === 0 ? otpDigits.length : 1}
                     value={digit}
                     onChange={(e) => handleDigitChange(idx, e.target.value)}
                     onKeyDown={(e) => handleDigitKeyDown(idx, e)}
                     onPaste={handleDigitPaste}
-                    className={`w-14 h-14 text-center text-2xl font-bold rounded-2xl border-2 transition-all focus:outline-none ${
+                    className={`w-10 sm:w-12 h-12 sm:h-13 text-center text-lg sm:text-xl font-bold rounded-xl sm:rounded-2xl border-2 transition-all focus:outline-none ${
                       digit
                         ? 'border-emerald-500 bg-emerald-50/30 text-emerald-700 dark:text-emerald-300 dark:bg-emerald-950/20'
                         : 'border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-900 dark:text-white focus:border-emerald-500'
