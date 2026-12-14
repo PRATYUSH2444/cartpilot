@@ -49,7 +49,15 @@ export interface ServiceabilityResult {
   isServiceable: boolean;
   serviceAreaId?: string;
   storeId?: string;
+  storeName?: string;
   distanceKm?: number;
+  nearestStore?: {
+    storeId: string;
+    name: string;
+    city: string;
+    distanceKm: number;
+    withinRadius: boolean;
+  };
   deliverySlots: Array<{
     id: string;
     label: string;
@@ -171,9 +179,9 @@ export class LocationService {
 
     const effectiveLat = geo.latitude || input.lat;
     const effectiveLng = geo.longitude || input.lng;
-    const effectivePincode = input.pincode || labelResult.pincode || '';
+    let effectivePincode = input.pincode || labelResult.pincode || '';
 
-    // Check serviceability against DB
+    // Check serviceability against DB (including spatial hub triangulation)
     const serviceability = await this.checkServiceabilityInternal({
       lat: effectiveLat,
       lng: effectiveLng,
@@ -183,6 +191,16 @@ export class LocationService {
       enforcement: settings.enforcement,
       deliverySlots: settings.deliverySlots,
     });
+
+    // If GPS matched a ServiceArea by radius/store and lacked pincode, surface triangulated pincode
+    if (!effectivePincode && serviceability.serviceAreaId) {
+      const areaDoc = await ServiceAreaModel.findById(serviceability.serviceAreaId)
+        .select('pincode')
+        .lean();
+      if (areaDoc?.pincode) {
+        effectivePincode = areaDoc.pincode;
+      }
+    }
 
     // Record DPDP-compliant analytics asynchronously
     this.recordLocationEventAsync({
@@ -260,6 +278,7 @@ export class LocationService {
     let matchedArea: IServiceArea | null = null;
     let matchedStoreId: string | undefined;
     let minDistanceKm: number | undefined;
+    let nearestStoreSummary: ServiceabilityResult['nearestStore'] | undefined;
 
     // 1. PIN code direct match against ServiceArea and Store.serviceablePincodes
     const cleanPin = pincode?.trim();
@@ -282,7 +301,7 @@ export class LocationService {
         ) as unknown as IServiceArea) || null;
     }
 
-    // 3. Proximity match against ALL active Stores (nearest within serviceRadiusKm) or radius ServiceAreas
+    // 3. Haversine spatial triangulation against ALL active Stores and ServiceAreas with centre coords
     let nearestRadiusStoreDist: number | undefined;
     let nearestRadiusStoreId: string | undefined;
     if (
@@ -295,10 +314,18 @@ export class LocationService {
     ) {
       for (const store of activeStores) {
         const dist = MapsService.calculateDistanceKm(lat, lng, store.lat, store.lng);
+        const radius = store.serviceRadiusKm || 25;
         if (minDistanceKm === undefined || dist < minDistanceKm) {
           minDistanceKm = dist;
+          nearestStoreSummary = {
+            storeId: store.storeId,
+            name: store.name,
+            city: store.city || '',
+            distanceKm: dist,
+            withinRadius: dist <= radius,
+          };
         }
-        if (dist <= (store.serviceRadiusKm || 25)) {
+        if (dist <= radius) {
           if (nearestRadiusStoreDist === undefined || dist < nearestRadiusStoreDist) {
             nearestRadiusStoreDist = dist;
             nearestRadiusStoreId = store.storeId;
@@ -309,22 +336,24 @@ export class LocationService {
         matchedStoreId = nearestRadiusStoreId;
       }
 
-      if (!matchedArea && !matchedStoreId) {
+      if (!matchedArea) {
         let bestAreaDist: number | undefined;
         for (const area of activeAreas) {
-          if (area.type === 'radius' && area.centre?.lat && area.centre?.lng) {
+          if (area.centre?.lat && area.centre?.lng) {
             const dist = MapsService.calculateDistanceKm(
               lat,
               lng,
               area.centre.lat,
               area.centre.lng
             );
+            const areaRadius = area.radiusKm || 18;
             if (minDistanceKm === undefined || dist < minDistanceKm) {
               minDistanceKm = dist;
             }
             if (
-              dist <= (area.radiusKm || 25) &&
-              (bestAreaDist === undefined || dist < bestAreaDist)
+              dist <= areaRadius &&
+              (bestAreaDist === undefined || dist < bestAreaDist) &&
+              (!matchedStoreId || !area.storeId || area.storeId === matchedStoreId)
             ) {
               bestAreaDist = dist;
               matchedArea = area as unknown as IServiceArea;
@@ -346,6 +375,27 @@ export class LocationService {
       }
     }
 
+    const matchedStoreDoc = resolvedStoreId
+      ? activeStores.find((s) => s.storeId === resolvedStoreId)
+      : undefined;
+
+    if (matchedStoreDoc && lat && lng && lat !== 0 && lng !== 0) {
+      const storeDist = MapsService.calculateDistanceKm(
+        lat,
+        lng,
+        matchedStoreDoc.lat,
+        matchedStoreDoc.lng
+      );
+      minDistanceKm = storeDist;
+      nearestStoreSummary = {
+        storeId: matchedStoreDoc.storeId,
+        name: matchedStoreDoc.name,
+        city: matchedStoreDoc.city || '',
+        distanceKm: storeDist,
+        withinRadius: storeDist <= (matchedStoreDoc.serviceRadiusKm || 25),
+      };
+    }
+
     const isMatch = Boolean(matchedArea || matchedStoreId);
 
     if (isMatch) {
@@ -355,7 +405,9 @@ export class LocationService {
         isServiceable: true,
         serviceAreaId: matchedArea?._id?.toString(),
         storeId: resolvedStoreId,
+        storeName: matchedStoreDoc?.name,
         distanceKm: minDistanceKm,
+        nearestStore: nearestStoreSummary,
         deliverySlots,
         waitlistCount,
         demandCount,
@@ -371,7 +423,9 @@ export class LocationService {
       status: isServiceableInReportOnly ? 'serviceable' : 'not_serviceable',
       enforcement: effectiveEnforcement,
       isServiceable: isServiceableInReportOnly,
+      storeName: matchedStoreDoc?.name,
       distanceKm: minDistanceKm,
+      nearestStore: nearestStoreSummary,
       deliverySlots: isServiceableInReportOnly ? deliverySlots : [],
       waitlistCount,
       demandCount,

@@ -425,8 +425,19 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
   useEffect(() => {
     refreshAddresses();
 
-    if (!currentLocation && !selectedAddress) {
-      if (typeof navigator !== 'undefined' && navigator.permissions) {
+    if (
+      !currentLocation ||
+      currentLocation.label === 'Current Location' ||
+      currentLocation.label?.startsWith('GPS:') ||
+      !selectedAddress
+    ) {
+      if (currentCoordinates?.latitude && currentCoordinates?.longitude) {
+        checkServiceability(
+          currentCoordinates.latitude,
+          currentCoordinates.longitude,
+          selectedAddress?.pincode
+        );
+      } else if (typeof navigator !== 'undefined' && navigator.permissions) {
         navigator.permissions
           .query({ name: 'geolocation' as PermissionName })
           .then((permissionStatus) => {
@@ -437,14 +448,25 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
           })
           .catch(() => {});
       }
-    } else if (selectedAddress?.latitude && selectedAddress?.longitude && !serviceability) {
-      checkServiceability(
-        selectedAddress.latitude,
-        selectedAddress.longitude,
-        selectedAddress.pincode
-      );
+    } else if (!serviceability) {
+      if (selectedAddress?.latitude && selectedAddress?.longitude) {
+        checkServiceability(
+          selectedAddress.latitude,
+          selectedAddress.longitude,
+          selectedAddress.pincode
+        );
+      } else if (selectedAddress?.pincode) {
+        checkServiceability(undefined, undefined, selectedAddress.pincode);
+      }
     }
   }, []);
+
+  // Re-sync saved addresses cleanly once user session authenticates
+  useEffect(() => {
+    if (token && user?.id) {
+      refreshAddresses();
+    }
+  }, [token, user?.id]);
 
   const openAddressModal = useCallback(() => setIsAddressModalOpen(true), []);
   const closeAddressModal = useCallback(() => setIsAddressModalOpen(false), []);

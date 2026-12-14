@@ -83,6 +83,210 @@ function inferIngredientKeys(name: string, aliases: string[] = []): string[] {
   return Array.from(keys);
 }
 
+const DEFAULT_STORE_SLOTS = {
+  morningLabel: 'Morning Slot (6:00 AM – 10:00 AM)',
+  eveningLabel: 'Evening Slot (5:00 PM – 9:00 PM)',
+  cutoffHour: 14,
+};
+
+const CORE_SERVICE_AREAS = [
+  {
+    pincode: '201308',
+    city: 'Greater Noida',
+    locality: 'La Residencia & Greater Noida West',
+    state: 'Uttar Pradesh',
+    centre: { lat: 28.5961, lng: 77.4418 },
+    radiusKm: 15,
+    status: 'active',
+    type: 'pincode',
+    storeId: 'store_ncr_01',
+  },
+  {
+    pincode: '201301',
+    city: 'Noida',
+    locality: 'Sector 62 / Sector 1',
+    state: 'Uttar Pradesh',
+    centre: { lat: 28.6279, lng: 77.3649 },
+    radiusKm: 15,
+    status: 'active',
+    type: 'pincode',
+    storeId: 'store_ncr_01',
+  },
+  {
+    pincode: '201305',
+    city: 'Noida',
+    locality: 'Sector 137 / Express View',
+    state: 'Uttar Pradesh',
+    centre: { lat: 28.5067, lng: 77.4106 },
+    radiusKm: 15,
+    status: 'active',
+    type: 'pincode',
+    storeId: 'store_ncr_01',
+  },
+  {
+    pincode: '201310',
+    city: 'Greater Noida',
+    locality: 'Knowledge Park / Pari Chowk',
+    state: 'Uttar Pradesh',
+    centre: { lat: 28.4744, lng: 77.504 },
+    radiusKm: 18,
+    status: 'active',
+    type: 'pincode',
+    storeId: 'store_ncr_01',
+  },
+  {
+    pincode: '201009',
+    city: 'Greater Noida',
+    locality: 'Gaur City 2',
+    state: 'Uttar Pradesh',
+    centre: { lat: 28.6139, lng: 77.428 },
+    radiusKm: 15,
+    status: 'active',
+    type: 'pincode',
+    storeId: 'store_ncr_01',
+  },
+  {
+    pincode: '560038',
+    city: 'Bengaluru',
+    locality: 'Indiranagar',
+    state: 'Karnataka',
+    centre: { lat: 12.9784, lng: 77.6408 },
+    radiusKm: 15,
+    status: 'active',
+    type: 'pincode',
+    storeId: 'store_blr_01',
+  },
+  {
+    pincode: '560103',
+    city: 'Bengaluru',
+    locality: 'Bellandur & Outer Ring Road',
+    state: 'Karnataka',
+    centre: { lat: 12.926, lng: 77.6762 },
+    radiusKm: 18,
+    status: 'active',
+    type: 'pincode',
+    storeId: 'store_blr_01',
+  },
+  {
+    pincode: '560066',
+    city: 'Bengaluru',
+    locality: 'Whitefield',
+    state: 'Karnataka',
+    centre: { lat: 12.9698, lng: 77.75 },
+    radiusKm: 18,
+    status: 'active',
+    type: 'pincode',
+    storeId: 'store_blr_01',
+  },
+  {
+    pincode: '560034',
+    city: 'Bengaluru',
+    locality: 'Koramangala',
+    state: 'Karnataka',
+    centre: { lat: 12.9352, lng: 77.6245 },
+    radiusKm: 15,
+    status: 'active',
+    type: 'pincode',
+    storeId: 'store_blr_01',
+  },
+  {
+    pincode: '800001',
+    city: 'Patna',
+    locality: 'Boring Road & Fraser Road',
+    state: 'Bihar',
+    centre: { lat: 25.611, lng: 85.118 },
+    radiusKm: 18,
+    status: 'active',
+    type: 'pincode',
+    storeId: 'store_patna_01',
+  },
+  {
+    pincode: '800020',
+    city: 'Patna',
+    locality: 'Kankarbagh & Lohia Nagar',
+    state: 'Bihar',
+    centre: { lat: 25.591, lng: 85.158 },
+    radiusKm: 18,
+    status: 'active',
+    type: 'pincode',
+    storeId: 'store_patna_01',
+  },
+  {
+    pincode: '801503',
+    city: 'Patna',
+    locality: 'Danapur Cantt',
+    state: 'Bihar',
+    centre: { lat: 25.621, lng: 85.041 },
+    radiusKm: 20,
+    status: 'active',
+    type: 'pincode',
+    storeId: 'store_patna_01',
+  },
+];
+
+const CORE_DARK_STORES = [
+  {
+    storeId: 'store_ncr_01',
+    code: 'DARK-NCR-01',
+    name: 'CartPilot NCR Dark-Store Hub',
+    address: 'Knowledge Park III, Greater Noida, Uttar Pradesh 201310',
+    city: 'Greater Noida',
+    state: 'Uttar Pradesh',
+    lat: 28.4744,
+    lng: 77.504,
+    serviceRadiusKm: 25,
+    serviceablePincodes: ['201308', '201301', '201305', '201310', '201009'],
+    deliveryFeePaise: 4000,
+    freeDeliveryThresholdPaise: 50000,
+    minOrderPaise: 0,
+    maxActiveOrders: 60,
+    operatingHours: { openTime: '06:00', closeTime: '22:00' },
+    deliverySlots: DEFAULT_STORE_SLOTS,
+    isDefault: false,
+    status: 'active' as const,
+  },
+  {
+    storeId: 'store_blr_01',
+    code: 'DARK-BLR-01',
+    name: 'CartPilot Bengaluru Tech-Corridor Hub',
+    address: 'Outer Ring Road, Bellandur, Bengaluru, Karnataka 560103',
+    city: 'Bengaluru',
+    state: 'Karnataka',
+    lat: 12.926,
+    lng: 77.6762,
+    serviceRadiusKm: 25,
+    serviceablePincodes: ['560038', '560103', '560066', '560034'],
+    deliveryFeePaise: 4000,
+    freeDeliveryThresholdPaise: 50000,
+    minOrderPaise: 0,
+    maxActiveOrders: 80,
+    operatingHours: { openTime: '06:00', closeTime: '22:00' },
+    deliverySlots: DEFAULT_STORE_SLOTS,
+    isDefault: true,
+    status: 'active' as const,
+  },
+  {
+    storeId: 'store_patna_01',
+    code: 'DARK-PAT-01',
+    name: 'CartPilot Central Facility Hub',
+    address: 'Boring Road Crossing, Patna, Bihar 800001',
+    city: 'Patna',
+    state: 'Bihar',
+    lat: 25.5941,
+    lng: 85.1376,
+    serviceRadiusKm: 30,
+    serviceablePincodes: ['800001', '800020', '801503'],
+    deliveryFeePaise: 4000,
+    freeDeliveryThresholdPaise: 50000,
+    minOrderPaise: 0,
+    maxActiveOrders: 50,
+    operatingHours: { openTime: '06:00', closeTime: '21:30' },
+    deliverySlots: DEFAULT_STORE_SLOTS,
+    isDefault: false,
+    status: 'active' as const,
+  },
+];
+
 export async function runSeed(dropExisting = false): Promise<void> {
   logger.info({ dropExisting }, '🌱 Starting CartPilot Database Seeding Process...');
 
@@ -579,121 +783,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
     { upsert: true, returnDocument: 'after' }
   );
 
-  const SEED_SERVICE_AREAS = [
-    // NCR / Greater Noida & Noida
-    {
-      pincode: '201308',
-      city: 'Greater Noida',
-      locality: 'La Residencia & Greater Noida West',
-      state: 'Uttar Pradesh',
-      status: 'active',
-      type: 'pincode',
-      storeId: 'store_ncr_01',
-    },
-    {
-      pincode: '201301',
-      city: 'Noida',
-      locality: 'Sector 62 / Sector 1',
-      state: 'Uttar Pradesh',
-      status: 'active',
-      type: 'pincode',
-      storeId: 'store_ncr_01',
-    },
-    {
-      pincode: '201305',
-      city: 'Noida',
-      locality: 'Sector 137 / Express View',
-      state: 'Uttar Pradesh',
-      status: 'active',
-      type: 'pincode',
-      storeId: 'store_ncr_01',
-    },
-    {
-      pincode: '201310',
-      city: 'Greater Noida',
-      locality: 'Knowledge Park / Pari Chowk',
-      state: 'Uttar Pradesh',
-      status: 'active',
-      type: 'pincode',
-      storeId: 'store_ncr_01',
-    },
-    {
-      pincode: '201009',
-      city: 'Greater Noida',
-      locality: 'Gaur City 2',
-      state: 'Uttar Pradesh',
-      status: 'active',
-      type: 'pincode',
-      storeId: 'store_ncr_01',
-    },
-    // Bengaluru
-    {
-      pincode: '560038',
-      city: 'Bengaluru',
-      locality: 'Indiranagar',
-      state: 'Karnataka',
-      status: 'active',
-      type: 'pincode',
-      storeId: 'store_blr_01',
-    },
-    {
-      pincode: '560103',
-      city: 'Bengaluru',
-      locality: 'Bellandur & Outer Ring Road',
-      state: 'Karnataka',
-      status: 'active',
-      type: 'pincode',
-      storeId: 'store_blr_01',
-    },
-    {
-      pincode: '560066',
-      city: 'Bengaluru',
-      locality: 'Whitefield',
-      state: 'Karnataka',
-      status: 'active',
-      type: 'pincode',
-      storeId: 'store_blr_01',
-    },
-    {
-      pincode: '560034',
-      city: 'Bengaluru',
-      locality: 'Koramangala',
-      state: 'Karnataka',
-      status: 'active',
-      type: 'pincode',
-      storeId: 'store_blr_01',
-    },
-    // Bihar
-    {
-      pincode: '800001',
-      city: 'Patna',
-      locality: 'Boring Road & Fraser Road',
-      state: 'Bihar',
-      status: 'active',
-      type: 'pincode',
-      storeId: 'store_patna_01',
-    },
-    {
-      pincode: '800020',
-      city: 'Patna',
-      locality: 'Kankarbagh',
-      state: 'Bihar',
-      status: 'active',
-      type: 'pincode',
-      storeId: 'store_patna_01',
-    },
-    {
-      pincode: '801503',
-      city: 'Patna',
-      locality: 'Danapur Cantt',
-      state: 'Bihar',
-      status: 'active',
-      type: 'pincode',
-      storeId: 'store_patna_01',
-    },
-  ];
-
-  for (const area of SEED_SERVICE_AREAS) {
+  for (const area of CORE_SERVICE_AREAS) {
     await ServiceAreaModel.findOneAndUpdate(
       { pincode: area.pincode },
       { ...area },
@@ -701,76 +791,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
     );
   }
 
-  const DEFAULT_STORE_SLOTS = {
-    morningLabel: 'Morning Slot (6:00 AM – 10:00 AM)',
-    eveningLabel: 'Evening Slot (5:00 PM – 9:00 PM)',
-    cutoffHour: 14,
-  };
-
-  const SEED_STORES = [
-    {
-      storeId: 'store_ncr_01',
-      code: 'DARK-NCR-01',
-      name: 'CartPilot NCR Dark-Store Hub',
-      address: 'Knowledge Park III, Greater Noida, Uttar Pradesh 201310',
-      city: 'Greater Noida',
-      state: 'Uttar Pradesh',
-      lat: 28.4744,
-      lng: 77.504,
-      serviceRadiusKm: 25,
-      serviceablePincodes: ['201308', '201301', '201305', '201310', '201009'],
-      deliveryFeePaise: 4000,
-      freeDeliveryThresholdPaise: 50000,
-      minOrderPaise: 0,
-      maxActiveOrders: 60,
-      operatingHours: { openTime: '06:00', closeTime: '22:00' },
-      deliverySlots: DEFAULT_STORE_SLOTS,
-      isDefault: false,
-      status: 'active' as const,
-    },
-    {
-      storeId: 'store_blr_01',
-      code: 'DARK-BLR-01',
-      name: 'CartPilot Bengaluru Tech-Corridor Hub',
-      address: 'Outer Ring Road, Bellandur, Bengaluru, Karnataka 560103',
-      city: 'Bengaluru',
-      state: 'Karnataka',
-      lat: 12.926,
-      lng: 77.6762,
-      serviceRadiusKm: 25,
-      serviceablePincodes: ['560038', '560103', '560066', '560034'],
-      deliveryFeePaise: 4000,
-      freeDeliveryThresholdPaise: 50000,
-      minOrderPaise: 0,
-      maxActiveOrders: 80,
-      operatingHours: { openTime: '06:00', closeTime: '22:00' },
-      deliverySlots: DEFAULT_STORE_SLOTS,
-      isDefault: true,
-      status: 'active' as const,
-    },
-    {
-      storeId: 'store_patna_01',
-      code: 'DARK-PAT-01',
-      name: 'CartPilot Central Facility Hub',
-      address: 'Boring Road Crossing, Patna, Bihar 800001',
-      city: 'Patna',
-      state: 'Bihar',
-      lat: 25.5941,
-      lng: 85.1376,
-      serviceRadiusKm: 30,
-      serviceablePincodes: ['800001', '800020', '801503'],
-      deliveryFeePaise: 4000,
-      freeDeliveryThresholdPaise: 50000,
-      minOrderPaise: 0,
-      maxActiveOrders: 50,
-      operatingHours: { openTime: '06:00', closeTime: '21:30' },
-      deliverySlots: DEFAULT_STORE_SLOTS,
-      isDefault: false,
-      status: 'active' as const,
-    },
-  ];
-
-  for (const store of SEED_STORES) {
+  for (const store of CORE_DARK_STORES) {
     await StoreModel.findOneAndUpdate(
       { storeId: store.storeId },
       { ...store },
@@ -779,12 +800,12 @@ export async function runSeed(dropExisting = false): Promise<void> {
   }
 
   logger.info(
-    { areaCount: SEED_SERVICE_AREAS.length, storeCount: SEED_STORES.length },
+    { areaCount: CORE_SERVICE_AREAS.length, storeCount: CORE_DARK_STORES.length },
     '✅ Seeded Active Service Areas and Dark Stores'
   );
 
   // 8. Seed baseline Dark Store Inventory Items, FEFO Batches & Ledger across all active hubs (bulk-optimized)
-  const seededStoreIds = SEED_STORES.map((s) => s.storeId);
+  const seededStoreIds = CORE_DARK_STORES.map((s) => s.storeId);
   const [allProducts, existingInvRows] = await Promise.all([
     ProductModel.find({}).lean(),
     InventoryItemModel.find({ storeId: { $in: seededStoreIds } })
@@ -1031,7 +1052,31 @@ export async function ensureOperationalBootstrap(): Promise<void> {
     }
   }
 
-  // 3. Backfill missing TKN-XXX queue token numbers on legacy orders
+  // 3. Ensure core Dark Stores & Service Areas exist in production without overwriting Admin changes
+  for (const store of CORE_DARK_STORES) {
+    await StoreModel.updateOne(
+      { storeId: store.storeId },
+      { $setOnInsert: store },
+      { upsert: true }
+    );
+  }
+
+  const areaCount = await ServiceAreaModel.countDocuments();
+  if (areaCount === 0) {
+    for (const area of CORE_SERVICE_AREAS) {
+      await ServiceAreaModel.updateOne(
+        { pincode: area.pincode },
+        { $setOnInsert: area },
+        { upsert: true }
+      );
+    }
+    logger.info(
+      { seededAreas: CORE_SERVICE_AREAS.length },
+      '📍 Provisioned baseline Dark Store service areas'
+    );
+  }
+
+  // 4. Backfill missing TKN-XXX queue token numbers on legacy orders
   const missingTokens = await OrderModel.find({
     $or: [{ tokenNumber: { $exists: false } }, { tokenNumber: null }, { tokenNumber: '' }],
   })

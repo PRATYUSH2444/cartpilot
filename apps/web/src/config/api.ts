@@ -9,23 +9,17 @@ export const API_BASE = (import.meta.env.VITE_API_URL as string) || '/api/v1';
 
 /**
  * Resolves Clerk Publishable Key safely.
- * Prevents loading Clerk development instances (pk_test_...) on deployed
- * non-localhost production origins where Clerk enforces strict dev limits.
+ * Returns the configured publishable key whenever valid so Google OAuth remains
+ * available across local dev and deployed domains, unless explicitly disabled
+ * via VITE_DISABLE_CLERK=true.
  */
 function resolveClerkPublishableKey(): string | undefined {
+  if (import.meta.env.VITE_DISABLE_CLERK === 'true') {
+    return undefined;
+  }
   const raw = (import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined)?.trim();
   if (!raw || raw.includes('YourClerkPublishableKeyHere')) {
     return undefined;
-  }
-
-  if (raw.startsWith('pk_test_') && typeof window !== 'undefined') {
-    const host = window.location.hostname;
-    const isLocalHost =
-      host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host.endsWith('.local');
-    const allowDevInProd = import.meta.env.VITE_ALLOW_DEV_CLERK === 'true';
-    if (!isLocalHost && !allowDevInProd) {
-      return undefined;
-    }
   }
 
   return raw;

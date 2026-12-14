@@ -463,6 +463,7 @@ export interface LocalityLabelInfo {
   district: string;
   state: string;
   pincode: string;
+  fullCleanAddress?: string;
   lat?: number;
   lng?: number;
   source?: string;
@@ -481,6 +482,14 @@ export interface ServiceabilityInfo {
   distanceKm?: number;
   serviceAreaId?: string;
   storeId?: string;
+  storeName?: string;
+  nearestStore?: {
+    storeId: string;
+    name: string;
+    city: string;
+    distanceKm: number;
+    withinRadius: boolean;
+  };
   waitlistCount?: number;
   demandCount?: number;
   deliverySlots?: DeliverySlotInfo[];

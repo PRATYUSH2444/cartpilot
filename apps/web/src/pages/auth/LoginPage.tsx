@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation, Navigate } from 'react-router-dom';
-import { SignInButton } from '@clerk/clerk-react';
+import { SignInButton, SignUpButton } from '@clerk/clerk-react';
 import { useAuth, UserRole } from '../../context/AuthContext';
+import { useLocation as useDeliveryLocation } from '../../context/LocationContext';
 import { CLERK_PUBLISHABLE_KEY, getRoleHomePath } from '../../config/api';
 import {
   Lock,
@@ -39,6 +40,17 @@ export const LoginPage: React.FC = () => {
     isAuthenticated,
     isLoading: authLoading,
   } = useAuth();
+
+  const {
+    currentLocation,
+    selectedAddress,
+    serviceability,
+    isDetectingLocation,
+    gpsAccuracyM,
+    locationError,
+    detectCurrentLocation,
+    setManualLocation,
+  } = useDeliveryLocation();
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -87,9 +99,9 @@ export const LoginPage: React.FC = () => {
   const [registerName, setRegisterName] = useState('');
   const [registerPhone, setRegisterPhone] = useState('');
 
-  // Location Auto-Detection State
-  const [detectedLocation, setDetectedLocation] = useState<string>('Boring Road, Patna');
-  const [isDetectingLocation, setIsDetectingLocation] = useState(false);
+  // Quick PIN entry toggle & input for Delivery Card
+  const [showPinEditor, setShowPinEditor] = useState(false);
+  const [quickPin, setQuickPin] = useState('');
 
   // Common UI state
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -115,6 +127,24 @@ export const LoginPage: React.FC = () => {
     return () => clearInterval(interval);
   }, [phoneStep, phoneCooldown]);
 
+  // Auto-triangulate location seamlessly if browser permission was previously granted
+  useEffect(() => {
+    const hasCleanLabel =
+      Boolean(currentLocation?.label) &&
+      currentLocation?.label !== 'Current Location' &&
+      !currentLocation?.label?.startsWith('GPS:');
+    if (hasCleanLabel || typeof navigator === 'undefined' || !navigator.permissions) return;
+
+    navigator.permissions
+      .query({ name: 'geolocation' as PermissionName })
+      .then((perm) => {
+        if (perm.state === 'granted') {
+          detectCurrentLocation();
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   // Immediate synchronous guard: never render login page if already authenticated
   if (!authLoading && isAuthenticated && user) {
     const target = getRoleHomePath(user.role);
@@ -124,29 +154,44 @@ export const LoginPage: React.FC = () => {
     return <Navigate to={target} replace />;
   }
 
-  // Geolocation detection
-  const handleDetectLocation = () => {
-    if (!navigator.geolocation) {
-      setDetectedLocation('Patna Hub (GPS Unavailable)');
-      return;
+  // Real GPS multi-sample triangulation & reverse-geocoded locality resolution
+  const handleDetectLocation = async () => {
+    const resolved = await detectCurrentLocation();
+    if (!resolved) {
+      setShowPinEditor(true);
+    } else {
+      setShowPinEditor(false);
     }
-
-    setIsDetectingLocation(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const lat = pos.coords.latitude.toFixed(2);
-        const lng = pos.coords.longitude.toFixed(2);
-        setDetectedLocation(`GPS: ${lat}°N, ${lng}°E (Patna Hub)`);
-        setIsDetectingLocation(false);
-      },
-      (err) => {
-        console.warn('Geolocation access denied or unavailable:', err.message);
-        setDetectedLocation('Boring Road, Patna');
-        setIsDetectingLocation(false);
-      },
-      { timeout: 7000 }
-    );
   };
+
+  const handleQuickPinApply = async () => {
+    const cleanPin = quickPin.replace(/\D/g, '').slice(0, 6);
+    if (cleanPin.length !== 6) return;
+    const resolved = await setManualLocation(cleanPin);
+    if (resolved) {
+      setShowPinEditor(false);
+      setQuickPin('');
+    }
+  };
+
+  const primaryLocationLabel = (() => {
+    if (
+      currentLocation?.label &&
+      currentLocation.label !== 'Current Location' &&
+      !currentLocation.label.startsWith('GPS:')
+    ) {
+      return currentLocation.pincode
+        ? `${currentLocation.label} · ${currentLocation.pincode}`
+        : currentLocation.label;
+    }
+    if (selectedAddress?.areaLocality) {
+      const base = [selectedAddress.areaLocality, selectedAddress.city]
+        .filter((v, i, arr) => v && arr.indexOf(v) === i)
+        .join(', ');
+      return selectedAddress.pincode ? `${base} · ${selectedAddress.pincode}` : base;
+    }
+    return 'Set your delivery area';
+  })();
 
   // --- Phone OTP Handlers ---
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -354,7 +399,7 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="w-full h-[100dvh] max-h-[100dvh] overflow-hidden flex flex-col lg:flex-row bg-[#FAFAF7] dark:bg-[#0E0F10] text-stone-900 dark:text-[#F2F3F4] select-none transition-colors duration-200">
+    <div className="w-full min-h-[100dvh] lg:h-[100dvh] lg:max-h-[100dvh] lg:overflow-hidden flex flex-col lg:flex-row bg-[#FAFAF7] dark:bg-[#0E0F10] text-stone-900 dark:text-[#F2F3F4] transition-colors duration-200">
       {/* ── Left Column: Brand Showcase (Desktop only >= 1024px) ──────────────── */}
       <aside className="hidden lg:flex lg:w-[46%] xl:w-[44%] shrink-0 h-full flex-col justify-between p-8 xl:p-12 border-r border-stone-200/80 dark:border-[#2A2D31] bg-gradient-to-br from-white via-[#F7F8F5] to-emerald-50/25 dark:from-[#0E0F10] dark:via-[#14171A] dark:to-emerald-950/20 relative overflow-hidden">
         {/* Subtle Ambient Glow */}
@@ -468,34 +513,41 @@ export const LoginPage: React.FC = () => {
       </aside>
 
       {/* ── Right Column: Authentication Form Panel ─────────────────────────── */}
-      <main className="flex-1 h-full flex flex-col justify-between items-center px-4 py-5 sm:px-8 sm:py-8 lg:px-10 lg:py-6 overflow-y-auto lg:overflow-hidden relative">
+      <main className="flex-1 min-h-[100dvh] lg:min-h-0 lg:h-full flex flex-col justify-between items-center px-4 pt-3.5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:px-8 sm:py-6 lg:px-10 lg:py-6 lg:overflow-y-auto relative">
         {/* Mobile Header Bar (Screen < 1024px) */}
-        <div className="w-full flex lg:hidden items-center justify-between pb-3 shrink-0">
+        <header className="w-full max-w-md flex lg:hidden items-center justify-between py-2 mb-3 shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-emerald-700 text-white flex items-center justify-center shadow-2xs">
+            <div className="w-8 h-8 rounded-xl bg-emerald-700 text-white flex items-center justify-center shadow-2xs shrink-0">
               <Leaf className="w-4 h-4 fill-white" />
             </div>
-            <span className="font-heading font-extrabold text-lg text-stone-900 dark:text-white tracking-tight">
-              CartPilot
-            </span>
+            <div>
+              <span className="font-heading font-extrabold text-base text-stone-900 dark:text-white tracking-tight block leading-none">
+                CartPilot
+              </span>
+              <span className="text-[9px] font-mono tracking-widest text-emerald-700 dark:text-emerald-400 font-bold uppercase block mt-0.5">
+                SMART GROCERY
+              </span>
+            </div>
           </div>
 
           <button
             type="button"
             onClick={toggleTheme}
-            className="p-1.5 rounded-xl bg-stone-100 dark:bg-[#1E2124] border border-stone-200 dark:border-[#2A2D31] text-stone-600 dark:text-stone-300"
+            className="p-2 rounded-xl bg-white dark:bg-[#1E2124] border border-stone-200 dark:border-[#2A2D31] text-stone-600 dark:text-stone-300 shadow-2xs cursor-pointer"
             title="Toggle Theme"
+            aria-label="Toggle theme"
           >
             {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
-        </div>
+        </header>
 
         {/* Central Auth Container */}
-        <div className="w-full max-w-md my-auto space-y-4">
+        <div className="w-full max-w-md my-auto py-2 space-y-4">
           {/* Tri-Pill Mode Switcher (Shopper, Merchant, Register) */}
           <div className="flex items-center p-1 rounded-2xl bg-stone-100 dark:bg-[#16181A] border border-stone-200/80 dark:border-[#2A2D31] shadow-2xs">
             <button
               type="button"
+              aria-pressed={authMode === 'SHOPPER'}
               onClick={() => {
                 setAuthMode('SHOPPER');
                 setPhoneStep('NUMBER');
@@ -513,6 +565,7 @@ export const LoginPage: React.FC = () => {
 
             <button
               type="button"
+              aria-pressed={authMode === 'MERCHANT'}
               onClick={() => {
                 setAuthMode('MERCHANT');
                 setErrorMessage(null);
@@ -529,6 +582,7 @@ export const LoginPage: React.FC = () => {
 
             <button
               type="button"
+              aria-pressed={authMode === 'REGISTER'}
               onClick={() => {
                 setAuthMode('REGISTER');
                 setErrorMessage(null);
@@ -557,31 +611,134 @@ export const LoginPage: React.FC = () => {
             <div className="space-y-3.5">
               {phoneStep === 'NUMBER' ? (
                 <>
-                  {/* Delivery Location Indicator with Detect GPS */}
-                  <div className="flex items-center justify-between p-2 px-3 rounded-xl bg-white dark:bg-[#16181A] border border-stone-200/80 dark:border-[#2A2D31] text-xs shadow-2xs">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="relative flex h-2 w-2 shrink-0">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                        <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-                      </span>
-                      <MapPin className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      <span className="text-stone-700 dark:text-stone-300 font-medium truncate text-[11px]">
-                        Delivering to:{' '}
-                        <strong className="text-stone-900 dark:text-white">
-                          {detectedLocation}
-                        </strong>
-                      </span>
+                  {/* Delivery Location & Dark Store Triangulation Card */}
+                  <div
+                    data-testid="login-location-card"
+                    className="rounded-2xl bg-white dark:bg-[#16181A] border border-stone-200/90 dark:border-[#2A2D31] p-3 shadow-2xs space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2 min-w-0 flex-1">
+                        <span className="relative flex h-2 w-2 shrink-0 mt-1.5">
+                          <span
+                            className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                              serviceability?.isServiceable === false
+                                ? 'bg-amber-400'
+                                : 'bg-emerald-400'
+                            }`}
+                          />
+                          <span
+                            className={`relative inline-flex rounded-full h-2 w-2 ${
+                              serviceability?.isServiceable === false
+                                ? 'bg-amber-500'
+                                : 'bg-emerald-500'
+                            }`}
+                          />
+                        </span>
+                        <MapPin className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[10px] font-semibold uppercase tracking-wider text-stone-400 dark:text-stone-500 leading-none mb-1">
+                            Delivering to
+                          </div>
+                          <div
+                            className="text-xs font-heading font-bold text-stone-900 dark:text-white leading-snug break-words"
+                            title={currentLocation?.fullCleanAddress || primaryLocationLabel}
+                          >
+                            {isDetectingLocation
+                              ? 'Triangulating live GPS...'
+                              : primaryLocationLabel}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={handleDetectLocation}
+                          disabled={isDetectingLocation}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800/60 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer inline-flex items-center gap-1 disabled:opacity-60"
+                        >
+                          {isDetectingLocation ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Compass className="w-3 h-3" />
+                          )}
+                          <span>{isDetectingLocation ? 'Locating' : 'Detect'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowPinEditor((v) => !v)}
+                          aria-label="Enter PIN code"
+                          className="px-2 py-1 rounded-lg bg-stone-100 dark:bg-[#1E2124] border border-stone-200 dark:border-[#2A2D31] text-[11px] font-bold text-stone-700 dark:text-stone-300 hover:bg-stone-200/70 dark:hover:bg-[#26292D] transition-colors cursor-pointer"
+                        >
+                          PIN
+                        </button>
+                      </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={handleDetectLocation}
-                      disabled={isDetectingLocation}
-                      className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline shrink-0 cursor-pointer ml-2 flex items-center gap-1"
-                    >
-                      <Compass className="w-3 h-3" />
-                      <span>{isDetectingLocation ? 'Locating...' : 'Detect GPS'}</span>
-                    </button>
+                    {/* Triangulation / Serviceability / Precision Status */}
+                    <div className="text-[11px] text-stone-500 dark:text-stone-400 flex flex-wrap items-center justify-between gap-1.5 pl-4">
+                      {locationError ? (
+                        <span className="text-amber-600 dark:text-amber-400 font-medium">
+                          {locationError}
+                        </span>
+                      ) : serviceability ? (
+                        <span
+                          className={`font-medium ${
+                            serviceability.isServiceable
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-amber-600 dark:text-amber-400'
+                          }`}
+                        >
+                          {serviceability.isServiceable
+                            ? `${serviceability.storeName || serviceability.nearestStore?.name || 'Dark Store Hub'}${
+                                typeof serviceability.distanceKm === 'number'
+                                  ? ` · ${serviceability.distanceKm.toFixed(1)} km away`
+                                  : ' · Serviceable'
+                              }`
+                            : serviceability.nearestStore
+                              ? `Nearest hub: ${serviceability.nearestStore.name} (${serviceability.nearestStore.distanceKm.toFixed(1)} km) · Upcoming`
+                              : 'Upcoming expansion area'}
+                        </span>
+                      ) : (
+                        <span>Tap Detect for live address &amp; nearest Dark Store</span>
+                      )}
+
+                      {typeof gpsAccuracyM === 'number' && gpsAccuracyM > 0 && !locationError && (
+                        <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-stone-100 dark:bg-[#1E2124] text-stone-500 dark:text-stone-400 shrink-0">
+                          ±{gpsAccuracyM}m
+                        </span>
+                      )}
+                    </div>
+
+                    {showPinEditor && (
+                      <div className="pt-2 border-t border-stone-200/70 dark:border-[#2A2D31] flex items-center gap-2">
+                        <input
+                          type="tel"
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={quickPin}
+                          onChange={(e) =>
+                            setQuickPin(e.target.value.replace(/\D/g, '').slice(0, 6))
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleQuickPinApply();
+                            }
+                          }}
+                          placeholder="Enter 6-digit PIN (e.g. 800020)"
+                          className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-stone-300 dark:border-[#2A2D31] bg-[#FAFAF7] dark:bg-[#0E0F10] text-xs font-mono font-semibold text-stone-900 dark:text-white focus:outline-none focus:border-emerald-600"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleQuickPinApply}
+                          disabled={quickPin.length !== 6 || isDetectingLocation}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold disabled:opacity-45 cursor-pointer shrink-0"
+                        >
+                          Check
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {/* Phone OTP Submit Form */}
@@ -987,12 +1144,62 @@ export const LoginPage: React.FC = () => {
               </div>
             </form>
           )}
+
+          {authMode === 'REGISTER' && Boolean(CLERK_PUBLISHABLE_KEY) && (
+            <div className="space-y-3 pt-1">
+              <div className="relative flex items-center justify-center">
+                <div className="w-full border-t border-stone-200 dark:border-[#2A2D31]" />
+                <span className="absolute px-3 bg-[#FAFAF7] dark:bg-[#0E0F10] text-[10px] font-bold text-stone-400 uppercase tracking-widest">
+                  OR
+                </span>
+              </div>
+
+              <SignUpButton mode="modal" forceRedirectUrl="/shopper">
+                <button
+                  type="button"
+                  className="w-full py-2.5 px-4 rounded-xl bg-white dark:bg-[#16181A] hover:bg-stone-50 dark:hover:bg-[#1E2124] border border-stone-300 dark:border-[#2A2D31] text-stone-800 dark:text-stone-200 font-bold text-xs flex items-center justify-center gap-2.5 transition-colors cursor-pointer shadow-2xs"
+                >
+                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                    <path
+                      fill="#4285F4"
+                      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                    />
+                  </svg>
+                  <span>Sign up with Google</span>
+                </button>
+              </SignUpButton>
+            </div>
+          )}
         </div>
 
         {/* Bottom Micro Footer */}
-        <div className="w-full text-center text-[11px] text-stone-400 dark:text-stone-500 pt-3 border-t border-stone-200/60 dark:border-[#2A2D31] shrink-0 flex flex-col sm:flex-row items-center justify-between gap-1.5">
-          <span>By continuing, you agree to our Terms & Privacy Policy</span>
-          <div className="flex items-center gap-3">
+        <footer className="w-full max-w-md lg:max-w-none text-center text-[11px] text-stone-400 dark:text-stone-500 mt-5 pt-3.5 pb-1 border-t border-stone-200/60 dark:border-[#2A2D31] shrink-0 flex flex-col sm:flex-row items-center justify-between gap-2">
+          <span>
+            By continuing, you agree to our{' '}
+            <Link to="/terms" className="underline hover:text-stone-700 dark:hover:text-stone-300">
+              Terms
+            </Link>{' '}
+            &amp;{' '}
+            <Link
+              to="/privacy"
+              className="underline hover:text-stone-700 dark:hover:text-stone-300"
+            >
+              Privacy Policy
+            </Link>
+          </span>
+          <div className="flex items-center gap-4">
             <Link
               to="/oms/login"
               className="hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors inline-flex items-center gap-1 font-medium"
@@ -1008,7 +1215,7 @@ export const LoginPage: React.FC = () => {
               <span>Master Admin</span>
             </Link>
           </div>
-        </div>
+        </footer>
       </main>
     </div>
   );

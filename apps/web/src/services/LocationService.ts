@@ -50,22 +50,41 @@ export class LocationService {
     return new Promise((resolve, reject) => {
       let bestSample: RefinedGpsSample | null = null;
       let watchId: number | null = null;
+      let sampleCount = 0;
+      let settled = false;
       const startTime = Date.now();
 
-      const finish = () => {
+      const cleanup = () => {
         if (watchId !== null) {
           navigator.geolocation.clearWatch(watchId);
           watchId = null;
         }
+      };
+
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
         if (bestSample) {
           resolve(bestSample);
         } else {
-          reject(new Error('Unable to obtain reliable GPS coordinates'));
+          // Single-shot fallback when watchPosition times out before emitting
+          navigator.geolocation.getCurrentPosition(
+            (pos) =>
+              resolve({
+                latitude: pos.coords.latitude,
+                longitude: pos.coords.longitude,
+                accuracyM: pos.coords.accuracy,
+                timestamp: pos.timestamp,
+              }),
+            (err) => reject(err || new Error('Unable to obtain reliable GPS coordinates')),
+            { enableHighAccuracy: false, timeout: 4500, maximumAge: 60000 }
+          );
         }
       };
 
-      // Maximum 8 seconds timeout for multi-sample refinement
-      const timeoutId = setTimeout(finish, 8000);
+      // Cap refinement window at 5.5s so laptops & indoor phones resolve briskly
+      const timeoutId = setTimeout(finish, 5500);
 
       watchId = navigator.geolocation.watchPosition(
         (position) => {
@@ -76,6 +95,7 @@ export class LocationService {
             timestamp: position.timestamp,
           };
 
+          sampleCount += 1;
           const elapsed = Date.now() - startTime;
           onProgress?.(sample.accuracyM, elapsed);
 
@@ -84,23 +104,32 @@ export class LocationService {
             bestSample = sample;
           }
 
-          // If accuracy is high quality (<= 40 meters), finish early
-          if (sample.accuracyM <= 40) {
+          // Finish immediately on high-accuracy fix, or after brief 1.4s stabilization on Wi-Fi/cell fix
+          if (
+            sample.accuracyM <= 40 ||
+            (sampleCount >= 2 && elapsed >= 1400 && sample.accuracyM <= 500)
+          ) {
             clearTimeout(timeoutId);
             finish();
           }
         },
         (error) => {
-          if (!bestSample) {
-            clearTimeout(timeoutId);
-            if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+          clearTimeout(timeoutId);
+          cleanup();
+          if (bestSample) {
+            settled = true;
+            resolve(bestSample);
+          } else if (error?.code === 1) {
+            settled = true;
             reject(error);
+          } else {
+            finish();
           }
         },
         {
           enableHighAccuracy: true,
-          timeout: 10000,
-          maximumAge: 10000,
+          timeout: 6500,
+          maximumAge: 15000,
         }
       );
     });

@@ -267,4 +267,34 @@ describe('Phase 3 — Location, Serviceability & Waitlist Integrity (LOC-01..04)
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
     }
   });
+
+  // ── LOC-04: Patna GPS spatial triangulation, nearestStore metadata & offline DB fallback ──
+  it('LOC-04: triangulates Patna GPS coordinates (25.59, 85.15) to store_patna_01 and falls back to human-readable spatial labels when external geocoders are offline', async () => {
+    const resolved = await LocationService.resolveLocation({
+      lat: 25.59,
+      lng: 85.15,
+      source: 'gps',
+    });
+
+    expect(resolved.serviceability.isServiceable).toBe(true);
+    expect(resolved.serviceability.storeId).toBe('store_patna_01');
+    expect(resolved.serviceability.storeName).toContain('CartPilot');
+    expect(resolved.serviceability.nearestStore?.storeId).toBe('store_patna_01');
+    expect(resolved.serviceability.nearestStore?.withinRadius).toBe(true);
+    expect(resolved.serviceability.distanceKm).toBeLessThan(10);
+    expect(resolved.location.label).toBeTruthy();
+    expect(resolved.location.label).not.toContain('25.59');
+
+    // Verify zero-network spatial fallback resolves clean locality & city from active DB records
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Network offline'));
+    try {
+      const geo = await MapsService.reverseGeocode(25.5912, 85.1578);
+      expect(geo).not.toBeNull();
+      expect(geo?.city).toBe('Patna');
+      expect(geo?.pincode).toBe('800020');
+      expect(geo?.label).toContain('Patna');
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 });

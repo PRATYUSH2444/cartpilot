@@ -107,7 +107,7 @@ export const RegisterPage: React.FC = () => {
   };
 
   return (
-    <div className="w-full h-[100dvh] max-h-[100dvh] overflow-hidden flex flex-col lg:flex-row bg-[#FAFAF7] dark:bg-[#0E0F10] text-stone-900 dark:text-[#F2F3F4] select-none transition-colors duration-200">
+    <div className="w-full min-h-[100dvh] lg:h-[100dvh] lg:max-h-[100dvh] lg:overflow-hidden flex flex-col lg:flex-row bg-[#FAFAF7] dark:bg-[#0E0F10] text-stone-900 dark:text-[#F2F3F4] transition-colors duration-200">
       {/* ── Left Column: Brand Showcase (Desktop only >= 1024px) ──────────────── */}
       <aside className="hidden lg:flex lg:w-[46%] xl:w-[44%] shrink-0 h-full flex-col justify-between p-8 xl:p-12 border-r border-stone-200/80 dark:border-[#2A2D31] bg-gradient-to-br from-white via-[#F7F8F5] to-emerald-50/25 dark:from-[#0E0F10] dark:via-[#14171A] dark:to-emerald-950/20 relative overflow-hidden">
         {/* Subtle Ambient Glow */}
@@ -223,9 +223,9 @@ export const RegisterPage: React.FC = () => {
       </aside>
 
       {/* ── Right Column: Registration Form Panel ───────────────────────────── */}
-      <main className="flex-1 h-full flex flex-col justify-between items-center px-4 py-5 sm:px-8 sm:py-8 lg:px-10 lg:py-6 overflow-y-auto lg:overflow-hidden relative">
+      <main className="flex-1 min-h-[100dvh] lg:min-h-0 lg:h-full flex flex-col justify-between items-center px-4 pt-3.5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:px-8 sm:py-6 lg:px-10 lg:py-6 lg:overflow-y-auto relative">
         {/* Mobile Header Bar */}
-        <div className="w-full flex lg:hidden items-center justify-between pb-3 shrink-0">
+        <header className="w-full max-w-md flex lg:hidden items-center justify-between py-2 mb-3 shrink-0">
           <Link to="/" className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-emerald-700 text-white flex items-center justify-center shadow-2xs">
               <Leaf className="w-4 h-4 fill-white" />
@@ -238,12 +238,13 @@ export const RegisterPage: React.FC = () => {
           <button
             type="button"
             onClick={toggleTheme}
-            className="p-1.5 rounded-xl bg-stone-100 dark:bg-[#1E2124] border border-stone-200 dark:border-[#2A2D31] text-stone-600 dark:text-stone-300"
+            className="p-2 rounded-xl bg-white dark:bg-[#1E2124] border border-stone-200 dark:border-[#2A2D31] text-stone-600 dark:text-stone-300 shadow-2xs cursor-pointer"
             title="Toggle Theme"
+            aria-label="Toggle theme"
           >
             {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
-        </div>
+        </header>
 
         {/* Central Registration Form Card */}
         <div className="w-full max-w-md my-auto space-y-4">
@@ -435,8 +436,20 @@ export const RegisterPage: React.FC = () => {
         </div>
 
         {/* Bottom Micro Footer */}
-        <div className="w-full text-center text-[11px] text-stone-400 dark:text-stone-500 pt-3 border-t border-stone-200/60 dark:border-[#2A2D31] shrink-0 flex flex-col sm:flex-row items-center justify-between gap-1.5">
-          <span>By continuing, you agree to our Terms & Privacy Policy</span>
+        <footer className="w-full max-w-md lg:max-w-none text-center text-[11px] text-stone-400 dark:text-stone-500 mt-5 pt-3.5 pb-1 border-t border-stone-200/60 dark:border-[#2A2D31] shrink-0 flex flex-col sm:flex-row items-center justify-between gap-2">
+          <span>
+            By continuing, you agree to our{' '}
+            <Link to="/terms" className="underline hover:text-stone-700 dark:hover:text-stone-300">
+              Terms
+            </Link>{' '}
+            &amp;{' '}
+            <Link
+              to="/privacy"
+              className="underline hover:text-stone-700 dark:hover:text-stone-300"
+            >
+              Privacy Policy
+            </Link>
+          </span>
           <Link
             to="/admin/login"
             className="hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors inline-flex items-center gap-1 font-medium"
@@ -444,7 +457,7 @@ export const RegisterPage: React.FC = () => {
             <Lock className="w-3 h-3" />
             <span>Master Admin</span>
           </Link>
-        </div>
+        </footer>
       </main>
     </div>
   );

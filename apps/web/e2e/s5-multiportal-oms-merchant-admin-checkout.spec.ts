@@ -143,6 +143,66 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
     }
   });
 
+  test('Mobile /login (390px): zero header/footer clash and live PIN triangulation for Patna (800020)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/login');
+
+    const header = page.locator('header').first();
+    const footer = page.locator('footer').first();
+    await expect(header).toBeVisible({ timeout: 10000 });
+    await expect(footer).toBeVisible({ timeout: 10000 });
+
+    const phoneInput = page.getByPlaceholder('Enter 10-digit mobile number');
+    await expect(phoneInput).toBeVisible();
+
+    const layoutMetrics = await page.evaluate(() => {
+      const h = document.querySelector('header')?.getBoundingClientRect();
+      const f = document.querySelector('footer')?.getBoundingClientRect();
+      const tab = Array.from(document.querySelectorAll('button'))
+        .find((b) => b.textContent?.trim() === 'Shopper')
+        ?.getBoundingClientRect();
+      const submitBtn = Array.from(document.querySelectorAll('button'))
+        .find((b) => b.textContent?.includes('Continue with OTP'))
+        ?.getBoundingClientRect();
+      return {
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        headerTop: h?.top ?? -1,
+        headerBottom: h?.bottom ?? -1,
+        tabTop: tab?.top ?? -1,
+        submitBottom: submitBtn?.bottom ?? -1,
+        footerTop: f?.top ?? -1,
+      };
+    });
+
+    expect(layoutMetrics.scrollWidth).toBeLessThanOrEqual(layoutMetrics.innerWidth);
+    expect(layoutMetrics.headerTop).toBeGreaterThanOrEqual(0);
+    expect(layoutMetrics.headerBottom).toBeLessThanOrEqual(layoutMetrics.tabTop);
+    expect(layoutMetrics.submitBottom).toBeLessThanOrEqual(layoutMetrics.footerTop);
+
+    await page.getByRole('button', { name: 'Enter PIN code' }).click();
+    const pinInput = page.getByPlaceholder('Enter 6-digit PIN (e.g. 800020)');
+    await expect(pinInput).toBeVisible();
+    await pinInput.fill('800020');
+
+    const [resolveRes] = await Promise.all([
+      page.waitForResponse((res) => res.url().includes('/api/v1/location/resolve')),
+      page.getByRole('button', { name: 'Check', exact: true }).click(),
+    ]);
+    expect(resolveRes.status()).toBe(200);
+    const resolveJson = await resolveRes.json();
+    expect(resolveJson.data.serviceability.isServiceable).toBe(true);
+    expect(resolveJson.data.serviceability.storeId).toBe('store_patna_01');
+
+    const locationCard = page.getByTestId('login-location-card');
+    await expect(locationCard.getByText(/Patna/i)).toBeVisible({ timeout: 8000 });
+    await expect(locationCard.getByText(/CartPilot Central Facility Hub/i)).toBeVisible({
+      timeout: 8000,
+    });
+  });
+
   test('Field Runner: invalid collection token renders Run Sheet Unavailable gracefully', async ({
     page,
   }) => {

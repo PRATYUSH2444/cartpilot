@@ -382,11 +382,20 @@ export class MapsService {
               addr.suburb ||
               addr.neighbourhood ||
               addr.residential ||
+              addr.city_district ||
+              addr.quarter ||
               addr.subdivision ||
+              addr.village ||
               addr.road ||
               '';
-            const city = addr.city || addr.town || addr.village || addr.municipality || '';
-            const district = addr.county || addr.state_district || '';
+            const city =
+              addr.city ||
+              addr.town ||
+              addr.village ||
+              addr.municipality ||
+              addr.state_district ||
+              '';
+            const district = addr.state_district || addr.county || '';
             const state = addr.state || '';
             const pincode = addr.postcode || '';
 
@@ -433,28 +442,147 @@ export class MapsService {
       }
     }
 
-    // Fallback if network offline or no place found
+    // 3. BigDataCloud secondary free reverse geocoder (when Google & OSM are unavailable/rate-limited)
     if (!result) {
-      result = {
+      try {
+        const bdcUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=en`;
+        const res = await httpRequest(bdcUrl, {
+          timeoutMs: 5000,
+          retries: 0,
+          serviceName: 'bigdatacloud-reverse',
+        });
+        if (res.ok) {
+          const item = (await res.json()) as any;
+          const locality = item.locality || item.localityInfo?.administrative?.[3]?.name || '';
+          const city = item.city || item.localityInfo?.administrative?.[2]?.name || '';
+          const state = item.principalSubdivision || '';
+          const pincode = item.postcode || '';
+          if (locality || city) {
+            const labels = buildLocalityLabel({
+              locality,
+              city,
+              district: item.localityInfo?.administrative?.[2]?.name || '',
+              state,
+              pincode,
+              country: item.countryName || 'India',
+            });
+            result = {
+              latitude: lat,
+              longitude: lng,
+              lat,
+              lng,
+              formattedAddress:
+                labels.fullCleanAddress || [locality, city, state].filter(Boolean).join(', '),
+              locality: labels.locality,
+              city: labels.city,
+              district: labels.district,
+              state: labels.state,
+              pincode: labels.pincode,
+              country: item.countryName || 'India',
+              source: 'openstreetmap',
+              label: labels.label,
+              subLabel: labels.subLabel,
+            };
+          }
+        }
+      } catch (err) {
+        logger.warn({ err, lat, lng }, 'BigDataCloud reverse geocoding fallback failed');
+      }
+    }
+
+    // 4. Spatial DB Triangulation against active Dark Stores & Service Areas (zero-network resilience)
+    if (!result) {
+      try {
+        const { ServiceAreaModel, StoreModel } = await import('./models.js');
+        const [areas, stores] = await Promise.all([
+          ServiceAreaModel.find({ status: 'active' }).lean(),
+          StoreModel.find({ status: 'active' }).lean(),
+        ]);
+
+        let bestArea: any = null;
+        let bestAreaDist = Infinity;
+        for (const a of areas) {
+          if (a.centre?.lat && a.centre?.lng) {
+            const d = this.calculateDistanceKm(lat, lng, a.centre.lat, a.centre.lng);
+            if (d < bestAreaDist && d <= Math.max(a.radiusKm || 18, 25)) {
+              bestAreaDist = d;
+              bestArea = a;
+            }
+          }
+        }
+
+        let bestStore: any = null;
+        let bestStoreDist = Infinity;
+        for (const s of stores) {
+          if (typeof s.lat === 'number' && typeof s.lng === 'number') {
+            const d = this.calculateDistanceKm(lat, lng, s.lat, s.lng);
+            if (d < bestStoreDist && d <= Math.max(s.serviceRadiusKm || 25, 45)) {
+              bestStoreDist = d;
+              bestStore = s;
+            }
+          }
+        }
+
+        if (bestArea || bestStore) {
+          const areaLocality =
+            bestArea?.locality ||
+            (bestStore?.address ? (String(bestStore.address).split(',')[0] ?? '').trim() : '');
+          const areaCity = bestArea?.city || bestStore?.city || '';
+          const areaState = bestArea?.state || bestStore?.state || '';
+          const areaPin = bestArea?.pincode || '';
+          const labels = buildLocalityLabel({
+            locality: areaLocality,
+            city: areaCity,
+            district: bestArea?.district || areaCity,
+            state: areaState,
+            pincode: areaPin,
+          });
+          result = {
+            latitude: lat,
+            longitude: lng,
+            lat,
+            lng,
+            formattedAddress: labels.fullCleanAddress,
+            locality: labels.locality,
+            city: labels.city,
+            district: labels.district,
+            state: labels.state,
+            pincode: labels.pincode,
+            country: 'India',
+            source: 'cache',
+            label: labels.label,
+            subLabel: labels.subLabel,
+          };
+        }
+      } catch {
+        // Non-fatal DB spatial fallback
+      }
+    }
+
+    // Last-resort formatted coordinates (never persisted into GeocodeCacheModel)
+    if (!result) {
+      const latHem = `${Math.abs(lat).toFixed(3)}°${lat >= 0 ? 'N' : 'S'}`;
+      const lngHem = `${Math.abs(lng).toFixed(3)}°${lng >= 0 ? 'E' : 'W'}`;
+      return {
         latitude: lat,
         longitude: lng,
         lat,
         lng,
-        formattedAddress: `Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}`,
-        locality: 'Current Location',
+        formattedAddress: `Pinned Location (${latHem}, ${lngHem})`,
+        locality: 'Pinned Location',
         city: '',
         district: '',
         state: '',
         pincode: '',
         country: 'India',
         source: 'openstreetmap',
-        label: 'Current Location',
-        subLabel: `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
+        label: `Pinned Location (${latHem}, ${lngHem})`,
+        subLabel: 'Enter 6-digit PIN for exact area verification',
       };
     }
 
-    // Write to cache
-    if (result) {
+    // Write verified locality result to cache
+    if (result && result.locality && result.locality !== 'Current Location') {
       try {
         await GeocodeCacheModel.updateOne(
           { key: cacheKey },
