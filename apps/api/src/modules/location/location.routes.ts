@@ -32,18 +32,26 @@ const ResolveLocationBodySchema = z
   })
   .passthrough();
 
-const JoinWaitlistBodySchema = z.object({
-  email: z.string().trim().email('Valid email address is required'),
-  pincode: z
-    .string()
-    .trim()
-    .regex(PINCODE_REGEX, 'PIN code must be a valid 6-digit Indian postal code'),
-  phone: z.string().trim().max(20).optional(),
-  locality: z.string().trim().max(120).optional(),
-  city: z.string().trim().max(120).optional(),
-  state: z.string().trim().max(120).optional(),
-  consentTextVersion: z.string().trim().max(32).optional(),
-});
+const JoinWaitlistBodySchema = z
+  .object({
+    email: z.string().trim().email('Valid email address is required').optional(),
+    pincode: z
+      .string()
+      .trim()
+      .regex(PINCODE_REGEX, 'PIN code must be a valid 6-digit Indian postal code'),
+    phone: z.string().trim().max(24).optional(),
+    locality: z.string().trim().max(120).optional(),
+    city: z.string().trim().max(120).optional(),
+    state: z.string().trim().max(120).optional(),
+    lat: z.number().min(-90).max(90).optional(),
+    lng: z.number().min(-180).max(180).optional(),
+    consent: z.boolean().optional(),
+    consentTextVersion: z.string().trim().max(32).optional(),
+  })
+  .refine((data) => Boolean(data.phone?.trim() || data.email?.trim()), {
+    message: 'Mobile number is required to join the waitlist',
+    path: ['phone'],
+  });
 
 const AreaIdParamSchema = z.object({
   id: z.string().regex(OBJECT_ID_REGEX, 'Invalid service area ID format'),
@@ -325,6 +333,37 @@ locationRouter.get(
 );
 
 /**
+ * GET /api/v1/location/waitlist/status?pincode=...
+ * Returns whether the current authenticated shopper is already on the waitlist for this PIN
+ */
+locationRouter.get(
+  '/waitlist/status',
+  locationRateLimiter,
+  authenticateOptional,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const pincode = String(req.query.pincode || '').trim();
+      if (!PINCODE_REGEX.test(pincode)) {
+        res.status(200).json({
+          success: true,
+          data: { isSubscribed: false, status: 'not_subscribed', waitlistCount: 0 },
+        });
+        return;
+      }
+
+      const userId = (req as AuthenticatedRequest).user?.userId;
+      const result = await LocationService.getWaitlistStatus({ userId, pincode });
+      res.status(200).json({
+        success: true,
+        data: result,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
  * POST /api/v1/location/waitlist
  * Subscribes user to the "Coming Soon" notification list for unserviceable areas
  */
@@ -335,7 +374,18 @@ locationRouter.post(
   validateBody(JoinWaitlistBodySchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { email, phone, pincode, locality, city, state, consentTextVersion } = req.body;
+      const {
+        email,
+        phone,
+        pincode,
+        locality,
+        city,
+        state,
+        lat,
+        lng,
+        consent,
+        consentTextVersion,
+      } = req.body;
       const userId = (req as AuthenticatedRequest).user?.userId;
 
       const result = await LocationService.joinWaitlist({
@@ -345,7 +395,10 @@ locationRouter.post(
         pincode,
         locality: locality || 'Your Area',
         city: city || 'Your City',
-        state: state || 'Your State',
+        state: state || 'India',
+        lat,
+        lng,
+        consentGiven: consent,
         consentTextVersion,
       });
 

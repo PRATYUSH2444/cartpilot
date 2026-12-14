@@ -8,8 +8,8 @@ import React, {
 } from 'react';
 import { UserAddress, ServiceabilityInfo, LocalityLabelInfo } from '../types';
 import { API_BASE, connectRealtimeSocket } from '../config/api';
-import { useAuth } from './AuthContext';
-import { LocationService } from '../services/LocationService';
+import { useAuth, isPlaceholderEmail } from './AuthContext';
+import { LocationService, WaitlistJoinResult } from '../services/LocationService';
 
 interface Coordinates {
   latitude: number;
@@ -41,10 +41,10 @@ export interface LocationContextType {
     addressInfo?: Partial<UserAddress>
   ) => Promise<UserAddress | null>;
   joinWaitlist: (
-    email: string,
+    params: { phone: string; email?: string; consent?: boolean } | string,
     phone?: string,
     consent?: boolean
-  ) => Promise<{ success: boolean; message: string; waitlistCount: number }>;
+  ) => Promise<WaitlistJoinResult>;
   refreshAddresses: () => Promise<void>;
 }
 
@@ -235,9 +235,14 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
       setIsDetectingLocation(false);
       if (err.code === 1) {
         setLocationPermission('denied');
-        setLocationError('Location permission denied. Please enter your PIN or locality manually.');
+        setLocationError('Location permission denied. Search your area or PIN instead.');
+      } else if (err.code === 3) {
+        setLocationError('GPS timed out. Search your area or PIN instead.');
+      } else if (err.code === 2) {
+        setLocationPermission('unavailable');
+        setLocationError('Location signal unavailable. Search your area instead.');
       } else {
-        setLocationError(err.message || 'Unable to retrieve precise GPS signal');
+        setLocationError(err.message || 'Unable to retrieve GPS signal');
       }
       return null;
     }
@@ -333,25 +338,41 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
    * Join waitlist for unserviceable area
    */
   const joinWaitlist = useCallback(
-    async (email: string, phone?: string, consent = true) => {
+    async (
+      params: { phone: string; email?: string; consent?: boolean } | string,
+      legacyPhone?: string,
+      legacyConsent = true
+    ): Promise<WaitlistJoinResult> => {
       if (!currentLocation && !selectedAddress) {
         throw new Error('Please select or detect your location first');
       }
 
+      const rawPhone = typeof params === 'string' ? legacyPhone || '' : params.phone;
+      const rawEmail = typeof params === 'string' ? params : params.email;
+      const consentFlag = typeof params === 'string' ? legacyConsent : params.consent !== false;
+
+      const cleanEmail =
+        rawEmail && !isPlaceholderEmail(rawEmail) ? rawEmail.trim().toLowerCase() : undefined;
+
       const pincode = currentLocation?.pincode || selectedAddress?.pincode || '';
-      const locality = currentLocation?.locality || selectedAddress?.areaLocality || 'My Area';
-      const city = currentLocation?.city || selectedAddress?.city || 'My City';
-      const state = currentLocation?.state || selectedAddress?.state || 'My State';
+      const locality = currentLocation?.locality || selectedAddress?.areaLocality || 'Your Area';
+      const city = currentLocation?.city || selectedAddress?.city || 'Your City';
+      const state = currentLocation?.state || selectedAddress?.state || 'India';
+      const lat = currentLocation?.lat ?? currentCoordinates?.latitude ?? selectedAddress?.latitude;
+      const lng =
+        currentLocation?.lng ?? currentCoordinates?.longitude ?? selectedAddress?.longitude;
 
       const res = await LocationService.joinWaitlist(
         {
-          email,
-          phone,
+          phone: rawPhone.trim(),
+          ...(cleanEmail ? { email: cleanEmail } : {}),
           pincode,
           locality,
           city,
           state,
-          consentTextVersion: consent ? 'v1.0' : undefined,
+          ...(typeof lat === 'number' && typeof lng === 'number' ? { lat, lng } : {}),
+          consent: consentFlag,
+          consentTextVersion: 'v2.0-dpdp',
         },
         token
       );
@@ -361,7 +382,7 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
 
       return res;
     },
-    [currentLocation, selectedAddress, token]
+    [currentLocation, selectedAddress, currentCoordinates, token]
   );
 
   // Real-time Serviceability updates via WebSocket

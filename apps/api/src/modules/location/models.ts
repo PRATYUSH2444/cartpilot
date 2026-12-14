@@ -238,13 +238,16 @@ export const LocationDemandDailyModel = mongoose.model<ILocationDemandDaily>(
 // ── Area Waitlist (Coming Soon Subscriptions) ─────────────────────────────────
 export interface IAreaWaitlist extends Document {
   userId?: string;
-  email: string;
+  email?: string;
   phone?: string;
   pincode: string;
   locality: string;
   city: string;
   state: string;
+  latRounded?: number; // ~3 decimals (~110m precision)
+  lngRounded?: number;
   consent: {
+    granted: boolean;
     textVersion: string;
     at: Date;
   };
@@ -256,13 +259,16 @@ export interface IAreaWaitlist extends Document {
 const AreaWaitlistSchema = new Schema<IAreaWaitlist>(
   {
     userId: { type: String, trim: true, index: true },
-    email: { type: String, required: true, lowercase: true, trim: true, index: true },
-    phone: { type: String, trim: true },
+    email: { type: String, required: false, lowercase: true, trim: true, index: true },
+    phone: { type: String, trim: true, index: true },
     pincode: { type: String, required: true, trim: true, index: true },
     locality: { type: String, required: true, trim: true },
     city: { type: String, required: true, trim: true },
     state: { type: String, required: true, trim: true },
+    latRounded: { type: Number },
+    lngRounded: { type: Number },
     consent: {
+      granted: { type: Boolean, default: true },
       textVersion: { type: String, default: 'v1.0' },
       at: { type: Date, default: Date.now },
     },
@@ -277,7 +283,18 @@ const AreaWaitlistSchema = new Schema<IAreaWaitlist>(
   { timestamps: true }
 );
 
-AreaWaitlistSchema.index({ email: 1, pincode: 1 }, { unique: true });
+AreaWaitlistSchema.index(
+  { phone: 1, pincode: 1 },
+  { unique: true, partialFilterExpression: { phone: { $type: 'string' } } }
+);
+AreaWaitlistSchema.index(
+  { userId: 1, pincode: 1 },
+  { unique: true, partialFilterExpression: { userId: { $type: 'string' } } }
+);
+AreaWaitlistSchema.index(
+  { email: 1, pincode: 1 },
+  { unique: true, partialFilterExpression: { email: { $type: 'string' } } }
+);
 
 export const AreaWaitlistModel = mongoose.model<IAreaWaitlist>(
   'AreaWaitlist',

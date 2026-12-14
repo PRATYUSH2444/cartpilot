@@ -118,6 +118,38 @@ export const ShopperWorkspace: React.FC = () => {
   } = useLocation();
 
   const [isExploringPreview, setIsExploringPreview] = useState(false);
+  const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
+
+  // Detect mobile soft keyboard via visualViewport so bottom nav hides cleanly during text entry
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const vv = window.visualViewport;
+    const evaluateKeyboard = () => {
+      const activeTag = document.activeElement?.tagName;
+      const isEditable =
+        activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+      if (vv && vv.height < window.innerHeight - 140 && isEditable) {
+        setIsKeyboardOpen(true);
+      } else {
+        setIsKeyboardOpen(false);
+      }
+    };
+    vv?.addEventListener('resize', evaluateKeyboard);
+    window.addEventListener('focusin', evaluateKeyboard);
+    window.addEventListener('focusout', evaluateKeyboard);
+    return () => {
+      vv?.removeEventListener('resize', evaluateKeyboard);
+      window.removeEventListener('focusin', evaluateKeyboard);
+      window.removeEventListener('focusout', evaluateKeyboard);
+    };
+  }, []);
+
+  // Automatically exit unserviceable preview banner when selected location becomes serviceable
+  useEffect(() => {
+    if (serviceability?.isServiceable) {
+      setIsExploringPreview(false);
+    }
+  }, [serviceability?.isServiceable]);
 
   // Cart & Checkout configuration state
   const [appliedCoupon, setAppliedCoupon] = useState<{
@@ -2293,10 +2325,11 @@ export const ShopperWorkspace: React.FC = () => {
         </div>
       )}
 
-      {/* ── Dynamic Serviceability Check: Full "Coming Soon" Experience or Store ── */}
+      {/* ── Dynamic Serviceability Check: Show Single-Screen Waitlist on Home Tab ── */}
       {serviceability?.status === 'not_serviceable' &&
       serviceability?.enforcement === 'on' &&
-      !isExploringPreview ? (
+      !isExploringPreview &&
+      activeMobileTab === 'home' ? (
         <ComingSoonScreen onExplorePreview={() => setIsExploringPreview(true)} />
       ) : (
         <div
@@ -2318,8 +2351,8 @@ export const ShopperWorkspace: React.FC = () => {
                   : activeMobileTab === 'cart'
                     ? 'min-h-0 overflow-y-auto lg:overflow-hidden pb-24 lg:pb-0'
                     : activeMobileTab === 'account'
-                      ? 'pb-[72px] lg:pb-6'
-                      : 'pb-20 lg:pb-0'
+                      ? 'pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+16px)] lg:pb-6'
+                      : 'pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+16px)] lg:pb-0'
             }`}
           >
             {activeMobileTab === 'home' && (
@@ -2496,11 +2529,11 @@ export const ShopperWorkspace: React.FC = () => {
       {/* ── Static Bottom 5-Destination Navigation Bar (Visible only on mobile/tablet) ────── */}
       <div
         className={`block lg:hidden fixed bottom-0 left-0 right-0 z-40 w-full bg-white dark:bg-stone-900 border-t border-stone-200/80 dark:border-stone-800 transition-all duration-200 ease-in-out ${
-          isAnyModalOpen
+          isAnyModalOpen || isKeyboardOpen
             ? 'translate-y-full opacity-0 pointer-events-none'
             : 'translate-y-0 opacity-100 pointer-events-auto'
         }`}
-        aria-hidden={isAnyModalOpen}
+        aria-hidden={isAnyModalOpen || isKeyboardOpen}
       >
         <BottomTabBar
           activeTab={activeMobileTab}

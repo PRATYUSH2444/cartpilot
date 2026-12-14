@@ -14,13 +14,32 @@ export interface ResolvedLocationPayload {
 }
 
 export interface WaitlistJoinPayload {
-  email: string;
-  phone?: string;
+  phone: string;
+  email?: string;
   pincode: string;
   locality: string;
   city: string;
   state: string;
+  lat?: number;
+  lng?: number;
+  consent?: boolean;
   consentTextVersion?: string;
+}
+
+export interface WaitlistJoinResult {
+  success: boolean;
+  status: 'created' | 'already_subscribed';
+  waitlistCount: number;
+  phoneMasked?: string;
+  message: string;
+}
+
+export interface WaitlistStatusResult {
+  isSubscribed: boolean;
+  status: 'waiting' | 'notified' | 'not_subscribed';
+  waitlistCount: number;
+  phoneMasked?: string;
+  locality?: string;
 }
 
 export class LocationService {
@@ -177,12 +196,39 @@ export class LocationService {
   }
 
   /**
+   * Checks whether an authenticated shopper is already subscribed for a given PIN code
+   */
+  public static async getWaitlistStatus(
+    pincode: string,
+    token?: string | null
+  ): Promise<WaitlistStatusResult> {
+    if (!pincode || !/^[1-9][0-9]{5}$/.test(pincode.trim())) {
+      return { isSubscribed: false, status: 'not_subscribed', waitlistCount: 0 };
+    }
+    const headers: Record<string, string> = {};
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const res = await fetch(
+      `${API_BASE}/location/waitlist/status?pincode=${encodeURIComponent(pincode.trim())}`,
+      {
+        headers,
+        credentials: 'include',
+      }
+    );
+    const data = await res.json();
+    if (res.ok && data.success) {
+      return data.data as WaitlistStatusResult;
+    }
+    return { isSubscribed: false, status: 'not_subscribed', waitlistCount: 0 };
+  }
+
+  /**
    * Subscribes user to the Coming Soon Area Waitlist
    */
   public static async joinWaitlist(
     payload: WaitlistJoinPayload,
     token?: string | null
-  ): Promise<{ success: boolean; waitlistCount: number; message: string }> {
+  ): Promise<WaitlistJoinResult> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
 
@@ -198,7 +244,46 @@ export class LocationService {
       throw new Error(data.error?.message || 'Failed to join waitlist');
     }
 
-    return data.data;
+    return data.data as WaitlistJoinResult;
+  }
+
+  /**
+   * Area autocomplete search for Location Sheet
+   */
+  public static async autocompletePlaces(query: string): Promise<
+    Array<{
+      placeId: string;
+      description: string;
+      mainText: string;
+      secondaryText: string;
+      latitude?: number;
+      longitude?: number;
+    }>
+  > {
+    const clean = query.trim();
+    if (clean.length < 2) return [];
+    const res = await fetch(`${API_BASE}/location/autocomplete?q=${encodeURIComponent(clean)}`);
+    const data = await res.json();
+    if (res.ok && data.success && Array.isArray(data.data)) {
+      return data.data;
+    }
+    return [];
+  }
+
+  /**
+   * Geocodes an address/locality string for Location Sheet
+   */
+  public static async geocodePlace(
+    query: string
+  ): Promise<{ latitude: number; longitude: number; pincode?: string } | null> {
+    const clean = query.trim();
+    if (!clean) return null;
+    const res = await fetch(`${API_BASE}/location/geocode?q=${encodeURIComponent(clean)}`);
+    const data = await res.json();
+    if (res.ok && data.success && data.data) {
+      return data.data;
+    }
+    return null;
   }
 
   /**

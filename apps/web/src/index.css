@@ -5,23 +5,23 @@
 @tailwind utilities;
 
 :root {
-  --bg: #FAFAFB;
-  --surface: #FFFFFF;
-  --surface-2: #F4F4F6;
-  --ink: #0A0A0C;
-  --mut: #5C5E67;
-  --line: #E4E4E7;
+  --bg: #fafafb;
+  --surface: #ffffff;
+  --surface-2: #f4f4f6;
+  --ink: #0a0a0c;
+  --mut: #5c5e67;
+  --line: #e4e4e7;
   --brand: #059669;
   --brand-hover: #047857;
-  --brand-soft: #ECFDF5;
+  --brand-soft: #ecfdf5;
   --go: #059669;
-  --ask: #D97706;
-  --stop: #DC2626;
+  --ask: #d97706;
+  --stop: #dc2626;
 
   /* Dedicated AI Assistant single semantic token (replaces scattered purple/green drift) */
-  --ai-accent: #6D28D9;
-  --ai-soft: #F5F3FF;
-  --ai-border: #DDD6FE;
+  --ai-accent: #6d28d9;
+  --ai-soft: #f5f3ff;
+  --ai-border: #ddd6fe;
 
   --radius-card: 20px;
   --radius-bubble: 18px;
@@ -31,25 +31,26 @@
   --shadow-card: 0 4px 20px -2px rgba(10, 10, 12, 0.05), 0 2px 6px -1px rgba(10, 10, 12, 0.03);
   --font-heading: 'Bricolage Grotesque', system-ui, sans-serif;
   --font-body: 'Instrument Sans', system-ui, sans-serif;
+  --bottom-nav-h: 64px;
 }
 
 .dark {
-  --bg: #09090B;
+  --bg: #09090b;
   --surface: #111115;
-  --surface-2: #18181E;
-  --ink: #FFFFFF;
-  --mut: #A1A1AA;
-  --line: #27272A;
-  --brand: #10B981;
-  --brand-hover: #34D399;
+  --surface-2: #18181e;
+  --ink: #ffffff;
+  --mut: #a1a1aa;
+  --line: #27272a;
+  --brand: #10b981;
+  --brand-hover: #34d399;
   --brand-soft: rgba(16, 185, 129, 0.12);
-  --go: #10B981;
-  --ask: #F59E0B;
-  --stop: #EF4444;
+  --go: #10b981;
+  --ask: #f59e0b;
+  --stop: #ef4444;
 
-  --ai-accent: #8B5CF6;
-  --ai-soft: #2E1065;
-  --ai-border: #4C1D95;
+  --ai-accent: #8b5cf6;
+  --ai-soft: #2e1065;
+  --ai-border: #4c1d95;
 
   --shadow-card: 0 4px 24px -2px rgba(0, 0, 0, 0.5), 0 2px 6px -1px rgba(0, 0, 0, 0.3);
 }
@@ -67,6 +68,7 @@ body {
   font-size: 16px;
   -webkit-font-smoothing: antialiased;
   min-width: 320px;
+  overflow-x: clip;
   overscroll-behavior-y: auto;
   -webkit-overflow-scrolling: touch;
 }
@@ -75,6 +77,7 @@ body {
   height: 100%;
   min-height: 100%;
   width: 100%;
+  overflow-x: clip;
   margin: 0;
   padding: 0;
   display: flex;
@@ -127,7 +130,11 @@ body {
   line-height: 1.35;
 }
 
-h1, h2, h3, h4, .font-heading {
+h1,
+h2,
+h3,
+h4,
+.font-heading {
   font-family: var(--font-heading);
 }
 
@@ -142,10 +149,20 @@ h1, h2, h3, h4, .font-heading {
 }
 
 /* Smooth scrollbar */
-::-webkit-scrollbar { width: 4px; height: 4px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--line); border-radius: 99px; }
-::-webkit-scrollbar-thumb:hover { background: var(--mut); }
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 99px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--mut);
+}
 
 /* Legacy class aliases for older components */
 .glass-panel {
@@ -163,13 +180,19 @@ h1, h2, h3, h4, .font-heading {
   box-shadow: 0 0 10px rgba(148, 163, 184, 0.35);
 }
 .lamp-glow-go {
-  box-shadow: 0 0 16px rgba(22, 138, 87, 0.8), 0 0 32px rgba(22, 138, 87, 0.4);
+  box-shadow:
+    0 0 16px rgba(22, 138, 87, 0.8),
+    0 0 32px rgba(22, 138, 87, 0.4);
 }
 .lamp-glow-ask {
-  box-shadow: 0 0 16px rgba(201, 138, 20, 0.8), 0 0 32px rgba(201, 138, 20, 0.4);
+  box-shadow:
+    0 0 16px rgba(201, 138, 20, 0.8),
+    0 0 32px rgba(201, 138, 20, 0.4);
 }
 .lamp-glow-stop {
-  box-shadow: 0 0 16px rgba(210, 63, 54, 0.8), 0 0 32px rgba(210, 63, 54, 0.4);
+  box-shadow:
+    0 0 16px rgba(210, 63, 54, 0.8),
+    0 0 32px rgba(210, 63, 54, 0.4);
 }
 
 /* Sidebar slide-over transition */
@@ -190,7 +213,7 @@ h1, h2, h3, h4, .font-heading {
   width: 100vw;
   max-width: 100vw;
   overflow: hidden;
-  background-color: #F9FAFB;
+  background-color: #f9fafb;
 }
 
 .dark .merchant-app-shell {
@@ -314,40 +337,40 @@ h1, h2, h3, h4, .font-heading {
 
 /* ── CartPilot Order Hub (/oms) Design Tokens & Viewport Shell ────────── */
 :root {
-  --oms-canvas: #F6F7F8;
-  --oms-surface: #FFFFFF;
-  --oms-surface-2: #F0F2F5;
+  --oms-canvas: #f6f7f8;
+  --oms-surface: #ffffff;
+  --oms-surface-2: #f0f2f5;
   --oms-ink: #101418;
-  --oms-muted: #5F6B76;
-  --oms-line: #E3E7EB;
+  --oms-muted: #5f6b76;
+  --oms-line: #e3e7eb;
   --oms-accent: #101418;
-  --oms-accent-ink: #FFFFFF;
-  --oms-ok: #0F8A5F;
-  --oms-ok-bg: #ECFDF5;
-  --oms-warn: #B86E00;
-  --oms-warn-bg: #FFFBEB;
-  --oms-late: #C62839;
-  --oms-late-bg: #FEF2F2;
-  --oms-info: #1E40AF;
-  --oms-info-bg: #EFF6FF;
+  --oms-accent-ink: #ffffff;
+  --oms-ok: #0f8a5f;
+  --oms-ok-bg: #ecfdf5;
+  --oms-warn: #b86e00;
+  --oms-warn-bg: #fffbeb;
+  --oms-late: #c62839;
+  --oms-late-bg: #fef2f2;
+  --oms-info: #1e40af;
+  --oms-info-bg: #eff6ff;
 }
 
 .dark {
-  --oms-canvas: #0D1014;
-  --oms-surface: #14181E;
-  --oms-surface-2: #1B2129;
-  --oms-ink: #F1F4F8;
-  --oms-muted: #98A4B3;
-  --oms-line: #262D36;
-  --oms-accent: #F1F4F8;
+  --oms-canvas: #0d1014;
+  --oms-surface: #14181e;
+  --oms-surface-2: #1b2129;
+  --oms-ink: #f1f4f8;
+  --oms-muted: #98a4b3;
+  --oms-line: #262d36;
+  --oms-accent: #f1f4f8;
   --oms-accent-ink: #101418;
-  --oms-ok: #34D399;
+  --oms-ok: #34d399;
   --oms-ok-bg: rgba(15, 138, 95, 0.16);
-  --oms-warn: #FBBF24;
+  --oms-warn: #fbbf24;
   --oms-warn-bg: rgba(184, 110, 0, 0.16);
-  --oms-late: #F87171;
+  --oms-late: #f87171;
   --oms-late-bg: rgba(198, 40, 57, 0.16);
-  --oms-info: #60A5FA;
+  --oms-info: #60a5fa;
   --oms-info-bg: rgba(30, 64, 175, 0.16);
 }
 
@@ -361,7 +384,7 @@ h1, h2, h3, h4, .font-heading {
   overflow: hidden;
   background-color: var(--oms-canvas);
   color: var(--oms-ink);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
 }
 
 @media (max-width: 767px) {
@@ -461,7 +484,7 @@ h1, h2, h3, h4, .font-heading {
   .oms-print-only {
     display: block !important;
     width: 100% !important;
-    background: #FFFFFF !important;
+    background: #ffffff !important;
     color: #000000 !important;
   }
   .oms-print-page-break {
@@ -480,6 +503,3 @@ h1, h2, h3, h4, .font-heading {
     margin: 10mm;
   }
 }
-
-
-

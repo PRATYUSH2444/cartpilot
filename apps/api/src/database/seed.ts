@@ -11,6 +11,7 @@ import {
   ServiceAreaModel,
   StoreModel,
   ServiceabilitySettingsModel,
+  AreaWaitlistModel,
 } from '../modules/location/models.js';
 import { InventoryItemModel } from '../modules/inventory/inventory-item.model.js';
 import { InventoryBatchModel } from '../modules/inventory/inventory-batch.model.js';
@@ -1074,6 +1075,20 @@ export async function ensureOperationalBootstrap(): Promise<void> {
       { seededAreas: CORE_SERVICE_AREAS.length },
       '📍 Provisioned baseline Dark Store service areas'
     );
+  }
+
+  // 3b. Ensure AreaWaitlist uses partial unique indexes so phone-only rows don't collide
+  try {
+    const indexes = await AreaWaitlistModel.collection.indexes();
+    const legacyIdx = indexes.find(
+      (idx) => idx.name === 'email_1_pincode_1' && !idx.partialFilterExpression
+    );
+    if (legacyIdx) {
+      await AreaWaitlistModel.collection.dropIndex('email_1_pincode_1');
+    }
+    await AreaWaitlistModel.syncIndexes();
+  } catch (err) {
+    logger.warn({ err }, 'Skipping AreaWaitlist index sync warning');
   }
 
   // 4. Backfill missing TKN-XXX queue token numbers on legacy orders

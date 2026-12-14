@@ -15,8 +15,50 @@ import { logger } from '../../common/logging/logger.js';
 import { BadRequestError, NotFoundError } from '../../common/errors/app-error.js';
 import { EmailService } from '../../integrations/email/email-adapter.js';
 import { notificationService } from '../notifications/notification.service.js';
+import { UserModel } from '../users/user.model.js';
 
 const escapeRegex = (raw: string): string => raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const INDIAN_MOBILE_10_REGEX = /^[6-9]\d{9}$/;
+
+export function normalizeIndianMobile(raw?: string | null): string | undefined {
+  if (!raw) return undefined;
+  const digitsOnly = raw.replace(/\D/g, '');
+  if (INDIAN_MOBILE_10_REGEX.test(digitsOnly)) {
+    return `+91${digitsOnly}`;
+  }
+  if (digitsOnly.length === 12 && digitsOnly.startsWith('91')) {
+    const tail = digitsOnly.slice(2);
+    if (INDIAN_MOBILE_10_REGEX.test(tail)) {
+      return `+91${tail}`;
+    }
+  }
+  if (digitsOnly.length === 11 && digitsOnly.startsWith('0')) {
+    const tail = digitsOnly.slice(1);
+    if (INDIAN_MOBILE_10_REGEX.test(tail)) {
+      return `+91${tail}`;
+    }
+  }
+  return undefined;
+}
+
+export function isSyntheticLocalEmail(email?: string | null): boolean {
+  if (!email) return false;
+  const lower = email.toLowerCase().trim();
+  return (
+    lower.endsWith('@cartpilot.local') ||
+    lower.endsWith('@phone.cartpilot.com') ||
+    lower.endsWith('.local') ||
+    lower.includes('@phone.')
+  );
+}
+
+export function maskPhoneNumber(phone?: string | null): string | undefined {
+  if (!phone) return undefined;
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length < 4) return '****';
+  return `${phone.startsWith('+') ? '+' : ''}${'*'.repeat(Math.max(0, digits.length - 4))}${digits.slice(-4)}`;
+}
 
 const toPublicAreaBroadcast = (area: any) =>
   area
@@ -501,73 +543,221 @@ export class LocationService {
   }
 
   /**
-   * Registers a customer on the "Coming Soon" Area Waitlist
+   * Registers a customer on the "Coming Soon" Area Waitlist (idempotent, DPDP-compliant)
    */
   public static async joinWaitlist(params: {
     userId?: string;
-    email: string;
+    email?: string;
     phone?: string;
     pincode: string;
     locality: string;
     city: string;
     state: string;
+    lat?: number;
+    lng?: number;
+    consentGiven?: boolean;
     consentTextVersion?: string;
-  }): Promise<{ success: boolean; waitlistCount: number; message: string }> {
-    const cleanEmail = params.email.trim().toLowerCase();
+  }): Promise<{
+    success: boolean;
+    status: 'created' | 'already_subscribed';
+    waitlistCount: number;
+    phoneMasked?: string;
+    message: string;
+  }> {
     const cleanPincode = params.pincode.trim();
-
-    if (!cleanEmail || !cleanPincode) {
+    if (!/^[1-9][0-9]{5}$/.test(cleanPincode)) {
       throw new BadRequestError(
-        'Email and PIN code are required to join the waitlist',
+        'Valid 6-digit Indian postal PIN code is required',
+        'INVALID_WAITLIST_PINCODE'
+      );
+    }
+
+    if (params.consentGiven === false) {
+      throw new BadRequestError(
+        'Launch notification consent is required',
+        'WAITLIST_CONSENT_REQUIRED'
+      );
+    }
+
+    const rawEmail = params.email?.trim().toLowerCase();
+    if (rawEmail && isSyntheticLocalEmail(rawEmail)) {
+      throw new BadRequestError(
+        'Synthetic @cartpilot.local addresses cannot be used for notifications. Please provide your mobile number.',
+        'SYNTHETIC_EMAIL_REJECTED'
+      );
+    }
+
+    const rawPhone = params.phone?.trim();
+    const normalizedPhone = rawPhone ? normalizeIndianMobile(rawPhone) : undefined;
+    if (rawPhone && !normalizedPhone) {
+      throw new BadRequestError(
+        'Please enter a valid 10-digit Indian mobile number starting with 6–9',
+        'INVALID_INDIAN_MOBILE'
+      );
+    }
+
+    // Resolve user's real (non-synthetic) secondary email silently if authenticated
+    let cleanEmail = rawEmail && !isSyntheticLocalEmail(rawEmail) ? rawEmail : undefined;
+    let resolvedPhone = normalizedPhone;
+    if (params.userId && (!cleanEmail || !resolvedPhone)) {
+      const account = await UserModel.findById(params.userId)
+        .select('email phone isEmailVerified')
+        .lean();
+      if (account) {
+        if (!cleanEmail && account.email && !isSyntheticLocalEmail(account.email)) {
+          cleanEmail = account.email.trim().toLowerCase();
+        }
+        if (!resolvedPhone && account.phone) {
+          resolvedPhone = normalizeIndianMobile(account.phone);
+        }
+      }
+    }
+
+    if (!resolvedPhone && !cleanEmail) {
+      throw new BadRequestError(
+        'Please enter a valid 10-digit mobile number to receive launch alerts',
         'INVALID_WAITLIST_INPUT'
       );
     }
 
-    // Upsert waitlist entry
-    await AreaWaitlistModel.updateOne(
-      { email: cleanEmail, pincode: cleanPincode },
-      {
-        $set: {
-          userId: params.userId,
-          phone: params.phone?.trim(),
-          locality: params.locality.trim(),
-          city: params.city.trim(),
-          state: params.state.trim(),
-          consent: {
-            textVersion: params.consentTextVersion || 'v1.0',
-            at: new Date(),
-          },
-          status: 'waiting',
-        },
-      },
-      { upsert: true }
-    );
+    const latRounded =
+      typeof params.lat === 'number' && Number.isFinite(params.lat)
+        ? Math.round(params.lat * 1000) / 1000
+        : undefined;
+    const lngRounded =
+      typeof params.lng === 'number' && Number.isFinite(params.lng)
+        ? Math.round(params.lng * 1000) / 1000
+        : undefined;
 
-    // Increment waitlist count in daily aggregation
-    const today = new Date().toISOString().slice(0, 10);
-    await LocationDemandDailyModel.updateOne(
-      { date: today, pincode: cleanPincode },
-      {
-        $setOnInsert: {
-          city: params.city.trim(),
-          state: params.state.trim(),
-          locality: params.locality.trim(),
-          serviceable: false,
-        },
-        $inc: { waitlistCount: 1 },
+    // Idempotent match across userId / phone / real email for this pincode
+    const orFilters: Record<string, any>[] = [];
+    if (params.userId) orFilters.push({ userId: params.userId, pincode: cleanPincode });
+    if (resolvedPhone) orFilters.push({ phone: resolvedPhone, pincode: cleanPincode });
+    if (cleanEmail) orFilters.push({ email: cleanEmail, pincode: cleanPincode });
+
+    const existing = await AreaWaitlistModel.findOne({ $or: orFilters }).lean();
+    const alreadySubscribed = Boolean(existing && existing.status === 'waiting');
+
+    const upsertFilter = existing?._id
+      ? { _id: existing._id }
+      : params.userId
+        ? { userId: params.userId, pincode: cleanPincode }
+        : resolvedPhone
+          ? { phone: resolvedPhone, pincode: cleanPincode }
+          : { email: cleanEmail, pincode: cleanPincode };
+
+    const setPayload: Record<string, any> = {
+      pincode: cleanPincode,
+      locality: (params.locality || 'Your Area').trim(),
+      city: (params.city || 'Your City').trim(),
+      state: (params.state || 'India').trim(),
+      consent: {
+        granted: true,
+        textVersion: params.consentTextVersion || 'v2.0-dpdp',
+        at: new Date(),
       },
-      { upsert: true }
-    );
+      status: 'waiting',
+    };
+    if (params.userId) setPayload.userId = params.userId;
+    if (resolvedPhone) setPayload.phone = resolvedPhone;
+    if (cleanEmail) setPayload.email = cleanEmail;
+    if (latRounded !== undefined) setPayload.latRounded = latRounded;
+    if (lngRounded !== undefined) setPayload.lngRounded = lngRounded;
+
+    await AreaWaitlistModel.updateOne(upsertFilter, { $set: setPayload }, { upsert: true });
+
+    // Increment daily waitlist count only for newly added waiting subscriptions
+    if (!alreadySubscribed) {
+      const today = new Date().toISOString().slice(0, 10);
+      await LocationDemandDailyModel.updateOne(
+        { date: today, pincode: cleanPincode },
+        {
+          $setOnInsert: {
+            city: setPayload.city,
+            state: setPayload.state,
+            locality: setPayload.locality,
+            serviceable: false,
+          },
+          $inc: { waitlistCount: 1 },
+        },
+        { upsert: true }
+      );
+    }
 
     const totalWaiting = await AreaWaitlistModel.countDocuments({
       pincode: cleanPincode,
       status: 'waiting',
     });
 
+    const maskedPhone = maskPhoneNumber(resolvedPhone);
+    logger.info(
+      {
+        pincode: cleanPincode,
+        status: alreadySubscribed ? 'already_subscribed' : 'created',
+        phoneMasked: maskedPhone,
+        hasUserId: Boolean(params.userId),
+      },
+      'Area waitlist registration processed'
+    );
+
+    const areaDisplay = params.locality || params.city || `PIN ${cleanPincode}`;
     return {
       success: true,
+      status: alreadySubscribed ? 'already_subscribed' : 'created',
       waitlistCount: totalWaiting,
-      message: `You're on the list! We'll notify you the moment we launch in ${params.locality || params.city}.`,
+      ...(maskedPhone ? { phoneMasked: maskedPhone } : {}),
+      message: alreadySubscribed
+        ? `You're already on the list for ${areaDisplay}. We'll WhatsApp you the day we launch.`
+        : `You're on the list for ${areaDisplay}! We'll WhatsApp you the day we launch.`,
+    };
+  }
+
+  /**
+   * Checks whether an authenticated user (or their verified account phone) is already subscribed to waitlist for a pincode
+   */
+  public static async getWaitlistStatus(params: { userId?: string; pincode: string }): Promise<{
+    isSubscribed: boolean;
+    status: 'waiting' | 'notified' | 'not_subscribed';
+    waitlistCount: number;
+    phoneMasked?: string;
+    locality?: string;
+  }> {
+    const cleanPin = params.pincode.trim();
+    const waitlistCount = await AreaWaitlistModel.countDocuments({
+      pincode: cleanPin,
+      status: 'waiting',
+    });
+
+    if (!params.userId) {
+      return { isSubscribed: false, status: 'not_subscribed', waitlistCount };
+    }
+
+    const account = await UserModel.findById(params.userId).select('phone email').lean();
+    const normalizedAccountPhone = normalizeIndianMobile(account?.phone);
+    const cleanAccountEmail =
+      account?.email && !isSyntheticLocalEmail(account.email)
+        ? account.email.trim().toLowerCase()
+        : undefined;
+
+    const orFilters: Record<string, any>[] = [{ userId: params.userId, pincode: cleanPin }];
+    if (normalizedAccountPhone) {
+      orFilters.push({ phone: normalizedAccountPhone, pincode: cleanPin });
+    }
+    if (cleanAccountEmail) {
+      orFilters.push({ email: cleanAccountEmail, pincode: cleanPin });
+    }
+
+    const record = await AreaWaitlistModel.findOne({ $or: orFilters }).lean();
+    if (!record) {
+      return { isSubscribed: false, status: 'not_subscribed', waitlistCount };
+    }
+
+    return {
+      isSubscribed: record.status === 'waiting',
+      status: record.status === 'notified' ? 'notified' : 'waiting',
+      waitlistCount,
+      phoneMasked: maskPhoneNumber(record.phone),
+      locality: record.locality,
     };
   }
 

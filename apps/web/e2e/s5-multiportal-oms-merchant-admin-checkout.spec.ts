@@ -136,9 +136,8 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
     if (otpJson.data.simulatedCode) {
       const code = String(otpJson.data.simulatedCode);
       expect(code).toMatch(/^\d{6}$/);
-      for (let i = 0; i < 6; i += 1) {
-        await otpInputs.nth(i).fill(code[i]);
-      }
+      await page.waitForTimeout(150);
+      await otpInputs.nth(0).fill(code);
       await expect(page).toHaveURL(/\/shopper/, { timeout: 15000 });
     }
   });
@@ -201,6 +200,220 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
     await expect(locationCard.getByText(/CartPilot Central Facility Hub/i)).toBeVisible({
       timeout: 8000,
     });
+  });
+
+  test('Waitlist Screen: phone-only prefill, single-screen layout across viewports, reload persistence, tab integrity & Location Sheet auto-route', async ({
+    page,
+  }) => {
+    const shotDir = process.env.WAITLIST_SCREENSHOT_DIR;
+
+    // 1. Authenticate a phone-only shopper (whose DB email is synthetic @cartpilot.local)
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/login');
+    const phoneInput = page.getByPlaceholder('Enter 10-digit mobile number');
+    await expect(phoneInput).toBeVisible({ timeout: 10000 });
+
+    const mobileDigits = `98${String(Date.now()).slice(-8)}`;
+    await phoneInput.fill(mobileDigits);
+
+    const [otpRes] = await Promise.all([
+      page.waitForResponse((res) => res.url().includes('/api/v1/auth/phone/send-otp')),
+      page.getByRole('button', { name: /Continue with OTP/i }).click(),
+    ]);
+    expect(otpRes.status()).toBe(200);
+    const otpJson = await otpRes.json();
+    expect(otpJson.data.simulatedCode).toMatch(/^\d{6}$/);
+
+    const otpInputs = page.locator('input[aria-label^="OTP digit"]');
+    await page.waitForTimeout(150);
+    await otpInputs.nth(0).fill(String(otpJson.data.simulatedCode));
+    await expect(page).toHaveURL(/\/shopper/, { timeout: 15000 });
+
+    // Dismiss Splash, WelcomeSheet & GuidedTour if visible (waitFor actually waits unlike isVisible)
+    const splash = page.getByRole('status', { name: /Loading CartPilot/i });
+    await splash.waitFor({ state: 'visible', timeout: 1500 }).catch(() => {});
+    await splash.click({ force: true }).catch(() => {});
+    await splash.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+
+    const skipIntroBtn = page.getByRole('button', { name: /Skip introduction/i });
+    await skipIntroBtn
+      .waitFor({ state: 'visible', timeout: 5000 })
+      .then(() => skipIntroBtn.click())
+      .catch(() => {});
+    await expect(skipIntroBtn).not.toBeVisible({ timeout: 3000 });
+
+    const skipTourBtn = page.getByRole('button', { name: /Skip tour/i });
+    await skipTourBtn
+      .waitFor({ state: 'visible', timeout: 4000 })
+      .then(() => skipTourBtn.click())
+      .catch(() => {});
+    await expect(skipTourBtn).not.toBeVisible({ timeout: 3000 });
+
+    // Add 1 item from Browse so Cart badge is active before unserviceable gate
+    await page.getByTestId('tab-browse').click();
+    const addBtn = page.getByRole('button', { name: 'ADD', exact: true }).first();
+    await expect(addBtn).toBeVisible({ timeout: 10000 });
+    await addBtn.click();
+    await expect(page.getByTestId('tab-cart')).toContainText('1', { timeout: 10000 });
+    await page.getByTestId('tab-home').click();
+
+    // Switch cached location to unserviceable PIN 800099 and reload /shopper
+    await page.evaluate(async () => {
+      const r = await fetch('/api/v1/location/resolve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pincode: '800099', source: 'manual' }),
+      });
+      const resolved = await r.json();
+      if (resolved?.data?.location) {
+        localStorage.setItem('cartpilot_current_locality', JSON.stringify(resolved.data.location));
+        localStorage.removeItem('cartpilot_current_coords');
+        localStorage.setItem(
+          'cartpilot_selected_address',
+          JSON.stringify({
+            _id: 'manual_800099',
+            userId: 'guest',
+            fullName: 'Shopper',
+            phone: '',
+            houseFlat: 'Boring Road',
+            apartmentStreet: 'Boring Road',
+            areaLocality: 'Boring Road',
+            city: 'Patna',
+            state: 'Bihar',
+            pincode: '800099',
+            addressType: 'HOME',
+            isDefault: true,
+            isServiceable: false,
+          })
+        );
+      }
+    });
+    await page.reload();
+
+    // Verify redesigned single-screen Waitlist appears
+    const submitBtn = page.getByTestId('waitlist-submit-btn');
+    await expect(submitBtn).toBeVisible({ timeout: 12000 });
+
+    if (shotDir) {
+      await page.screenshot({ path: `${shotDir}/after-390x844-default.png`, fullPage: true });
+    }
+
+    // 2. Assert no @cartpilot.local leaks anywhere in rendered text & phone is prefilled cleanly
+    const mobileField = page.locator('#waitlist-mobile');
+    await expect(mobileField).toHaveValue(mobileDigits);
+    const bodyText = await page.evaluate(() => document.body.innerText);
+    expect(bodyText).not.toContain('@cartpilot.local');
+
+    // Assert font-size >= 16px (prevents iOS zoom)
+    const inputFontSize = await mobileField.evaluate((el) =>
+      parseFloat(window.getComputedStyle(el).fontSize)
+    );
+    expect(inputFontSize).toBeGreaterThanOrEqual(16);
+
+    // 3. Verify layout geometry across all 7 required viewports
+    const viewports: Array<[number, number, boolean]> = [
+      [320, 568, true],
+      [360, 640, true],
+      [390, 844, true],
+      [430, 932, true],
+      [768, 1024, true],
+      [1024, 768, false],
+      [1280, 800, false],
+    ];
+    for (const [w, h, hasBottomNav] of viewports) {
+      await page.setViewportSize({ width: w, height: h });
+      const metrics = await page.evaluate(() => {
+        const locBar = document
+          .querySelector('[data-testid="waitlist-location-bar"]')
+          ?.getBoundingClientRect();
+        const btn = document
+          .querySelector('[data-testid="waitlist-submit-btn"]')
+          ?.getBoundingClientRect();
+        const nav = document.querySelector('[data-tour="bottom-nav"]')?.getBoundingClientRect();
+        const acc = document.querySelector('[data-testid="tab-account"]')?.getBoundingClientRect();
+        return {
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+          innerHeight: window.innerHeight,
+          locTop: locBar?.top ?? -1,
+          btnBottom: btn?.bottom ?? -1,
+          navTop: nav?.top ?? 9999,
+          navBottom: nav?.bottom ?? -1,
+          accBottom: acc?.bottom ?? -1,
+        };
+      });
+      expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth);
+      expect(metrics.locTop).toBeGreaterThanOrEqual(0);
+      if (hasBottomNav) {
+        expect(metrics.accBottom).toBeLessThanOrEqual(metrics.navBottom + 1);
+        if (w >= 360) {
+          expect(metrics.btnBottom).toBeLessThanOrEqual(metrics.navTop);
+        }
+      }
+      if (w === 1280 && shotDir) {
+        await page.screenshot({ path: `${shotDir}/after-1280x800-desktop.png`, fullPage: false });
+      }
+    }
+
+    // Reset back to mobile 390x844 for interactive flows
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    // 4. Invalid phone shows accessible inline error; then valid phone submits cleanly & persists
+    await mobileField.fill('12345');
+    await submitBtn.click();
+    await expect(page.locator('#waitlist-mobile-error')).toBeVisible();
+
+    await mobileField.fill(mobileDigits);
+    const [waitlistRes] = await Promise.all([
+      page.waitForResponse(
+        (res) =>
+          res.url().includes('/api/v1/location/waitlist') && res.request().method() === 'POST'
+      ),
+      submitBtn.click(),
+    ]);
+    expect(waitlistRes.status()).toBe(200);
+    const reqBody = waitlistRes.request().postData() || '';
+    expect(reqBody).not.toContain('@cartpilot.local');
+
+    await expect(page.getByTestId('waitlist-success-card')).toBeVisible({ timeout: 8000 });
+    if (shotDir) {
+      await page.screenshot({ path: `${shotDir}/after-390x844-success.png`, fullPage: true });
+    }
+
+    // Reload -> must still show success card without re-asking
+    await page.reload();
+    await expect(page.getByTestId('waitlist-success-card')).toBeVisible({ timeout: 10000 });
+
+    // 5. Verify Cart (with intact item) & Account tabs switch views cleanly while unserviceable
+    await expect(page.getByTestId('tab-home')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('tab-cart')).toContainText('1');
+
+    await page.getByTestId('tab-cart').click();
+    await expect(page.getByTestId('tab-cart')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('waitlist-success-card')).not.toBeVisible();
+
+    await page.getByTestId('tab-account').click();
+    await expect(page.getByTestId('tab-account')).toHaveAttribute('aria-selected', 'true');
+
+    await page.getByTestId('tab-home').click();
+    await expect(page.getByTestId('waitlist-success-card')).toBeVisible();
+
+    // 6. Open Location Sheet -> check serviceable PIN 800020 -> auto-routes into active Shop with cart intact
+    await page.getByTestId('waitlist-change-location-btn').click();
+    const sheetSearch = page.locator('#location-sheet-search');
+    await expect(sheetSearch).toBeVisible();
+    if (shotDir) {
+      await page.screenshot({ path: `${shotDir}/after-390x844-sheet.png`, fullPage: false });
+    }
+    await sheetSearch.fill('800020');
+    await Promise.all([
+      page.waitForResponse((res) => res.url().includes('/api/v1/location/resolve')),
+      page.getByTestId('location-sheet-apply-pin').click(),
+    ]);
+
+    await expect(page.getByTestId('waitlist-success-card')).not.toBeVisible({ timeout: 10000 });
+    await expect(page.getByTestId('tab-home')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('tab-cart')).toContainText('1');
   });
 
   test('Field Runner: invalid collection token renders Run Sheet Unavailable gracefully', async ({

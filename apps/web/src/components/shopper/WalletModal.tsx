@@ -13,7 +13,7 @@ import {
   RefreshCw,
   Sparkles,
 } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth, isPlaceholderEmail } from '../../context/AuthContext';
 import { API_BASE } from '../../config/api';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { ModalPortal } from '../common/ModalPortal';
@@ -238,7 +238,7 @@ export const WalletModal: React.FC<WalletModalProps> = ({
           order_id: razorpayOrderId,
           prefill: {
             name: user?.name || 'Shopper',
-            email: user?.email || '',
+            email: isPlaceholderEmail(user?.email) ? '' : user?.email || '',
             contact: user?.phone || '',
           },
           theme: {

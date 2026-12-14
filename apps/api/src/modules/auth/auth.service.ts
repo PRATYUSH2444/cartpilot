@@ -315,8 +315,12 @@ export class AuthService {
       user: {
         id: user._id.toString(),
         email: user.email,
+        displayEmail: user.email.endsWith('@cartpilot.local') ? '' : user.email,
+        hasRealEmail: !user.email.endsWith('@cartpilot.local'),
         name: user.name,
         role: user.role,
+        phone: user.phone || '',
+        hasPhone: Boolean(user.phone && user.phone.trim()),
         avatarUrl: user.avatarUrl || '',
         isEmailVerified: user.isEmailVerified,
       },
@@ -459,8 +463,12 @@ export class AuthService {
       user: {
         id: user._id.toString(),
         email: user.email,
+        displayEmail: user.email.endsWith('@cartpilot.local') ? '' : user.email,
+        hasRealEmail: !user.email.endsWith('@cartpilot.local'),
         name: user.name,
         role: user.role,
+        phone: user.phone || '',
+        hasPhone: Boolean(user.phone && user.phone.trim()),
         avatarUrl: user.avatarUrl || '',
         merchantId,
         isStaff,
@@ -604,18 +612,31 @@ export class AuthService {
       { $set: { rotatedToSessionId: newSession._id } }
     );
 
+    const isSyntheticEmail = Boolean(
+      user.email &&
+      (user.email.endsWith('@cartpilot.local') ||
+        user.email.endsWith('@phone.cartpilot.com') ||
+        user.email.endsWith('.local') ||
+        user.email === 'shopper@cartpilot.local' ||
+        user.email.includes('@phone.'))
+    );
+
     return {
       user: {
         id: user._id.toString(),
         email: user.email,
+        displayEmail: isSyntheticEmail ? '' : user.email,
+        hasRealEmail: !isSyntheticEmail,
         name: user.name,
         role: user.role,
+        phone: user.phone || '',
+        hasPhone: Boolean(user.phone && user.phone.trim()),
         avatarUrl: user.avatarUrl || '',
         merchantId,
         isStaff,
         staffPermissions,
         mustChangePassword: user.mustChangePassword,
-        isEmailVerified: user.isEmailVerified,
+        isEmailVerified: user.isEmailVerified && !isSyntheticEmail,
         ...(user.role === 'ADMIN' ? { isMfaVerified: Boolean(preservedMfa) } : {}),
         readNotificationIds: user.readNotificationIds || [],
         dismissedNotificationIds: user.dismissedNotificationIds || [],

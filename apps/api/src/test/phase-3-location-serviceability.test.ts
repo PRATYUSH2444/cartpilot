@@ -13,6 +13,7 @@ import {
   ServiceabilitySettingsModel,
   AreaWaitlistModel,
   LocationEventModel,
+  LocationDemandDailyModel,
 } from '../modules/location/models.js';
 import { LocationService } from '../modules/location/location.service.js';
 import { MapsService } from '../modules/location/maps.service.js';
@@ -296,5 +297,94 @@ describe('Phase 3 — Location, Serviceability & Waitlist Integrity (LOC-01..04)
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+
+  // ── LOC-05: Phone-only DPDP waitlist, synthetic-email rejection, idempotency & status check ──
+  it('LOC-05: validates Indian mobile numbers, rejects @cartpilot.local, enforces idempotent upsert, and persists reload status', async () => {
+    const pin = '800099';
+    await AreaWaitlistModel.deleteMany({ pincode: pin });
+    await LocationDemandDailyModel.deleteMany({ pincode: pin });
+
+    // 1. Rejects synthetic @cartpilot.local address
+    const syntheticRes = await request(app)
+      .post('/api/v1/location/waitlist')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({
+        email: '918409826244@cartpilot.local',
+        phone: '8409826244',
+        pincode: pin,
+        locality: 'Boring Road',
+        city: 'Patna',
+        state: 'Bihar',
+      });
+    expect(syntheticRes.status).toBe(400);
+    expect(syntheticRes.body.error?.code).toBe('SYNTHETIC_EMAIL_REJECTED');
+
+    // 2. Rejects invalid mobile format
+    const badPhoneRes = await request(app)
+      .post('/api/v1/location/waitlist')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({
+        phone: '12345',
+        pincode: pin,
+        locality: 'Boring Road',
+        city: 'Patna',
+        state: 'Bihar',
+      });
+    expect(badPhoneRes.status).toBe(400);
+
+    // 3. Phone-only subscription succeeds, normalizes to +91XXXXXXXXXX, rounds coordinates
+    const createRes = await request(app)
+      .post('/api/v1/location/waitlist')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({
+        phone: '8409826244',
+        pincode: pin,
+        locality: 'Boring Road',
+        city: 'Patna',
+        state: 'Bihar',
+        lat: 25.612345,
+        lng: 85.118765,
+        consent: true,
+        consentTextVersion: 'v2.0-dpdp',
+      });
+    expect(createRes.status).toBe(200);
+    expect(createRes.body.data.status).toBe('created');
+    expect(createRes.body.data.waitlistCount).toBe(1);
+
+    const saved = await AreaWaitlistModel.findOne({ pincode: pin }).lean();
+    expect(saved?.phone).toBe('+918409826244');
+    expect(saved?.latRounded).toBe(25.612);
+    expect(saved?.lngRounded).toBe(85.119);
+    expect(saved?.consent?.granted).toBe(true);
+    expect(saved?.consent?.textVersion).toBe('v2.0-dpdp');
+
+    // 4. Resubmit is idempotent and does not duplicate DB rows or inflate daily demand count
+    const dupRes = await request(app)
+      .post('/api/v1/location/waitlist')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({
+        phone: '+91 84098-26244',
+        pincode: pin,
+        locality: 'Boring Road',
+        city: 'Patna',
+        state: 'Bihar',
+        consent: true,
+      });
+    expect(dupRes.status).toBe(200);
+    expect(dupRes.body.data.status).toBe('already_subscribed');
+    expect(dupRes.body.data.waitlistCount).toBe(1);
+    expect(await AreaWaitlistModel.countDocuments({ pincode: pin })).toBe(1);
+
+    const demandRow = await LocationDemandDailyModel.findOne({ pincode: pin }).lean();
+    expect(demandRow?.waitlistCount).toBe(1);
+
+    // 5. Status check returns isSubscribed: true across reloads
+    const statusRes = await request(app)
+      .get(`/api/v1/location/waitlist/status?pincode=${pin}`)
+      .set('Authorization', `Bearer ${customerToken}`);
+    expect(statusRes.status).toBe(200);
+    expect(statusRes.body.data.isSubscribed).toBe(true);
+    expect(statusRes.body.data.status).toBe('waiting');
   });
 });

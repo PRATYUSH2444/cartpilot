@@ -195,7 +195,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
         body: JSON.stringify({
           topic: 'Rating & Feedback',
           message: `User submitted a ${star}-star experience rating on CartPilot.`,
-          email: user?.email,
+          email: hasRealEmail ? user?.email : undefined,
           name: user?.name,
           phone: user?.phone || displayPhone,
         }),
@@ -1074,7 +1074,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
                         topic: supportCategory,
                         message: supportMessage.trim(),
                         name: user?.name,
-                        email: user?.email,
+                        email: hasRealEmail ? user?.email : undefined,
                         phone: user?.phone || displayPhone,
                       }),
                     });
@@ -1345,8 +1345,10 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
 
               <p className="text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
                 We send an OTP to{' '}
-                <span className="font-bold text-stone-900 dark:text-white">{user?.email}</span>.
-                Verifying your email is required to checkout and protects your account.
+                <span className="font-bold text-stone-900 dark:text-white">
+                  {hasRealEmail ? user?.email : 'your verified email'}
+                </span>
+                . Verifying your email is required to checkout and protects your account.
               </p>
 
               {verifyMessage && (
