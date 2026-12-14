@@ -17,7 +17,6 @@ import {
   Leaf,
   Copy,
   CheckCircle2,
-  MapPin,
   Compass,
   ChevronDown,
   ShoppingBag,
@@ -399,17 +398,13 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="w-full min-h-[100dvh] lg:h-[100dvh] lg:max-h-[100dvh] lg:overflow-hidden flex flex-col lg:flex-row bg-[#FAFAF7] dark:bg-[#0E0F10] text-stone-900 dark:text-[#F2F3F4] transition-colors duration-200">
+    <div className="w-full h-[100dvh] max-h-[100dvh] overflow-hidden overflow-x-clip flex flex-col lg:flex-row bg-[#FAFAFB] dark:bg-[#09090B] text-stone-900 dark:text-[#F4F4F5] transition-colors duration-200">
       {/* ── Left Column: Brand Showcase (Desktop only >= 1024px) ──────────────── */}
-      <aside className="hidden lg:flex lg:w-[46%] xl:w-[44%] shrink-0 h-full flex-col justify-between p-8 xl:p-12 border-r border-stone-200/80 dark:border-[#2A2D31] bg-gradient-to-br from-white via-[#F7F8F5] to-emerald-50/25 dark:from-[#0E0F10] dark:via-[#14171A] dark:to-emerald-950/20 relative overflow-hidden">
-        {/* Subtle Ambient Glow */}
-        <div className="absolute -top-24 -left-24 w-80 h-80 rounded-full bg-emerald-500/10 dark:bg-emerald-500/5 blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -right-24 w-80 h-80 rounded-full bg-teal-500/10 dark:bg-teal-500/5 blur-3xl pointer-events-none" />
-
+      <aside className="hidden lg:flex lg:w-[46%] xl:w-[44%] shrink-0 h-full flex-col justify-between p-8 xl:p-12 border-r border-stone-200/80 dark:border-zinc-800/80 bg-white dark:bg-[#0D0D10] relative overflow-hidden">
         {/* Top Header: Brand & Theme Toggle */}
         <div className="flex items-center justify-between relative z-10">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-700 text-white flex items-center justify-center shadow-sm">
+            <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
               <Leaf className="w-5 h-5 fill-white" />
             </div>
             <div>
@@ -425,7 +420,7 @@ export const LoginPage: React.FC = () => {
           <button
             type="button"
             onClick={toggleTheme}
-            className="p-2 rounded-xl bg-white dark:bg-[#1E2124] border border-stone-200 dark:border-[#2A2D31] text-stone-600 dark:text-stone-300 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors cursor-pointer shadow-2xs"
+            className="p-2 rounded-xl bg-stone-50 dark:bg-[#18181E] border border-stone-200 dark:border-zinc-800 text-stone-600 dark:text-zinc-300 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors cursor-pointer shadow-2xs"
             title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             aria-label="Toggle theme"
           >
@@ -436,7 +431,7 @@ export const LoginPage: React.FC = () => {
         {/* Hero Value Showcase */}
         <div className="my-auto py-6 space-y-6 relative z-10">
           <div className="space-y-3">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100/70 dark:bg-emerald-950/50 border border-emerald-300/50 dark:border-emerald-700/50 text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100/70 dark:bg-emerald-500/10 border border-emerald-300/50 dark:border-emerald-500/20 text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
               <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>Next-Gen Pure-Veg Commerce</span>
             </div>
@@ -444,7 +439,7 @@ export const LoginPage: React.FC = () => {
               Autonomous Groceries, <br />
               <span className="text-emerald-700 dark:text-emerald-400">Policy-Controlled</span>.
             </h1>
-            <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed max-w-md">
+            <p className="text-sm text-stone-600 dark:text-zinc-400 leading-relaxed max-w-md">
               Order fresh farm harvests till midnight. Guaranteed morning and evening delivery slots
               with bank-grade budget mandates.
             </p>
@@ -452,50 +447,50 @@ export const LoginPage: React.FC = () => {
 
           {/* Key Value Cards */}
           <div className="grid grid-cols-2 gap-3 max-w-lg">
-            <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-[#16181A]/80 border border-stone-200/80 dark:border-[#2A2D31] shadow-2xs backdrop-blur-xs space-y-1">
+            <div className="p-3.5 rounded-2xl bg-stone-50/80 dark:bg-[#111115] border border-stone-200/80 dark:border-zinc-800/80 space-y-1">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 <span className="font-heading font-bold text-xs text-stone-900 dark:text-white">
                   100% Vegetarian
                 </span>
               </div>
-              <p className="text-[11px] text-stone-500 dark:text-stone-400">
+              <p className="text-[11px] text-stone-500 dark:text-zinc-400">
                 Strictly meat-free, organic certified pantry items.
               </p>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-[#16181A]/80 border border-stone-200/80 dark:border-[#2A2D31] shadow-2xs backdrop-blur-xs space-y-1">
+            <div className="p-3.5 rounded-2xl bg-stone-50/80 dark:bg-[#111115] border border-stone-200/80 dark:border-zinc-800/80 space-y-1">
               <div className="flex items-center gap-2">
                 <Clock className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 <span className="font-heading font-bold text-xs text-stone-900 dark:text-white">
                   Next-Day Slots
                 </span>
               </div>
-              <p className="text-[11px] text-stone-500 dark:text-stone-400">
+              <p className="text-[11px] text-stone-500 dark:text-zinc-400">
                 Morning 6–10 AM or Evening 5–9 PM scheduled drops.
               </p>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-[#16181A]/80 border border-stone-200/80 dark:border-[#2A2D31] shadow-2xs backdrop-blur-xs space-y-1">
+            <div className="p-3.5 rounded-2xl bg-stone-50/80 dark:bg-[#111115] border border-stone-200/80 dark:border-zinc-800/80 space-y-1">
               <div className="flex items-center gap-2">
                 <CreditCard className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 <span className="font-heading font-bold text-xs text-stone-900 dark:text-white">
                   Instant Ledger
                 </span>
               </div>
-              <p className="text-[11px] text-stone-500 dark:text-stone-400">
+              <p className="text-[11px] text-stone-500 dark:text-zinc-400">
                 1-tap wallet checkout with zero gateway friction.
               </p>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-[#16181A]/80 border border-stone-200/80 dark:border-[#2A2D31] shadow-2xs backdrop-blur-xs space-y-1">
+            <div className="p-3.5 rounded-2xl bg-stone-50/80 dark:bg-[#111115] border border-stone-200/80 dark:border-zinc-800/80 space-y-1">
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 <span className="font-heading font-bold text-xs text-stone-900 dark:text-white">
                   AI Meal Planner
                 </span>
               </div>
-              <p className="text-[11px] text-stone-500 dark:text-stone-400">
+              <p className="text-[11px] text-stone-500 dark:text-zinc-400">
                 Recipe-to-cart autonomous ingredient matching.
               </p>
             </div>
@@ -503,37 +498,35 @@ export const LoginPage: React.FC = () => {
         </div>
 
         {/* Bottom Social Proof */}
-        <div className="pt-4 border-t border-stone-200/60 dark:border-[#2A2D31] flex items-center justify-between text-xs text-stone-500 dark:text-stone-400 relative z-10">
+        <div className="pt-4 border-t border-stone-200/60 dark:border-zinc-800/80 flex items-center justify-between text-xs text-stone-500 dark:text-zinc-400 relative z-10">
           <div className="flex items-center gap-1.5 font-medium">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             <span>10,000+ orders delivered</span>
           </div>
-          <span>Patna & Bihar Hubs</span>
+          <span>Patna &amp; NCR Hubs</span>
         </div>
       </aside>
 
-      {/* ── Right Column: Authentication Form Panel ─────────────────────────── */}
-      <main className="flex-1 min-h-[100dvh] lg:min-h-0 lg:h-full flex flex-col justify-between items-center px-4 pt-3.5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:px-8 sm:py-6 lg:px-10 lg:py-6 lg:overflow-y-auto relative">
-        {/* Mobile Header Bar (Screen < 1024px) */}
-        <header className="w-full max-w-md flex lg:hidden items-center justify-between py-2 mb-3 shrink-0">
+      {/* ── Right Column: Viewport-Locked Auth Panel (Zero Outer Scroll) ───────── */}
+      <main className="flex-1 min-h-0 h-full w-full flex flex-col overflow-hidden relative">
+        {/* Pinned Mobile Header Bar (< 1024px) */}
+        <header
+          className="w-full shrink-0 flex lg:hidden items-center justify-between px-4 py-2.5 border-b border-stone-200/70 dark:border-zinc-800/80 bg-[#FAFAFB]/95 dark:bg-[#09090B]/95 backdrop-blur-md"
+          style={{ paddingTop: 'max(0.625rem, env(safe-area-inset-top, 0px))' }}
+        >
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-emerald-700 text-white flex items-center justify-center shadow-2xs shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-2xs shrink-0">
               <Leaf className="w-4 h-4 fill-white" />
             </div>
-            <div>
-              <span className="font-heading font-extrabold text-base text-stone-900 dark:text-white tracking-tight block leading-none">
-                CartPilot
-              </span>
-              <span className="text-[9px] font-mono tracking-widest text-emerald-700 dark:text-emerald-400 font-bold uppercase block mt-0.5">
-                SMART GROCERY
-              </span>
-            </div>
+            <span className="font-heading font-extrabold text-base text-stone-900 dark:text-white tracking-tight leading-none">
+              CartPilot
+            </span>
           </div>
 
           <button
             type="button"
             onClick={toggleTheme}
-            className="p-2 rounded-xl bg-white dark:bg-[#1E2124] border border-stone-200 dark:border-[#2A2D31] text-stone-600 dark:text-stone-300 shadow-2xs cursor-pointer"
+            className="w-10 h-10 rounded-xl bg-white dark:bg-[#111115] border border-stone-200 dark:border-zinc-800 text-stone-600 dark:text-zinc-300 flex items-center justify-center shadow-2xs cursor-pointer"
             title="Toggle Theme"
             aria-label="Toggle theme"
           >
@@ -541,679 +534,665 @@ export const LoginPage: React.FC = () => {
           </button>
         </header>
 
-        {/* Central Auth Container */}
-        <div className="w-full max-w-md my-auto py-2 space-y-4">
-          {/* Tri-Pill Mode Switcher (Shopper, Merchant, Register) */}
-          <div className="flex items-center p-1 rounded-2xl bg-stone-100 dark:bg-[#16181A] border border-stone-200/80 dark:border-[#2A2D31] shadow-2xs">
-            <button
-              type="button"
-              aria-pressed={authMode === 'SHOPPER'}
-              onClick={() => {
-                setAuthMode('SHOPPER');
-                setPhoneStep('NUMBER');
-                setErrorMessage(null);
-              }}
-              className={`flex-1 py-2 px-2.5 rounded-xl text-xs font-heading font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                authMode === 'SHOPPER'
-                  ? 'bg-white dark:bg-[#1E2124] text-emerald-800 dark:text-white shadow-2xs border border-stone-200/60 dark:border-[#2A2D31]'
-                  : 'text-stone-500 hover:text-stone-900 dark:hover:text-white'
-              }`}
-            >
-              <ShoppingBag className="w-3.5 h-3.5" />
-              <span>Shopper</span>
-            </button>
+        {/* Scroll-Contained Body */}
+        <div className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-clip px-4 sm:px-8 lg:px-10 flex flex-col">
+          <div className="w-full max-w-md mx-auto my-auto py-3 space-y-3.5">
+            {/* Tri-Pill Mode Switcher (Shopper, Merchant, Register) */}
+            <div className="flex items-center p-1 rounded-2xl bg-stone-100 dark:bg-[#111115] border border-stone-200/80 dark:border-zinc-800 shadow-2xs">
+              <button
+                type="button"
+                aria-pressed={authMode === 'SHOPPER'}
+                onClick={() => {
+                  setAuthMode('SHOPPER');
+                  setPhoneStep('NUMBER');
+                  setErrorMessage(null);
+                }}
+                className={`flex-1 py-2 px-2 rounded-xl text-xs font-heading font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  authMode === 'SHOPPER'
+                    ? 'bg-white dark:bg-[#18181E] text-emerald-700 dark:text-white shadow-2xs border border-stone-200/60 dark:border-zinc-700/70'
+                    : 'text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-white'
+                }`}
+              >
+                <ShoppingBag className="w-3.5 h-3.5" />
+                <span>Shopper</span>
+              </button>
 
-            <button
-              type="button"
-              aria-pressed={authMode === 'MERCHANT'}
-              onClick={() => {
-                setAuthMode('MERCHANT');
-                setErrorMessage(null);
-              }}
-              className={`flex-1 py-2 px-2.5 rounded-xl text-xs font-heading font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                authMode === 'MERCHANT'
-                  ? 'bg-white dark:bg-[#1E2124] text-emerald-800 dark:text-white shadow-2xs border border-stone-200/60 dark:border-[#2A2D31]'
-                  : 'text-stone-500 hover:text-stone-900 dark:hover:text-white'
-              }`}
-            >
-              <Store className="w-3.5 h-3.5" />
-              <span>Merchant</span>
-            </button>
+              <button
+                type="button"
+                aria-pressed={authMode === 'MERCHANT'}
+                onClick={() => {
+                  setAuthMode('MERCHANT');
+                  setErrorMessage(null);
+                }}
+                className={`flex-1 py-2 px-2 rounded-xl text-xs font-heading font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  authMode === 'MERCHANT'
+                    ? 'bg-white dark:bg-[#18181E] text-emerald-700 dark:text-white shadow-2xs border border-stone-200/60 dark:border-zinc-700/70'
+                    : 'text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-white'
+                }`}
+              >
+                <Store className="w-3.5 h-3.5" />
+                <span>Merchant</span>
+              </button>
 
-            <button
-              type="button"
-              aria-pressed={authMode === 'REGISTER'}
-              onClick={() => {
-                setAuthMode('REGISTER');
-                setErrorMessage(null);
-              }}
-              className={`flex-1 py-2 px-2.5 rounded-xl text-xs font-heading font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                authMode === 'REGISTER'
-                  ? 'bg-white dark:bg-[#1E2124] text-emerald-800 dark:text-white shadow-2xs border border-stone-200/60 dark:border-[#2A2D31]'
-                  : 'text-stone-500 hover:text-stone-900 dark:hover:text-white'
-              }`}
-            >
-              <User className="w-3.5 h-3.5" />
-              <span>New User</span>
-            </button>
-          </div>
-
-          {/* Error Banner */}
-          {errorMessage && (
-            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-rose-700 dark:text-rose-400 text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span className="truncate">{errorMessage}</span>
+              <button
+                type="button"
+                aria-pressed={authMode === 'REGISTER'}
+                onClick={() => {
+                  setAuthMode('REGISTER');
+                  setErrorMessage(null);
+                }}
+                className={`flex-1 py-2 px-2 rounded-xl text-xs font-heading font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  authMode === 'REGISTER'
+                    ? 'bg-white dark:bg-[#18181E] text-emerald-700 dark:text-white shadow-2xs border border-stone-200/60 dark:border-zinc-700/70'
+                    : 'text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-white'
+                }`}
+              >
+                <User className="w-3.5 h-3.5" />
+                <span>New User</span>
+              </button>
             </div>
-          )}
 
-          {/* ── Mode A: Shopper Login Form ──────────────────────────────────── */}
-          {authMode === 'SHOPPER' && (
-            <div className="space-y-3.5">
-              {phoneStep === 'NUMBER' ? (
-                <>
-                  {/* Delivery Location & Dark Store Triangulation Card */}
-                  <div
-                    data-testid="login-location-card"
-                    className="rounded-2xl bg-white dark:bg-[#16181A] border border-stone-200/90 dark:border-[#2A2D31] p-3 shadow-2xs space-y-2"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-start gap-2 min-w-0 flex-1">
-                        <span className="relative flex h-2 w-2 shrink-0 mt-1.5">
-                          <span
-                            className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                              serviceability?.isServiceable === false
-                                ? 'bg-amber-400'
-                                : 'bg-emerald-400'
-                            }`}
-                          />
-                          <span
-                            className={`relative inline-flex rounded-full h-2 w-2 ${
-                              serviceability?.isServiceable === false
-                                ? 'bg-amber-500'
-                                : 'bg-emerald-500'
-                            }`}
-                          />
-                        </span>
-                        <MapPin className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                        <div className="min-w-0 flex-1">
-                          <div className="text-[10px] font-semibold uppercase tracking-wider text-stone-400 dark:text-stone-500 leading-none mb-1">
-                            Delivering to
-                          </div>
-                          <div
-                            className="text-xs font-heading font-bold text-stone-900 dark:text-white leading-snug break-words"
-                            title={currentLocation?.fullCleanAddress || primaryLocationLabel}
-                          >
-                            {isDetectingLocation
-                              ? 'Triangulating live GPS...'
-                              : primaryLocationLabel}
-                          </div>
-                        </div>
-                      </div>
+            {/* Error Banner */}
+            {errorMessage && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-rose-700 dark:text-rose-400 text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span className="truncate">{errorMessage}</span>
+              </div>
+            )}
 
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={handleDetectLocation}
-                          disabled={isDetectingLocation}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800/60 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer inline-flex items-center gap-1 disabled:opacity-60"
-                        >
-                          {isDetectingLocation ? (
-                            <Loader2 className="w-3 h-3 animate-spin" />
-                          ) : (
-                            <Compass className="w-3 h-3" />
-                          )}
-                          <span>{isDetectingLocation ? 'Locating' : 'Detect'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setShowPinEditor((v) => !v)}
-                          aria-label="Enter PIN code"
-                          className="px-2 py-1 rounded-lg bg-stone-100 dark:bg-[#1E2124] border border-stone-200 dark:border-[#2A2D31] text-[11px] font-bold text-stone-700 dark:text-stone-300 hover:bg-stone-200/70 dark:hover:bg-[#26292D] transition-colors cursor-pointer"
-                        >
-                          PIN
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Triangulation / Serviceability / Precision Status */}
-                    <div className="text-[11px] text-stone-500 dark:text-stone-400 flex flex-wrap items-center justify-between gap-1.5 pl-4">
-                      {locationError ? (
-                        <span className="text-amber-600 dark:text-amber-400 font-medium">
-                          {locationError}
-                        </span>
-                      ) : serviceability ? (
-                        <span
-                          className={`font-medium ${
-                            serviceability.isServiceable
-                              ? 'text-emerald-700 dark:text-emerald-400'
-                              : 'text-amber-600 dark:text-amber-400'
-                          }`}
-                        >
-                          {serviceability.isServiceable
-                            ? `${serviceability.storeName || serviceability.nearestStore?.name || 'Dark Store Hub'}${
-                                typeof serviceability.distanceKm === 'number'
-                                  ? ` · ${serviceability.distanceKm.toFixed(1)} km away`
-                                  : ' · Serviceable'
-                              }`
-                            : serviceability.nearestStore
-                              ? `Nearest hub: ${serviceability.nearestStore.name} (${serviceability.nearestStore.distanceKm.toFixed(1)} km) · Upcoming`
-                              : 'Upcoming expansion area'}
-                        </span>
-                      ) : (
-                        <span>Tap Detect for live address &amp; nearest Dark Store</span>
-                      )}
-
-                      {typeof gpsAccuracyM === 'number' && gpsAccuracyM > 0 && !locationError && (
-                        <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-stone-100 dark:bg-[#1E2124] text-stone-500 dark:text-stone-400 shrink-0">
-                          ±{gpsAccuracyM}m
-                        </span>
-                      )}
-                    </div>
-
-                    {showPinEditor && (
-                      <div className="pt-2 border-t border-stone-200/70 dark:border-[#2A2D31] flex items-center gap-2">
-                        <input
-                          type="tel"
-                          inputMode="numeric"
-                          maxLength={6}
-                          value={quickPin}
-                          onChange={(e) =>
-                            setQuickPin(e.target.value.replace(/\D/g, '').slice(0, 6))
-                          }
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              handleQuickPinApply();
-                            }
-                          }}
-                          placeholder="Enter 6-digit PIN (e.g. 800020)"
-                          className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-stone-300 dark:border-[#2A2D31] bg-[#FAFAF7] dark:bg-[#0E0F10] text-xs font-mono font-semibold text-stone-900 dark:text-white focus:outline-none focus:border-emerald-600"
-                        />
-                        <button
-                          type="button"
-                          onClick={handleQuickPinApply}
-                          disabled={quickPin.length !== 6 || isDetectingLocation}
-                          className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold disabled:opacity-45 cursor-pointer shrink-0"
-                        >
-                          Check
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Phone OTP Submit Form */}
-                  <form onSubmit={handleSendPhoneOtp} className="space-y-3">
-                    <div>
-                      <label className="block text-xs font-heading font-bold text-stone-700 dark:text-stone-300 mb-1">
-                        Mobile Number
-                      </label>
-                      <div className="flex items-center rounded-xl bg-white dark:bg-[#16181A] border border-stone-300 dark:border-[#2A2D31] px-3.5 py-2.5 focus-within:border-emerald-600 dark:focus-within:border-emerald-500 shadow-2xs transition-colors">
-                        <span className="text-xs font-bold text-stone-800 dark:text-stone-200 flex items-center gap-1 shrink-0 select-none mr-2">
-                          <span>🇮🇳</span>
-                          <span>+91</span>
-                          <ChevronDown className="w-3 h-3 text-stone-400" />
-                        </span>
-                        <input
-                          type="tel"
-                          value={phoneNumber}
-                          onChange={handlePhoneChange}
-                          placeholder="Enter 10-digit mobile number"
-                          maxLength={10}
-                          autoFocus
-                          className="w-full bg-transparent text-xs font-semibold text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    <button
-                      type="submit"
-                      disabled={phoneNumber.length !== 10 || isLoading}
-                      className="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white font-heading font-bold text-xs flex items-center justify-between shadow-md transition-all disabled:opacity-40 cursor-pointer"
-                    >
-                      {isLoading ? (
-                        <div className="w-full flex items-center justify-center gap-2">
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>Sending OTP...</span>
-                        </div>
-                      ) : (
-                        <>
-                          <span className="flex-1 text-center">Continue with OTP</span>
-                          <span className="w-6 h-6 rounded-lg bg-emerald-800 flex items-center justify-center text-white shrink-0">
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </span>
-                        </>
-                      )}
-                    </button>
-                  </form>
-
-                  {/* Google OAuth Option (when Clerk is configured) */}
-                  {Boolean(CLERK_PUBLISHABLE_KEY) && (
-                    <>
-                      <div className="relative my-3 flex items-center justify-center">
-                        <div className="w-full border-t border-stone-200 dark:border-[#2A2D31]" />
-                        <span className="absolute px-3 bg-[#FAFAF7] dark:bg-[#0E0F10] text-[10px] font-bold text-stone-400 uppercase tracking-widest">
-                          OR
-                        </span>
-                      </div>
-
-                      <SignInButton mode="modal" forceRedirectUrl="/shopper">
-                        <button
-                          type="button"
-                          className="w-full py-2.5 px-4 rounded-xl bg-white dark:bg-[#16181A] hover:bg-stone-50 dark:hover:bg-[#1E2124] border border-stone-300 dark:border-[#2A2D31] text-stone-800 dark:text-stone-200 font-bold text-xs flex items-center justify-center gap-2.5 transition-colors cursor-pointer shadow-2xs"
-                        >
-                          <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-                            <path
-                              fill="#4285F4"
-                              d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                            />
-                            <path
-                              fill="#34A853"
-                              d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                            />
-                            <path
-                              fill="#FBBC05"
-                              d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                            />
-                            <path
-                              fill="#EA4335"
-                              d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-                            />
-                          </svg>
-                          <span>Continue with Google</span>
-                        </button>
-                      </SignInButton>
-                    </>
-                  )}
-                </>
-              ) : (
-                /* Step 2: OTP Verification */
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPhoneStep('NUMBER');
-                        setErrorMessage(null);
-                      }}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white cursor-pointer"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" />
-                      <span>Change Number</span>
-                    </button>
-                    <span className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full">
-                      {otpDigits.length}-Digit OTP
-                    </span>
-                  </div>
-
-                  {/* Simulated Code Quick-Fill Helper */}
-                  {simulatedCode && (
+            {/* ── Mode A: Shopper Login Form ──────────────────────────────────── */}
+            {authMode === 'SHOPPER' && (
+              <div className="space-y-3.5">
+                {phoneStep === 'NUMBER' ? (
+                  <>
+                    {/* Delivery Location & Dark Store Triangulation Card */}
                     <div
-                      onClick={() => autoFillSimulatedCode(simulatedCode)}
-                      className="p-2 px-3 rounded-xl bg-stone-900 dark:bg-[#1E2124] text-white flex items-center justify-between cursor-pointer hover:bg-stone-800 transition-colors border border-stone-700"
+                      data-testid="login-location-card"
+                      className="rounded-2xl bg-white dark:bg-[#111115] border border-stone-200/90 dark:border-zinc-800 p-3 shadow-2xs space-y-1.5"
                     >
-                      <span className="text-xs">
-                        Demo Code:{' '}
-                        <strong className="font-mono text-emerald-400">{simulatedCode}</strong>
-                      </span>
-                      <span className="text-[10px] font-bold text-emerald-400 flex items-center gap-1">
-                        {copiedPill ? (
-                          <CheckCircle2 className="w-3 h-3" />
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2 min-w-0 flex-1">
+                          <span className="relative flex h-2 w-2 shrink-0 mt-1.5">
+                            <span
+                              className={`relative inline-flex rounded-full h-2 w-2 ${
+                                serviceability?.isServiceable === false
+                                  ? 'bg-amber-500'
+                                  : 'bg-emerald-500'
+                              }`}
+                            />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[10px] font-semibold uppercase tracking-wider text-stone-400 dark:text-zinc-500 leading-none mb-1">
+                              Delivering to
+                            </div>
+                            <div
+                              className="text-[13px] font-heading font-bold text-stone-900 dark:text-white leading-snug truncate"
+                              title={currentLocation?.fullCleanAddress || primaryLocationLabel}
+                            >
+                              {isDetectingLocation
+                                ? 'Triangulating live GPS...'
+                                : primaryLocationLabel}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={handleDetectLocation}
+                            disabled={isDetectingLocation}
+                            className="min-h-[30px] px-2.5 py-1 rounded-lg bg-stone-100 dark:bg-[#18181E] border border-stone-200 dark:border-zinc-700 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:bg-stone-200/70 dark:hover:bg-zinc-800 transition-colors cursor-pointer inline-flex items-center gap-1 disabled:opacity-60"
+                          >
+                            {isDetectingLocation ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Compass className="w-3 h-3" />
+                            )}
+                            <span>{isDetectingLocation ? 'Locating' : 'Detect'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowPinEditor((v) => !v)}
+                            aria-label="Enter PIN code"
+                            className="min-h-[30px] px-2.5 py-1 rounded-lg bg-stone-100 dark:bg-[#18181E] border border-stone-200 dark:border-zinc-700 text-[11px] font-bold text-stone-700 dark:text-zinc-300 hover:bg-stone-200/70 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                          >
+                            PIN
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Triangulation / Serviceability / Precision Status */}
+                      <div className="text-[11px] text-stone-500 dark:text-zinc-400 flex items-center justify-between gap-2 pl-4">
+                        {locationError ? (
+                          <span className="text-amber-600 dark:text-amber-400 font-medium truncate">
+                            {locationError}
+                          </span>
+                        ) : serviceability ? (
+                          <span
+                            className={`font-medium truncate ${
+                              serviceability.isServiceable
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : 'text-amber-600 dark:text-amber-400'
+                            }`}
+                          >
+                            {serviceability.isServiceable
+                              ? `${serviceability.storeName || serviceability.nearestStore?.name || 'Dark Store Hub'}${
+                                  typeof serviceability.distanceKm === 'number'
+                                    ? ` · ${serviceability.distanceKm.toFixed(1)} km away`
+                                    : ' · Serviceable'
+                                }`
+                              : serviceability.nearestStore
+                                ? `Nearest hub: ${serviceability.nearestStore.name} (${serviceability.nearestStore.distanceKm.toFixed(1)} km)`
+                                : 'Upcoming expansion area'}
+                          </span>
                         ) : (
-                          <Copy className="w-3 h-3" />
+                          <span className="truncate">Tap Detect or PIN to check delivery hub</span>
                         )}
-                        <span>{copiedPill ? 'Applied' : 'Tap to Fill'}</span>
-                      </span>
+
+                        {typeof gpsAccuracyM === 'number' && gpsAccuracyM > 0 && !locationError && (
+                          <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-stone-100 dark:bg-[#18181E] text-stone-500 dark:text-zinc-400 shrink-0">
+                            ±{gpsAccuracyM}m
+                          </span>
+                        )}
+                      </div>
+
+                      {showPinEditor && (
+                        <div className="pt-2 border-t border-stone-200/70 dark:border-zinc-800 flex items-center gap-2">
+                          <input
+                            type="tel"
+                            inputMode="numeric"
+                            maxLength={6}
+                            value={quickPin}
+                            onChange={(e) =>
+                              setQuickPin(e.target.value.replace(/\D/g, '').slice(0, 6))
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleQuickPinApply();
+                              }
+                            }}
+                            placeholder="Enter 6-digit PIN (e.g. 800020)"
+                            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 bg-[#FAFAFB] dark:bg-[#09090B] text-[16px] sm:text-xs font-mono font-semibold text-stone-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleQuickPinApply}
+                            disabled={quickPin.length !== 6 || isDetectingLocation}
+                            className="min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold disabled:opacity-45 cursor-pointer shrink-0"
+                          >
+                            Check
+                          </button>
+                        </div>
+                      )}
                     </div>
-                  )}
 
-                  <div className="text-center space-y-1">
-                    <h2 className="font-heading font-extrabold text-lg text-stone-900 dark:text-white">
-                      Verify Phone Number
-                    </h2>
-                    <p className="text-xs text-stone-500 dark:text-stone-400">
-                      Enter the {otpDigits.length}-digit code sent to +91 {phoneNumber}
-                    </p>
-                  </div>
+                    {/* Phone OTP Submit Form */}
+                    <form onSubmit={handleSendPhoneOtp} className="space-y-3">
+                      <div>
+                        <label className="block text-xs font-heading font-bold text-stone-700 dark:text-zinc-300 mb-1">
+                          Mobile Number
+                        </label>
+                        <div className="flex items-center rounded-xl bg-white dark:bg-[#111115] border border-stone-300 dark:border-zinc-800 px-3.5 py-2.5 focus-within:border-emerald-500 shadow-2xs transition-colors">
+                          <span className="text-xs font-bold text-stone-800 dark:text-zinc-200 flex items-center gap-1 shrink-0 select-none mr-2">
+                            <span>🇮🇳</span>
+                            <span>+91</span>
+                            <ChevronDown className="w-3 h-3 text-stone-400" />
+                          </span>
+                          <input
+                            type="tel"
+                            value={phoneNumber}
+                            onChange={handlePhoneChange}
+                            placeholder="Enter 10-digit mobile number"
+                            maxLength={10}
+                            className="w-full min-w-0 bg-transparent text-[16px] sm:text-sm font-medium text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none"
+                          />
+                        </div>
+                      </div>
 
-                  {/* 6 OTP Digits */}
-                  <div className="flex items-center justify-center gap-1.5 sm:gap-2.5">
-                    {otpDigits.map((digit, idx) => (
-                      <input
-                        key={idx}
-                        ref={(el) => (digitRefs.current[idx] = el)}
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete={idx === 0 ? 'one-time-code' : 'off'}
-                        aria-label={`OTP digit ${idx + 1} of ${otpDigits.length}`}
-                        maxLength={idx === 0 ? otpDigits.length : 1}
-                        value={digit}
-                        onChange={(e) => handleDigitChange(idx, e.target.value)}
-                        onKeyDown={(e) => handleDigitKeyDown(idx, e)}
-                        onPaste={handlePasteOtp}
-                        className={`w-10 sm:w-11 h-12 text-center text-lg sm:text-xl font-heading font-black rounded-xl border-2 focus:outline-none shadow-2xs transition-colors ${
-                          digit
-                            ? 'border-emerald-600 bg-emerald-50/40 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-300'
-                            : 'bg-white dark:bg-[#16181A] border-stone-300 dark:border-[#2A2D31] text-stone-900 dark:text-white focus:border-emerald-600'
+                      <button
+                        type="submit"
+                        disabled={phoneNumber.length !== 10 || isLoading}
+                        className={`w-full min-h-[46px] py-2.5 px-4 rounded-xl font-heading font-bold text-xs flex items-center justify-between transition-all ${
+                          phoneNumber.length === 10 && !isLoading
+                            ? 'bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white shadow-md cursor-pointer'
+                            : 'bg-stone-200 text-stone-500 border border-stone-300 dark:bg-[#18181E] dark:text-zinc-400 dark:border-zinc-800 cursor-not-allowed'
                         }`}
-                      />
-                    ))}
-                  </div>
+                      >
+                        {isLoading ? (
+                          <div className="w-full flex items-center justify-center gap-2">
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>Sending OTP...</span>
+                          </div>
+                        ) : (
+                          <>
+                            <span className="flex-1 text-center">Continue with OTP</span>
+                            <span
+                              className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
+                                phoneNumber.length === 10
+                                  ? 'bg-emerald-700 text-white'
+                                  : 'bg-stone-300/60 dark:bg-zinc-800 text-stone-500 dark:text-zinc-400'
+                              }`}
+                            >
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </span>
+                          </>
+                        )}
+                      </button>
+                    </form>
 
-                  {/* Manual Verify & Continue */}
-                  <button
-                    type="button"
-                    onClick={() => verifyPhoneOtp(otpDigits.join(''))}
-                    disabled={otpDigits.some((d) => d === '') || isLoading}
-                    className="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white font-heading font-bold text-xs flex items-center justify-center gap-2 shadow-md transition-all disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
-                  >
-                    {isLoading ? (
+                    {/* Google OAuth Option (when Clerk is configured) */}
+                    {Boolean(CLERK_PUBLISHABLE_KEY) && (
                       <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Verifying Code...</span>
-                      </>
-                    ) : (
-                      <span>Verify &amp; Continue</span>
-                    )}
-                  </button>
+                        <div className="relative my-2 flex items-center justify-center">
+                          <div className="w-full border-t border-stone-200 dark:border-zinc-800" />
+                          <span className="absolute px-3 bg-[#FAFAFB] dark:bg-[#09090B] text-[10px] font-bold text-stone-400 dark:text-zinc-500 uppercase tracking-widest">
+                            OR
+                          </span>
+                        </div>
 
-                  {/* Resend Timer */}
-                  <div className="text-center text-xs text-stone-500 dark:text-stone-400">
-                    {phoneCooldown > 0 ? (
-                      <span>
-                        Resend OTP in 00:{phoneCooldown < 10 ? `0${phoneCooldown}` : phoneCooldown}s
-                      </span>
-                    ) : (
+                        <SignInButton mode="modal" forceRedirectUrl="/shopper">
+                          <button
+                            type="button"
+                            className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-white dark:bg-[#111115] hover:bg-stone-50 dark:hover:bg-[#18181E] border border-stone-300 dark:border-zinc-800 text-stone-800 dark:text-zinc-100 font-bold text-xs flex items-center justify-center gap-2.5 transition-colors cursor-pointer shadow-2xs"
+                          >
+                            <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                              <path
+                                fill="#4285F4"
+                                d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                              />
+                              <path
+                                fill="#34A853"
+                                d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                              />
+                              <path
+                                fill="#FBBC05"
+                                d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                              />
+                              <path
+                                fill="#EA4335"
+                                d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                              />
+                            </svg>
+                            <span>Continue with Google</span>
+                          </button>
+                        </SignInButton>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  /* Step 2: OTP Verification */
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
                       <button
                         type="button"
-                        onClick={handleResendPhoneOtp}
-                        disabled={isLoading}
-                        className="font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                        onClick={() => {
+                          setPhoneStep('NUMBER');
+                          setErrorMessage(null);
+                        }}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white cursor-pointer"
                       >
-                        Resend OTP Code
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                        <span>Change Number</span>
                       </button>
+                      <span className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full">
+                        {otpDigits.length}-Digit OTP
+                      </span>
+                    </div>
+
+                    {/* Simulated Code Quick-Fill Helper */}
+                    {simulatedCode && (
+                      <div
+                        onClick={() => autoFillSimulatedCode(simulatedCode)}
+                        className="p-2 px-3 rounded-xl bg-stone-900 dark:bg-[#1E2124] text-white flex items-center justify-between cursor-pointer hover:bg-stone-800 transition-colors border border-stone-700"
+                      >
+                        <span className="text-xs">
+                          Demo Code:{' '}
+                          <strong className="font-mono text-emerald-400">{simulatedCode}</strong>
+                        </span>
+                        <span className="text-[10px] font-bold text-emerald-400 flex items-center gap-1">
+                          {copiedPill ? (
+                            <CheckCircle2 className="w-3 h-3" />
+                          ) : (
+                            <Copy className="w-3 h-3" />
+                          )}
+                          <span>{copiedPill ? 'Applied' : 'Tap to Fill'}</span>
+                        </span>
+                      </div>
                     )}
+
+                    <div className="text-center space-y-1">
+                      <h2 className="font-heading font-extrabold text-lg text-stone-900 dark:text-white">
+                        Verify Phone Number
+                      </h2>
+                      <p className="text-xs text-stone-500 dark:text-stone-400">
+                        Enter the {otpDigits.length}-digit code sent to +91 {phoneNumber}
+                      </p>
+                    </div>
+
+                    {/* 6 OTP Digits */}
+                    <div className="flex items-center justify-center gap-1.5 sm:gap-2.5">
+                      {otpDigits.map((digit, idx) => (
+                        <input
+                          key={idx}
+                          ref={(el) => (digitRefs.current[idx] = el)}
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete={idx === 0 ? 'one-time-code' : 'off'}
+                          aria-label={`OTP digit ${idx + 1} of ${otpDigits.length}`}
+                          maxLength={idx === 0 ? otpDigits.length : 1}
+                          value={digit}
+                          onChange={(e) => handleDigitChange(idx, e.target.value)}
+                          onKeyDown={(e) => handleDigitKeyDown(idx, e)}
+                          onPaste={handlePasteOtp}
+                          className={`w-10 sm:w-11 h-12 text-center text-lg sm:text-xl font-heading font-black rounded-xl border-2 focus:outline-none shadow-2xs transition-colors ${
+                            digit
+                              ? 'border-emerald-600 bg-emerald-50/40 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-white dark:bg-[#16181A] border-stone-300 dark:border-[#2A2D31] text-stone-900 dark:text-white focus:border-emerald-600'
+                          }`}
+                        />
+                      ))}
+                    </div>
+
+                    {/* Manual Verify & Continue */}
+                    <button
+                      type="button"
+                      onClick={() => verifyPhoneOtp(otpDigits.join(''))}
+                      disabled={otpDigits.some((d) => d === '') || isLoading}
+                      className="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white font-heading font-bold text-xs flex items-center justify-center gap-2 shadow-md transition-all disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      {isLoading ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span>Verifying Code...</span>
+                        </>
+                      ) : (
+                        <span>Verify &amp; Continue</span>
+                      )}
+                    </button>
+
+                    {/* Resend Timer */}
+                    <div className="text-center text-xs text-stone-500 dark:text-stone-400">
+                      {phoneCooldown > 0 ? (
+                        <span>
+                          Resend OTP in 00:
+                          {phoneCooldown < 10 ? `0${phoneCooldown}` : phoneCooldown}s
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleResendPhoneOtp}
+                          disabled={isLoading}
+                          className="font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                        >
+                          Resend OTP Code
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* ── Mode B: Merchant Login Form ─────────────────────────────────── */}
-          {authMode === 'MERCHANT' && (
-            <form onSubmit={handleEmailLogin} className="space-y-3.5">
-              <div className="text-left space-y-0.5 mb-2">
-                <h2 className="font-heading font-extrabold text-lg text-stone-900 dark:text-white">
-                  Merchant Partner Hub
-                </h2>
-                <p className="text-xs text-stone-500 dark:text-stone-400">
-                  Manage your pure-veg grocery catalog and fulfillment.
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-heading font-bold text-stone-700 dark:text-stone-300 mb-1">
-                  Merchant Email
-                </label>
-                <div className="flex items-center rounded-xl bg-white dark:bg-[#16181A] border border-stone-300 dark:border-[#2A2D31] px-3.5 py-2.5 focus-within:border-emerald-600 dark:focus-within:border-emerald-500 shadow-2xs transition-colors">
-                  <Mail className="w-4 h-4 text-stone-400 mr-2 shrink-0" />
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="merchant@freshgrocers.com"
-                    required
-                    className="w-full bg-transparent text-xs font-medium text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-heading font-bold text-stone-700 dark:text-stone-300">
-                    Password
-                  </label>
-                  <Link
-                    to="/forgot-password"
-                    className="text-[11px] text-emerald-700 dark:text-emerald-400 hover:underline font-semibold"
-                  >
-                    Forgot password?
-                  </Link>
-                </div>
-                <div className="flex items-center rounded-xl bg-white dark:bg-[#16181A] border border-stone-300 dark:border-[#2A2D31] px-3.5 py-2.5 focus-within:border-emerald-600 dark:focus-within:border-emerald-500 shadow-2xs transition-colors">
-                  <Lock className="w-4 h-4 text-stone-400 mr-2 shrink-0" />
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••••••"
-                    required
-                    className="w-full bg-transparent text-xs font-medium text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 transition-colors cursor-pointer"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white font-heading font-bold text-xs flex items-center justify-between shadow-md transition-all cursor-pointer"
-              >
-                {isLoading ? (
-                  <div className="w-full flex items-center justify-center gap-2">
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Signing in...</span>
-                  </div>
-                ) : (
-                  <>
-                    <span className="flex-1 text-center">Sign In to Merchant Hub</span>
-                    <span className="w-6 h-6 rounded-lg bg-emerald-800 flex items-center justify-center text-white shrink-0">
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </span>
-                  </>
                 )}
-              </button>
-
-              <div className="text-center text-xs text-stone-500 dark:text-stone-400 pt-1">
-                <span>Want to sell on CartPilot? </span>
-                <Link
-                  to="/become-merchant"
-                  className="font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
-                >
-                  Apply as a Merchant →
-                </Link>
               </div>
-            </form>
-          )}
+            )}
 
-          {/* ── Mode C: Inline Registration (Create Account) ────────────────── */}
-          {authMode === 'REGISTER' && (
-            <form onSubmit={handleRegisterShopper} className="space-y-3">
-              <div className="text-left space-y-0.5 mb-2">
-                <h2 className="font-heading font-extrabold text-lg text-stone-900 dark:text-white">
-                  Create Shopper Account
-                </h2>
-                <p className="text-xs text-stone-500 dark:text-stone-400">
-                  Join for policy-controlled pure-veg quick commerce.
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-heading font-bold text-stone-700 dark:text-stone-300 mb-1">
-                  Full Name
-                </label>
-                <div className="flex items-center rounded-xl bg-white dark:bg-[#16181A] border border-stone-300 dark:border-[#2A2D31] px-3.5 py-2.5 focus-within:border-emerald-600 dark:focus-within:border-emerald-500 shadow-2xs">
-                  <User className="w-4 h-4 text-stone-400 mr-2 shrink-0" />
-                  <input
-                    type="text"
-                    value={registerName}
-                    onChange={(e) => setRegisterName(e.target.value)}
-                    placeholder="Enter your full name"
-                    required
-                    className="w-full bg-transparent text-xs font-medium text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none"
-                  />
+            {/* ── Mode B: Merchant Login Form ─────────────────────────────────── */}
+            {authMode === 'MERCHANT' && (
+              <form onSubmit={handleEmailLogin} className="space-y-3.5">
+                <div className="text-left space-y-0.5 mb-2">
+                  <h2 className="font-heading font-extrabold text-lg text-stone-900 dark:text-white">
+                    Merchant Partner Hub
+                  </h2>
+                  <p className="text-xs text-stone-500 dark:text-stone-400">
+                    Manage your pure-veg grocery catalog and fulfillment.
+                  </p>
                 </div>
-              </div>
 
-              <div>
-                <label className="block text-xs font-heading font-bold text-stone-700 dark:text-stone-300 mb-1">
-                  Email Address
-                </label>
-                <div className="flex items-center rounded-xl bg-white dark:bg-[#16181A] border border-stone-300 dark:border-[#2A2D31] px-3.5 py-2.5 focus-within:border-emerald-600 dark:focus-within:border-emerald-500 shadow-2xs">
-                  <Mail className="w-4 h-4 text-stone-400 mr-2 shrink-0" />
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    required
-                    className="w-full bg-transparent text-xs font-medium text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-xs font-heading font-bold text-stone-700 dark:text-stone-300 mb-1">
-                    Phone (Optional)
+                  <label className="block text-xs font-heading font-bold text-stone-700 dark:text-zinc-300 mb-1">
+                    Merchant Email
                   </label>
-                  <div className="flex items-center rounded-xl bg-white dark:bg-[#16181A] border border-stone-300 dark:border-[#2A2D31] px-3 py-2.5 focus-within:border-emerald-600 shadow-2xs">
+                  <div className="flex items-center rounded-xl bg-white dark:bg-[#111115] border border-stone-300 dark:border-zinc-800 px-3.5 py-2.5 focus-within:border-emerald-500 shadow-2xs transition-colors">
+                    <Mail className="w-4 h-4 text-stone-400 mr-2 shrink-0" />
                     <input
-                      type="tel"
-                      value={registerPhone}
-                      onChange={(e) =>
-                        setRegisterPhone(e.target.value.replace(/\D/g, '').slice(0, 10))
-                      }
-                      placeholder="10 digits"
-                      className="w-full bg-transparent text-xs font-medium text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="merchant@freshgrocers.com"
+                      required
+                      className="w-full min-w-0 bg-transparent text-[16px] sm:text-sm font-medium text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-heading font-bold text-stone-700 dark:text-stone-300 mb-1">
-                    Password
-                  </label>
-                  <div className="flex items-center rounded-xl bg-white dark:bg-[#16181A] border border-stone-300 dark:border-[#2A2D31] px-3 py-2.5 focus-within:border-emerald-600 shadow-2xs">
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-heading font-bold text-stone-700 dark:text-zinc-300">
+                      Password
+                    </label>
+                    <Link
+                      to="/forgot-password"
+                      className="text-[11px] text-emerald-700 dark:text-emerald-400 hover:underline font-semibold"
+                    >
+                      Forgot password?
+                    </Link>
+                  </div>
+                  <div className="flex items-center rounded-xl bg-white dark:bg-[#111115] border border-stone-300 dark:border-zinc-800 px-3.5 py-2.5 focus-within:border-emerald-500 shadow-2xs transition-colors">
+                    <Lock className="w-4 h-4 text-stone-400 mr-2 shrink-0" />
                     <input
-                      type="password"
+                      type={showPassword ? 'text' : 'password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Min 8 chars"
+                      placeholder="••••••••••••"
                       required
-                      className="w-full bg-transparent text-xs font-medium text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none"
+                      className="w-full min-w-0 bg-transparent text-[16px] sm:text-sm font-medium text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="text-stone-400 hover:text-stone-600 dark:hover:text-zinc-200 transition-colors cursor-pointer shrink-0"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isLoading}
+                  className="w-full min-h-[46px] py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white font-heading font-bold text-xs flex items-center justify-between shadow-md transition-all cursor-pointer"
+                >
+                  {isLoading ? (
+                    <div className="w-full flex items-center justify-center gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Signing in...</span>
+                    </div>
+                  ) : (
+                    <>
+                      <span className="flex-1 text-center">Sign In to Merchant Hub</span>
+                      <span className="w-6 h-6 rounded-lg bg-emerald-700 flex items-center justify-center text-white shrink-0">
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </span>
+                    </>
+                  )}
+                </button>
+
+                <div className="text-center text-xs text-stone-500 dark:text-stone-400 pt-1">
+                  <span>Want to sell on CartPilot? </span>
+                  <Link
+                    to="/become-merchant"
+                    className="font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
+                  >
+                    Apply as a Merchant →
+                  </Link>
+                </div>
+              </form>
+            )}
+
+            {/* ── Mode C: Inline Registration (Create Account) ────────────────── */}
+            {authMode === 'REGISTER' && (
+              <form onSubmit={handleRegisterShopper} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-heading font-bold text-stone-700 dark:text-zinc-300 mb-1">
+                    Full Name
+                  </label>
+                  <div className="flex items-center rounded-xl bg-white dark:bg-[#111115] border border-stone-300 dark:border-zinc-800 px-3.5 py-2.5 focus-within:border-emerald-500 shadow-2xs">
+                    <User className="w-4 h-4 text-stone-400 mr-2 shrink-0" />
+                    <input
+                      type="text"
+                      value={registerName}
+                      onChange={(e) => setRegisterName(e.target.value)}
+                      placeholder="Enter your full name"
+                      required
+                      className="w-full min-w-0 bg-transparent text-[16px] sm:text-sm font-medium text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none"
                     />
                   </div>
                 </div>
-              </div>
 
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white font-heading font-bold text-xs flex items-center justify-between shadow-md transition-all cursor-pointer mt-2"
-              >
-                {isLoading ? (
-                  <div className="w-full flex items-center justify-center gap-2">
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Creating account...</span>
+                <div>
+                  <label className="block text-xs font-heading font-bold text-stone-700 dark:text-zinc-300 mb-1">
+                    Email Address
+                  </label>
+                  <div className="flex items-center rounded-xl bg-white dark:bg-[#111115] border border-stone-300 dark:border-zinc-800 px-3.5 py-2.5 focus-within:border-emerald-500 shadow-2xs">
+                    <Mail className="w-4 h-4 text-stone-400 mr-2 shrink-0" />
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      required
+                      className="w-full min-w-0 bg-transparent text-[16px] sm:text-sm font-medium text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none"
+                    />
                   </div>
-                ) : (
-                  <>
-                    <span className="flex-1 text-center">Create Shopper Account</span>
-                    <span className="w-6 h-6 rounded-lg bg-emerald-800 flex items-center justify-center text-white shrink-0">
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </span>
-                  </>
-                )}
-              </button>
+                </div>
 
-              <div className="text-center text-xs text-stone-500 dark:text-stone-400 pt-1">
-                <span>Already have an account? </span>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-heading font-bold text-stone-700 dark:text-zinc-300 mb-1">
+                      Phone (Optional)
+                    </label>
+                    <div className="flex items-center rounded-xl bg-white dark:bg-[#111115] border border-stone-300 dark:border-zinc-800 px-3 py-2.5 focus-within:border-emerald-500 shadow-2xs">
+                      <input
+                        type="tel"
+                        value={registerPhone}
+                        onChange={(e) =>
+                          setRegisterPhone(e.target.value.replace(/\D/g, '').slice(0, 10))
+                        }
+                        placeholder="10 digits"
+                        className="w-full min-w-0 bg-transparent text-[16px] sm:text-sm font-medium text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-heading font-bold text-stone-700 dark:text-zinc-300 mb-1">
+                      Password
+                    </label>
+                    <div className="flex items-center rounded-xl bg-white dark:bg-[#111115] border border-stone-300 dark:border-zinc-800 px-3 py-2.5 focus-within:border-emerald-500 shadow-2xs">
+                      <input
+                        type="password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Min 8 chars"
+                        required
+                        className="w-full min-w-0 bg-transparent text-[16px] sm:text-sm font-medium text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+
                 <button
-                  type="button"
-                  onClick={() => setAuthMode('SHOPPER')}
-                  className="font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                  type="submit"
+                  disabled={isLoading}
+                  className="w-full min-h-[46px] py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white font-heading font-bold text-xs flex items-center justify-between shadow-md transition-all cursor-pointer mt-1"
                 >
-                  Sign In →
+                  {isLoading ? (
+                    <div className="w-full flex items-center justify-center gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Creating account...</span>
+                    </div>
+                  ) : (
+                    <>
+                      <span className="flex-1 text-center">Create Shopper Account</span>
+                      <span className="w-6 h-6 rounded-lg bg-emerald-700 flex items-center justify-center text-white shrink-0">
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </span>
+                    </>
+                  )}
                 </button>
-              </div>
-            </form>
-          )}
+              </form>
+            )}
 
-          {authMode === 'REGISTER' && Boolean(CLERK_PUBLISHABLE_KEY) && (
-            <div className="space-y-3 pt-1">
-              <div className="relative flex items-center justify-center">
-                <div className="w-full border-t border-stone-200 dark:border-[#2A2D31]" />
-                <span className="absolute px-3 bg-[#FAFAF7] dark:bg-[#0E0F10] text-[10px] font-bold text-stone-400 uppercase tracking-widest">
-                  OR
-                </span>
-              </div>
+            {authMode === 'REGISTER' && Boolean(CLERK_PUBLISHABLE_KEY) && (
+              <div className="space-y-2.5 pt-0.5">
+                <div className="relative flex items-center justify-center">
+                  <div className="w-full border-t border-stone-200 dark:border-zinc-800" />
+                  <span className="absolute px-3 bg-[#FAFAFB] dark:bg-[#09090B] text-[10px] font-bold text-stone-400 dark:text-zinc-500 uppercase tracking-widest">
+                    OR
+                  </span>
+                </div>
 
-              <SignUpButton mode="modal" forceRedirectUrl="/shopper">
-                <button
-                  type="button"
-                  className="w-full py-2.5 px-4 rounded-xl bg-white dark:bg-[#16181A] hover:bg-stone-50 dark:hover:bg-[#1E2124] border border-stone-300 dark:border-[#2A2D31] text-stone-800 dark:text-stone-200 font-bold text-xs flex items-center justify-center gap-2.5 transition-colors cursor-pointer shadow-2xs"
-                >
-                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-                    <path
-                      fill="#4285F4"
-                      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                    />
-                    <path
-                      fill="#34A853"
-                      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                    />
-                    <path
-                      fill="#FBBC05"
-                      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                    />
-                    <path
-                      fill="#EA4335"
-                      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-                    />
-                  </svg>
-                  <span>Sign up with Google</span>
-                </button>
-              </SignUpButton>
-            </div>
-          )}
+                <SignUpButton mode="modal" forceRedirectUrl="/shopper">
+                  <button
+                    type="button"
+                    className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-white dark:bg-[#111115] hover:bg-stone-50 dark:hover:bg-[#18181E] border border-stone-300 dark:border-zinc-800 text-stone-800 dark:text-zinc-100 font-bold text-xs flex items-center justify-center gap-2.5 transition-colors cursor-pointer shadow-2xs"
+                  >
+                    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                      <path
+                        fill="#4285F4"
+                        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                      />
+                      <path
+                        fill="#34A853"
+                        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                      />
+                      <path
+                        fill="#FBBC05"
+                        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                      />
+                      <path
+                        fill="#EA4335"
+                        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                      />
+                    </svg>
+                    <span>Sign up with Google</span>
+                  </button>
+                </SignUpButton>
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Bottom Micro Footer */}
-        <footer className="w-full max-w-md lg:max-w-none text-center text-[11px] text-stone-400 dark:text-stone-500 mt-5 pt-3.5 pb-1 border-t border-stone-200/60 dark:border-[#2A2D31] shrink-0 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span>
-            By continuing, you agree to our{' '}
-            <Link to="/terms" className="underline hover:text-stone-700 dark:hover:text-stone-300">
-              Terms
-            </Link>{' '}
-            &amp;{' '}
-            <Link
-              to="/privacy"
-              className="underline hover:text-stone-700 dark:hover:text-stone-300"
-            >
-              Privacy Policy
-            </Link>
-          </span>
-          <div className="flex items-center gap-4">
-            <Link
-              to="/oms/login"
-              className="hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors inline-flex items-center gap-1 font-medium"
-            >
-              <Store className="w-3 h-3" />
-              <span>Order Hub</span>
-            </Link>
-            <Link
-              to="/admin/login"
-              className="hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors inline-flex items-center gap-1 font-medium"
-            >
-              <Lock className="w-3 h-3" />
-              <span>Master Admin</span>
-            </Link>
+        {/* Pinned Bottom Micro Footer */}
+        <footer className="w-full shrink-0 border-t border-stone-200/70 dark:border-zinc-800/80 bg-[#FAFAFB]/95 dark:bg-[#09090B]/95 px-4 sm:px-8 lg:px-10 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))]">
+          <div className="w-full max-w-md lg:max-w-none mx-auto text-center text-[11px] text-stone-500 dark:text-zinc-500 flex flex-col sm:flex-row items-center justify-between gap-1.5">
+            <span>
+              By continuing, you agree to our{' '}
+              <Link to="/terms" className="underline hover:text-stone-800 dark:hover:text-zinc-200">
+                Terms
+              </Link>{' '}
+              &amp;{' '}
+              <Link
+                to="/privacy"
+                className="underline hover:text-stone-800 dark:hover:text-zinc-200"
+              >
+                Privacy Policy
+              </Link>
+            </span>
+            <div className="flex items-center gap-4">
+              <Link
+                to="/oms/login"
+                className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors inline-flex items-center gap-1 font-medium"
+              >
+                <Store className="w-3 h-3" />
+                <span>Order Hub</span>
+              </Link>
+              <Link
+                to="/admin/login"
+                className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors inline-flex items-center gap-1 font-medium"
+              >
+                <Lock className="w-3 h-3" />
+                <span>Master Admin</span>
+              </Link>
+            </div>
           </div>
         </footer>
       </main>

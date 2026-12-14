@@ -145,7 +145,9 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
   test('Mobile /login (390px): zero header/footer clash and live PIN triangulation for Patna (800020)', async ({
     page,
   }) => {
+    const shotDir = process.env.WAITLIST_SCREENSHOT_DIR;
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => localStorage.setItem('cartpilot_theme', 'dark'));
     await page.goto('/login');
 
     const header = page.locator('header').first();
@@ -168,18 +170,23 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
       return {
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
+        scrollHeight: document.documentElement.scrollHeight,
+        innerHeight: window.innerHeight,
         headerTop: h?.top ?? -1,
         headerBottom: h?.bottom ?? -1,
         tabTop: tab?.top ?? -1,
         submitBottom: submitBtn?.bottom ?? -1,
         footerTop: f?.top ?? -1,
+        footerBottom: f?.bottom ?? -1,
       };
     });
 
     expect(layoutMetrics.scrollWidth).toBeLessThanOrEqual(layoutMetrics.innerWidth);
+    expect(layoutMetrics.scrollHeight).toBeLessThanOrEqual(layoutMetrics.innerHeight);
     expect(layoutMetrics.headerTop).toBeGreaterThanOrEqual(0);
     expect(layoutMetrics.headerBottom).toBeLessThanOrEqual(layoutMetrics.tabTop);
     expect(layoutMetrics.submitBottom).toBeLessThanOrEqual(layoutMetrics.footerTop);
+    expect(layoutMetrics.footerBottom).toBeLessThanOrEqual(layoutMetrics.innerHeight + 1);
 
     await page.getByRole('button', { name: 'Enter PIN code' }).click();
     const pinInput = page.getByPlaceholder('Enter 6-digit PIN (e.g. 800020)');
@@ -200,6 +207,30 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
     await expect(locationCard.getByText(/CartPilot Central Facility Hub/i)).toBeVisible({
       timeout: 8000,
     });
+    if (shotDir) {
+      await page.screenshot({ path: `${shotDir}/login-dark-390x844.png`, fullPage: false });
+    }
+
+    // Verify /register mobile layout is also viewport-locked with zero outer scrollbar
+    await page.goto('/register');
+    await expect(page.getByRole('heading', { name: 'Create Shopper Account' })).toBeVisible({
+      timeout: 10000,
+    });
+    const regMetrics = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+      scrollHeight: document.documentElement.scrollHeight,
+      innerHeight: window.innerHeight,
+      headerTop: document.querySelector('header')?.getBoundingClientRect().top ?? -1,
+      footerBottom: document.querySelector('footer')?.getBoundingClientRect().bottom ?? -1,
+    }));
+    expect(regMetrics.scrollWidth).toBeLessThanOrEqual(regMetrics.innerWidth);
+    expect(regMetrics.scrollHeight).toBeLessThanOrEqual(regMetrics.innerHeight);
+    expect(regMetrics.headerTop).toBeGreaterThanOrEqual(0);
+    expect(regMetrics.footerBottom).toBeLessThanOrEqual(regMetrics.innerHeight + 1);
+    if (shotDir) {
+      await page.screenshot({ path: `${shotDir}/register-dark-390x844.png`, fullPage: false });
+    }
   });
 
   test('Waitlist Screen: phone-only prefill, single-screen layout across viewports, reload persistence, tab integrity & Location Sheet auto-route', async ({
