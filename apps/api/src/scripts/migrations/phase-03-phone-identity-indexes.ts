@@ -21,14 +21,7 @@ export async function runPhoneIdentityIndexMigration(): Promise<{
   let droppedLegacyEmailIndex = false;
   let droppedLegacyPhoneIndex = false;
 
-  // Ensure Mongoose background autoIndex has settled before inspecting/dropping/syncing indexes
-  await Promise.all([
-    UserModel.init(),
-    AddressModel.init(),
-    CartModel.init(),
-    AreaWaitlistModel.init(),
-  ]);
-
+  // Drop conflicting legacy indexes BEFORE syncIndexes (and never call Model.init() first, which triggers autoIndex)
   try {
     const existingIndexes = await UserModel.collection.indexes();
     for (const idx of existingIndexes) {
@@ -165,7 +158,7 @@ const isDirectExecution =
     process.argv[1].endsWith('phase-03-phone-identity-indexes.js'));
 
 if (isDirectExecution) {
-  connectDatabase()
+  connectDatabase(undefined, { autoIndex: false })
     .then(async () => {
       const summary = await runPhoneIdentityIndexMigration();
       logger.info({ summary }, '✅ Phone-identity database index migration complete');

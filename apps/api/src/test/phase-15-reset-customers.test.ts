@@ -273,7 +273,22 @@ describe('Phase 5B — Customer Reset Script & Index Migration Duplicate Guard',
     const dbName = mongoose.connection.db!.databaseName;
     await runResetCustomerData({ apply: true, expectDb: dbName, confirm: 'WIPE_CUSTOMERS' });
 
+    // Also simulate legacy Atlas non-partial unique `email_1` index before migrating
+    for (const idx of await UserModel.collection.indexes()) {
+      if (idx.name && idx.key?.email === 1) {
+        await UserModel.collection.dropIndex(idx.name);
+      }
+    }
+    await UserModel.collection.createIndex(
+      { email: 1 },
+      { name: 'email_1', unique: true, sparse: false, background: true }
+    );
+
     const migrationResult = await runPhoneIdentityIndexMigration();
-    expect(migrationResult).toBeDefined();
+    expect(migrationResult.droppedLegacyEmailIndex).toBe(true);
+    const syncedEmailIdx = (await UserModel.collection.indexes()).find((i) => i.key?.email === 1);
+    expect(syncedEmailIdx?.partialFilterExpression).toEqual({
+      email: { $type: 'string', $gt: '' },
+    });
   });
 });
