@@ -107,6 +107,44 @@ export async function runPhoneIdentityIndexMigration(): Promise<{
     }
   }
 
+  // 0. Guard: refuse to sync unique phone/email indexes if duplicate customer phones or emails exist
+  const allCustomers = await UserModel.find({ role: 'CUSTOMER' }).select('_id phone email').lean();
+
+  const phoneOwners = new Map<string, string[]>();
+  const emailOwners = new Map<string, string[]>();
+  for (const c of allCustomers) {
+    if (typeof c.phone === 'string' && c.phone.trim()) {
+      const key = tryNormalizeIndianPhone(c.phone) || c.phone.trim();
+      const arr = phoneOwners.get(key) || [];
+      arr.push(c._id.toString());
+      phoneOwners.set(key, arr);
+    }
+    if (typeof c.email === 'string' && c.email.trim()) {
+      const key = c.email.trim().toLowerCase();
+      const arr = emailOwners.get(key) || [];
+      arr.push(c._id.toString());
+      emailOwners.set(key, arr);
+    }
+  }
+
+  const duplicatePhones = Array.from(phoneOwners.entries())
+    .filter(([, ids]) => ids.length > 1)
+    .map(([phone, ids]) => `${phone} (${ids.length} accounts: ${ids.join(', ')})`);
+
+  const duplicateEmails = Array.from(emailOwners.entries())
+    .filter(([, ids]) => ids.length > 1)
+    .map(([email, ids]) => `${email} (${ids.length} accounts: ${ids.join(', ')})`);
+
+  if (duplicatePhones.length > 0 || duplicateEmails.length > 0) {
+    logger.error(
+      { duplicatePhones, duplicateEmails },
+      '❌ Duplicate customer identifiers detected; run reset:customers before migrate:phone-identity.'
+    );
+    throw new Error(
+      `Duplicate customer accounts found (phones: [${duplicatePhones.join('; ')}], emails: [${duplicateEmails.join('; ')}]). Resolve or reset duplicates before migrating indexes.`
+    );
+  }
+
   await Promise.all([
     UserModel.syncIndexes(),
     AddressModel.syncIndexes(),

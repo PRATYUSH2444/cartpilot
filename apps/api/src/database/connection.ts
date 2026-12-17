@@ -24,6 +24,7 @@ export async function connectDatabase(uriOverride?: string): Promise<typeof mong
 
     const conn = await mongoose.connect(targetUri, {
       serverSelectionTimeoutMS: 5000,
+      autoIndex: !env.isProduction,
     });
 
     return conn;

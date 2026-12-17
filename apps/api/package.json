@@ -14,6 +14,7 @@
     "provision:admin": "tsx src/scripts/provision-admin.ts",
     "migrate:phase2": "tsx src/scripts/migrations/phase-02-indexes-and-ttl.ts",
     "migrate:phone-identity": "tsx src/scripts/migrations/phase-03-phone-identity-indexes.ts",
+    "reset:customers": "tsx src/scripts/reset-customer-data.ts",
     "db:reset": "tsx src/scripts/reset-dev-database.ts",
     "lint": "eslint src --ext .ts"
   },
