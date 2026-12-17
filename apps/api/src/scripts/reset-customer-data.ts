@@ -71,6 +71,7 @@ export interface ResetCliOptions {
   apply: boolean;
   expectDb?: string;
   confirm?: string;
+  allowTestPayments?: boolean;
 }
 
 export interface ResetCustomerSummary {
@@ -119,12 +120,15 @@ export function parseResetCliArgs(argv: string[]): ResetCliOptions {
   let apply = false;
   let expectDb: string | undefined;
   let confirm: string | undefined;
+  let allowTestPayments = false;
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (!arg) continue;
     if (arg === '--apply') {
       apply = true;
+    } else if (arg === '--allow-test-payments') {
+      allowTestPayments = true;
     } else if (arg.startsWith('--expect-db=')) {
       expectDb = arg.slice('--expect-db='.length).trim();
     } else if (arg === '--expect-db') {
@@ -138,7 +142,12 @@ export function parseResetCliArgs(argv: string[]): ResetCliOptions {
     }
   }
 
-  return { apply, expectDb, confirm };
+  return {
+    apply,
+    expectDb,
+    confirm,
+    ...(allowTestPayments ? { allowTestPayments: true } : {}),
+  };
 }
 
 export async function runResetCustomerData(
@@ -218,11 +227,26 @@ export async function runResetCustomerData(
     .lean();
 
   const liveRazorpayKeyActive = env.RAZORPAY_KEY_ID.startsWith('rzp_live_');
+  if (options.allowTestPayments && liveRazorpayKeyActive) {
+    throw new Error(
+      'Safety abort: --allow-test-payments is forbidden when RAZORPAY_KEY_ID is a live (rzp_live_*) key.'
+    );
+  }
+
   const liveCapturedPayments = candidatePayments.filter((p) => {
-    const isSimulatedId =
-      (!p.gatewayPaymentId || /^(pay_sim_|sim_|wallet_|mock_)/i.test(p.gatewayPaymentId)) &&
-      (!p.gatewayOrderId || /^(order_sim_|sim_|mock_)/i.test(p.gatewayOrderId));
-    return !isSimulatedId || liveRazorpayKeyActive;
+    if (liveRazorpayKeyActive) return true;
+    const payId = p.gatewayPaymentId || '';
+    const ordId = p.gatewayOrderId || '';
+    const isSimulatedPaymentId =
+      !payId || /^(pay_sim_|pay_test_|cod_|sim_|wallet_|mock_)/i.test(payId);
+    const isSimulatedOrderId = !ordId || /^(order_sim_|order_test_|sim_|mock_)/i.test(ordId);
+    if (isSimulatedPaymentId || (ordId && /^(order_sim_|sim_|mock_)/i.test(ordId))) {
+      return false;
+    }
+    if (options.allowTestPayments) {
+      return false;
+    }
+    return !(isSimulatedPaymentId && isSimulatedOrderId);
   });
 
   if (openRefundOrders.length > 0 || liveCapturedPayments.length > 0) {
@@ -230,11 +254,15 @@ export async function runResetCustomerData(
       ...openRefundOrders.map((o) => `Open refund on order ${o.orderNumber} (${o._id.toString()})`),
       ...liveCapturedPayments.map(
         (p) =>
-          `Captured/live Razorpay payment ${p.gatewayPaymentId || p.gatewayOrderId} on order ${p.orderId.toString()} (${p.amountPaise}p, ${p.status})`
+          `Captured/unclassified payment ${p.gatewayPaymentId || '(none)'} / gatewayOrder ${p.gatewayOrderId || '(none)'} on order ${p.orderId.toString()} (${p.amountPaise}p, ${p.status})`
       ),
     ];
+    const overrideHint =
+      openRefundOrders.length === 0 && !liveRazorpayKeyActive
+        ? '\nIf you have verified these are test/sandbox orders (not real-money transactions), re-run with --allow-test-payments.'
+        : '';
     throw new Error(
-      `Real-money guard aborted reset: ${reasons.length} protected order/payment record(s) found:\n - ${reasons.join('\n - ')}`
+      `Real-money guard aborted reset: ${reasons.length} protected order/payment record(s) found:\n - ${reasons.join('\n - ')}${overrideHint}`
     );
   }
 

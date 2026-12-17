@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import mongoose from 'mongoose';
 import { setupTestDatabase, teardownTestDatabase } from './setup.js';
 import { runResetCustomerData, parseResetCliArgs } from '../scripts/reset-customer-data.js';
+import { env } from '../config/env.config.js';
 import { runPhoneIdentityIndexMigration } from '../scripts/migrations/phase-03-phone-identity-indexes.js';
 import { UserModel } from '../modules/users/user.model.js';
 import { ProductModel } from '../modules/catalog/product.model.js';
@@ -36,11 +37,19 @@ describe('Phase 5B — Customer Reset Script & Index Migration Duplicate Guard',
       confirm: undefined,
     });
     expect(
-      parseResetCliArgs(['--apply', '--expect-db', 'cartpilot', '--confirm', 'WIPE_CUSTOMERS'])
+      parseResetCliArgs([
+        '--apply',
+        '--expect-db',
+        'cartpilot',
+        '--confirm',
+        'WIPE_CUSTOMERS',
+        '--allow-test-payments',
+      ])
     ).toEqual({
       apply: true,
       expectDb: 'cartpilot',
       confirm: 'WIPE_CUSTOMERS',
+      allowTestPayments: true,
     });
   });
 
@@ -136,7 +145,32 @@ describe('Phase 5B — Customer Reset Script & Index Migration Duplicate Guard',
 
     await expect(runResetCustomerData({ apply: false })).rejects.toThrow(/Real-money guard/i);
 
-    // Replace with simulated payment + test open refund guard
+    // Explicit --allow-test-payments works ONLY when RAZORPAY_KEY_ID is non-live
+    const origRzpKey = env.RAZORPAY_KEY_ID;
+    try {
+      (env as { RAZORPAY_KEY_ID: string }).RAZORPAY_KEY_ID = 'rzp_live_blocked123';
+      await expect(runResetCustomerData({ apply: false, allowTestPayments: true })).rejects.toThrow(
+        /forbidden when RAZORPAY_KEY_ID is a live/i
+      );
+    } finally {
+      (env as { RAZORPAY_KEY_ID: string }).RAZORPAY_KEY_ID = origRzpKey;
+    }
+
+    const overrideDrySummary = await runResetCustomerData({
+      apply: false,
+      allowTestPayments: true,
+    });
+    expect(overrideDrySummary.mode).toBe('DRY_RUN');
+
+    // Replace with cod_ / pay_test_ sandbox records -> allowed cleanly without override
+    await PaymentModel.updateOne(
+      { _id: livePay._id },
+      { $set: { gatewayPaymentId: `pay_test_${Date.now()}` } }
+    );
+    const testPayDrySummary = await runResetCustomerData({ apply: false });
+    expect(testPayDrySummary.mode).toBe('DRY_RUN');
+
+    // Clear test payment + test open refund guard
     await PaymentModel.deleteOne({ _id: livePay._id });
     await OrderModel.updateOne({ _id: order1._id }, { $set: { refundStatus: 'PENDING' } });
     await expect(runResetCustomerData({ apply: false })).rejects.toThrow(/Open refund on order/i);
