@@ -7,26 +7,6 @@
  */
 export const API_BASE = (import.meta.env.VITE_API_URL as string) || '/api/v1';
 
-/**
- * Resolves Clerk Publishable Key safely.
- * Returns the configured publishable key whenever valid so Google OAuth remains
- * available across local dev and deployed domains, unless explicitly disabled
- * via VITE_DISABLE_CLERK=true.
- */
-function resolveClerkPublishableKey(): string | undefined {
-  if (import.meta.env.VITE_DISABLE_CLERK === 'true') {
-    return undefined;
-  }
-  const raw = (import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined)?.trim();
-  if (!raw || raw.includes('YourClerkPublishableKeyHere')) {
-    return undefined;
-  }
-
-  return raw;
-}
-
-export const CLERK_PUBLISHABLE_KEY = resolveClerkPublishableKey();
-
 export function getRoleHomePath(role?: string): string {
   switch (role) {
     case 'MERCHANT':

@@ -122,23 +122,11 @@ describe('Wave 2 (P1) — Security, Auth/CSRF, Webhook, SSRF, FEFO, DailyCap & A
     expect(() => assertSafePublicUrl('http://[::ffff:7f00:1]/latest/meta-data')).toThrow();
     expect(() => assertSafePublicUrl('http://[0:0:0:0:0:0:0:1]/admin')).toThrow();
 
-    // 3. Clerk webhook fails closed in production when secret missing
-    const prevEnv = env.NODE_ENV;
-    const prevSecret = env.CLERK_WEBHOOK_SECRET;
-    try {
-      (env as any).NODE_ENV = 'production';
-      (env as any).CLERK_WEBHOOK_SECRET = '';
-      const clerkRes = await request(app)
-        .post('/api/v1/auth/clerk-webhook')
-        .set('svix-id', 'msg_test_1')
-        .set('svix-timestamp', String(Math.floor(Date.now() / 1000)))
-        .set('svix-signature', 'v1,fake')
-        .send({ type: 'user.deleted', data: { id: 'user_fake' } });
-      expect([401, 403, 503]).toContain(clerkRes.status);
-    } finally {
-      (env as any).NODE_ENV = prevEnv;
-      (env as any).CLERK_WEBHOOK_SECRET = prevSecret;
-    }
+    // 3. Decommissioned Clerk webhook returns 404
+    const clerkRes = await request(app)
+      .post('/api/v1/auth/clerk-webhook')
+      .send({ type: 'user.deleted', data: { id: 'user_fake' } });
+    expect(clerkRes.status).toBe(404);
 
     // 4. Frozen wallet rejects top-up intent credit
     const intent = await WalletService.createTopupIntent(

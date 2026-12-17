@@ -619,7 +619,7 @@ export class MerchantService {
     return {
       user: {
         id: user._id.toString(),
-        email: user.email,
+        email: user.email || '',
         name: user.name,
         role: user.role,
         merchantId: merchant._id.toString(),
@@ -903,7 +903,7 @@ export class MerchantService {
     return {
       user: {
         id: user._id.toString(),
-        email: user.email,
+        email: user.email || '',
         name: user.name,
         role: 'MERCHANT',
         merchantId: invitation.merchantId.toString(),

@@ -287,12 +287,7 @@ export class PaymentService {
           try {
             const user = await UserModel.findById(order.userId);
             const cleanEmail =
-              user?.email &&
-              !user.email.endsWith('@cartpilot.local') &&
-              !user.email.endsWith('@phone.cartpilot.com') &&
-              !user.email.endsWith('.local')
-                ? user.email
-                : undefined;
+              user?.email && !user.email.endsWith('.local') ? user.email : undefined;
 
             await notificationService.dispatchLowBalanceAlert({
               userId: order.userId.toString(),
@@ -404,13 +399,7 @@ export class PaymentService {
     void (async () => {
       try {
         const user = await UserModel.findById(order.userId);
-        const cleanEmail =
-          user?.email &&
-          !user.email.endsWith('@cartpilot.local') &&
-          !user.email.endsWith('@phone.cartpilot.com') &&
-          !user.email.endsWith('.local')
-            ? user.email
-            : undefined;
+        const cleanEmail = user?.email && !user.email.endsWith('.local') ? user.email : undefined;
 
         await notificationService.dispatchOrderConfirmed({
           orderNumber: order.orderNumber,
@@ -557,12 +546,7 @@ export class PaymentService {
               try {
                 const user = await UserModel.findById(order.userId);
                 const cleanEmail =
-                  user?.email &&
-                  !user.email.endsWith('@cartpilot.local') &&
-                  !user.email.endsWith('@phone.cartpilot.com') &&
-                  !user.email.endsWith('.local')
-                    ? user.email
-                    : undefined;
+                  user?.email && !user.email.endsWith('.local') ? user.email : undefined;
 
                 await notificationService.dispatchOrderConfirmed({
                   orderNumber: order.orderNumber,

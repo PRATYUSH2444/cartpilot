@@ -72,15 +72,8 @@ export const envSchema = z
 
     GOOGLE_MAPS_API_KEY: z.string().optional(),
 
-    CLERK_PUBLISHABLE_KEY: z.string().optional(),
-    CLERK_SECRET_KEY: z.string().optional(),
-    CLERK_WEBHOOK_SECRET: z.string().optional(),
-    CLERK_SMS_WEBHOOK_SECRET: z.string().optional(),
-    ADMIN_CLERK_USER_ID: z.string().optional(),
-
     RESERVATION_SWEEPER_INTERVAL_MS: z.coerce.number().default(60000),
     FEATURE_EMAIL_VERIFICATION: strictBooleanEnv(false),
-    ALLOW_DEV_OTP: strictBooleanEnv(false),
     USE_IN_MEMORY_DB: strictBooleanEnv(false),
     FREE_DELIVERY_THRESHOLD_PAISE: z.coerce.number().default(50000),
   })
@@ -171,14 +164,6 @@ export const envSchema = z
           message:
             'SUPPORT_TO_EMAIL must be configured to an operational team address in production',
           path: ['SUPPORT_TO_EMAIL'],
-        });
-      }
-      if (data.CLERK_SECRET_KEY && isPlaceholderSecret(data.CLERK_WEBHOOK_SECRET)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message:
-            'CLERK_WEBHOOK_SECRET must be set when CLERK_SECRET_KEY is enabled in production',
-          path: ['CLERK_WEBHOOK_SECRET'],
         });
       }
       if (data.TWILIO_ACCOUNT_SID && isPlaceholderSecret(data.TWILIO_ACCOUNT_SID)) {

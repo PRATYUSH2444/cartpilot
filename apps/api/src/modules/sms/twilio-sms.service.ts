@@ -1,9 +1,10 @@
 import crypto from 'crypto';
 import mongoose, { Schema, Document, Model } from 'mongoose';
+import { normalizeIndianPhone, maskIndianPhone } from '@cartpilot/shared/phone';
 import { env } from '../../config/env.config.js';
 import { logger } from '../../common/logging/logger.js';
 import { auditService } from '../audit/audit.service.js';
-import { BadRequestError, UnauthorizedError } from '../../common/errors/app-error.js';
+import { BadRequestError } from '../../common/errors/app-error.js';
 import { httpRequest } from '../../common/http/http-client.js';
 
 interface ISmsDispatchWindow extends Document {
@@ -26,24 +27,6 @@ const SmsDispatchWindowModel: Model<ISmsDispatchWindow> =
   mongoose.models.SmsDispatchWindow ||
   mongoose.model<ISmsDispatchWindow>('SmsDispatchWindow', SmsDispatchWindowSchema);
 
-interface ISmsWebhookEvent extends Document {
-  eventId: string;
-  expiresAt: Date;
-}
-
-const SmsWebhookEventSchema = new Schema<ISmsWebhookEvent>(
-  {
-    eventId: { type: String, required: true, unique: true },
-    expiresAt: { type: Date, required: true },
-  },
-  { timestamps: false }
-);
-SmsWebhookEventSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-
-const SmsWebhookEventModel: Model<ISmsWebhookEvent> =
-  mongoose.models.SmsWebhookEvent ||
-  mongoose.model<ISmsWebhookEvent>('SmsWebhookEvent', SmsWebhookEventSchema);
-
 export interface SendSmsParams {
   to: string;
   body: string;
@@ -61,12 +44,9 @@ export class TwilioSmsService {
   private static readonly MAX_CACHE_ENTRIES = 2000;
   // Bounded anti-pumping fallback cache: phone -> Array of timestamps in ms
   private static dispatchHistory = new Map<string, number[]>();
-  // Bounded processed webhook idempotency fallback cache: eventId -> timestamp
-  private static processedEvents = new Map<string, number>();
 
   public static resetMemoryCachesForTest(): void {
     this.dispatchHistory.clear();
-    this.processedEvents.clear();
   }
 
   private static pruneOldEntries(now: number): void {
@@ -82,36 +62,19 @@ export class TwilioSmsService {
         this.dispatchHistory.delete(oldest);
       }
     }
-    if (this.processedEvents.size >= this.MAX_CACHE_ENTRIES) {
-      const oneHourAgo = now - 3600000;
-      for (const [id, time] of this.processedEvents.entries()) {
-        if (time < oneHourAgo) this.processedEvents.delete(id);
-      }
-      while (this.processedEvents.size >= this.MAX_CACHE_ENTRIES) {
-        const oldest = this.processedEvents.keys().next().value;
-        if (oldest === undefined) break;
-        this.processedEvents.delete(oldest);
-      }
-    }
   }
 
   /**
-   * Normalizes an Indian (+91) or international mobile number to standard E.164.
+   * Normalizes an Indian (+91) mobile number to canonical E.164 (+91XXXXXXXXXX).
    */
   public static normalizeE164(phone: string): string {
-    const clean = phone.trim().replace(/[\s\-()]/g, '');
-    if (/^\d{10}$/.test(clean)) {
-      return `+91${clean}`;
+    try {
+      return normalizeIndianPhone(phone);
+    } catch {
+      throw new BadRequestError(
+        'Invalid mobile number format. Please provide a valid 10-digit Indian number (+91)'
+      );
     }
-    if (/^\+91\d{10}$/.test(clean)) {
-      return clean;
-    }
-    if (/^\+?[1-9]\d{7,14}$/.test(clean)) {
-      return clean.startsWith('+') ? clean : `+${clean}`;
-    }
-    throw new BadRequestError(
-      'Invalid mobile number format. Please provide a valid 10-digit Indian number (+91)'
-    );
   }
 
   /**
@@ -119,16 +82,12 @@ export class TwilioSmsService {
    * Example: +919876543210 -> +91******3210
    */
   public static maskPhone(phone: string): string {
-    if (!phone || phone.length < 8) return '****';
-    const clean = phone.trim();
-    const prefix = clean.slice(0, 3);
-    const suffix = clean.slice(-4);
-    return `${prefix}******${suffix}`;
+    return maskIndianPhone(phone, 'log');
   }
 
   /**
    * Validates rate limits to prevent OTP pumping and SMS toll fraud (persisted across instances in MongoDB).
-   * Max 1 request per 60 seconds; max 5 requests per hour per phone.
+   * Max 1 request per 30 seconds; max 5 requests per hour per phone.
    */
   private static async checkRateLimit(phone: string): Promise<void> {
     const now = Date.now();
@@ -146,8 +105,8 @@ export class TwilioSmsService {
 
     if (lastHour.length > 0) {
       const mostRecent = lastHour[lastHour.length - 1];
-      if (mostRecent !== undefined && now - mostRecent < 60000) {
-        const waitSec = Math.ceil((60000 - (now - mostRecent)) / 1000);
+      if (mostRecent !== undefined && now - mostRecent < 30000) {
+        const waitSec = Math.ceil((30000 - (now - mostRecent)) / 1000);
         throw new BadRequestError(
           `Please wait ${waitSec} second(s) before requesting a new SMS OTP`
         );
@@ -464,87 +423,5 @@ export class TwilioSmsService {
         : testResult.error || 'Failed to dispatch test SMS',
       sid: testResult.sid,
     };
-  }
-
-  /**
-   * Handles Clerk custom SMS delivery webhook (`sms.created`).
-   * Clerk generates and verifies the OTP code; this webhook delivers it through Twilio.
-   */
-  public static async handleClerkSmsWebhook(
-    payload: string,
-    headers: Record<string, string>
-  ): Promise<{ received: boolean; dispatched: boolean }> {
-    const webhookSecret = env.CLERK_SMS_WEBHOOK_SECRET || env.CLERK_WEBHOOK_SECRET;
-    if (!webhookSecret) {
-      logger.error(
-        'Clerk SMS webhook rejected: CLERK_SMS_WEBHOOK_SECRET / CLERK_WEBHOOK_SECRET is not configured'
-      );
-      throw new UnauthorizedError('Clerk SMS webhook secret is not configured');
-    }
-
-    let event: any;
-    try {
-      const { Webhook } = await import('svix');
-      const wh = new Webhook(webhookSecret);
-      const verified = wh.verify(payload, headers) as any;
-      event = verified && typeof verified === 'object' ? verified : JSON.parse(payload);
-    } catch {
-      throw new UnauthorizedError('Invalid Clerk SMS webhook Svix signature');
-    }
-
-    if (event.type !== 'sms.created') {
-      logger.warn({ type: event.type }, 'Ignoring non-SMS Clerk webhook event');
-      return { received: true, dispatched: false };
-    }
-
-    const data = event.data;
-    const eventId = event.data?.id || (event as any).id;
-
-    // Distributed idempotency check: don't dispatch duplicate SMS if Clerk retries webhook across instances
-    if (eventId) {
-      if (mongoose.connection.readyState === 1) {
-        try {
-          await SmsWebhookEventModel.create({
-            eventId,
-            expiresAt: new Date(Date.now() + 3600000),
-          });
-        } catch (err: any) {
-          if (err?.code === 11000) {
-            logger.info(
-              { eventId },
-              'Duplicate Clerk sms.created webhook received; skipping dispatch.'
-            );
-            return { received: true, dispatched: false };
-          }
-          throw err;
-        }
-      } else {
-        if (this.processedEvents.has(eventId)) {
-          logger.info(
-            { eventId },
-            'Duplicate Clerk sms.created webhook received; skipping dispatch.'
-          );
-          return { received: true, dispatched: false };
-        }
-      }
-      this.pruneOldEntries(Date.now());
-      this.processedEvents.set(eventId, Date.now());
-    }
-
-    const toPhone = data.to_phone_number;
-    const message = data.message;
-
-    if (!toPhone || !message) {
-      logger.error({ data }, 'Clerk sms.created payload missing to_phone_number or message');
-      throw new BadRequestError('Invalid Clerk SMS payload: missing to_phone_number or message');
-    }
-
-    const result = await this.sendSms({
-      to: toPhone,
-      body: message,
-      messageId: eventId,
-    });
-
-    return { received: true, dispatched: result.success };
   }
 }

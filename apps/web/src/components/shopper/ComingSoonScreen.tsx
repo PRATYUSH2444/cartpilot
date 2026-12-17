@@ -13,8 +13,13 @@ import {
   ChevronRight,
   AlertCircle,
 } from 'lucide-react';
+import {
+  INDIAN_MOBILE_10_REGEX,
+  sanitizeIndianPhoneInput,
+  toIndian10Digits,
+} from '@cartpilot/shared/phone';
 import { useLocation } from '../../context/LocationContext';
-import { useAuth, isPlaceholderEmail } from '../../context/AuthContext';
+import { useAuth } from '../../context/AuthContext';
 import { LocationService } from '../../services/LocationService';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
@@ -24,24 +29,8 @@ interface ComingSoonScreenProps {
   onExplorePreview?: () => void;
 }
 
-const INDIAN_MOBILE_10_REGEX = /^[6-9]\d{9}$/;
 const PINCODE_6_REGEX = /^[1-9][0-9]{5}$/;
 const WAITLIST_CACHE_KEY = 'cartpilot_waitlist_subscriptions_v2';
-
-function extractIndian10Digits(raw?: string | null): string {
-  if (!raw) return '';
-  const digits = raw.replace(/\D/g, '');
-  if (digits.length === 10 && INDIAN_MOBILE_10_REGEX.test(digits)) return digits;
-  if (digits.length === 12 && digits.startsWith('91')) {
-    const tail = digits.slice(2);
-    if (INDIAN_MOBILE_10_REGEX.test(tail)) return tail;
-  }
-  if (digits.length > 10) {
-    const tail = digits.slice(-10);
-    if (INDIAN_MOBILE_10_REGEX.test(tail)) return tail;
-  }
-  return digits.slice(0, 10);
-}
 
 function readCachedSubscription(pincode: string, identityKey: string): boolean {
   if (!pincode) return false;
@@ -92,7 +81,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
   } = useLocation();
   const { user, token } = useAuth();
 
-  const [phoneDigits, setPhoneDigits] = useState<string>(() => extractIndian10Digits(user?.phone));
+  const [phoneDigits, setPhoneDigits] = useState<string>(() => toIndian10Digits(user?.phone));
   const hasEditedPhoneRef = useRef(false);
 
   const [phoneError, setPhoneError] = useState<string | null>(null);
@@ -116,7 +105,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
   // Sync user phone into input once /auth/refresh hydrates if user hasn't typed yet
   useEffect(() => {
     if (hasEditedPhoneRef.current) return;
-    const prefilled = extractIndian10Digits(user?.phone);
+    const prefilled = toIndian10Digits(user?.phone);
     if (prefilled) {
       setPhoneDigits(prefilled);
     }
@@ -202,7 +191,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
 
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     hasEditedPhoneRef.current = true;
-    const cleaned = extractIndian10Digits(e.target.value);
+    const cleaned = sanitizeIndianPhoneInput(e.target.value);
     setPhoneDigits(cleaned);
     if (phoneError) setPhoneError(null);
     if (submitError) setSubmitError(null);
@@ -210,7 +199,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = extractIndian10Digits(phoneDigits);
+    const cleaned = toIndian10Digits(phoneDigits);
     if (!INDIAN_MOBILE_10_REGEX.test(cleaned)) {
       setPhoneError('Enter a valid 10-digit Indian mobile number starting with 6–9.');
       return;
@@ -226,8 +215,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
     setIsSubmitting(true);
 
     try {
-      const safeSecondaryEmail =
-        user?.email && !isPlaceholderEmail(user.email) ? user.email.trim() : undefined;
+      const safeSecondaryEmail = user?.email?.trim() ? user.email.trim() : undefined;
 
       await joinWaitlist({
         phone: cleaned,

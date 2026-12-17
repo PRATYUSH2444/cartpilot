@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { UserProfile, UserGender, INotificationPreferences } from '../../types';
 import { API_BASE } from '../../config/api';
-import { useAuth, isPlaceholderEmail } from '../../context/AuthContext';
+import { useAuth } from '../../context/AuthContext';
 import { AvatarModal } from './AvatarModal';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
@@ -155,8 +155,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           const u: UserProfile = data.data;
           setProfile(u);
           setName(u.name || '');
-          const isPlaceholder = isPlaceholderEmail(u.email);
-          setEmail(isPlaceholder ? '' : u.displayEmail || u.email || '');
+          setEmail(u.displayEmail || u.email || '');
           setPhone(u.phone || '');
           setIsPhoneVerified(Boolean(u.isPhoneVerified && u.phone));
           setGender(u.gender || 'PREFER_NOT_TO_SAY');
@@ -304,7 +303,6 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     setStatusMessage(null);
 
     try {
-      const isPlaceholder = isPlaceholderEmail(profile?.email);
       const payload: Record<string, any> = {
         name: name.trim(),
         phone: phone.trim(),
@@ -316,9 +314,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
       if (
         email.trim() &&
-        (isPlaceholder ||
-          !profile?.email ||
-          email.trim().toLowerCase() !== profile.email.toLowerCase())
+        (!profile?.email || email.trim().toLowerCase() !== profile.email.toLowerCase())
       ) {
         payload.email = email.trim().toLowerCase();
       }
@@ -335,15 +331,15 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       if (res.ok && data.success) {
         const updated = data.data;
         setProfile(updated);
-        const updatedIsPlaceholder = isPlaceholderEmail(updated.email);
-        setEmail(updatedIsPlaceholder ? '' : updated.displayEmail || updated.email || '');
+        const cleanUpdatedEmail = updated.displayEmail || updated.email || '';
+        setEmail(cleanUpdatedEmail);
         if (setUserProfile) {
           (setUserProfile as any)({
             ...(profile || {}),
             ...updated,
-            email: updatedIsPlaceholder ? '' : updated.email,
-            displayEmail: updatedIsPlaceholder ? '' : updated.email,
-            hasRealEmail: !updatedIsPlaceholder,
+            email: cleanUpdatedEmail,
+            displayEmail: cleanUpdatedEmail,
+            hasRealEmail: Boolean(cleanUpdatedEmail.trim()),
             hasPhone: Boolean(updated.phone && updated.phone.trim()),
           });
         }
@@ -590,7 +586,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     <label className="text-xs font-semibold text-stone-900 dark:text-white">
                       Email Address
                     </label>
-                    {isPlaceholderEmail(profile?.email) ? (
+                    {!profile?.email?.trim() ? (
                       <span className="text-[10px] text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-full border border-amber-200 dark:border-amber-800 font-semibold">
                         + Add for Order Invoices
                       </span>
@@ -614,7 +610,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
                     />
                   </div>
-                  {isPlaceholderEmail(profile?.email) && (
+                  {!profile?.email?.trim() && (
                     <p className="mt-1.5 text-[11px] text-stone-500 dark:text-zinc-400">
                       You signed in via mobile OTP. Add your real email to receive order invoices,
                       receipts, and delivery notifications.

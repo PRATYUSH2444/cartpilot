@@ -1,28 +1,7 @@
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../../app.js';
 import { setupTestDatabase, teardownTestDatabase } from '../../test/setup.js';
-import { env } from '../../config/env.config.js';
-
-vi.mock('@clerk/backend', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@clerk/backend')>();
-  return {
-    ...actual,
-    verifyToken: vi.fn(async (token: string) => {
-      if (token === 'valid_clerk_jwt_test') {
-        return {
-          sub: 'user_clerk_test_12345',
-          email: 'clerk_shopper@example.com',
-          email_verified: true,
-          name: 'Clerk Shopper Test',
-          phone_number: '+919876543210',
-          phone_number_verified: true,
-        };
-      }
-      throw new Error('Invalid Clerk token');
-    }),
-  };
-});
 
 describe('Auth & Session Lifecycle Integration Tests', () => {
   const app = createApp();
@@ -173,25 +152,14 @@ describe('Auth & Session Lifecycle Integration Tests', () => {
     });
   });
 
-  describe('Milestone 1: Identity Sync & Role-Based Access Isolation', () => {
-    it('should idempotently sync a newly authenticated Clerk shopper when Clerk Bearer JWT is verified', async () => {
-      const prevClerkSecret = env.CLERK_SECRET_KEY;
-      try {
-        env.CLERK_SECRET_KEY = 'sk_test_clerk_unit_test_secret';
-        const syncRes = await request(app)
-          .post('/api/v1/auth/sync')
-          .set('Authorization', 'Bearer valid_clerk_jwt_test')
-          .send({
-            role: 'ADMIN', // Ignored by server
-          });
+  describe('Milestone 1: Decommissioned Clerk Endpoints & Role-Based Access Isolation', () => {
+    it('should return 404 for decommissioned /auth/sync Clerk endpoint', async () => {
+      const syncRes = await request(app)
+        .post('/api/v1/auth/sync')
+        .set('Authorization', 'Bearer forged')
+        .send({ role: 'ADMIN' });
 
-        expect(syncRes.status).toBe(200);
-        expect(syncRes.body.success).toBe(true);
-        expect(syncRes.body.data.user.email).toBe('clerk_shopper@example.com');
-        expect(syncRes.body.data.user.role).toBe('CUSTOMER');
-      } finally {
-        env.CLERK_SECRET_KEY = prevClerkSecret;
-      }
+      expect(syncRes.status).toBe(404);
     });
 
     it('should reject a shopper attempting to access merchant-only endpoints (403 Forbidden)', async () => {

@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import mongoose, { Schema, Document, Model } from 'mongoose';
+import { tryNormalizeIndianPhone } from '@cartpilot/shared/phone';
 import { AppError } from '../errors/app-error.js';
 import { logger } from '../logging/logger.js';
 
@@ -176,6 +177,42 @@ export const authRateLimiter = createRateLimiter({
 });
 
 /**
+ * Hourly IP Rate Limiter for OTP endpoints.
+ * Max 20 requests per hour per client IP.
+ */
+export const otpIpHourlyRateLimiter = createRateLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: 20,
+  keyGenerator: (req) => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    return `otp:ip:${ip}`;
+  },
+  message: 'Too many OTP requests from your network. Please try again in an hour.',
+  errorCode: 'OTP_IP_RATE_LIMIT_EXCEEDED',
+});
+
+/**
+ * Hourly Normalized-Phone Rate Limiter for OTP dispatch (/auth/phone/send-otp).
+ * Max 5 OTP sends per hour per +91 mobile number.
+ */
+export const otpPhoneRateLimiter = createRateLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  keyGenerator: (req) => {
+    const normalized =
+      typeof req.body?.phone === 'string' ? tryNormalizeIndianPhone(req.body.phone) : null;
+    if (normalized) {
+      return `otp:phone:${normalized}`;
+    }
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    return `otp:phone:raw:${ip}`;
+  },
+  message:
+    'Maximum 5 OTP requests per hour reached for this mobile number. Please try again later.',
+  errorCode: 'OTP_PHONE_RATE_LIMIT_EXCEEDED',
+});
+
+/**
  * Rate Limiter for Customer Support Tickets (/api/v1/support).
  * Max 5 tickets per hour per user/IP.
  */
@@ -215,6 +252,7 @@ export const locationRateLimiter = createRateLimiter({
 export async function resetRateLimits(options?: { memoryOnly?: boolean }): Promise<void> {
   memoryStore.clear();
   if (!options?.memoryOnly && mongoose.connection.readyState === 1) {
-    await RateLimitEntryModel.deleteMany({});
+    const { OtpLockoutModel } = await import('../../modules/auth/otp.model.js');
+    await Promise.all([RateLimitEntryModel.deleteMany({}), OtpLockoutModel.deleteMany({})]);
   }
 }

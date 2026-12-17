@@ -195,6 +195,26 @@ h4,
     0 0 32px rgba(210, 63, 54, 0.4);
 }
 
+/* Subtle horizontal shake feedback for OTP / validation errors */
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-5px);
+  }
+  40%,
+  80% {
+    transform: translateX(5px);
+  }
+}
+
+.animate-shake {
+  animation: shake 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
 /* Sidebar slide-over transition */
 .sidebar-slide-enter {
   transform: translateX(-100%);

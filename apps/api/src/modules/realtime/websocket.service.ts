@@ -3,12 +3,10 @@ import crypto from 'crypto';
 import mongoose from 'mongoose';
 import { WebSocketServer, WebSocket } from 'ws';
 import jwt from 'jsonwebtoken';
-import { verifyToken } from '@clerk/backend';
 import { env } from '../../config/env.config.js';
 import { logger } from '../../common/logging/logger.js';
 import { isAllowedOrigin } from '../../common/middleware/csrf-guard.js';
 import { UserModel } from '../users/user.model.js';
-import { MerchantUserModel } from '../merchants/merchant-user.model.js';
 import { OutboxEventModel } from './outbox.model.js';
 
 interface AuthenticatedSocket extends WebSocket {
@@ -81,45 +79,7 @@ export class RealtimeService {
       return { anonymous: true, lastEventTs };
     }
 
-    // 1. Clerk JWT verification if configured
-    if (env.CLERK_SECRET_KEY) {
-      try {
-        const clerkPayload = await verifyToken(token, { secretKey: env.CLERK_SECRET_KEY });
-        if (clerkPayload?.sub) {
-          const user = await UserModel.findOne({ clerkUserId: clerkPayload.sub }).select(
-            '_id role isActive isSuspended'
-          );
-          if (!user || !user.isActive || user.isSuspended) {
-            return { rejectCode: 4001, rejectReason: 'Account inactive or suspended' };
-          }
-          if (user.role === 'ADMIN') {
-            return {
-              rejectCode: 4003,
-              rejectReason: 'MFA verification required for Admin WebSocket',
-            };
-          }
-          let merchantId: string | undefined;
-          if (user.role === 'MERCHANT') {
-            const mapping = await MerchantUserModel.findOne({ userId: user._id })
-              .select('merchantId')
-              .lean();
-            merchantId = mapping?.merchantId?.toString();
-          }
-          return {
-            userId: user._id.toString(),
-            role: user.role,
-            merchantId,
-            isMfaVerified: false,
-            tokenExp: typeof clerkPayload.exp === 'number' ? clerkPayload.exp : undefined,
-            lastEventTs,
-          };
-        }
-      } catch {
-        // Fall through to local HS256 verification
-      }
-    }
-
-    // 2. Local HS256 JWT verification + DB revocation/suspension/MFA checks
+    // Local HS256 JWT verification + DB revocation/suspension/MFA checks
     try {
       const decoded = jwt.verify(token, env.JWT_ACCESS_SECRET) as {
         userId: string;

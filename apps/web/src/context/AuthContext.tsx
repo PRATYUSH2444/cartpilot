@@ -1,35 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
-import { useAuth as useClerkAuth, useUser as useClerkUser, useClerk } from '@clerk/clerk-react';
-import { API_BASE, CLERK_PUBLISHABLE_KEY } from '../config/api';
-
-const hasClerk = Boolean(CLERK_PUBLISHABLE_KEY);
-
-interface ClerkAuthBridgeProps {
-  onClerkAuth: (authData: {
-    isSignedIn: boolean;
-    getToken: () => Promise<string | null>;
-    clerkUser: any;
-    signOut: () => Promise<void>;
-  }) => void;
-}
-
-const ClerkBridge: React.FC<ClerkAuthBridgeProps> = ({ onClerkAuth }) => {
-  const { isLoaded, isSignedIn, getToken } = useClerkAuth();
-  const { user: clerkUser } = useClerkUser();
-  const { signOut } = useClerk();
-
-  useEffect(() => {
-    if (!isLoaded) return;
-    onClerkAuth({
-      isSignedIn: Boolean(isSignedIn),
-      getToken,
-      clerkUser,
-      signOut,
-    });
-  }, [isLoaded, isSignedIn, clerkUser, getToken, signOut, onClerkAuth]);
-
-  return null;
-};
+import { API_BASE } from '../config/api';
 
 export type UserRole = 'CUSTOMER' | 'MERCHANT' | 'ADMIN' | 'OMS_OPERATOR';
 
@@ -44,7 +14,6 @@ export interface UserProfile {
   phone?: string;
   hasPhone?: boolean;
   avatarUrl?: string;
-  clerkUserId?: string;
   merchantId?: string;
   isStaff?: boolean;
   staffPermissions?: string[];
@@ -57,23 +26,6 @@ export interface UserProfile {
   experienceRating?: number;
   readNotificationIds?: string[];
   dismissedNotificationIds?: string[];
-}
-
-/**
- * Checks whether an email address is a synthetic or dummy placeholder
- * generated for phone-only logins (e.g. 918093896133@cartpilot.local).
- */
-export function isPlaceholderEmail(email?: string | null): boolean {
-  if (!email) return true;
-  const lower = email.toLowerCase().trim();
-  return (
-    lower === '' ||
-    lower.endsWith('@cartpilot.local') ||
-    lower.endsWith('@phone.cartpilot.com') ||
-    lower.endsWith('.local') ||
-    lower === 'shopper@cartpilot.local' ||
-    lower.includes('@phone.')
-  );
 }
 
 export interface AuthContextType {
@@ -98,6 +50,7 @@ export interface AuthContextType {
     simulatedCode?: string;
     otpLength?: number;
     expiresInSeconds?: number;
+    cooldownSeconds?: number;
   }>;
   loginWithPhoneOtp: (
     phone: string,
@@ -145,135 +98,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const activeRefreshPromiseRef = useRef<Promise<boolean> | null>(null);
   const lastRefreshFailureAtRef = useRef<number>(0);
   const authChannelRef = useRef<BroadcastChannel | null>(null);
-  const clerkGetTokenRef = useRef<(() => Promise<string | null>) | null>(null);
-  const clerkSignOutRef = useRef<(() => Promise<void>) | null>(null);
-  const clerkUserIdRef = useRef<string | null>(null);
-
-  const handleClerkAuth = useCallback(async ({ isSignedIn, getToken, clerkUser, signOut }: any) => {
-    clerkGetTokenRef.current = getToken;
-    clerkSignOutRef.current = signOut;
-
-    if (isSignedIn && clerkUser) {
-      try {
-        const freshToken = await getToken();
-        latestTokenRef.current = freshToken;
-        setToken(freshToken);
-
-        const email = clerkUser.primaryEmailAddress?.emailAddress;
-        const phone = clerkUser.primaryPhoneNumber?.phoneNumber;
-        const name = clerkUser.fullName || clerkUser.firstName || 'Shopper';
-        const avatarUrl =
-          clerkUser.imageUrl || (clerkUser.hasImage ? clerkUser.imageUrl : undefined);
-
-        clerkUserIdRef.current = clerkUser.id;
-        try {
-          localStorage.setItem('cartpilot_clerk_user_id', clerkUser.id);
-          if (email) localStorage.setItem('cartpilot_user_email', email);
-        } catch {}
-
-        const res = await fetch(`${API_BASE}/auth/sync`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(freshToken ? { Authorization: `Bearer ${freshToken}` } : {}),
-          },
-          credentials: 'include',
-          body: JSON.stringify({
-            clerkUserId: clerkUser.id,
-            email,
-            name,
-            phone,
-            avatarUrl,
-            isEmailVerified: clerkUser.primaryEmailAddress?.verification?.status === 'verified',
-            isPhoneVerified: clerkUser.primaryPhoneNumber?.verification?.status === 'verified',
-          }),
-        });
-
-        if (res.ok) {
-          const d = await res.json();
-          const profile: UserProfile = {
-            id: d.data.user.id,
-            clerkUserId: clerkUser.id,
-            email: d.data.user.email,
-            name: d.data.user.name,
-            role: d.data.user.role,
-            phone: d.data.user.phone,
-            avatarUrl: d.data.user.avatarUrl || avatarUrl || '',
-            merchantId: d.data.user.merchantId,
-            isStaff: d.data.user.isStaff,
-            staffPermissions: d.data.user.staffPermissions,
-            mustChangePassword: d.data.user.mustChangePassword,
-            isEmailVerified:
-              d.data.user.isEmailVerified ??
-              clerkUser.primaryEmailAddress?.verification?.status === 'verified',
-          };
-          const resolvedToken = d.data.accessToken || freshToken;
-          latestTokenRef.current = resolvedToken;
-          setToken(resolvedToken);
-          setUser(profile);
-          setAuthStatus('AUTHENTICATED');
-          setIsLoading(false);
-          setIsSessionExpired(false);
-          try {
-            localStorage.setItem('cartpilot_has_session', 'true');
-            localStorage.setItem('cartpilot_user_role', profile.role);
-            localStorage.setItem('cartpilot_auth_provider', 'clerk');
-            if (d.data.refreshToken) {
-              localStorage.setItem('cartpilot_refresh_token', d.data.refreshToken);
-            }
-          } catch {}
-          return;
-        }
-        // API /auth/sync rejected: fail closed and remain unauthenticated instead of trusting unsynced client state
-        console.warn('Clerk sync failed with HTTP', res.status);
-        setUser(null);
-        setToken(null);
-        latestTokenRef.current = null;
-        setAuthStatus('UNAUTHENTICATED');
-        setIsLoading(false);
-        return;
-      } catch (err) {
-        console.warn('Clerk user sync error:', err);
-        setAuthStatus('UNAUTHENTICATED');
-        setIsLoading(false);
-        return;
-      }
-    } else if (hasClerk && !isSignedIn) {
-      // CRITICAL SAFEGUARD: Do NOT wipe active Native or Admin sessions!
-      // Only clear if the active provider was Clerk or no session exists.
-      const authProvider =
-        typeof window !== 'undefined' ? localStorage.getItem('cartpilot_auth_provider') : null;
-      const storedRole =
-        typeof window !== 'undefined'
-          ? localStorage.getItem('cartpilot_user_role') ||
-            sessionStorage.getItem('cartpilot_user_role')
-          : null;
-      const hasNativeSession =
-        typeof window !== 'undefined' && localStorage.getItem('cartpilot_has_session') === 'true';
-
-      if (
-        authProvider === 'native' ||
-        storedRole === 'ADMIN' ||
-        sessionStorage.getItem('cartpilot_admin_token') ||
-        (hasNativeSession && authProvider !== 'clerk')
-      ) {
-        // Native JWT session is active — do not wipe it!
-        return;
-      }
-
-      setUser(null);
-      setToken(null);
-      latestTokenRef.current = null;
-      setAuthStatus('UNAUTHENTICATED');
-      setIsLoading(false);
-      try {
-        localStorage.removeItem('cartpilot_has_session');
-        localStorage.removeItem('cartpilot_user_role');
-        localStorage.removeItem('cartpilot_auth_provider');
-        localStorage.removeItem('cartpilot_refresh_token');
-      } catch {}
-    }
-  }, []);
 
   useEffect(() => {
     latestTokenRef.current = token;
@@ -292,72 +116,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const refreshPromise = (async (): Promise<boolean> => {
-      const authProvider =
-        typeof window !== 'undefined' ? localStorage.getItem('cartpilot_auth_provider') : null;
-
-      // Handle Clerk session refresh: re-sync with backend to maintain valid backend JWT
-      if (authProvider === 'clerk') {
-        if (clerkGetTokenRef.current) {
-          try {
-            const freshClerkToken = await clerkGetTokenRef.current();
-            if (freshClerkToken) {
-              const clerkId =
-                clerkUserIdRef.current ||
-                (typeof window !== 'undefined'
-                  ? localStorage.getItem('cartpilot_clerk_user_id')
-                  : null) ||
-                user?.clerkUserId ||
-                user?.id;
-              const userEmail =
-                user?.email ||
-                (typeof window !== 'undefined'
-                  ? localStorage.getItem('cartpilot_user_email')
-                  : null) ||
-                '';
-              const res = await fetch(`${API_BASE}/auth/sync`, {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  Authorization: `Bearer ${freshClerkToken}`,
-                },
-                credentials: 'include',
-                body: JSON.stringify({
-                  clerkUserId: clerkId,
-                  email: userEmail,
-                  name: user?.name,
-                }),
-              });
-              if (res.ok) {
-                const d = await res.json();
-                const resolvedToken = d.data?.accessToken || freshClerkToken;
-                if (d.data?.refreshToken) {
-                  try {
-                    localStorage.setItem('cartpilot_refresh_token', d.data.refreshToken);
-                  } catch {}
-                }
-                latestTokenRef.current = resolvedToken;
-                setToken(resolvedToken);
-                setAuthStatus('AUTHENTICATED');
-                setIsSessionExpired(false);
-                return true;
-              }
-              latestTokenRef.current = freshClerkToken;
-              setToken(freshClerkToken);
-              setAuthStatus('AUTHENTICATED');
-              return true;
-            }
-          } catch (err) {
-            console.warn('Clerk session re-sync error:', err);
-          }
-        }
-        // Fallback to native refresh token if stored alongside Clerk sync
-        const fallbackRefreshToken =
-          typeof window !== 'undefined' ? localStorage.getItem('cartpilot_refresh_token') : null;
-        if (!fallbackRefreshToken) {
-          return false;
-        }
-      }
-
       // Cooldown guard: prevent concurrent 401 bursts from spamming /auth/refresh after a failure
       if (Date.now() - lastRefreshFailureAtRef.current < 3000) {
         return false;
@@ -431,10 +189,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         } else {
           lastRefreshFailureAtRef.current = Date.now();
           const isAuthRejection = res.status === 401 || res.status === 403;
-          if (
-            isAuthRejection &&
-            (authProvider === 'native' || localStorage.getItem('cartpilot_user_role') === 'ADMIN')
-          ) {
+          if (isAuthRejection) {
             latestTokenRef.current = null;
             setToken(null);
             setUser(null);
@@ -619,24 +374,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       }
 
-      const authProvider =
-        typeof window !== 'undefined' ? localStorage.getItem('cartpilot_auth_provider') : null;
       const hasSession =
         typeof window !== 'undefined' && localStorage.getItem('cartpilot_has_session') === 'true';
-
-      // When Clerk was specifically used to authenticate, Clerk handles restoration via ClerkBridge,
-      // bounded by a fail-safe timer so broken Clerk scripts never wedge the UI in INITIALIZING forever.
-      if (hasClerk && authProvider === 'clerk') {
-        const clerkFallbackTimer = setTimeout(async () => {
-          if (!isMounted || latestTokenRef.current) return;
-          const restored = await refreshSession().catch(() => false);
-          if (!restored && isMounted) {
-            setAuthStatus('UNAUTHENTICATED');
-            setIsLoading(false);
-          }
-        }, 4000);
-        return () => clearTimeout(clerkFallbackTimer);
-      }
 
       try {
         setAuthStatus('INITIALIZING');
@@ -672,18 +411,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const reqOptions: RequestInit = { ...options };
       const headers = new Headers(reqOptions.headers || {});
 
-      // Use active backend JWT token; only fetch fresh Clerk token if current token is missing
-      let currentToken = latestTokenRef.current;
-      if (!currentToken && clerkGetTokenRef.current) {
-        try {
-          const fresh = await clerkGetTokenRef.current();
-          if (fresh) {
-            currentToken = fresh;
-            latestTokenRef.current = fresh;
-            setToken(fresh);
-          }
-        } catch {}
-      }
+      // Use active backend JWT token
+      const currentToken = latestTokenRef.current;
 
       if (currentToken) {
         headers.set('Authorization', `Bearer ${currentToken}`);
@@ -725,12 +454,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const data = await res.json();
       if (res.ok && data.success) {
         const accessToken = data.data.accessToken;
-        const isPlaceholder = isPlaceholderEmail(data.data.user.email);
+        const cleanEmail = data.data.user.email || '';
+        const hasRealEmail = Boolean(cleanEmail.trim());
         const profile: UserProfile = {
           id: data.data.user.id || data.data.user.userId,
-          email: data.data.user.email,
-          displayEmail: isPlaceholder ? '' : data.data.user.email,
-          hasRealEmail: !isPlaceholder,
+          email: cleanEmail,
+          displayEmail: cleanEmail,
+          hasRealEmail,
           name: data.data.user.name,
           role: data.data.user.role,
           phone: data.data.user.phone,
@@ -741,7 +471,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           isStaff: data.data.user.isStaff,
           staffPermissions: data.data.user.staffPermissions,
           mustChangePassword: data.data.user.mustChangePassword,
-          isEmailVerified: Boolean(data.data.user.isEmailVerified && !isPlaceholder),
+          isEmailVerified: Boolean(data.data.user.isEmailVerified && hasRealEmail),
         };
 
         latestTokenRef.current = accessToken;
@@ -801,7 +531,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           message: data.data?.message || 'OTP sent successfully',
           simulatedCode: data.data?.simulatedCode,
           otpLength: typeof data.data?.otpLength === 'number' ? data.data.otpLength : 6,
-          expiresInSeconds: data.data?.expiresInSeconds || 600,
+          expiresInSeconds: data.data?.expiresInSeconds || 300,
+          cooldownSeconds:
+            typeof data.data?.cooldownSeconds === 'number' ? data.data.cooldownSeconds : 30,
         };
       } else {
         return {
@@ -831,12 +563,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const data = await res.json();
       if (res.ok && data.success) {
         const accessToken = data.data.accessToken;
-        const isPlaceholder = isPlaceholderEmail(data.data.user.email);
+        const cleanEmail = data.data.user.email || '';
+        const hasRealEmail = Boolean(cleanEmail.trim());
         const profile: UserProfile = {
           id: data.data.user.id || data.data.user.userId,
-          email: data.data.user.email,
-          displayEmail: isPlaceholder ? '' : data.data.user.email,
-          hasRealEmail: !isPlaceholder,
+          email: cleanEmail,
+          displayEmail: cleanEmail,
+          hasRealEmail,
           name: data.data.user.name,
           role: data.data.user.role,
           phone: data.data.user.phone,
@@ -847,7 +580,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           isStaff: data.data.user.isStaff,
           staffPermissions: data.data.user.staffPermissions,
           mustChangePassword: data.data.user.mustChangePassword,
-          isEmailVerified: Boolean(data.data.user.isEmailVerified && !isPlaceholder),
+          isEmailVerified: Boolean(data.data.user.isEmailVerified && hasRealEmail),
         };
 
         latestTokenRef.current = accessToken;
@@ -1003,11 +736,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const storedRefreshToken =
       typeof window !== 'undefined' ? localStorage.getItem('cartpilot_refresh_token') : null;
     try {
-      if (clerkSignOutRef.current) {
-        try {
-          await clerkSignOutRef.current();
-        } catch {}
-      }
       if (latestTokenRef.current || storedRefreshToken) {
         await fetch(`${API_BASE}/auth/logout`, {
           method: 'POST',
@@ -1039,13 +767,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           'cartpilot_refresh_token',
           'cartpilot_wallet_balance',
           'cartpilot_active_session_id',
-          'cartpilot_clerk_user_id',
           'cartpilot_user_email',
           'cartpilot_admin_dismissed_notifs',
         ].forEach((k) => localStorage.removeItem(k));
-        if (clerkSignOutRef.current) {
-          clerkSignOutRef.current().catch(() => {});
-        }
         sessionStorage.removeItem('cartpilot_admin_token');
         sessionStorage.removeItem('cartpilot_admin_user');
         sessionStorage.removeItem('cartpilot_redirect');
@@ -1079,13 +803,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           'cartpilot_refresh_token',
           'cartpilot_wallet_balance',
           'cartpilot_active_session_id',
-          'cartpilot_clerk_user_id',
           'cartpilot_user_email',
           'cartpilot_admin_dismissed_notifs',
         ].forEach((k) => localStorage.removeItem(k));
-        if (clerkSignOutRef.current) {
-          clerkSignOutRef.current().catch(() => {});
-        }
         sessionStorage.removeItem('cartpilot_admin_token');
         sessionStorage.removeItem('cartpilot_admin_user');
         sessionStorage.removeItem('cartpilot_redirect');
@@ -1127,34 +847,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <>
-      {hasClerk && <ClerkBridge onClerkAuth={handleClerkAuth} />}
-      <AuthContext.Provider
-        value={{
-          user,
-          token,
-          authStatus,
-          isLoading,
-          isAuthenticated,
-          isSessionExpired,
-          dismissSessionExpired,
-          login,
-          sendPhoneOtp,
-          loginWithPhoneOtp,
-          register,
-          sendEmailVerification,
-          verifyEmail,
-          logout,
-          logoutAll,
-          refreshSession,
-          authFetch,
-          setUserProfile: setUser,
-          setSession,
-        }}
-      >
-        {children}
-      </AuthContext.Provider>
-    </>
+    <AuthContext.Provider
+      value={{
+        user,
+        token,
+        authStatus,
+        isLoading,
+        isAuthenticated,
+        isSessionExpired,
+        dismissSessionExpired,
+        login,
+        sendPhoneOtp,
+        loginWithPhoneOtp,
+        register,
+        sendEmailVerification,
+        verifyEmail,
+        logout,
+        logoutAll,
+        refreshSession,
+        authFetch,
+        setUserProfile: setUser,
+        setSession,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
   );
 };
 

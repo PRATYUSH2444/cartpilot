@@ -1,12 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-import { verifyToken } from '@clerk/backend';
 import { env } from '../../config/env.config.js';
 import { UserModel, UserRole } from '../../modules/users/user.model.js';
-import {
-  MerchantUserModel,
-  MerchantPermission,
-} from '../../modules/merchants/merchant-user.model.js';
+import { MerchantPermission } from '../../modules/merchants/merchant-user.model.js';
 import { UnauthorizedError, ForbiddenError } from '../errors/app-error.js';
 import { TokenPayload } from '../../modules/auth/auth.service.js';
 
@@ -15,7 +11,6 @@ export interface AuthenticatedUser {
   userId: string;
   email: string;
   role: UserRole;
-  clerkUserId?: string;
   merchantId?: string;
   isStaff?: boolean;
   staffPermissions?: MerchantPermission[];
@@ -48,84 +43,7 @@ export async function authenticate(
     return next(new UnauthorizedError('Authentication token missing or invalid'));
   }
 
-  // 1. If Clerk secret key is present, attempt Clerk token verification first
-  if (env.CLERK_SECRET_KEY) {
-    try {
-      const clerkPayload = await verifyToken(token, {
-        secretKey: env.CLERK_SECRET_KEY,
-      });
-
-      if (clerkPayload && clerkPayload.sub) {
-        const clerkUserId = clerkPayload.sub;
-        let user = await UserModel.findOne({ clerkUserId });
-
-        // Only auto-link by email if verified by Clerk and target account is a CUSTOMER (never hijack staff/admin)
-        if (!user && (clerkPayload as any).email && (clerkPayload as any).email_verified === true) {
-          const emailClaim = String((clerkPayload as any).email)
-            .toLowerCase()
-            .trim();
-          const matched = await UserModel.findOne({ email: emailClaim });
-          if (matched && matched.role === 'CUSTOMER') {
-            matched.clerkUserId = clerkUserId;
-            await matched.save();
-            user = matched;
-          }
-        }
-
-        // If newly authenticated Clerk user without MongoDB record, auto-provision as CUSTOMER
-        if (!user) {
-          const emailClaim = (clerkPayload as any).email || `${clerkUserId}@cartpilot.app`;
-          user = await UserModel.create({
-            clerkUserId,
-            email: String(emailClaim).toLowerCase().trim(),
-            name: (clerkPayload as any).name || 'CartPilot Shopper',
-            role: 'CUSTOMER',
-            isActive: true,
-            isEmailVerified: true,
-          });
-        }
-
-        if (!user.isActive) {
-          return next(new UnauthorizedError('User account not found or deactivated'));
-        }
-
-        if (user.isSuspended) {
-          return next(new ForbiddenError('User account has been suspended'));
-        }
-
-        let merchantId: string | undefined;
-        let isStaff = false;
-        let staffPermissions: MerchantPermission[] = [];
-
-        if (user.role === 'MERCHANT') {
-          const mapping = await MerchantUserModel.findOne({ userId: user._id });
-          if (mapping) {
-            merchantId = mapping.merchantId.toString();
-            isStaff = mapping.role === 'STAFF';
-            staffPermissions = mapping.permissions || [];
-          }
-        }
-
-        req.user = {
-          id: user._id.toString(),
-          userId: user._id.toString(),
-          email: user.email,
-          role: user.role,
-          clerkUserId: user.clerkUserId,
-          merchantId,
-          isStaff,
-          staffPermissions,
-          isMfaVerified: user.role === 'ADMIN' ? false : true,
-        };
-
-        return next();
-      }
-    } catch {
-      // Not a valid Clerk token; fall through to local JWT verification
-    }
-  }
-
-  // 2. Standard JWT verification (for local development, seed scripts, and test suites)
+  // Standard JWT verification + DB revocation/suspension checks
   try {
     const decoded = jwt.verify(token, env.JWT_ACCESS_SECRET) as TokenPayload;
 
@@ -182,16 +100,6 @@ export function authorize(...allowedRoles: UserRole[]) {
     }
 
     if (allowedRoles.includes('ADMIN') && req.user.role === 'ADMIN') {
-      if (
-        env.ADMIN_CLERK_USER_ID &&
-        req.user.clerkUserId &&
-        req.user.clerkUserId !== env.ADMIN_CLERK_USER_ID
-      ) {
-        throw new ForbiddenError(
-          'Access denied. Admin identity does not match provisioned Master Admin.'
-        );
-      }
-
       if (req.user.isMfaVerified === false) {
         throw new ForbiddenError(
           'Master Admin MFA verification required. Complete 2FA at /admin/login',
@@ -276,16 +184,6 @@ export function requireOrderFulfillmentPermission(
   }
 
   if (req.user.role === 'ADMIN') {
-    if (
-      env.ADMIN_CLERK_USER_ID &&
-      req.user.clerkUserId &&
-      req.user.clerkUserId !== env.ADMIN_CLERK_USER_ID
-    ) {
-      throw new ForbiddenError(
-        'Access denied. Admin identity does not match provisioned Master Admin.'
-      );
-    }
-
     if (req.user.isMfaVerified === false) {
       throw new ForbiddenError(
         'Master Admin MFA verification required. Complete 2FA at /admin/login',

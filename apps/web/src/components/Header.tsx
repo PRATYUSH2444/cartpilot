@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ShoppingBag, Sun, Moon, ShieldCheck, User, LogOut, Store, Bell } from 'lucide-react';
 import { DecisionLamp } from './DecisionLamp';
 import { LampStatus, CartData } from '../types';
-import { useAuth, isPlaceholderEmail } from '../context/AuthContext';
+import { useAuth } from '../context/AuthContext';
 
 interface HeaderProps {
   cart?: CartData | null;
@@ -176,7 +176,7 @@ export const Header: React.FC<HeaderProps> = ({
                   {user.name}
                 </span>
                 <span className="text-[10px] text-mut block truncate max-w-[120px]">
-                  {isPlaceholderEmail(user.email) ? user.phone || 'Shopper' : user.email}
+                  {user.email?.trim() ? user.email : user.phone || 'Shopper'}
                 </span>
               </div>
             </Link>

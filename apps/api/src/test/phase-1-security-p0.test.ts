@@ -2,7 +2,6 @@ import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest
 import request from 'supertest';
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
-import { Webhook } from 'svix';
 import { createApp } from '../app.js';
 import { setupTestDatabase, teardownTestDatabase } from './setup.js';
 import { resetRateLimits } from '../common/middleware/rate-limiter.js';
@@ -52,22 +51,18 @@ describe('Phase 1 — P0 Security Exploit Reproduction & Regression Suite', () =
     vi.restoreAllMocks();
   });
 
-  // ── SEC-P0-01: Unauthenticated Account Takeover via POST /api/v1/auth/sync ──
-  it('SEC-P0-01: rejects unauthenticated POST /auth/sync account takeover attempts (401)', async () => {
+  // ── SEC-P0-01: Decommissioned /auth/sync Account Takeover Endpoint Removed ──
+  it('SEC-P0-01: returns 404 on decommissioned POST /auth/sync endpoint', async () => {
     const adminBefore = await UserModel.findOne({ email: 'admin@cartpilot.com' });
     expect(adminBefore).not.toBeNull();
 
     const exploitRes = await request(app).post('/api/v1/auth/sync').send({
-      clerkUserId: 'user_attacker_hijack_999',
       email: 'admin@cartpilot.com',
       role: 'ADMIN',
     });
 
-    expect(exploitRes.status).toBe(401);
+    expect(exploitRes.status).toBe(404);
     expect(exploitRes.body.data?.accessToken).toBeUndefined();
-
-    const adminAfter = await UserModel.findOne({ email: 'admin@cartpilot.com' });
-    expect(adminAfter?.clerkUserId).not.toBe('user_attacker_hijack_999');
   });
 
   // ── SEC-P0-02: Merchant Staff Invite Privilege Escalation & Token Leak ──
@@ -286,11 +281,9 @@ describe('Phase 1 — P0 Security Exploit Reproduction & Regression Suite', () =
     // In production mode, simulatedMfaCode & OTP simulatedCode MUST NEVER be leaked in HTTP responses
     const prevNodeEnv = env.NODE_ENV;
     const prevIsProd = env.isProduction;
-    const prevAllowDevOtp = env.ALLOW_DEV_OTP;
     try {
       env.NODE_ENV = 'production';
       env.isProduction = true;
-      env.ALLOW_DEV_OTP = false;
 
       const prodMfaRes = await request(app)
         .post('/api/v1/auth/admin/login')
@@ -308,7 +301,6 @@ describe('Phase 1 — P0 Security Exploit Reproduction & Regression Suite', () =
     } finally {
       env.NODE_ENV = prevNodeEnv;
       env.isProduction = prevIsProd;
-      env.ALLOW_DEV_OTP = prevAllowDevOtp;
       // Restore seeded hash cleanly for subsequent tests
       const restoreHash = await bcrypt.hash('Admin1234!', 10);
       await UserModel.updateOne({ email: 'admin@cartpilot.com' }, { passwordHash: restoreHash });
@@ -336,66 +328,12 @@ describe('Phase 1 — P0 Security Exploit Reproduction & Regression Suite', () =
     expect(csrfRes.body.error.code).toBe('FORBIDDEN');
   });
 
-  // ── SEC-P0-07: Unverified Clerk SMS Webhook Rejection ──
-  it('SEC-P0-07: fails closed on /webhooks/clerk-sms when secret is unset or Svix signature is invalid', async () => {
-    const prevSmsSecret = env.CLERK_SMS_WEBHOOK_SECRET;
-    const prevWebhookSecret = env.CLERK_WEBHOOK_SECRET;
-
-    try {
-      // 1. Secret unset -> fail closed
-      env.CLERK_SMS_WEBHOOK_SECRET = '';
-      env.CLERK_WEBHOOK_SECRET = '';
-
-      const unsignedPayload = JSON.stringify({
-        type: 'sms.created',
-        data: { id: 'sms_evil_1', to_phone_number: '+919876543210', message: 'Phish OTP 1234' },
-      });
-
-      const unsetRes = await request(app)
-        .post('/api/v1/webhooks/clerk-sms')
-        .set('Content-Type', 'application/json')
-        .send(unsignedPayload);
-      expect(unsetRes.status).toBeGreaterThanOrEqual(400);
-
-      // 2. Secret configured, forged signature -> 401
-      const testSecret = `whsec_${Buffer.from('test_clerk_sms_secret_32_bytes_min').toString('base64')}`;
-      env.CLERK_SMS_WEBHOOK_SECRET = testSecret;
-
-      const forgedRes = await request(app)
-        .post('/api/v1/webhooks/clerk-sms')
-        .set('Content-Type', 'application/json')
-        .set('svix-id', 'msg_forged')
-        .set('svix-timestamp', `${Math.floor(Date.now() / 1000)}`)
-        .set('svix-signature', 'v1,invalidSignatureBase64==')
-        .send(unsignedPayload);
-      expect(forgedRes.status).toBe(401);
-
-      // 3. Valid Svix signature -> accepted cleanly
-      const wh = new Webhook(testSecret);
-      const validPayload = JSON.stringify({
-        type: 'sms.created',
-        data: {
-          id: `sms_valid_${Date.now()}`,
-          to_phone_number: '+919988776655',
-          message: 'Your code is 123456',
-        },
-      });
-      const msgId = `msg_${Date.now()}`;
-      const ts = new Date();
-      const sig = wh.sign(msgId, ts, validPayload);
-
-      const validRes = await request(app)
-        .post('/api/v1/webhooks/clerk-sms')
-        .set('Content-Type', 'application/json')
-        .set('svix-id', msgId)
-        .set('svix-timestamp', `${Math.floor(ts.getTime() / 1000)}`)
-        .set('svix-signature', sig)
-        .send(validPayload);
-      expect(validRes.status).toBe(200);
-      expect(validRes.body.dispatched).toBe(true);
-    } finally {
-      env.CLERK_SMS_WEBHOOK_SECRET = prevSmsSecret;
-      env.CLERK_WEBHOOK_SECRET = prevWebhookSecret;
-    }
+  // ── SEC-P0-07: Decommissioned /webhooks/clerk-sms Endpoint Returns 404 ──
+  it('SEC-P0-07: returns 404 on decommissioned /webhooks/clerk-sms endpoint', async () => {
+    const res = await request(app)
+      .post('/api/v1/webhooks/clerk-sms')
+      .set('Content-Type', 'application/json')
+      .send(JSON.stringify({ type: 'sms.created', data: {} }));
+    expect(res.status).toBe(404);
   });
 });

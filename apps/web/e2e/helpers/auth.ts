@@ -1,25 +1,35 @@
 import { Page, expect } from '@playwright/test';
 
 /**
- * Authenticates a fresh shopper session via the current LoginPage ("New User" flow)
- * and navigates cleanly to /shopper, verifying zero reliance on legacy seeded demo credentials.
+ * Authenticates a fresh shopper session via the single-screen Mobile + 6-digit OTP flow
+ * and navigates cleanly to /shopper, dismissing optional first-run overlays.
  */
 export async function loginAsShopper(page: Page): Promise<void> {
   await page.goto('/login');
   await expect(page).toHaveTitle(/CartPilot/i);
 
-  // Switch to the inline Shopper Registration tab ("New User")
-  await page.getByRole('button', { name: /New User/i }).click();
+  const phoneInput = page.getByPlaceholder('Enter 10-digit mobile number');
+  await expect(phoneInput).toBeVisible({ timeout: 10000 });
 
   const uniqueSuffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
-  const email = `e2e.shopper.${uniqueSuffix}@cartpilot.test`;
+  const mobileDigits = `98${uniqueSuffix.slice(-8)}`;
+  await phoneInput.fill(mobileDigits);
 
-  await page.getByPlaceholder('Enter your full name').fill('E2E Shopper');
-  await page.getByPlaceholder('you@example.com').fill(email);
-  await page.getByPlaceholder('10 digits').fill(`98${uniqueSuffix.slice(-8)}`);
-  await page.getByPlaceholder('Min 8 chars').fill('ShopperE2E!123');
+  const [otpRes] = await Promise.all([
+    page.waitForResponse((res) => res.url().includes('/api/v1/auth/phone/send-otp')),
+    page.getByRole('button', { name: /Continue with OTP/i }).click(),
+  ]);
+  expect(otpRes.status()).toBe(200);
+  const otpJson = await otpRes.json();
+  expect(otpJson.data.otpLength).toBe(6);
 
-  await page.getByRole('button', { name: /Create Shopper Account/i }).click();
+  const code = String(otpJson.data.simulatedCode || '');
+  expect(code).toMatch(/^\d{6}$/);
+
+  const otpInputs = page.locator('input[aria-label^="OTP digit"]');
+  await expect(otpInputs).toHaveCount(6);
+  await page.waitForTimeout(100);
+  await otpInputs.nth(0).fill(code);
   await expect(page).toHaveURL(/\/shopper/, { timeout: 15000 });
 
   // Wait for / dismiss the splash screen so first-run WelcomeSheet mounts deterministically

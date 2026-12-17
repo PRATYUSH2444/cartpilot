@@ -1,0 +1,180 @@
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import request from 'supertest';
+import {
+  normalizeIndianPhone,
+  tryNormalizeIndianPhone,
+  toIndian10Digits,
+  maskIndianPhone,
+  formatIndianPhoneDisplay,
+} from '@cartpilot/shared/phone';
+import { createApp } from '../app.js';
+import { setupTestDatabase, teardownTestDatabase } from './setup.js';
+import { resetRateLimits } from '../common/middleware/rate-limiter.js';
+import { env } from '../config/env.config.js';
+import { UserModel } from '../modules/users/user.model.js';
+import { OtpVerificationModel } from '../modules/auth/otp.model.js';
+
+describe('Phase 5A — Phone Identity Normalizer & Hardened 6-Digit OTP Suite', () => {
+  const app = createApp();
+
+  beforeAll(async () => {
+    await setupTestDatabase();
+  }, 60000);
+
+  afterAll(async () => {
+    await teardownTestDatabase();
+  });
+
+  beforeEach(async () => {
+    await resetRateLimits();
+    await OtpVerificationModel.deleteMany({});
+  });
+
+  it('0. Normalizes all Indian +91 formats and rejects non-Indian numbers consistently', () => {
+    expect(normalizeIndianPhone('8409826244')).toBe('+918409826244');
+    expect(normalizeIndianPhone('08409826244')).toBe('+918409826244');
+    expect(normalizeIndianPhone('918409826244')).toBe('+918409826244');
+    expect(normalizeIndianPhone('+91 84098-26244')).toBe('+918409826244');
+    expect(toIndian10Digits('+918409826244')).toBe('8409826244');
+    expect(formatIndianPhoneDisplay('+918409826244')).toBe('+91 84098 26244');
+    expect(maskIndianPhone('+918409826244', 'log')).toBe('+91******6244');
+    expect(tryNormalizeIndianPhone('+14155552671')).toBeNull();
+    expect(tryNormalizeIndianPhone('5123456789')).toBeNull();
+    expect(() => normalizeIndianPhone('12345')).toThrow();
+  });
+
+  it('1. Auto-creates phone shopper without email on first 6-digit OTP verify & blocks prod dev fallback', async () => {
+    const rawInput = '09876500911';
+    const canonical = '+919876500911';
+    await UserModel.deleteMany({ phone: canonical });
+
+    const sendRes = await request(app).post('/api/v1/auth/phone/send-otp').send({
+      phone: rawInput,
+      purpose: 'PHONE_LOGIN',
+    });
+
+    expect(sendRes.status).toBe(200);
+    expect(sendRes.body.data.phone).toBe(canonical);
+    expect(sendRes.body.data.cooldownSeconds).toBe(30);
+    expect(sendRes.body.data.otpLength).toBe(6);
+    expect(sendRes.body.data.simulatedCode).toMatch(/^\d{6}$/);
+
+    // Production safety: dev fallback code is physically impossible if NODE_ENV === 'production'
+    const prevEnv = env.NODE_ENV;
+    const prevIsProd = env.isProduction;
+    try {
+      (env as { NODE_ENV: string }).NODE_ENV = 'production';
+      (env as { isProduction: boolean }).isProduction = true;
+      const sendProd = await request(app)
+        .post('/api/v1/auth/phone/send-otp')
+        .set('Origin', env.CORS_ORIGIN.split(',')[0]!.trim())
+        .send({
+          phone: '9876500912',
+          purpose: 'PHONE_LOGIN',
+        });
+      expect(sendProd.status).toBe(400);
+      expect(sendProd.body.data?.simulatedCode).toBeUndefined();
+    } finally {
+      (env as { NODE_ENV: string }).NODE_ENV = prevEnv;
+      (env as { isProduction: boolean }).isProduction = prevIsProd;
+    }
+
+    // Immediate resend within 30s cooldown is rejected (429)
+    const cooldownRes = await request(app).post('/api/v1/auth/phone/send-otp').send({
+      phone: canonical,
+      purpose: 'PHONE_LOGIN',
+    });
+    expect(cooldownRes.status).toBe(429);
+
+    // Non-Indian numbers rejected
+    const intlRes = await request(app).post('/api/v1/auth/phone/send-otp').send({
+      phone: '+14155552671',
+      purpose: 'PHONE_LOGIN',
+    });
+    expect(intlRes.status).toBe(400);
+
+    // Complete 6-digit OTP login
+    const loginRes = await request(app).post('/api/v1/auth/phone/login').send({
+      phone: canonical,
+      code: sendRes.body.data.simulatedCode,
+    });
+    expect(loginRes.status).toBe(200);
+    expect(loginRes.body.data.user.phone).toBe(canonical);
+    expect(loginRes.body.data.user.email).toBe('');
+    expect(loginRes.body.data.user.hasRealEmail).toBe(false);
+
+    const dbUser = await UserModel.findOne({ phone: canonical }).lean();
+    expect(dbUser).not.toBeNull();
+    expect(dbUser?.email).toBeUndefined();
+    expect(dbUser?.isPhoneVerified).toBe(true);
+  });
+
+  it('2. Locks phone for 15 minutes after 5 wrong OTP attempts & enforces <=5/hr/phone and <=20/hr/IP', async () => {
+    const lockPhone = '+919876500922';
+    const sendRes = await request(app).post('/api/v1/auth/phone/send-otp').send({
+      phone: lockPhone,
+      purpose: 'PHONE_LOGIN',
+    });
+    expect(sendRes.status).toBe(200);
+
+    // 4 wrong attempts -> 400
+    for (let i = 1; i <= 4; i++) {
+      const bad = await request(app).post('/api/v1/auth/phone/login').send({
+        phone: lockPhone,
+        code: '000001',
+      });
+      expect(bad.status).toBe(400);
+      expect(bad.body.error?.message).toContain(`${5 - i} attempt`);
+    }
+
+    // 5th wrong attempt -> 429 15-minute lockout
+    const lockRes = await request(app).post('/api/v1/auth/phone/login').send({
+      phone: lockPhone,
+      code: '000001',
+    });
+    expect(lockRes.status).toBe(429);
+    expect(lockRes.body.error?.message).toMatch(/15 minutes/i);
+
+    // Subsequent send-otp while locked also fails with 429
+    const blockedSend = await request(app).post('/api/v1/auth/phone/send-otp').send({
+      phone: lockPhone,
+      purpose: 'PHONE_LOGIN',
+    });
+    expect(blockedSend.status).toBe(429);
+
+    await resetRateLimits();
+
+    // Enforce <=5 sends/hr per phone
+    const throttledPhone = '+919876500933';
+    for (let i = 0; i < 5; i++) {
+      await OtpVerificationModel.deleteMany({ phone: throttledPhone });
+      const r = await request(app)
+        .post('/api/v1/auth/phone/send-otp')
+        .set('x-test-rate-limit', '1')
+        .send({ phone: throttledPhone, purpose: 'PHONE_LOGIN' });
+      expect(r.status).toBe(200);
+    }
+    const sixthPhoneRes = await request(app)
+      .post('/api/v1/auth/phone/send-otp')
+      .set('x-test-rate-limit', '1')
+      .send({ phone: throttledPhone, purpose: 'PHONE_LOGIN' });
+    expect(sixthPhoneRes.status).toBe(429);
+
+    await resetRateLimits();
+
+    // Enforce <=20 requests/hr per IP across distinct numbers
+    for (let i = 0; i < 20; i++) {
+      const p = `+91987651${String(1000 + i)}`;
+      const r = await request(app)
+        .post('/api/v1/auth/phone/send-otp')
+        .set('x-test-rate-limit', '1')
+        .send({ phone: p, purpose: 'PHONE_LOGIN' });
+      expect(r.status).toBe(200);
+    }
+    const twentyFirstIp = await request(app)
+      .post('/api/v1/auth/phone/send-otp')
+      .set('x-test-rate-limit', '1')
+      .send({ phone: '+919876599999', purpose: 'PHONE_LOGIN' });
+    expect(twentyFirstIp.status).toBe(429);
+  });
+});

@@ -125,6 +125,7 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
     expect(otpJson.data.otpLength).toBe(6);
 
     await expect(page.getByText('6-Digit OTP')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText(/Resend OTP in 00:(2[0-9]|30)s/)).toBeVisible();
     const otpInputs = page.locator('input[aria-label^="OTP digit"]');
     await expect(otpInputs).toHaveCount(6);
 
@@ -161,9 +162,7 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
     const layoutMetrics = await page.evaluate(() => {
       const h = document.querySelector('header')?.getBoundingClientRect();
       const f = document.querySelector('footer')?.getBoundingClientRect();
-      const tab = Array.from(document.querySelectorAll('button'))
-        .find((b) => b.textContent?.trim() === 'Shopper')
-        ?.getBoundingClientRect();
+      const heading = document.querySelector('h2')?.getBoundingClientRect();
       const submitBtn = Array.from(document.querySelectorAll('button'))
         .find((b) => b.textContent?.includes('Continue with OTP'))
         ?.getBoundingClientRect();
@@ -174,7 +173,7 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
         innerHeight: window.innerHeight,
         headerTop: h?.top ?? -1,
         headerBottom: h?.bottom ?? -1,
-        tabTop: tab?.top ?? -1,
+        headingTop: heading?.top ?? -1,
         submitBottom: submitBtn?.bottom ?? -1,
         footerTop: f?.top ?? -1,
         footerBottom: f?.bottom ?? -1,
@@ -184,9 +183,15 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
     expect(layoutMetrics.scrollWidth).toBeLessThanOrEqual(layoutMetrics.innerWidth);
     expect(layoutMetrics.scrollHeight).toBeLessThanOrEqual(layoutMetrics.innerHeight);
     expect(layoutMetrics.headerTop).toBeGreaterThanOrEqual(0);
-    expect(layoutMetrics.headerBottom).toBeLessThanOrEqual(layoutMetrics.tabTop);
+    expect(layoutMetrics.headerBottom).toBeLessThanOrEqual(layoutMetrics.headingTop);
     expect(layoutMetrics.submitBottom).toBeLessThanOrEqual(layoutMetrics.footerTop);
     expect(layoutMetrics.footerBottom).toBeLessThanOrEqual(layoutMetrics.innerHeight + 1);
+
+    // Merchant Partner toggle works cleanly inline and returns to Shopper OTP
+    await page.getByRole('button', { name: /Merchant Login/i }).click();
+    await expect(page.getByRole('heading', { name: /Merchant Partner Hub/i })).toBeVisible();
+    await page.getByRole('button', { name: /Back to Shopper Login/i }).click();
+    await expect(phoneInput).toBeVisible();
 
     await page.getByRole('button', { name: 'Enter PIN code' }).click();
     const pinInput = page.getByPlaceholder('Enter 6-digit PIN (e.g. 800020)');
@@ -211,26 +216,12 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
       await page.screenshot({ path: `${shotDir}/login-dark-390x844.png`, fullPage: false });
     }
 
-    // Verify /register mobile layout is also viewport-locked with zero outer scrollbar
+    // Legacy /register URL redirects cleanly to single-screen Phone OTP /login
     await page.goto('/register');
-    await expect(page.getByRole('heading', { name: 'Create Shopper Account' })).toBeVisible({
+    await expect(page).toHaveURL(/\/login$/, { timeout: 10000 });
+    await expect(page.getByPlaceholder('Enter 10-digit mobile number')).toBeVisible({
       timeout: 10000,
     });
-    const regMetrics = await page.evaluate(() => ({
-      scrollWidth: document.documentElement.scrollWidth,
-      innerWidth: window.innerWidth,
-      scrollHeight: document.documentElement.scrollHeight,
-      innerHeight: window.innerHeight,
-      headerTop: document.querySelector('header')?.getBoundingClientRect().top ?? -1,
-      footerBottom: document.querySelector('footer')?.getBoundingClientRect().bottom ?? -1,
-    }));
-    expect(regMetrics.scrollWidth).toBeLessThanOrEqual(regMetrics.innerWidth);
-    expect(regMetrics.scrollHeight).toBeLessThanOrEqual(regMetrics.innerHeight);
-    expect(regMetrics.headerTop).toBeGreaterThanOrEqual(0);
-    expect(regMetrics.footerBottom).toBeLessThanOrEqual(regMetrics.innerHeight + 1);
-    if (shotDir) {
-      await page.screenshot({ path: `${shotDir}/register-dark-390x844.png`, fullPage: false });
-    }
   });
 
   test('Waitlist Screen: phone-only prefill, single-screen layout across viewports, reload persistence, tab integrity & Location Sheet auto-route', async ({
@@ -238,7 +229,7 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
   }) => {
     const shotDir = process.env.WAITLIST_SCREENSHOT_DIR;
 
-    // 1. Authenticate a phone-only shopper (whose DB email is synthetic @cartpilot.local)
+    // 1. Authenticate a phone-only shopper (email omitted)
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/login');
     const phoneInput = page.getByPlaceholder('Enter 10-digit mobile number');
@@ -329,11 +320,11 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
       await page.screenshot({ path: `${shotDir}/after-390x844-default.png`, fullPage: true });
     }
 
-    // 2. Assert no @cartpilot.local leaks anywhere in rendered text & phone is prefilled cleanly
+    // 2. Assert no synthetic local email leaks anywhere in rendered text & phone is prefilled cleanly
     const mobileField = page.locator('#waitlist-mobile');
     await expect(mobileField).toHaveValue(mobileDigits);
     const bodyText = await page.evaluate(() => document.body.innerText);
-    expect(bodyText).not.toContain('@cartpilot.local');
+    expect(bodyText).not.toContain('.local');
 
     // Assert font-size >= 16px (prevents iOS zoom)
     const inputFontSize = await mobileField.evaluate((el) =>
@@ -404,7 +395,7 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
     ]);
     expect(waitlistRes.status()).toBe(200);
     const reqBody = waitlistRes.request().postData() || '';
-    expect(reqBody).not.toContain('@cartpilot.local');
+    expect(reqBody).not.toContain('.local');
 
     await expect(page.getByTestId('waitlist-success-card')).toBeVisible({ timeout: 8000 });
     if (shotDir) {

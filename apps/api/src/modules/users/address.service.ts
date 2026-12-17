@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { normalizeIndianPhone } from '@cartpilot/shared/phone';
 import { AddressModel, IAddress, AddressType } from './address.model.js';
 import { UserModel } from './user.model.js';
 import { NotFoundError, ForbiddenError, BadRequestError } from '../../common/errors/app-error.js';
@@ -91,10 +92,17 @@ export class AddressService {
       await AddressModel.updateMany({ userId: userObjectId }, { isDefault: false });
     }
 
+    let normalizedPhone: string;
+    try {
+      normalizedPhone = normalizeIndianPhone(input.phone);
+    } catch {
+      throw new BadRequestError('Please enter a valid 10-digit Indian mobile number (+91)');
+    }
+
     const address = await AddressModel.create({
       userId: userObjectId,
       fullName: input.fullName.trim(),
-      phone: input.phone.trim(),
+      phone: normalizedPhone,
       houseFlat: input.houseFlat.trim(),
       apartmentStreet: input.apartmentStreet.trim(),
       areaLocality: input.areaLocality.trim(),
@@ -135,7 +143,13 @@ export class AddressService {
     }
 
     if (input.fullName !== undefined) address.fullName = input.fullName.trim();
-    if (input.phone !== undefined) address.phone = input.phone.trim();
+    if (input.phone !== undefined) {
+      try {
+        address.phone = normalizeIndianPhone(input.phone);
+      } catch {
+        throw new BadRequestError('Please enter a valid 10-digit Indian mobile number (+91)');
+      }
+    }
     if (input.houseFlat !== undefined) address.houseFlat = input.houseFlat.trim();
     if (input.apartmentStreet !== undefined) address.apartmentStreet = input.apartmentStreet.trim();
     if (input.areaLocality !== undefined) address.areaLocality = input.areaLocality.trim();

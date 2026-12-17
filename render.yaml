@@ -30,16 +30,6 @@ services:
         value: 15m
       - key: JWT_REFRESH_EXPIRES_IN
         value: 7d
-      - key: CLERK_PUBLISHABLE_KEY
-        sync: false
-      - key: CLERK_SECRET_KEY
-        sync: false
-      - key: CLERK_WEBHOOK_SECRET
-        sync: false
-      - key: CLERK_SMS_WEBHOOK_SECRET
-        sync: false
-      - key: ADMIN_CLERK_USER_ID
-        sync: false
       - key: AI_PROVIDER
         value: gemini
       - key: GEMINI_API_KEY
@@ -78,8 +68,6 @@ services:
         sync: false
       - key: TWILIO_VERIFY_SERVICE_SID
         sync: false
-      - key: ALLOW_DEV_OTP
-        value: false
       - key: FREE_DELIVERY_THRESHOLD_PAISE
         value: 50000
       - key: RAZORPAY_KEY_ID

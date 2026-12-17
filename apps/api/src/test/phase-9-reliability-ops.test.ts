@@ -5,7 +5,6 @@ import path from 'path';
 import WebSocket from 'ws';
 import { AddressInfo } from 'net';
 import http from 'http';
-import { Webhook } from 'svix';
 import { createApp } from '../app.js';
 import { env } from '../config/env.config.js';
 import { setupTestDatabase, teardownTestDatabase } from './setup.js';
@@ -72,37 +71,6 @@ describe('Phase 9 — Reliability, Distributed Locking, Multi-Instance Outbox & 
     await expect(TwilioSmsService.sendSms({ to: phone, body: 'Code: 3344' })).rejects.toThrow(
       /Please wait/
     );
-
-    // 3. Clerk SMS webhook idempotency deduplicates across simulated instances
-    const prevSecret = env.CLERK_SMS_WEBHOOK_SECRET;
-    const testSecret = `whsec_${Buffer.from('phase9_clerk_sms_webhook_secret_32').toString('base64')}`;
-    try {
-      env.CLERK_SMS_WEBHOOK_SECRET = testSecret;
-      const payload = JSON.stringify({
-        type: 'sms.created',
-        data: {
-          id: 'msg_phase9_dist_idempotent',
-          to_phone_number: '+919988776644',
-          message: 'CartPilot code: 5566',
-        },
-      });
-      const wh = new Webhook(testSecret);
-      const ts = new Date();
-      const svixHeaders = {
-        'svix-id': 'svix_phase9_1',
-        'svix-timestamp': `${Math.floor(ts.getTime() / 1000)}`,
-        'svix-signature': wh.sign('svix_phase9_1', ts, payload),
-      };
-
-      const first = await TwilioSmsService.handleClerkSmsWebhook(payload, svixHeaders);
-      expect(first).toEqual({ received: true, dispatched: true });
-
-      TwilioSmsService.resetMemoryCachesForTest();
-      const duplicate = await TwilioSmsService.handleClerkSmsWebhook(payload, svixHeaders);
-      expect(duplicate).toEqual({ received: true, dispatched: false });
-    } finally {
-      env.CLERK_SMS_WEBHOOK_SECRET = prevSecret;
-    }
   });
 
   it('OPS-P1-01: enforces distributed cron lease locks, relays cross-instance Outbox events safely, and syncs render.yaml', async () => {

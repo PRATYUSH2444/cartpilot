@@ -15,7 +15,7 @@ describe('Phase 02 — Authentication, Accounts, Token Rotation & Role Behavior'
   const app = createApp();
 
   let customerToken: string;
-  let customerUser: { _id: { toString(): string }; id?: string; email: string };
+  let customerUser: { _id: { toString(): string }; id?: string; email?: string };
   let merchantOwnerToken: string;
   let merchantStoreId: string;
   let adminToken: string;

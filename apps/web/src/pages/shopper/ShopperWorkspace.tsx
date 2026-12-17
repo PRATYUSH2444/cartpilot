@@ -2007,7 +2007,7 @@ export const ShopperWorkspace: React.FC = () => {
   };
 
   useEffect(() => {
-    // Clean up any Clerk/OAuth parameters and anchor the root state
+    // Anchor the root shopper history state
     window.history.replaceState({ cartpilotApp: true, tab: 'home' }, '', window.location.pathname);
 
     // Push the active guard entry ahead of the history stack

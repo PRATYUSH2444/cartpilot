@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
-import { OtpVerificationModel, OtpPurpose } from './otp.model.js';
+import { normalizeIndianPhone, maskIndianPhone } from '@cartpilot/shared/phone';
+import { OtpVerificationModel, OtpLockoutModel, OtpPurpose } from './otp.model.js';
 import { UserModel } from '../users/user.model.js';
 import {
   BadRequestError,
@@ -11,26 +12,78 @@ import { logger } from '../../common/logging/logger.js';
 import { env } from '../../config/env.config.js';
 import type { AuthResult, ClientContext } from './auth.service.js';
 
+const RESEND_COOLDOWN_MS = 30 * 1000; // 30s resend cooldown
+const OTP_TTL_MS = 5 * 60 * 1000; // 5m TTL
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15m lock after 5 wrong attempts
+
 export class OtpService {
   /**
-   * Normalizes an Indian or international mobile number to standard E.164 (+91XXXXXXXXXX) format.
+   * Normalizes an Indian mobile number to canonical E.164 (+91XXXXXXXXXX) format.
    */
   public static normalizePhone(phone: string): string {
-    const clean = phone.trim().replace(/[\s\-()]/g, '');
-    if (/^\d{10}$/.test(clean)) {
-      return `+91${clean}`;
+    try {
+      return normalizeIndianPhone(phone);
+    } catch {
+      throw new BadRequestError('Please enter a valid 10-digit Indian mobile number (+91)');
     }
-    if (/^\+91\d{10}$/.test(clean)) {
-      return clean;
+  }
+
+  private static async assertNotLocked(lockKey: string): Promise<void> {
+    const lockout = await OtpLockoutModel.findOne({ key: lockKey }).lean();
+    if (lockout?.lockedUntil && new Date(lockout.lockedUntil) > new Date()) {
+      const waitMin = Math.max(
+        1,
+        Math.ceil((new Date(lockout.lockedUntil).getTime() - Date.now()) / 60000)
+      );
+      throw new TooManyRequestsError(
+        `Too many incorrect OTP attempts. Please try again in ${waitMin} minute(s).`
+      );
     }
-    if (/^\+?[1-9]\d{7,14}$/.test(clean)) {
-      return clean.startsWith('+') ? clean : `+${clean}`;
+  }
+
+  private static async recordFailedAttempt(params: {
+    lockKey: string;
+    identifier: string;
+    purposes: OtpPurpose[];
+  }): Promise<number> {
+    const now = Date.now();
+    const lockoutExpires = new Date(now + LOCKOUT_DURATION_MS);
+
+    const updated = await OtpLockoutModel.findOneAndUpdate(
+      { key: params.lockKey },
+      {
+        $inc: { failedAttempts: 1 },
+        $set: { expiresAt: lockoutExpires },
+      },
+      { upsert: true, returnDocument: 'after' }
+    );
+
+    const attempts = updated?.failedAttempts || 1;
+    if (attempts >= MAX_FAILED_ATTEMPTS) {
+      const lockedUntil = new Date(now + LOCKOUT_DURATION_MS);
+      await OtpLockoutModel.updateOne(
+        { key: params.lockKey },
+        { $set: { lockedUntil, expiresAt: lockedUntil } }
+      );
+      await OtpVerificationModel.deleteMany({
+        phone: params.identifier,
+        purpose: { $in: params.purposes },
+      });
+      throw new TooManyRequestsError(
+        'Too many incorrect verification attempts. Locked for 15 minutes.'
+      );
     }
-    throw new BadRequestError('Please enter a valid 10-digit mobile number');
+
+    return MAX_FAILED_ATTEMPTS - attempts;
+  }
+
+  private static async clearLockout(lockKey: string): Promise<void> {
+    await OtpLockoutModel.deleteOne({ key: lockKey });
   }
 
   /**
-   * Generates and dispatches a 6-digit OTP code to the provided phone number.
+   * Generates and dispatches a 6-digit OTP code to the provided +91 mobile number.
    */
   public static async sendOtp(
     phone: string,
@@ -38,7 +91,9 @@ export class OtpService {
   ): Promise<{
     success: boolean;
     phone: string;
+    maskedPhone: string;
     otpLength: number;
+    cooldownSeconds: number;
     expiresInSeconds: number;
     message: string;
     simulated?: boolean;
@@ -46,6 +101,9 @@ export class OtpService {
     expiresAt: Date;
   }> {
     const cleanPhone = this.normalizePhone(phone);
+    const lockKey = `PHONE:${cleanPhone}`;
+
+    await this.assertNotLocked(lockKey);
 
     // Support both PHONE_VERIFY and PHONE_VERIFICATION synonyms
     const targetPurposes: OtpPurpose[] =
@@ -53,22 +111,27 @@ export class OtpService {
         ? ['PHONE_VERIFY', 'PHONE_VERIFICATION']
         : [purpose];
 
-    // Rate-limit check: Prevent spamming OTP within 60 seconds
-    const existing = await OtpVerificationModel.findOne({
+    // 30-second resend cooldown check
+    const recent = await OtpVerificationModel.findOne({
       phone: cleanPhone,
       purpose: { $in: targetPurposes },
-      createdAt: { $gte: new Date(Date.now() - 60000) },
+      createdAt: { $gte: new Date(Date.now() - RESEND_COOLDOWN_MS) },
     });
 
-    if (existing) {
-      throw new TooManyRequestsError('Please wait 60 seconds before requesting a new OTP');
+    if (recent) {
+      const waitSec = Math.max(
+        1,
+        Math.ceil((RESEND_COOLDOWN_MS - (Date.now() - recent.createdAt.getTime())) / 1000)
+      );
+      throw new TooManyRequestsError(
+        `Please wait ${waitSec} second(s) before requesting a new OTP`
+      );
     }
 
     const otpLength = 6;
     const rawOtp = crypto.randomInt(100000, 1000000).toString();
-
     const hashedOtp = await bcrypt.hash(rawOtp, 10);
-    const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes TTL
+    const expiresAt = new Date(Date.now() + OTP_TTL_MS);
 
     // Invalidate prior active OTPs for this phone/purpose
     await OtpVerificationModel.deleteMany({ phone: cleanPhone, purpose: { $in: targetPurposes } });
@@ -83,7 +146,7 @@ export class OtpService {
       expiresAt,
     });
 
-    // Attempt real SMS carrier delivery via Twilio Programmable Messaging / Twilio Verify
+    // Attempt real SMS carrier delivery via Twilio Programmable Messaging or Twilio Verify
     let dispatchedViaCarrier = false;
     const { TwilioSmsService } = await import('../sms/twilio-sms.service.js');
     const isTwilioActive = TwilioSmsService.isTwilioConfigured();
@@ -97,40 +160,39 @@ export class OtpService {
       if (smsResult.success) {
         dispatchedViaCarrier = true;
       } else {
-        // Real carrier was configured but failed (e.g. unverified trial number or credential issue)
-        // Throw real carrier error directly so user/developer gets true feedback instead of fake fallback
         throw new BadRequestError(
           smsResult.error ||
             'Twilio carrier rejected SMS dispatch. Please verify your phone number or Twilio settings.'
         );
       }
     } else {
-      const allowDevOtp = !env.isProduction && (env.ALLOW_DEV_OTP || env.NODE_ENV === 'test');
+      const allowDevOtp = !env.isProduction;
       if (!allowDevOtp) {
         throw new BadRequestError(
           'SMS OTP carrier is not configured. Unable to dispatch verification code.'
         );
       }
       logger.info(
-        { phone: cleanPhone, purpose },
+        { phone: maskIndianPhone(cleanPhone, 'log'), purpose },
         '📱 [DEV/TEST OTP] Twilio credentials not configured; local test OTP active.'
       );
     }
 
     const expiresInSeconds = Math.max(1, Math.round((expiresAt.getTime() - Date.now()) / 1000));
-    const exposeDevCode =
-      !dispatchedViaCarrier && !env.isProduction && (env.ALLOW_DEV_OTP || env.NODE_ENV === 'test');
+    const exposeDevCode = !dispatchedViaCarrier && !env.isProduction;
 
     return {
       success: true,
       phone: cleanPhone,
+      maskedPhone: maskIndianPhone(cleanPhone, 'display'),
       otpLength,
+      cooldownSeconds: RESEND_COOLDOWN_MS / 1000,
       expiresInSeconds,
       message: dispatchedViaCarrier
-        ? `Real verification code dispatched via Twilio SMS to ${cleanPhone}`
+        ? `Verification code sent via SMS to ${maskIndianPhone(cleanPhone, 'display')}`
         : exposeDevCode
-          ? `OTP dispatched to ${cleanPhone}. (Dev fallback: ${rawOtp})`
-          : `Verification code dispatched to ${cleanPhone}`,
+          ? `OTP dispatched to ${maskIndianPhone(cleanPhone, 'display')}. (Dev fallback: ${rawOtp})`
+          : `Verification code sent to ${maskIndianPhone(cleanPhone, 'display')}`,
       simulated: !dispatchedViaCarrier,
       ...(exposeDevCode ? { simulatedCode: rawOtp } : {}),
       expiresAt,
@@ -164,7 +226,9 @@ export class OtpService {
     userId?: string
   ): Promise<{ verified: boolean; message: string }> {
     const cleanPhone = this.normalizePhone(phone);
-    // Support both PHONE_VERIFY and PHONE_VERIFICATION synonyms
+    const lockKey = `PHONE:${cleanPhone}`;
+    await this.assertNotLocked(lockKey);
+
     const targetPurposes: OtpPurpose[] =
       purpose === 'PHONE_VERIFY' || purpose === 'PHONE_VERIFICATION'
         ? ['PHONE_VERIFY', 'PHONE_VERIFICATION']
@@ -174,17 +238,11 @@ export class OtpService {
       phone: cleanPhone,
       purpose: { $in: targetPurposes },
       isVerified: false,
+      expiresAt: { $gt: new Date() },
     });
 
     if (!record) {
       throw new BadRequestError('Invalid or expired OTP. Please request a new verification code.');
-    }
-
-    if (record.attempts >= 3) {
-      await OtpVerificationModel.findByIdAndDelete(record._id);
-      throw new BadRequestError(
-        'Too many failed attempts. This OTP has been invalidated. Please request a new code.'
-      );
     }
 
     const { matches, errorMessage } = await this.verifyCodeAgainstProvider(
@@ -193,21 +251,28 @@ export class OtpService {
       record.hashedOtp
     );
     if (!matches) {
+      const remaining = await this.recordFailedAttempt({
+        lockKey,
+        identifier: cleanPhone,
+        purposes: targetPurposes,
+      });
       record.attempts += 1;
       await record.save();
       throw new BadRequestError(
-        errorMessage || `Incorrect OTP code. ${3 - record.attempts} attempts remaining.`
+        errorMessage || `Incorrect OTP code. ${remaining} attempt(s) remaining.`
       );
     }
 
-    record.isVerified = true;
-    await record.save();
+    await OtpVerificationModel.deleteOne({ _id: record._id });
+    await this.clearLockout(lockKey);
 
-    // If userId provided or phone matches a registered user, mark phone as verified
     if (userId) {
       await UserModel.findByIdAndUpdate(userId, { isPhoneVerified: true, phone: cleanPhone });
     } else {
-      await UserModel.findOneAndUpdate({ phone: cleanPhone }, { isPhoneVerified: true });
+      await UserModel.findOneAndUpdate(
+        { role: 'CUSTOMER', phone: cleanPhone },
+        { isPhoneVerified: true }
+      );
     }
 
     return {
@@ -217,7 +282,8 @@ export class OtpService {
   }
 
   /**
-   * Verifies a login OTP code, finds or creates the customer account, and issues authentic JWT session tokens.
+   * Verifies a login OTP code, finds or auto-creates a phone-identified customer account
+   * (no synthetic email), and issues authentic JWT session tokens.
    */
   public static async verifyLoginOtp(
     phone: string,
@@ -226,21 +292,18 @@ export class OtpService {
     context: ClientContext = {}
   ): Promise<AuthResult> {
     const cleanPhone = this.normalizePhone(phone);
+    const lockKey = `PHONE:${cleanPhone}`;
+    await this.assertNotLocked(lockKey);
+
     const record = await OtpVerificationModel.findOne({
       phone: cleanPhone,
       purpose: 'PHONE_LOGIN',
       isVerified: false,
+      expiresAt: { $gt: new Date() },
     });
 
     if (!record) {
       throw new BadRequestError('Invalid or expired OTP. Please request a new verification code.');
-    }
-
-    if (record.attempts >= 3) {
-      await OtpVerificationModel.findByIdAndDelete(record._id);
-      throw new BadRequestError(
-        'Too many failed attempts. This OTP has been invalidated. Please request a new code.'
-      );
     }
 
     const { matches, errorMessage } = await this.verifyCodeAgainstProvider(
@@ -249,45 +312,44 @@ export class OtpService {
       record.hashedOtp
     );
     if (!matches) {
+      const remaining = await this.recordFailedAttempt({
+        lockKey,
+        identifier: cleanPhone,
+        purposes: ['PHONE_LOGIN'],
+      });
       record.attempts += 1;
       await record.save();
       throw new BadRequestError(
-        errorMessage || `Incorrect OTP code. ${3 - record.attempts} attempts remaining.`
+        errorMessage || `Incorrect OTP code. ${remaining} attempt(s) remaining.`
       );
     }
 
-    record.isVerified = true;
-    await record.save();
+    // Consume OTP (single-use) and reset lockout counter
+    await OtpVerificationModel.deleteOne({ _id: record._id });
+    await this.clearLockout(lockKey);
 
-    // Find existing customer or register new customer
-    let user = await UserModel.findOne({ phone: cleanPhone });
+    // Find existing customer by canonical +91 phone identity
+    let user = await UserModel.findOne({
+      role: 'CUSTOMER',
+      phone: cleanPhone,
+    });
+
     if (!user) {
-      const emailPrefix = cleanPhone.replace(/\+/g, '');
-      const generatedEmail = `${emailPrefix}@cartpilot.local`;
-      const salt = await bcrypt.genSalt(10);
-      const randomSecret = crypto.randomBytes(16).toString('hex');
-      const passwordHash = await bcrypt.hash(randomSecret, salt);
-
       user = await UserModel.create({
         name: name?.trim() || `Customer ${cleanPhone.slice(-4)}`,
-        email: generatedEmail,
         phone: cleanPhone,
         role: 'CUSTOMER',
         isPhoneVerified: true,
+        isEmailVerified: false,
         isActive: true,
-        passwordHash,
         tokenVersion: 0,
       });
 
       logger.info(
-        { userId: user._id, phone: cleanPhone },
-        '✨ New customer account registered via phone OTP'
+        { userId: user._id, phoneMasked: maskIndianPhone(cleanPhone, 'log') },
+        '✨ New phone-first customer account created via OTP'
       );
     } else {
-      if (!user.isPhoneVerified) {
-        user.isPhoneVerified = true;
-        await user.save();
-      }
       if (user.isSuspended) {
         throw new ForbiddenError(
           `Your account has been suspended: ${user.suspensionReason || 'Contact support'}`
@@ -296,33 +358,30 @@ export class OtpService {
       if (user.lockoutUntil && user.lockoutUntil > new Date()) {
         throw new ForbiddenError('Account is temporarily locked. Please try again later.');
       }
+      if (!user.isPhoneVerified) {
+        user.isPhoneVerified = true;
+        await user.save();
+      }
     }
 
     const { AuthService } = await import('./auth.service.js');
     const { accessToken, refreshToken } = await AuthService.createSessionTokens(user, context);
 
-    const isSyntheticEmail = Boolean(
-      user.email &&
-      (user.email.endsWith('@cartpilot.local') ||
-        user.email.endsWith('@phone.cartpilot.com') ||
-        user.email.endsWith('.local') ||
-        user.email === 'shopper@cartpilot.local' ||
-        user.email.includes('@phone.'))
-    );
+    const emailStr = user.email || '';
 
     return {
       user: {
         id: user._id.toString(),
-        email: user.email,
-        displayEmail: isSyntheticEmail ? '' : user.email,
-        hasRealEmail: !isSyntheticEmail,
+        email: emailStr,
+        displayEmail: emailStr,
+        hasRealEmail: Boolean(emailStr),
         name: user.name,
         role: user.role,
         phone: user.phone,
         hasPhone: Boolean(user.phone && user.phone.trim()),
         avatarUrl: user.avatarUrl || '',
         mustChangePassword: false,
-        isEmailVerified: user.isEmailVerified && !isSyntheticEmail,
+        isEmailVerified: Boolean(emailStr && user.isEmailVerified),
         isPhoneVerified: Boolean(user.isPhoneVerified && user.phone),
       },
       accessToken,

@@ -1,13 +1,7 @@
 import React, { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { ClerkProvider } from '@clerk/clerk-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import {
-  CLERK_PUBLISHABLE_KEY,
-  getRoleHomePath,
-  isChunkLoadError,
-  triggerSafeChunkReload,
-} from './config/api';
+import { getRoleHomePath, isChunkLoadError, triggerSafeChunkReload } from './config/api';
 import { LocationProvider } from './context/LocationContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { PublicRoute } from './components/PublicRoute';
@@ -16,7 +10,6 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginPage } from './pages/auth/LoginPage';
 import { AdminLoginPage } from './pages/auth/AdminLoginPage';
 import { OmsLoginPage } from './pages/auth/OmsLoginPage';
-import { RegisterPage } from './pages/auth/RegisterPage';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
 import { BecomeMerchantPage } from './pages/auth/BecomeMerchantPage';
@@ -68,9 +61,6 @@ const RootRedirect: React.FC = () => {
   return <Navigate to={getRoleHomePath(user.role)} replace />;
 };
 
-// Use safely-resolved key from config/api.ts (skips pk_test_ in production unless allowed)
-const ACTIVE_CLERK_KEY = CLERK_PUBLISHABLE_KEY;
-
 export function App() {
   React.useEffect(() => {
     const handlePreloadError = (event: Event) => {
@@ -81,7 +71,7 @@ export function App() {
     return () => window.removeEventListener('vite:preloadError', handlePreloadError);
   }, []);
 
-  const appContent = (
+  return (
     <ErrorBoundary fallbackTitle="Application Workspace Encountered an Error">
       <AuthProvider>
         <LocationProvider>
@@ -126,14 +116,7 @@ export function App() {
                     </PublicRoute>
                   }
                 />
-                <Route
-                  path="/register"
-                  element={
-                    <PublicRoute>
-                      <RegisterPage />
-                    </PublicRoute>
-                  }
-                />
+                <Route path="/register" element={<Navigate to="/login" replace />} />
                 <Route
                   path="/forgot-password"
                   element={
@@ -268,12 +251,6 @@ export function App() {
       </AuthProvider>
     </ErrorBoundary>
   );
-
-  if (ACTIVE_CLERK_KEY) {
-    return <ClerkProvider publishableKey={ACTIVE_CLERK_KEY}>{appContent}</ClerkProvider>;
-  }
-
-  return appContent;
 }
 
 export default App;

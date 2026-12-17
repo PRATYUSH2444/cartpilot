@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
+import { normalizeIndianPhone, tryNormalizeIndianPhone } from '@cartpilot/shared/phone';
 import { UserModel, UserGender, INotificationPreferences } from './user.model.js';
 import { SessionModel } from '../auth/session.model.js';
 import { AddressModel } from './address.model.js';
@@ -38,20 +39,13 @@ export class UserService {
       defaultAddress = await AddressModel.findOne({ userId: user._id, isDefault: true });
     }
 
-    const isSyntheticEmail = Boolean(
-      user.email &&
-      (user.email.endsWith('@cartpilot.local') ||
-        user.email.endsWith('@phone.cartpilot.com') ||
-        user.email.endsWith('.local') ||
-        user.email === 'shopper@cartpilot.local' ||
-        user.email.includes('@phone.'))
-    );
+    const emailStr = user.email || '';
 
     return {
       id: user._id.toString(),
-      email: user.email,
-      displayEmail: isSyntheticEmail ? '' : user.email,
-      hasRealEmail: !isSyntheticEmail,
+      email: emailStr,
+      displayEmail: emailStr,
+      hasRealEmail: Boolean(emailStr),
       name: user.name,
       role: user.role,
       phone: user.phone || '',
@@ -66,7 +60,7 @@ export class UserService {
         push: true,
         inApp: true,
       },
-      isEmailVerified: user.isEmailVerified && !isSyntheticEmail,
+      isEmailVerified: Boolean(user.isEmailVerified && emailStr),
       isPhoneVerified: Boolean(user.isPhoneVerified && user.phone),
       hasSeenTour: Boolean(user.hasSeenTour),
       experienceRating: user.experienceRating ?? null,
@@ -87,17 +81,12 @@ export class UserService {
 
     if (input.email !== undefined) {
       const cleanEmail = input.email.trim().toLowerCase();
-      if (
-        cleanEmail &&
-        !cleanEmail.endsWith('@cartpilot.local') &&
-        !cleanEmail.endsWith('@phone.cartpilot.com') &&
-        !cleanEmail.endsWith('.local')
-      ) {
+      if (cleanEmail && !cleanEmail.endsWith('.local')) {
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
         if (!emailRegex.test(cleanEmail)) {
           throw new BadRequestError('Please enter a valid email address');
         }
-        if (cleanEmail !== user.email.toLowerCase()) {
+        if (cleanEmail !== (user.email || '').toLowerCase()) {
           const conflict = await UserModel.findOne({ email: cleanEmail, _id: { $ne: user._id } });
           if (conflict) {
             throw new BadRequestError('This email is already associated with another account');
@@ -115,16 +104,33 @@ export class UserService {
     }
 
     if (input.phone !== undefined) {
-      const cleanPhone = input.phone.trim();
+      const trimmedPhone = input.phone.trim();
       const prevPhone = (user.phone || '').trim();
-      if (cleanPhone && cleanPhone !== prevPhone) {
-        const conflict = await UserModel.findOne({ phone: cleanPhone, _id: { $ne: user._id } });
-        if (conflict) {
-          throw new BadRequestError('This phone number is already associated with another account');
+      if (trimmedPhone) {
+        let normalizedPhone: string;
+        try {
+          normalizedPhone = normalizeIndianPhone(trimmedPhone);
+        } catch {
+          if (user.role === 'CUSTOMER') {
+            throw new BadRequestError('Please enter a valid 10-digit Indian mobile number (+91)');
+          }
+          normalizedPhone = tryNormalizeIndianPhone(trimmedPhone) || trimmedPhone;
         }
-        user.phone = cleanPhone;
-        user.isPhoneVerified = false;
-      } else if (!cleanPhone) {
+        if (normalizedPhone !== prevPhone) {
+          const conflict = await UserModel.findOne(
+            user.role === 'CUSTOMER'
+              ? { role: 'CUSTOMER', phone: normalizedPhone, _id: { $ne: user._id } }
+              : { phone: normalizedPhone, _id: { $ne: user._id } }
+          );
+          if (conflict) {
+            throw new BadRequestError(
+              'This phone number is already associated with another account'
+            );
+          }
+          user.phone = normalizedPhone;
+          user.isPhoneVerified = false;
+        }
+      } else {
         user.phone = undefined;
         user.isPhoneVerified = false;
       }

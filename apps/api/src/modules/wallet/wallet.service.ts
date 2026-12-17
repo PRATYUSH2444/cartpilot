@@ -688,13 +688,7 @@ export class WalletService {
       try {
         const { UserModel } = await import('../users/user.model.js');
         const user = await UserModel.findById(userId);
-        const cleanEmail =
-          user?.email &&
-          !user.email.endsWith('@cartpilot.local') &&
-          !user.email.endsWith('@phone.cartpilot.com') &&
-          !user.email.endsWith('.local')
-            ? user.email
-            : undefined;
+        const cleanEmail = user?.email && !user.email.endsWith('.local') ? user.email : undefined;
 
         const shortOrderNumber = orderId.slice(-6).toUpperCase();
         await notificationService.dispatchRefundCompleted({
