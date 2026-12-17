@@ -93,7 +93,28 @@ npm run dev:web
 
 ---
 
-## 4. Verification & Testing
+## 4. Production Authentication, SMS OTP & India DLT Requirements
+
+### 4.1. Single Phone-OTP Shopper Identity
+
+- Shoppers authenticate exclusively via verified Indian mobile numbers (`+91XXXXXXXXXX`) and a 6-digit SMS OTP (`/api/v1/auth/phone/send-otp` -> `/api/v1/auth/phone/login`).
+- Accounts and single-claim welcome wallets auto-provision on first OTP verification.
+- Merchant (`/login?mode=merchant`), Dark Store Order Hub (`/oms/login`), and Master Admin (`/admin/login`) use email/password (+ mandatory Admin MFA).
+
+### 4.2. Twilio SMS Delivery & Android WebOTP Setup (India `+91`)
+
+1. **Paid Twilio Account Required:** Twilio trial accounts only deliver SMS to manually Verified Caller IDs and fail with Twilio error `21608` for real shoppers. Upgrade to a funded production account before launch.
+2. **India Geo-Permissions:** Enable **India (+91)** under _Twilio Console → Messaging → Settings → Geo Permissions_ (`21408` otherwise).
+3. **TRAI DLT Registration (India Carriers):** Commercial/transactional OTP SMS to Indian mobile numbers requires:
+   - Entity (PE) registration on an Indian telecom DLT portal (Jio Trueconnect / Airtel / Vilpower / BSNL).
+   - Approved alphanumeric Header / Sender ID linked to your Twilio Messaging Service (`TWILIO_MESSAGING_SERVICE_SID`).
+   - DLT-registered OTP Content Template matching the message sent by `OtpService`:
+     `Your CartPilot OTP is {#var#}. Valid for 5 minutes.\n\n@<production-domain> #{#var#}`
+   - Or configure **Twilio Verify (`TWILIO_VERIFY_SERVICE_SID`)** with a pre-approved Indian OTP template (note: custom domain WebOTP suffixes require Programmable Messaging or Twilio Verify WebOTP/brand configuration).
+
+---
+
+## 5. Verification & Testing
 
 ### 4.1. Run Automated Tests
 

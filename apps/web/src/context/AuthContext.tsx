@@ -57,12 +57,6 @@ export interface AuthContextType {
     code: string,
     name?: string
   ) => Promise<{ success: boolean; role?: UserRole; error?: string }>;
-  register: (
-    name: string,
-    email: string,
-    password: string,
-    phone?: string
-  ) => Promise<{ success: boolean; role?: UserRole; error?: string }>;
   sendEmailVerification: () => Promise<{
     success: boolean;
     message?: string;
@@ -190,6 +184,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           lastRefreshFailureAtRef.current = Date.now();
           const isAuthRejection = res.status === 401 || res.status === 403;
           if (isAuthRejection) {
+            const hadSession =
+              Boolean(latestTokenRef.current) ||
+              localStorage.getItem('cartpilot_has_session') === 'true';
             latestTokenRef.current = null;
             setToken(null);
             setUser(null);
@@ -201,6 +198,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               localStorage.removeItem('cartpilot_refresh_token');
               sessionStorage.removeItem('cartpilot_admin_token');
               sessionStorage.removeItem('cartpilot_admin_user');
+              if (hadSession) {
+                sessionStorage.setItem(
+                  'cartpilot_login_notice',
+                  'Sign in with your mobile number.'
+                );
+              }
             } catch {}
           }
           return false;
@@ -433,7 +436,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         } else {
           latestTokenRef.current = null;
           setToken(null);
-          setIsSessionExpired(true);
+          const hasPersistedSession =
+            typeof window !== 'undefined' &&
+            localStorage.getItem('cartpilot_has_session') === 'true';
+          if (hasPersistedSession) {
+            setIsSessionExpired(true);
+          } else {
+            setUser(null);
+            setAuthStatus('UNAUTHENTICATED');
+          }
         }
       }
 
@@ -614,60 +625,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           success: false,
           error: data.error?.message || data.message || 'Invalid or expired OTP code.',
         };
-      }
-    } catch {
-      return {
-        success: false,
-        error: 'Cannot reach backend server. Please verify connection.',
-      };
-    }
-  };
-
-  const register = async (name: string, email: string, password: string, phone?: string) => {
-    try {
-      const res = await fetch(`${API_BASE}/auth/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ name, email, password, phone, role: 'CUSTOMER' }),
-      });
-
-      const data = await res.json();
-      if (res.ok && data.success) {
-        const accessToken = data.data.accessToken;
-        const profile: UserProfile = {
-          id: data.data.user.id || data.data.user.userId,
-          email: data.data.user.email,
-          name: data.data.user.name,
-          role: data.data.user.role,
-          isEmailVerified: data.data.user.isEmailVerified ?? false,
-        };
-
-        latestTokenRef.current = accessToken;
-        setToken(accessToken);
-        setUser(profile);
-        setAuthStatus('AUTHENTICATED');
-        setIsSessionExpired(false);
-
-        try {
-          localStorage.setItem('cartpilot_has_session', 'true');
-          localStorage.setItem('cartpilot_user_role', profile.role);
-          localStorage.setItem('cartpilot_auth_provider', 'native');
-          if (data.data.refreshToken) {
-            localStorage.setItem('cartpilot_refresh_token', data.data.refreshToken);
-          }
-          authChannelRef.current?.postMessage({
-            type: 'AUTH_LOGIN',
-            role: profile.role,
-            accessToken,
-            refreshToken: data.data.refreshToken,
-            user: profile,
-          });
-        } catch {}
-
-        return { success: true, role: profile.role };
-      } else {
-        return { success: false, error: data.error?.message || 'Registration failed' };
       }
     } catch {
       return {
@@ -859,7 +816,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         login,
         sendPhoneOtp,
         loginWithPhoneOtp,
-        register,
         sendEmailVerification,
         verifyEmail,
         logout,

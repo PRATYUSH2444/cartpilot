@@ -146,6 +146,24 @@ export class OtpService {
       expiresAt,
     });
 
+    const allowDevOtp = !env.isProduction;
+    let webOtpDomain = 'cartpilot-nine.vercel.app';
+    const candidateOrigin =
+      env.CLIENT_ORIGIN ||
+      env.CORS_ORIGIN.split(',')
+        .map((s) => s.trim())
+        .find((s) => s.startsWith('https://'));
+    if (candidateOrigin) {
+      try {
+        const parsedHost = new URL(candidateOrigin).hostname;
+        if (parsedHost && parsedHost !== 'localhost' && parsedHost !== '127.0.0.1') {
+          webOtpDomain = parsedHost;
+        }
+      } catch {
+        // Keep default production WebOTP domain
+      }
+    }
+
     // Attempt real SMS carrier delivery via Twilio Programmable Messaging or Twilio Verify
     let dispatchedViaCarrier = false;
     const { TwilioSmsService } = await import('../sms/twilio-sms.service.js');
@@ -154,7 +172,7 @@ export class OtpService {
     if (isTwilioActive) {
       const smsResult = await TwilioSmsService.sendSms({
         to: cleanPhone,
-        body: `Your CartPilot verification code is: ${rawOtp}. Valid for 5 minutes.`,
+        body: `Your CartPilot OTP is ${rawOtp}. Valid for 5 minutes.\n\n@${webOtpDomain} #${rawOtp}`,
       });
 
       if (smsResult.success) {
@@ -166,7 +184,6 @@ export class OtpService {
         );
       }
     } else {
-      const allowDevOtp = !env.isProduction;
       if (!allowDevOtp) {
         throw new BadRequestError(
           'SMS OTP carrier is not configured. Unable to dispatch verification code.'
@@ -263,7 +280,14 @@ export class OtpService {
       );
     }
 
-    await OtpVerificationModel.deleteOne({ _id: record._id });
+    const consumed = await OtpVerificationModel.findOneAndDelete({
+      _id: record._id,
+      isVerified: false,
+      expiresAt: { $gt: new Date() },
+    });
+    if (!consumed) {
+      throw new BadRequestError('Invalid or expired OTP. Please request a new verification code.');
+    }
     await this.clearLockout(lockKey);
 
     if (userId) {
@@ -324,31 +348,46 @@ export class OtpService {
       );
     }
 
-    // Consume OTP (single-use) and reset lockout counter
-    await OtpVerificationModel.deleteOne({ _id: record._id });
+    // Consume OTP atomically (single-use race guard) and reset lockout counter
+    const consumed = await OtpVerificationModel.findOneAndDelete({
+      _id: record._id,
+      isVerified: false,
+      expiresAt: { $gt: new Date() },
+    });
+    if (!consumed) {
+      throw new BadRequestError('Invalid or expired OTP. Please request a new verification code.');
+    }
     await this.clearLockout(lockKey);
 
-    // Find existing customer by canonical +91 phone identity
+    // Find existing customer by canonical +91 phone identity (race-safe auto-create)
     let user = await UserModel.findOne({
       role: 'CUSTOMER',
       phone: cleanPhone,
     });
 
     if (!user) {
-      user = await UserModel.create({
-        name: name?.trim() || `Customer ${cleanPhone.slice(-4)}`,
-        phone: cleanPhone,
-        role: 'CUSTOMER',
-        isPhoneVerified: true,
-        isEmailVerified: false,
-        isActive: true,
-        tokenVersion: 0,
-      });
+      try {
+        user = await UserModel.create({
+          name: name?.trim() || `Customer ${cleanPhone.slice(-4)}`,
+          phone: cleanPhone,
+          role: 'CUSTOMER',
+          isPhoneVerified: true,
+          isEmailVerified: false,
+          isActive: true,
+          tokenVersion: 0,
+        });
 
-      logger.info(
-        { userId: user._id, phoneMasked: maskIndianPhone(cleanPhone, 'log') },
-        '✨ New phone-first customer account created via OTP'
-      );
+        logger.info(
+          { userId: user._id, phoneMasked: maskIndianPhone(cleanPhone, 'log') },
+          '✨ New phone-first customer account created via OTP'
+        );
+      } catch (createErr: unknown) {
+        const mongoCode = (createErr as { code?: number })?.code;
+        if (mongoCode === 11000) {
+          user = await UserModel.findOne({ role: 'CUSTOMER', phone: cleanPhone });
+        }
+        if (!user) throw createErr;
+      }
     } else {
       if (user.isSuspended) {
         throw new ForbiddenError(

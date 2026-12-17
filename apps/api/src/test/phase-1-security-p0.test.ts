@@ -24,15 +24,20 @@ describe('Phase 1 — P0 Security Exploit Reproduction & Regression Suite', () =
     await setupTestDatabase();
     resetRateLimits();
 
-    // Register a fresh customer
-    const custReg = await request(app).post('/api/v1/auth/register').send({
-      name: 'Victim Shopper',
-      email: 'p1.victim@cartpilot.test',
-      password: 'VictimPassword123!',
+    // Onboard a fresh shopper cleanly via phone + 6-digit OTP
+    const sendOtpRes = await request(app).post('/api/v1/auth/phone/send-otp').send({
+      phone: '+919876501111',
+      purpose: 'PHONE_LOGIN',
     });
-    expect(custReg.status).toBe(201);
-    customerToken = custReg.body.data.accessToken;
-    customerId = custReg.body.data.user.id;
+    expect(sendOtpRes.status).toBe(200);
+    const custLogin = await request(app).post('/api/v1/auth/phone/login').send({
+      phone: '+919876501111',
+      code: sendOtpRes.body.data.simulatedCode,
+      name: 'Victim Shopper',
+    });
+    expect(custLogin.status).toBe(200);
+    customerToken = custLogin.body.data.accessToken;
+    customerId = custLogin.body.data.user.id;
 
     // Look up seeded approved merchant owner
     const merchLogin = await request(app).post('/api/v1/auth/login').send({
@@ -119,6 +124,15 @@ describe('Phase 1 — P0 Security Exploit Reproduction & Regression Suite', () =
     expect(cleanInviteRes.body.data.devInviteLink).toBeUndefined();
 
     // 4. Existing user invite acceptance must fail if existing user's password does NOT match
+    const victimPasswordHash = await bcrypt.hash('VictimPassword123!', 10);
+    await UserModel.create({
+      name: 'Existing Password User',
+      email: 'p1.victim@cartpilot.test',
+      passwordHash: victimPasswordHash,
+      role: 'CUSTOMER',
+      isActive: true,
+      tokenVersion: 0,
+    });
     await request(app)
       .post('/api/v1/merchants/staff/invite')
       .set('Authorization', `Bearer ${merchantOwnerToken}`)

@@ -11,6 +11,7 @@ import { paymentGateway } from '../payments/razorpay.gateway.js';
 import { realtimeService } from '../realtime/websocket.service.js';
 import { notificationService } from '../notifications/notification.service.js';
 import { getIstDayBounds } from '../orders/order.service.js';
+import { withMongoTransaction } from '../../common/db/transaction.js';
 import { logger } from '../../common/logging/logger.js';
 
 const ALLOWED_WALLET_SETTINGS_KEYS = [
@@ -97,26 +98,49 @@ export class WalletService {
     };
   }> {
     const userObjId = new mongoose.Types.ObjectId(userId);
-    let wallet = await WalletModel.findOne({ userId: userObjId });
-    const settings = await this.getSettings();
+    let wallet: IWallet | null = null;
+    try {
+      wallet = await WalletModel.findOneAndUpdate(
+        { userId: userObjId },
+        {
+          $setOnInsert: {
+            userId: userObjId,
+            balancePaise: 0,
+            currency: 'INR',
+            status: 'ACTIVE',
+            version: 0,
+          },
+        },
+        { upsert: true, returnDocument: 'after' }
+      );
+    } catch (err: unknown) {
+      if ((err as { code?: number })?.code === 11000) {
+        wallet = await WalletModel.findOne({ userId: userObjId });
+      } else {
+        throw err;
+      }
+    }
 
     if (!wallet) {
-      wallet = await WalletModel.create({
-        userId: userObjId,
-        balancePaise: 0,
-        currency: 'INR',
-        status: 'ACTIVE',
-        version: 0,
-      });
+      throw new Error('Failed to initialize wallet');
+    }
 
-      // Grant Welcome Bonus if enabled
-      if (settings.welcomeBonusEnabled && settings.welcomeBonusAmountPaise > 0) {
+    const settings = await this.getSettings();
+
+    // Grant one-time Welcome Bonus atomically (safe under concurrent requests)
+    if (settings.welcomeBonusEnabled && settings.welcomeBonusAmountPaise > 0) {
+      const hasBonus = await WalletTransactionModel.exists({
+        userId: userObjId,
+        type: 'PROMO_CREDIT',
+        referenceId: 'WELCOME_BONUS',
+        status: 'SUCCESS',
+      });
+      if (!hasBonus) {
         try {
           await this.grantWelcomeBonus(wallet, settings);
-          // Reload updated wallet balance
           wallet = (await WalletModel.findById(wallet._id)) || wallet;
-        } catch (err: any) {
-          logger.warn({ err, userId }, 'Failed to grant welcome bonus (may already exist)');
+        } catch (err: unknown) {
+          logger.warn({ err, userId }, 'Welcome bonus skipped (already claimed or concurrent)');
         }
       }
     }
@@ -147,37 +171,71 @@ export class WalletService {
     const bonusPaise = settings.welcomeBonusAmountPaise;
     const idempotencyKey = `welcome_bonus_${wallet.userId.toString()}`;
 
-    // Ensure not already awarded
-    const existing = await WalletTransactionModel.findOne({
-      userId: wallet.userId,
-      type: 'PROMO_CREDIT',
-      referenceId: 'WELCOME_BONUS',
-      status: 'SUCCESS',
+    await withMongoTransaction(async (session) => {
+      const sOpts = session ? { session } : {};
+      const existing = await WalletTransactionModel.findOne(
+        {
+          userId: wallet.userId,
+          type: 'PROMO_CREDIT',
+          referenceId: 'WELCOME_BONUS',
+          status: 'SUCCESS',
+        },
+        undefined,
+        sOpts
+      );
+      if (existing) return;
+
+      let txn: IWalletTransaction | undefined;
+      try {
+        const created = await WalletTransactionModel.create(
+          [
+            {
+              walletId: wallet._id,
+              userId: wallet.userId,
+              type: 'PROMO_CREDIT',
+              direction: 'CREDIT',
+              amountPaise: bonusPaise,
+              balanceAfterPaise: wallet.balancePaise + bonusPaise,
+              status: 'SUCCESS',
+              referenceType: 'PROMO',
+              referenceId: 'WELCOME_BONUS',
+              idempotencyKey,
+              gateway: 'INTERNAL',
+              description: 'Welcome Bonus Credited',
+              createdBy: 'SYSTEM',
+            },
+          ],
+          sOpts
+        );
+        txn = created[0];
+      } catch (dupErr: unknown) {
+        if ((dupErr as { code?: number })?.code === 11000) {
+          return; // Lost race cleanly before crediting balance
+        }
+        throw dupErr;
+      }
+
+      const updatedWallet = await WalletModel.findOneAndUpdate(
+        { _id: wallet._id },
+        { $inc: { balancePaise: bonusPaise, version: 1 } },
+        { returnDocument: 'after', ...sOpts }
+      );
+      if (txn && updatedWallet && txn.balanceAfterPaise !== updatedWallet.balancePaise) {
+        await WalletTransactionModel.updateOne(
+          { _id: txn._id },
+          { $set: { balanceAfterPaise: updatedWallet.balancePaise } },
+          sOpts
+        );
+        txn.balanceAfterPaise = updatedWallet.balancePaise;
+      }
+      if (updatedWallet && txn) {
+        realtimeService.emitWalletUpdated(
+          wallet.userId.toString(),
+          updatedWallet.balancePaise,
+          txn
+        );
+      }
     });
-    if (existing) return;
-
-    const newBalance = wallet.balancePaise + bonusPaise;
-    wallet.balancePaise = newBalance;
-    wallet.version += 1;
-    await wallet.save();
-
-    const txn = await WalletTransactionModel.create({
-      walletId: wallet._id,
-      userId: wallet.userId,
-      type: 'PROMO_CREDIT',
-      direction: 'CREDIT',
-      amountPaise: bonusPaise,
-      balanceAfterPaise: newBalance,
-      status: 'SUCCESS',
-      referenceType: 'PROMO',
-      referenceId: 'WELCOME_BONUS',
-      idempotencyKey,
-      gateway: 'INTERNAL',
-      description: 'Welcome Bonus Credited',
-      createdBy: 'SYSTEM',
-    });
-
-    realtimeService.emitWalletUpdated(wallet.userId.toString(), newBalance, txn);
   }
 
   /**

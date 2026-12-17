@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import request from 'supertest';
 import {
   normalizeIndianPhone,
@@ -13,6 +13,10 @@ import { resetRateLimits } from '../common/middleware/rate-limiter.js';
 import { env } from '../config/env.config.js';
 import { UserModel } from '../modules/users/user.model.js';
 import { OtpVerificationModel } from '../modules/auth/otp.model.js';
+import { WalletModel } from '../modules/wallet/wallet.model.js';
+import { WalletTransactionModel } from '../modules/wallet/wallet-transaction.model.js';
+import { WalletService } from '../modules/wallet/wallet.service.js';
+import { TwilioSmsService } from '../modules/sms/twilio-sms.service.js';
 
 describe('Phase 5A — Phone Identity Normalizer & Hardened 6-Digit OTP Suite', () => {
   const app = createApp();
@@ -176,5 +180,77 @@ describe('Phase 5A — Phone Identity Normalizer & Hardened 6-Digit OTP Suite', 
       .set('x-test-rate-limit', '1')
       .send({ phone: '+919876599999', purpose: 'PHONE_LOGIN' });
     expect(twentyFirstIp.status).toBe(429);
+  });
+
+  it('3. Race-safe concurrent OTP verification creates 1 user & 1 welcome bonus credit + WebOTP SMS format', async () => {
+    const racePhone = '+919876500977';
+    await UserModel.deleteMany({ phone: racePhone });
+
+    const sendRes = await request(app).post('/api/v1/auth/phone/send-otp').send({
+      phone: racePhone,
+      purpose: 'PHONE_LOGIN',
+    });
+    expect(sendRes.status).toBe(200);
+    const otpCode = sendRes.body.data.simulatedCode;
+    expect(otpCode).toMatch(/^\d{6}$/);
+
+    // Fire two simultaneous verify requests with the same single-use OTP
+    const [r1, r2] = await Promise.all([
+      request(app).post('/api/v1/auth/phone/login').send({ phone: racePhone, code: otpCode }),
+      request(app).post('/api/v1/auth/phone/login').send({ phone: racePhone, code: otpCode }),
+    ]);
+
+    const statuses = [r1.status, r2.status].sort();
+    expect(statuses).toEqual([200, 400]);
+
+    const winningBody = r1.status === 200 ? r1.body : r2.body;
+    const userId = winningBody.data.user.id;
+    expect(await UserModel.countDocuments({ phone: racePhone })).toBe(1);
+
+    // Concurrent getOrCreateWallet calls must issue exactly ONE welcome credit
+    const [w1, w2] = await Promise.all([
+      WalletService.getOrCreateWallet(userId),
+      WalletService.getOrCreateWallet(userId),
+    ]);
+    expect(w1.wallet.balancePaise).toBe(10000);
+    expect(w2.wallet.balancePaise).toBe(10000);
+    expect(
+      await WalletTransactionModel.countDocuments({
+        userId,
+        type: 'PROMO_CREDIT',
+        referenceId: 'WELCOME_BONUS',
+      })
+    ).toBe(1);
+    expect(await WalletModel.countDocuments({ userId })).toBe(1);
+
+    // Returning user login reuses existing account without creating duplicate or adding 2nd welcome bonus
+    await OtpVerificationModel.deleteMany({ phone: racePhone });
+    const sendAgain = await request(app).post('/api/v1/auth/phone/send-otp').send({
+      phone: racePhone,
+      purpose: 'PHONE_LOGIN',
+    });
+    const loginAgain = await request(app).post('/api/v1/auth/phone/login').send({
+      phone: racePhone,
+      code: sendAgain.body.data.simulatedCode,
+    });
+    expect(loginAgain.status).toBe(200);
+    expect(loginAgain.body.data.user.id).toBe(userId);
+    const walletAfter = await WalletService.getOrCreateWallet(userId);
+    expect(walletAfter.wallet.balancePaise).toBe(10000);
+
+    // SMS carrier body appends @<domain> #<code> on final line for WebOTP autofill
+    vi.spyOn(TwilioSmsService, 'isTwilioConfigured').mockReturnValue(true);
+    const sendSmsSpy = vi
+      .spyOn(TwilioSmsService, 'sendSms')
+      .mockResolvedValue({ success: true, sid: 'SM_WEBOTP_TEST', carrier: 'TWILIO' });
+    await OtpVerificationModel.deleteMany({ phone: '+919876500988' });
+    await request(app).post('/api/v1/auth/phone/send-otp').send({
+      phone: '+919876500988',
+      purpose: 'PHONE_LOGIN',
+    });
+    expect(sendSmsSpy).toHaveBeenCalledTimes(1);
+    const dispatchedBody = sendSmsSpy.mock.calls[0]?.[0]?.body || '';
+    expect(dispatchedBody).toMatch(/\n@[a-z0-9.-]+ #\d{6}$/i);
+    vi.restoreAllMocks();
   });
 });

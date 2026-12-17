@@ -110,12 +110,25 @@ export const LoginPage: React.FC = () => {
 
   // Common feedback state
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(() => {
+    try {
+      const msg = sessionStorage.getItem('cartpilot_login_notice');
+      if (msg) {
+        sessionStorage.removeItem('cartpilot_login_notice');
+        return msg;
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    return null;
+  });
   const [isLoading, setIsLoading] = useState(false);
 
   const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
 
   const triggerShakeError = useCallback((msg: string) => {
     setErrorMessage(msg);
+    setSessionNotice(null);
     setShakeError(false);
     requestAnimationFrame(() => setShakeError(true));
   }, []);
@@ -280,6 +293,7 @@ export const LoginPage: React.FC = () => {
 
     setIsLoading(true);
     setErrorMessage(null);
+    setSessionNotice(null);
     setShakeError(false);
 
     const result = await sendPhoneOtp(`+91${phoneNumber}`, 'PHONE_LOGIN');
@@ -303,6 +317,7 @@ export const LoginPage: React.FC = () => {
     if (phoneCooldown > 0 || isLoading) return;
     setIsLoading(true);
     setErrorMessage(null);
+    setSessionNotice(null);
     setShakeError(false);
 
     const result = await sendPhoneOtp(`+91${phoneNumber}`, 'PHONE_LOGIN');
@@ -549,6 +564,17 @@ export const LoginPage: React.FC = () => {
         {/* Scroll-Contained Center Auth Body */}
         <div className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-clip px-4 sm:px-8 lg:px-10 flex flex-col">
           <div className="w-full max-w-md mx-auto my-auto py-3 sm:py-5 space-y-4">
+            {/* Stale-Session Re-Auth Notice */}
+            {sessionNotice && !errorMessage && (
+              <div
+                role="status"
+                className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-900/60 text-amber-800 dark:text-amber-300 text-xs font-medium flex items-center gap-2"
+              >
+                <Smartphone className="w-4 h-4 shrink-0" />
+                <span>{sessionNotice}</span>
+              </div>
+            )}
+
             {/* Accessible Error Banner */}
             {errorMessage && (
               <div
