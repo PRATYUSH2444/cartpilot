@@ -148,6 +148,7 @@ export function App() {
                 />
 
                 {/* Role-Specific Workspaces */}
+                <Route path="/shop" element={<Navigate to="/shopper" replace />} />
                 <Route
                   path="/shopper"
                   element={

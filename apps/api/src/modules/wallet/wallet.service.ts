@@ -30,6 +30,7 @@ const ALLOWED_WALLET_SETTINGS_KEYS = [
 ] as const;
 
 export class WalletService {
+  private static readonly welcomeBonusInFlight = new Map<string, Promise<void>>();
   /**
    * Retrieves or initializes default settings
    */
@@ -98,26 +99,28 @@ export class WalletService {
     };
   }> {
     const userObjId = new mongoose.Types.ObjectId(userId);
-    let wallet: IWallet | null = null;
-    try {
-      wallet = await WalletModel.findOneAndUpdate(
-        { userId: userObjId },
-        {
-          $setOnInsert: {
-            userId: userObjId,
-            balancePaise: 0,
-            currency: 'INR',
-            status: 'ACTIVE',
-            version: 0,
-          },
-        },
-        { upsert: true, returnDocument: 'after' }
-      );
-    } catch (err: unknown) {
-      if ((err as { code?: number })?.code === 11000) {
-        wallet = await WalletModel.findOne({ userId: userObjId });
-      } else {
-        throw err;
+    const userKey = userObjId.toString();
+    const settings = await this.getSettings();
+    let wallet = await WalletModel.findOne({ userId: userObjId });
+    let shouldAttemptWelcomeBonus = false;
+
+    if (!wallet) {
+      try {
+        wallet = await WalletModel.create({
+          userId: userObjId,
+          balancePaise: 0,
+          currency: 'INR',
+          status: 'ACTIVE',
+          version: 0,
+        });
+        shouldAttemptWelcomeBonus = true;
+      } catch (err: unknown) {
+        if ((err as { code?: number })?.code === 11000) {
+          wallet = await WalletModel.findOne({ userId: userObjId });
+          shouldAttemptWelcomeBonus = true;
+        } else {
+          throw err;
+        }
       }
     }
 
@@ -125,23 +128,27 @@ export class WalletService {
       throw new Error('Failed to initialize wallet');
     }
 
-    const settings = await this.getSettings();
-
-    // Grant one-time Welcome Bonus atomically (safe under concurrent requests)
-    if (settings.welcomeBonusEnabled && settings.welcomeBonusAmountPaise > 0) {
-      const hasBonus = await WalletTransactionModel.exists({
-        userId: userObjId,
-        type: 'PROMO_CREDIT',
-        referenceId: 'WELCOME_BONUS',
-        status: 'SUCCESS',
-      });
-      if (!hasBonus) {
-        try {
-          await this.grantWelcomeBonus(wallet, settings);
-          wallet = (await WalletModel.findById(wallet._id)) || wallet;
-        } catch (err: unknown) {
-          logger.warn({ err, userId }, 'Welcome bonus skipped (already claimed or concurrent)');
+    // Grant one-time Welcome Bonus ONLY on newly initialized wallets (race-safe in-process + DB)
+    const existingFlight = this.welcomeBonusInFlight.get(userKey);
+    if (existingFlight) {
+      await existingFlight.catch(() => undefined);
+      wallet = (await WalletModel.findById(wallet._id)) || wallet;
+    } else if (
+      shouldAttemptWelcomeBonus &&
+      settings.welcomeBonusEnabled &&
+      settings.welcomeBonusAmountPaise > 0
+    ) {
+      const flight = this.grantWelcomeBonus(wallet, settings).finally(() => {
+        if (this.welcomeBonusInFlight.get(userKey) === flight) {
+          this.welcomeBonusInFlight.delete(userKey);
         }
+      });
+      this.welcomeBonusInFlight.set(userKey, flight);
+      try {
+        await flight;
+        wallet = (await WalletModel.findById(wallet._id)) || wallet;
+      } catch (err: unknown) {
+        logger.warn({ err, userId }, 'Welcome bonus skipped (already claimed or concurrent)');
       }
     }
 

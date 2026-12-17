@@ -120,25 +120,40 @@ export const ShopperWorkspace: React.FC = () => {
   const [isExploringPreview, setIsExploringPreview] = useState(false);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
 
-  // Detect mobile soft keyboard via visualViewport so bottom nav hides cleanly during text entry
+  // Detect mobile soft keyboard via visualViewport or shrunk viewport so bottom nav hides cleanly
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const vv = window.visualViewport;
+    let baseline = { width: window.innerWidth, height: window.innerHeight };
+
     const evaluateKeyboard = () => {
+      const curWidth = window.innerWidth;
+      const curHeight = vv ? vv.height : window.innerHeight;
       const activeTag = document.activeElement?.tagName;
       const isEditable =
         activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
-      if (vv && vv.height < window.innerHeight - 140 && isEditable) {
+
+      if (Math.abs(curWidth - baseline.width) > 40) {
+        baseline = { width: curWidth, height: Math.max(window.innerHeight, curHeight) };
+      } else if (!isEditable && curHeight > baseline.height) {
+        baseline.height = curHeight;
+      } else if (!isEditable && Math.abs(window.innerHeight - curHeight) <= 10) {
+        baseline.height = Math.max(baseline.height, window.innerHeight);
+      }
+
+      if (isEditable && curHeight < baseline.height - 140) {
         setIsKeyboardOpen(true);
       } else {
         setIsKeyboardOpen(false);
       }
     };
     vv?.addEventListener('resize', evaluateKeyboard);
+    window.addEventListener('resize', evaluateKeyboard);
     window.addEventListener('focusin', evaluateKeyboard);
     window.addEventListener('focusout', evaluateKeyboard);
     return () => {
       vv?.removeEventListener('resize', evaluateKeyboard);
+      window.removeEventListener('resize', evaluateKeyboard);
       window.removeEventListener('focusin', evaluateKeyboard);
       window.removeEventListener('focusout', evaluateKeyboard);
     };
@@ -2530,7 +2545,7 @@ export const ShopperWorkspace: React.FC = () => {
       <div
         className={`block lg:hidden fixed bottom-0 left-0 right-0 z-40 w-full bg-white dark:bg-stone-900 border-t border-stone-200/80 dark:border-stone-800 transition-all duration-200 ease-in-out ${
           isAnyModalOpen || isKeyboardOpen
-            ? 'translate-y-full opacity-0 pointer-events-none'
+            ? 'translate-y-full opacity-0 pointer-events-none invisible'
             : 'translate-y-0 opacity-100 pointer-events-auto'
         }`}
         aria-hidden={isAnyModalOpen || isKeyboardOpen}

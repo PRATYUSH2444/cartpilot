@@ -385,18 +385,18 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
       </header>
 
       {/* ── 2. Centered Single-Screen Waitlist Body (max-w-480px across mobile/tablet/desktop) ── */}
-      <main className="w-full max-w-[480px] mx-auto px-4 flex-1 flex flex-col justify-center py-4 sm:py-6">
+      <main className="w-full max-w-[480px] mx-auto px-4 flex-1 flex flex-col justify-center py-2.5 sm:py-6">
         {isResolvingSkeleton ? (
           <div className="w-full space-y-4 animate-pulse motion-reduce:animate-none">
-            <div className="w-[76px] h-[76px] mx-auto rounded-2xl bg-[--surface-2]" />
+            <div className="w-14 h-14 sm:w-[76px] sm:h-[76px] mx-auto rounded-2xl bg-[--surface-2]" />
             <div className="h-6 w-3/4 mx-auto rounded bg-[--surface-2]" />
             <div className="h-4 w-5/6 mx-auto rounded bg-[--surface-2]" />
             <div className="h-48 w-full rounded-2xl bg-[--surface] border border-[--line]" />
           </div>
         ) : (
           <div className="w-full flex flex-col items-center text-center">
-            {/* Compact Hub Icon (76px) */}
-            <div className="w-[76px] h-[76px] rounded-2xl bg-[--surface] border border-[--line] p-3.5 shadow-sm flex items-center justify-center mb-3.5">
+            {/* Compact Hub Icon */}
+            <div className="w-14 h-14 sm:w-[76px] sm:h-[76px] rounded-2xl bg-[--surface] border border-[--line] p-2.5 sm:p-3.5 shadow-sm flex items-center justify-center mb-2.5 sm:mb-3.5">
               <svg
                 className="w-full h-full text-emerald-500"
                 viewBox="0 0 100 100"
@@ -479,7 +479,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
 
             {/* ── 3. Single Tight Waitlist Card ── */}
             <div
-              className="w-full mt-4 rounded-2xl bg-[--surface] border border-[--line] p-4 sm:p-5 shadow-md text-left transition-all duration-200 motion-reduce:transition-none"
+              className="w-full mt-3 sm:mt-4 rounded-2xl bg-[--surface] border border-[--line] p-3.5 sm:p-5 shadow-md text-left transition-all duration-200 motion-reduce:transition-none"
               aria-live="polite"
             >
               {isJoined ? (
@@ -557,7 +557,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
                     type="submit"
                     disabled={isSubmitting}
                     data-testid="waitlist-submit-btn"
-                    className="w-full min-h-[52px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white font-bold text-sm shadow-lg shadow-emerald-600/20 transition-all motion-reduce:transition-none flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-emerald-500"
+                    className="w-full min-h-[48px] sm:min-h-[52px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white font-bold text-sm shadow-lg shadow-emerald-600/20 transition-all motion-reduce:transition-none flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-emerald-500"
                   >
                     {isSubmitting ? (
                       <>

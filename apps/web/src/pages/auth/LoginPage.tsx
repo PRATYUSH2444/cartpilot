@@ -563,7 +563,7 @@ export const LoginPage: React.FC = () => {
 
         {/* Scroll-Contained Center Auth Body */}
         <div className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-clip px-4 sm:px-8 lg:px-10 flex flex-col">
-          <div className="w-full max-w-md mx-auto my-auto py-3 sm:py-5 space-y-4">
+          <div className="w-full max-w-md mx-auto my-auto py-2 sm:py-5 space-y-3 sm:space-y-4">
             {/* Stale-Session Re-Auth Notice */}
             {sessionNotice && !errorMessage && (
               <div
@@ -591,17 +591,17 @@ export const LoginPage: React.FC = () => {
             {/* ── Mode A: Shopper Mobile OTP (Primary Identity Flow) ───────────── */}
             {portalMode === 'SHOPPER' ? (
               phoneStep === 'NUMBER' ? (
-                <div className="space-y-4">
+                <div className="space-y-3 sm:space-y-4">
                   {/* Focused Blinkit-style Greeting */}
-                  <div className="space-y-1">
+                  <div className="space-y-0.5 sm:space-y-1">
                     <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                       <Smartphone className="w-3.5 h-3.5" />
                       <span>Shopper Login / Sign Up</span>
                     </div>
-                    <h2 className="font-heading font-extrabold text-xl sm:text-2xl tracking-tight text-stone-900 dark:text-white leading-tight">
+                    <h2 className="font-heading font-extrabold text-lg sm:text-2xl tracking-tight text-stone-900 dark:text-white leading-tight">
                       Sign in with your mobile
                     </h2>
-                    <p className="text-xs text-stone-500 dark:text-zinc-400">
+                    <p className="text-xs text-stone-500 dark:text-zinc-400 leading-snug">
                       New to CartPilot? Your shopper account &amp; wallet activate automatically on
                       OTP verification.
                     </p>
