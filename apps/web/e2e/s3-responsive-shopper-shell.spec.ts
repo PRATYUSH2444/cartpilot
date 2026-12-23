@@ -7,7 +7,7 @@ const VIEWPORTS = [
   { name: 'Tablet Portrait (768x1024)', width: 768, height: 1024, type: 'tablet' },
   { name: 'Tablet Landscape (1024x768)', width: 1024, height: 768, type: 'tablet-landscape' },
   { name: 'Laptop Standard (1280x800)', width: 1280, height: 800, type: 'laptop' },
-  { name: 'Desktop Large (1920x1080)', width: 1920, height: 1080, type: 'desktop' },
+  { name: 'Desktop Large (1440x900)', width: 1440, height: 900, type: 'desktop' },
 ];
 
 test.describe.serial('Task S3: Responsive Shopper Shell & Quick-Commerce Core Matrix', () => {
@@ -27,6 +27,12 @@ test.describe.serial('Task S3: Responsive Shopper Shell & Quick-Commerce Core Ma
   for (const vp of VIEWPORTS) {
     test(`Viewport ${vp.name}: layout invariants, zero horizontal scroll, and responsive shell`, async () => {
       const page = await context.newPage();
+      const consoleErrors: string[] = [];
+      const pageErrors: string[] = [];
+      page.on('console', (msg) => {
+        if (msg.type() === 'error') consoleErrors.push(msg.text());
+      });
+      page.on('pageerror', (err) => pageErrors.push(err.message));
 
       try {
         await page.setViewportSize({ width: vp.width, height: vp.height });
@@ -42,8 +48,8 @@ test.describe.serial('Task S3: Responsive Shopper Shell & Quick-Commerce Core Ma
         }));
         expect(scrollCheck.hasOverflow).toBe(false);
 
-        if (vp.type === 'mobile' || vp.type === 'tablet') {
-          // Canonical 5-tab mobile/tablet bottom navigation bar (< 1024px)
+        if (vp.type === 'mobile') {
+          // Canonical 5-tab mobile bottom navigation bar (< 768px)
           const bottomNav = page.locator('nav[aria-label="Bottom Navigation"]');
           await expect(bottomNav).toBeVisible();
 
@@ -63,23 +69,21 @@ test.describe.serial('Task S3: Responsive Shopper Shell & Quick-Commerce Core Ma
 
           // Navigate to Account screen and open Rules & Orders sheets
           await page.locator('[data-testid="tab-account"]').click();
-          await page.locator('[data-testid="account-rules-card"]').click();
+          await page.locator('[data-testid="account-row-limits"]').click();
           const rulesSheet = page.locator('[data-testid="rules-sheet"]');
           await expect(rulesSheet).toBeVisible();
-          await expect(rulesSheet.getByRole('heading', { name: /Spending Rules/i })).toBeVisible();
+          await expect(rulesSheet.getByRole('heading', { name: /Spending limits/i })).toBeVisible();
           await page.keyboard.press('Escape');
           await expect(rulesSheet).not.toBeVisible();
 
-          await page.locator('[data-testid="account-orders-btn"]').click();
+          await page.locator('[data-testid="account-row-orders"]').click();
           const ordersSheet = page.locator('[data-testid="orders-sheet"]');
           await expect(ordersSheet).toBeVisible();
-          await expect(
-            ordersSheet.getByRole('heading', { name: /Your Orders & Delivery Tracking/i })
-          ).toBeVisible();
+          await expect(ordersSheet.getByRole('heading', { name: /Your orders/i })).toBeVisible();
           await page.keyboard.press('Escape');
           await expect(ordersSheet).not.toBeVisible();
         } else {
-          // Desktop / Tablet Landscape (>= 1024px)
+          // Tablet & Desktop (>= 768px)
           await expect(page.locator('nav[aria-label="Bottom Navigation"]')).not.toBeVisible();
 
           // Navigate to Browse via desktop header
@@ -95,6 +99,8 @@ test.describe.serial('Task S3: Responsive Shopper Shell & Quick-Commerce Core Ma
             await expect(contextPanel).toBeVisible();
           }
         }
+        expect(pageErrors, 'Zero uncaught page errors').toEqual([]);
+        expect(consoleErrors, 'Zero console errors').toEqual([]);
       } finally {
         await page.close();
       }
@@ -113,8 +119,7 @@ test.describe.serial('Task S3: Responsive Shopper Shell & Quick-Commerce Core Ma
       const browseScreen = page.locator('[data-testid="browse-screen"]');
       await expect(browseScreen).toBeVisible();
 
-      // Expand search input and verify vernacular alias queries
-      await browseScreen.locator('[data-testid="browse-search-toggle"]').click();
+      // Filter products directly using vernacular alias search
       const searchInput = browseScreen.locator('[data-testid="browse-search-input"]');
       await expect(searchInput).toBeVisible();
 
@@ -128,14 +133,15 @@ test.describe.serial('Task S3: Responsive Shopper Shell & Quick-Commerce Core Ma
 
       await searchInput.fill('');
 
-      // Open Product Sheet from product tile
-      const firstProductTile = browseScreen.locator('[data-testid="product-tile"]').first();
-      await expect(firstProductTile).toBeVisible();
-      await firstProductTile.click();
+      // Open Product Sheet from product card
+      const firstProductCard = browseScreen
+        .locator('[data-testid^="product-card-"] button')
+        .first();
+      await expect(firstProductCard).toBeVisible();
+      await firstProductCard.click();
 
       const productSheet = page.locator('[data-testid="product-sheet"]');
       await expect(productSheet).toBeVisible();
-      await expect(productSheet.getByText(/Vegetarian/i).first()).toBeVisible();
 
       await productSheet.getByRole('button', { name: 'Close' }).click();
       await expect(productSheet).not.toBeVisible();

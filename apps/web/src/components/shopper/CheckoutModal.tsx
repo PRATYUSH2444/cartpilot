@@ -3,7 +3,6 @@ import {
   X,
   ArrowLeft,
   MapPin,
-  Lock,
   ArrowRight,
   Loader2,
   Wallet,
@@ -338,183 +337,149 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   return (
     <ModalPortal>
       <div
-        className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Checkout"
+        className="fixed inset-0 z-[1000] bg-black/65 flex items-end sm:items-center justify-center p-0 sm:p-4"
         onClick={(e) => {
           if (e.target === e.currentTarget && !isProcessing) onClose();
         }}
       >
         <div
-          className="w-full max-w-lg bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-3xl shadow-2xl flex flex-col max-h-[88dvh] overflow-hidden text-stone-900 dark:text-stone-100 animate-in zoom-in-95 duration-200 relative"
+          className="w-full max-w-lg bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] rounded-t-[var(--r-xl)] sm:rounded-[var(--r-xl)] shadow-[var(--shadow-lg)] flex flex-col max-h-[90dvh] overflow-hidden relative"
           onClick={(e) => e.stopPropagation()}
         >
-          {/* ── Processing Payment Overlay (Spinning Golden Coin Animation) ──────── */}
+          {/* Processing Payment Overlay */}
           {processingStep !== 'idle' && (
-            <div className="absolute inset-0 z-50 bg-white/95 dark:bg-stone-900/95 backdrop-blur-md rounded-3xl flex flex-col items-center justify-center p-6 text-center animate-in fade-in duration-200">
+            <div className="absolute inset-0 z-50 bg-[var(--surface)]/95 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center">
               {processingStep === 'authorizing' ? (
-                <div className="space-y-6 max-w-xs">
-                  {/* 3D Golden Coin Animation */}
-                  <div className="relative w-24 h-24 mx-auto flex items-center justify-center">
-                    <div className="absolute inset-0 rounded-full border border-amber-300/40 dark:border-amber-500/30 animate-ping" />
-                    <div className="w-18 h-18 rounded-full border-[3px] border-amber-400 bg-gradient-to-tr from-amber-500 via-yellow-400 to-amber-200 shadow-xl shadow-amber-500/30 flex items-center justify-center animate-[spin_1.4s_ease-in-out_infinite]">
-                      <span className="text-2xl font-black text-amber-950 font-serif">₹</span>
-                    </div>
+                <div className="space-y-4 max-w-xs">
+                  <Loader2 className="w-10 h-10 text-[var(--brand)] animate-spin mx-auto" />
+                  <div className="space-y-1">
+                    <h3 className="text-base font-semibold">Processing payment</h3>
+                    <p className="text-xs text-[var(--mut)]">Please do not close this window</p>
                   </div>
-
-                  <div className="space-y-1.5">
-                    <h3 className="text-lg font-black text-stone-900 dark:text-white">
-                      Processing your payment
-                    </h3>
-                    <p className="text-xs text-stone-500 dark:text-stone-400">
-                      This will only take a few seconds.
-                    </p>
-                  </div>
-
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-[11px] font-bold text-amber-800 dark:text-amber-300">
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                    <span>Razorpay Test Gateway · Auto-Confirming</span>
-                  </div>
-
-                  <div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProcessingStep('idle');
-                        setIsProcessing(false);
-                      }}
-                      className="text-xs text-stone-400 hover:text-stone-600 dark:hover:text-stone-300 font-semibold transition-colors cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProcessingStep('idle');
+                      setIsProcessing(false);
+                    }}
+                    className="min-h-[44px] px-4 text-xs font-medium text-[var(--mut)] hover:text-[var(--ink)] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
                 </div>
               ) : (
-                <div className="space-y-4 max-w-xs animate-in zoom-in-95 duration-200">
-                  <div className="w-18 h-18 rounded-full bg-emerald-100 dark:bg-emerald-950 border-2 border-emerald-500 text-emerald-600 dark:text-emerald-400 mx-auto flex items-center justify-center shadow-lg shadow-emerald-500/20">
-                    <Check className="w-9 h-9 stroke-[3]" />
+                <div className="space-y-3 max-w-xs">
+                  <div className="w-12 h-12 rounded-full bg-[var(--brand-soft)] text-[var(--brand)] mx-auto flex items-center justify-center">
+                    <Check className="w-6 h-6" />
                   </div>
                   <div className="space-y-1">
-                    <h3 className="text-lg font-black text-stone-900 dark:text-white">
-                      Payment Approved! 🎉
-                    </h3>
-                    <p className="text-xs text-stone-500 dark:text-stone-400">
-                      Order confirmed. Preparing live tracking…
-                    </p>
+                    <h3 className="text-base font-semibold">Order placed</h3>
+                    <p className="text-xs text-[var(--mut)]">Preparing order tracking…</p>
                   </div>
                 </div>
               )}
             </div>
           )}
 
-          {/* ── Header ────────────────────────────────────────────────────────── */}
-          <div className="px-5 py-4 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between flex-shrink-0 bg-white dark:bg-stone-900">
-            <div className="flex items-center gap-2.5">
+          {/* Header */}
+          <div className="px-4 py-3.5 border-b border-[var(--line)] flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-2">
               <button
+                type="button"
                 onClick={onClose}
-                className="p-1 -ml-1 text-stone-500 hover:text-stone-900 dark:hover:text-white rounded-full transition-colors cursor-pointer"
+                disabled={isProcessing}
+                className="min-w-[44px] min-h-[44px] -ml-2 flex items-center justify-center rounded-full text-[var(--ink)] hover:bg-[var(--surface-2)] cursor-pointer"
                 aria-label="Back"
               >
                 <ArrowLeft className="w-5 h-5" />
               </button>
-              <h2 className="font-extrabold text-base text-stone-900 dark:text-white">Checkout</h2>
+              <h2 className="text-base font-semibold">Checkout</h2>
             </div>
             <button
+              type="button"
               onClick={onClose}
-              className="p-1.5 text-stone-500 hover:text-stone-900 dark:hover:text-white rounded-full transition-colors cursor-pointer"
+              disabled={isProcessing}
+              className="min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center rounded-full text-[var(--mut)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)] cursor-pointer"
               aria-label="Close checkout"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
 
-          {/* ── Scrollable Body ─────────────────────────────────────────────────── */}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+          {/* Scrollable Body */}
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-4">
             {error && (
-              <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold flex items-start gap-2.5">
-                <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0 mt-0.5" />
+              <div
+                role="alert"
+                className="p-3 rounded-[var(--r-md)] bg-[var(--danger-soft)] text-[var(--danger)] text-xs font-medium flex items-start gap-2"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{error}</span>
               </div>
             )}
 
-            {/* ── Step 1: Delivery Address ──────────────────────────────────────── */}
-            <div className="p-3.5 rounded-2xl bg-stone-50 dark:bg-stone-850/60 border border-stone-200 dark:border-stone-800 space-y-1.5">
+            {/* 1. Delivery Address */}
+            <div className="p-3.5 rounded-[var(--r-lg)] bg-[var(--surface-2)] border border-[var(--line)] space-y-1.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-extrabold text-stone-900 dark:text-white flex items-center gap-1.5">
-                  <MapPin className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>1. Delivery Address</span>
+                <span className="font-semibold flex items-center gap-1.5">
+                  <MapPin className="w-4 h-4 text-[var(--brand)]" />
+                  <span>Delivery address</span>
                 </span>
                 <button
                   type="button"
                   onClick={onOpenAddressSelector}
-                  className="text-stone-900 dark:text-white font-bold hover:underline cursor-pointer text-xs"
+                  className="min-h-[36px] px-1 text-xs font-semibold text-[var(--brand)] hover:underline cursor-pointer"
                 >
-                  {selectedAddress ? 'Change' : 'Select Address'}
+                  {selectedAddress ? 'Change' : 'Select address'}
                 </button>
               </div>
               {selectedAddress ? (
-                <div className="pl-5.5 space-y-1">
-                  <p className="text-xs text-stone-700 dark:text-stone-300 font-medium leading-relaxed font-sans">
+                <div className="space-y-1">
+                  <p className="text-xs text-[var(--ink)] leading-relaxed">
                     {selectedAddress.houseFlat ? `${selectedAddress.houseFlat}, ` : ''}
                     {selectedAddress.apartmentStreet || selectedAddress.areaLocality},{' '}
                     {selectedAddress.city} — {selectedAddress.pincode}
                   </p>
-                  <div className="flex items-center gap-2 pt-0.5">
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
-                      {selectedAddress.addressType || 'HOME'}
-                    </span>
-                    {selectedAddress.isServiceable ? (
-                      <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                        Serviceable (Next-Day Scheduled Delivery)
-                      </span>
-                    ) : (
-                      <span className="text-[11px] font-bold text-amber-600 flex items-center gap-1">
-                        Outside Active Delivery Radius
-                      </span>
-                    )}
-                  </div>
+                  {!selectedAddress.isServiceable && (
+                    <p className="text-xs text-[var(--warn)]">Outside delivery area</p>
+                  )}
                 </div>
               ) : (
-                <div className="pl-5.5 pt-1">
-                  <p className="text-xs text-amber-700 dark:text-amber-400 font-medium">
-                    No delivery address selected.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={onOpenAddressSelector}
-                    className="mt-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-stone-900 hover:bg-black text-white dark:bg-white dark:text-stone-900 text-xs font-semibold transition-colors cursor-pointer shadow-xs"
-                  >
-                    <MapPin className="w-3.5 h-3.5" />
-                    <span>Choose Address</span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={onOpenAddressSelector}
+                  className="min-h-[44px] px-3 rounded-[var(--r-md)] bg-[var(--surface)] border border-[var(--line)] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <MapPin className="w-3.5 h-3.5 text-[var(--brand)]" />
+                  <span>Choose delivery address</span>
+                </button>
               )}
             </div>
 
-            {/* ── Step 2: Preferred Delivery Slot (Universal IST Next-Day) ──────── */}
-            <div className="p-3.5 rounded-2xl bg-stone-50 dark:bg-stone-850/60 border border-stone-200 dark:border-stone-800 space-y-2">
+            {/* 2. Next-Day Delivery Slot */}
+            <div className="p-3.5 rounded-[var(--r-lg)] bg-[var(--surface-2)] border border-[var(--line)] space-y-2.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-extrabold text-stone-900 dark:text-white flex items-center gap-1.5">
-                  <Clock className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>2. Delivery Slot ({formattedDate})</span>
-                </span>
-                <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
-                  NEXT DAY
+                <span className="font-semibold flex items-center gap-1.5">
+                  <Clock className="w-4 h-4 text-[var(--brand)]" />
+                  <span>Delivery slot ({formattedDate})</span>
                 </span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {DELIVERY_SLOTS.map((slot) => {
                   const isSelected = deliverySlot === slot.id;
                   const Icon = slot.id === 'morning' ? Sun : Moon;
-                  const iconColor = slot.id === 'morning' ? 'text-amber-500' : 'text-indigo-400';
 
                   return (
                     <label
                       key={slot.id}
                       onClick={() => setDeliverySlot(slot.id)}
-                      className={`flex items-start gap-2.5 p-3 rounded-xl border transition-all cursor-pointer ${
+                      className={`min-h-[56px] flex items-center gap-2.5 p-3 rounded-[var(--r-md)] border cursor-pointer transition-colors ${
                         isSelected
-                          ? 'border-stone-900 bg-stone-100 dark:border-white dark:bg-stone-800 text-stone-900 dark:text-white shadow-2xs'
-                          : 'border-stone-200 dark:border-stone-750 bg-white dark:bg-stone-900 text-stone-900 dark:text-white hover:border-stone-300'
+                          ? 'border-[var(--brand)] bg-[var(--brand-soft)]'
+                          : 'border-[var(--line)] bg-[var(--surface)] hover:border-[var(--mut)]/50'
                       }`}
                     >
                       <input
@@ -522,14 +487,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                         name="deliverySlot"
                         checked={isSelected}
                         onChange={() => setDeliverySlot(slot.id)}
-                        className="mt-0.5 accent-stone-900 dark:accent-white cursor-pointer"
+                        className="accent-[var(--brand)] cursor-pointer"
                       />
-                      <div className="text-left min-w-0">
+                      <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <Icon className={`w-3.5 h-3.5 ${iconColor}`} />
-                          <span className="text-xs font-bold leading-tight">{slot.label}</span>
+                          <Icon className="w-3.5 h-3.5 text-[var(--brand)] shrink-0" />
+                          <span className="text-xs font-semibold">{slot.label}</span>
                         </div>
-                        <div className="text-[11px] text-stone-500 dark:text-stone-400 font-mono mt-0.5">
+                        <div className="text-xs text-[var(--mut)] tabular-nums mt-0.5">
                           {slot.timeRange}
                         </div>
                       </div>
@@ -539,15 +504,15 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               </div>
             </div>
 
-            {/* ── Step 3: Delivery Instructions (Textarea + Quick Chips) ──────────── */}
-            <div className="p-3.5 rounded-2xl bg-stone-50 dark:bg-stone-850/60 border border-stone-200 dark:border-stone-800 space-y-2">
-              <div className="flex items-center justify-between text-xs font-extrabold text-stone-900 dark:text-white">
-                <span className="flex items-center gap-1.5">
-                  <FileText className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>3. Delivery Instructions (Optional)</span>
+            {/* 3. Delivery Instructions */}
+            <div className="p-3.5 rounded-[var(--r-lg)] bg-[var(--surface-2)] border border-[var(--line)] space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold flex items-center gap-1.5">
+                  <FileText className="w-4 h-4 text-[var(--brand)]" />
+                  <span>Delivery instructions (optional)</span>
                 </span>
-                <span className="text-[10px] text-stone-400 font-mono">
-                  {200 - deliveryInstructions.length} left
+                <span className="text-xs text-[var(--mut)] tabular-nums">
+                  {200 - deliveryInstructions.length}
                 </span>
               </div>
 
@@ -556,18 +521,17 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 rows={2}
                 value={deliveryInstructions}
                 onChange={(e) => setDeliveryInstructions(e.target.value)}
-                placeholder="e.g. Leave at door, call before delivery, gate code #402"
-                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-xs text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-emerald-500 font-sans resize-none"
+                placeholder="e.g. Ring bell, leave with guard"
+                className="w-full p-2.5 rounded-[var(--r-md)] bg-[var(--surface)] border border-[var(--line)] text-sm text-[var(--ink)] placeholder:text-[var(--mut)] focus:border-[var(--brand)] focus:outline-none resize-none"
               />
 
-              {/* Quick Chips */}
-              <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+              <div className="flex items-center gap-1.5 flex-wrap">
                 {QUICK_DELIVERY_INSTRUCTION_CHIPS.map((chip) => (
                   <button
                     key={chip}
                     type="button"
                     onClick={() => handleChipClick(chip)}
-                    className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:border-emerald-500 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors cursor-pointer"
+                    className="min-h-[36px] px-3 rounded-full text-xs font-medium bg-[var(--surface)] border border-[var(--line)] text-[var(--ink)] hover:border-[var(--brand)] cursor-pointer transition-colors"
                   >
                     + {chip}
                   </button>
@@ -575,39 +539,35 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               </div>
             </div>
 
-            {/* ── Step 4: Payment Method Selector ───────────────────────────────── */}
+            {/* 4. Payment Method */}
             <div className="space-y-2">
-              <h4 className="font-extrabold text-xs text-stone-500 uppercase tracking-wider">
-                4. Payment Method
+              <h4 className="text-xs font-semibold text-[var(--mut)] uppercase tracking-wider">
+                Payment method
               </h4>
 
-              {/* CartPilot Wallet Option */}
               <label
                 onClick={() => setSelectedMethod('WALLET')}
-                className={`flex items-center justify-between p-3 rounded-2xl border transition-all cursor-pointer ${
+                className={`min-h-[56px] flex items-center justify-between p-3 rounded-[var(--r-lg)] border cursor-pointer transition-colors ${
                   selectedMethod === 'WALLET'
-                    ? 'border-stone-900 bg-stone-100 dark:border-white dark:bg-stone-800'
-                    : 'border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-850/60 hover:bg-stone-100'
+                    ? 'border-[var(--brand)] bg-[var(--brand-soft)]'
+                    : 'border-[var(--line)] bg-[var(--surface)]'
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-stone-900 text-white dark:bg-white dark:text-stone-900 flex items-center justify-center shadow-xs">
+                  <span className="w-9 h-9 rounded-[var(--r-md)] bg-[var(--surface-2)] text-[var(--brand)] flex items-center justify-center">
                     <Wallet className="w-4 h-4" />
-                  </div>
+                  </span>
                   <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-xs text-stone-900 dark:text-white block">
-                        CartPilot Wallet
-                      </span>
-                      <span className="text-[10px] font-bold text-stone-700 dark:text-stone-300 bg-white dark:bg-stone-900 px-1.5 py-0.5 rounded border border-stone-300 dark:border-stone-700">
-                        1-Tap
-                      </span>
-                    </div>
+                    <span className="text-sm font-semibold block">Wallet</span>
                     <span
-                      className={`text-[11px] font-sans ${isWalletSufficient ? 'text-stone-500 dark:text-stone-400' : 'text-rose-600 font-bold'}`}
+                      className={`text-xs tabular-nums ${
+                        isWalletSufficient
+                          ? 'text-[var(--mut)]'
+                          : 'text-[var(--danger)] font-medium'
+                      }`}
                     >
-                      Available Balance: ₹{walletBalance.toFixed(2)}{' '}
-                      {!isWalletSufficient && '(Insufficient)'}
+                      Balance: ₹{walletBalance.toFixed(0)}
+                      {!isWalletSufficient ? ' (Insufficient)' : ''}
                     </span>
                   </div>
                 </div>
@@ -616,30 +576,25 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   name="paymentMethod"
                   checked={selectedMethod === 'WALLET'}
                   onChange={() => setSelectedMethod('WALLET')}
-                  className="accent-stone-900 dark:accent-white w-4 h-4 cursor-pointer"
+                  className="accent-[var(--brand)] w-4 h-4 cursor-pointer"
                 />
               </label>
 
-              {/* Razorpay Option */}
               <label
                 onClick={() => setSelectedMethod('RAZORPAY')}
-                className={`flex items-center justify-between p-3 rounded-2xl border transition-all cursor-pointer ${
+                className={`min-h-[56px] flex items-center justify-between p-3 rounded-[var(--r-lg)] border cursor-pointer transition-colors ${
                   selectedMethod === 'RAZORPAY'
-                    ? 'border-stone-900 bg-stone-100 dark:border-white dark:bg-stone-800'
-                    : 'border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-850/60 hover:bg-stone-100'
+                    ? 'border-[var(--brand)] bg-[var(--brand-soft)]'
+                    : 'border-[var(--line)] bg-[var(--surface)]'
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-blue-600 text-white font-black text-xs flex items-center justify-center">
-                    <Zap className="w-4 h-4 text-white" />
-                  </div>
+                  <span className="w-9 h-9 rounded-[var(--r-md)] bg-[var(--surface-2)] text-[var(--ink)] flex items-center justify-center">
+                    <Zap className="w-4 h-4" />
+                  </span>
                   <div>
-                    <span className="font-bold text-xs text-stone-900 dark:text-white block">
-                      Razorpay (UPI, Cards, NetBanking)
-                    </span>
-                    <span className="text-[10px] text-stone-500 dark:text-stone-400">
-                      Instant secured payment gateway
-                    </span>
+                    <span className="text-sm font-semibold block">UPI / Card / NetBanking</span>
+                    <span className="text-xs text-[var(--mut)]">Pay securely with Razorpay</span>
                   </div>
                 </div>
                 <input
@@ -647,30 +602,25 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   name="paymentMethod"
                   checked={selectedMethod === 'RAZORPAY'}
                   onChange={() => setSelectedMethod('RAZORPAY')}
-                  className="accent-stone-900 dark:accent-white w-4 h-4 cursor-pointer"
+                  className="accent-[var(--brand)] w-4 h-4 cursor-pointer"
                 />
               </label>
 
-              {/* Cash on Delivery Option */}
               <label
                 onClick={() => setSelectedMethod('COD')}
-                className={`flex items-center justify-between p-3 rounded-2xl border transition-all cursor-pointer ${
+                className={`min-h-[56px] flex items-center justify-between p-3 rounded-[var(--r-lg)] border cursor-pointer transition-colors ${
                   selectedMethod === 'COD'
-                    ? 'border-stone-900 bg-stone-100 dark:border-white dark:bg-stone-800'
-                    : 'border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-850/60 hover:bg-stone-100'
+                    ? 'border-[var(--brand)] bg-[var(--brand-soft)]'
+                    : 'border-[var(--line)] bg-[var(--surface)]'
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-stone-700 text-white font-bold text-xs flex items-center justify-center">
-                    <Banknote className="w-4 h-4 text-white" />
-                  </div>
+                  <span className="w-9 h-9 rounded-[var(--r-md)] bg-[var(--surface-2)] text-[var(--ink)] flex items-center justify-center">
+                    <Banknote className="w-4 h-4" />
+                  </span>
                   <div>
-                    <span className="font-bold text-xs text-stone-900 dark:text-white block">
-                      Cash on Delivery (COD)
-                    </span>
-                    <span className="text-[10px] text-stone-500 dark:text-stone-400">
-                      Pay upon arrival
-                    </span>
+                    <span className="text-sm font-semibold block">Cash on Delivery</span>
+                    <span className="text-xs text-[var(--mut)]">Pay when order arrives</span>
                   </div>
                 </div>
                 <input
@@ -678,40 +628,37 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   name="paymentMethod"
                   checked={selectedMethod === 'COD'}
                   onChange={() => setSelectedMethod('COD')}
-                  className="accent-stone-900 dark:accent-white w-4 h-4 cursor-pointer"
+                  className="accent-[var(--brand)] w-4 h-4 cursor-pointer"
                 />
               </label>
             </div>
 
-            {/* ── Order Summary Card (Derived from computePricing) ───────────────── */}
-            <div className="p-3.5 rounded-2xl bg-stone-50 dark:bg-stone-850/60 border border-stone-200 dark:border-stone-800 space-y-2.5">
+            {/* Order Summary */}
+            <div className="p-3.5 rounded-[var(--r-lg)] bg-[var(--surface-2)] border border-[var(--line)] space-y-2">
               <button
                 type="button"
                 onClick={() => setIsItemsExpanded(!isItemsExpanded)}
-                className="w-full flex items-center justify-between text-xs font-extrabold text-stone-900 dark:text-white cursor-pointer"
+                className="w-full min-h-[36px] flex items-center justify-between text-xs font-semibold cursor-pointer"
               >
                 <span className="flex items-center gap-1.5">
-                  <ShoppingBag className="w-4 h-4 text-emerald-600" />
-                  <span>Order Summary ({pricing.itemCount} items)</span>
+                  <ShoppingBag className="w-4 h-4 text-[var(--brand)]" />
+                  <span>Items ({pricing.itemCount})</span>
                 </span>
                 {isItemsExpanded ? (
-                  <ChevronUp className="w-4 h-4 text-stone-400" />
+                  <ChevronUp className="w-4 h-4 text-[var(--mut)]" />
                 ) : (
-                  <ChevronDown className="w-4 h-4 text-stone-400" />
+                  <ChevronDown className="w-4 h-4 text-[var(--mut)]" />
                 )}
               </button>
 
               {isItemsExpanded && (
-                <div className="space-y-2 pt-1 border-t border-stone-200 dark:border-stone-700 max-h-40 overflow-y-auto">
+                <div className="space-y-1.5 pt-2 border-t border-[var(--line)] max-h-36 overflow-y-auto">
                   {items.map((i) => (
-                    <div
-                      key={i.productId}
-                      className="flex items-center justify-between text-xs py-0.5"
-                    >
-                      <span className="truncate text-stone-700 dark:text-stone-300">
+                    <div key={i.productId} className="flex items-center justify-between text-xs">
+                      <span className="truncate text-[var(--mut)]">
                         {i.name} × {i.quantity}
                       </span>
-                      <span className="font-mono font-bold text-stone-900 dark:text-white flex-shrink-0 ml-2">
+                      <span className="font-semibold tabular-nums ml-2">
                         ₹{Math.round((i.itemTotalPaise || (i.pricePaise || 0) * i.quantity) / 100)}
                       </span>
                     </div>
@@ -719,43 +666,44 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 </div>
               )}
 
-              <div className="space-y-1.5 text-xs text-stone-600 dark:text-stone-400 pt-1 border-t border-stone-200 dark:border-stone-700">
-                <div className="flex justify-between">
-                  <span>Items Subtotal</span>
-                  <span className="font-mono font-bold text-stone-900 dark:text-white">
+              <div className="space-y-1.5 text-xs pt-2 border-t border-[var(--line)]">
+                <div className="flex justify-between text-[var(--mut)]">
+                  <span>Items total</span>
+                  <span className="font-medium text-[var(--ink)] tabular-nums">
                     ₹{pricing.itemsTotal}
                   </span>
                 </div>
-                <div className="flex justify-between">
-                  <span>Delivery Fee</span>
-                  <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                <div className="flex justify-between text-[var(--mut)]">
+                  <span>Delivery fee</span>
+                  <span className="font-medium text-[var(--brand)] tabular-nums">
                     {pricing.deliveryFee === 0 ? 'FREE' : `₹${pricing.deliveryFee}`}
                   </span>
                 </div>
-                <div className="flex justify-between">
-                  <span>Platform Fee</span>
-                  <span className="font-mono font-bold text-stone-900 dark:text-white">
+                <div className="flex justify-between text-[var(--mut)]">
+                  <span>Handling fee</span>
+                  <span className="font-medium text-[var(--ink)] tabular-nums">
                     ₹{pricing.platformFee}
                   </span>
                 </div>
                 {pricing.couponDiscount > 0 && (
-                  <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-bold">
-                    <span>Coupon Discount ({appliedCoupon?.code})</span>
-                    <span className="font-mono">-₹{pricing.couponDiscount}</span>
+                  <div className="flex justify-between text-[var(--brand)] font-medium">
+                    <span>Coupon ({appliedCoupon?.code})</span>
+                    <span className="tabular-nums">-₹{pricing.couponDiscount}</span>
                   </div>
                 )}
-                <div className="pt-2 border-t border-stone-200 dark:border-stone-700 flex justify-between font-bold text-sm text-stone-900 dark:text-white">
-                  <span>Total Payable</span>
-                  <span className="text-base text-stone-900 dark:text-white font-mono tabular-nums font-black">
-                    ₹{pricing.total}
-                  </span>
+                <div className="pt-2 border-t border-[var(--line)] flex justify-between font-semibold text-sm">
+                  <span>To pay</span>
+                  <span className="text-base font-bold tabular-nums">₹{pricing.total}</span>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* ── Sticky Bottom Action Bar ───────────────────────────────────────── */}
-          <div className="p-4 border-t border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 space-y-2 flex-shrink-0 shadow-lg">
+          {/* Sticky Action Footer */}
+          <div
+            className="p-4 border-t border-[var(--line)] bg-[var(--surface)] shrink-0"
+            style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom, 0px))' }}
+          >
             <button
               type="button"
               onClick={handlePlaceOrder}
@@ -764,25 +712,20 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 !selectedAddress ||
                 (selectedMethod === 'WALLET' && !isWalletSufficient)
               }
-              className="w-full py-3.5 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 bg-stone-900 hover:bg-black text-white dark:bg-white dark:text-stone-900 dark:hover:bg-stone-100 disabled:opacity-50 transition-all cursor-pointer shadow-sm min-h-[46px]"
+              className="w-full min-h-[48px] px-4 rounded-[var(--r-md)] font-semibold text-sm flex items-center justify-center gap-2 bg-[var(--brand-btn-bg)] hover:bg-[var(--brand-hover)] text-[var(--brand-btn-ink)] disabled:opacity-50 transition-colors cursor-pointer"
             >
               {isProcessing ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Confirming Order…</span>
+                  <span>Placing order…</span>
                 </>
               ) : (
                 <>
-                  <span>Place Order · ₹{pricing.total}</span>
+                  <span>Place order · ₹{pricing.total}</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
             </button>
-
-            <div className="flex items-center justify-center gap-1.5 text-[10px] text-stone-400 font-sans">
-              <Lock className="w-3 h-3 text-emerald-600" />
-              <span>Secure checkout · CartPilot Verified</span>
-            </div>
           </div>
         </div>
       </div>

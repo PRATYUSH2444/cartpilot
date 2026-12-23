@@ -19,12 +19,12 @@ import {
   Leaf,
   Sun,
   Moon,
-  Sparkles,
   TrendingUp,
   CreditCard,
   ArrowLeft,
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
+import { Button } from '../../components/ui';
 
 export const BecomeMerchantPage: React.FC = () => {
   const [storeName, setStoreName] = useState('');
@@ -44,12 +44,14 @@ export const BecomeMerchantPage: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Light / Dark Theme State (Default to Light)
   const [isDark, setIsDark] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('cartpilot_theme') === 'dark';
+      const saved = localStorage.getItem('cartpilot_theme');
+      if (saved === 'dark') return true;
+      if (saved === 'light') return false;
+      return true;
     } catch {
-      return false;
+      return true;
     }
   });
 
@@ -81,15 +83,13 @@ export const BecomeMerchantPage: React.FC = () => {
 
     if (password.length < 8 || !/[A-Z]/.test(password) || !/[0-9]/.test(password)) {
       setErrorMessage(
-        'Password must be at least 8 characters long and contain at least one uppercase letter and one number'
+        'Password must be at least 8 characters and include 1 uppercase letter and 1 number'
       );
       return;
     }
 
     if (!vegetarianDeclaration) {
-      setErrorMessage(
-        'You must certify that your store is 100% pure vegetarian before submitting your application.'
-      );
+      setErrorMessage('Please confirm the 100% vegetarian product declaration to continue.');
       return;
     }
 
@@ -99,7 +99,7 @@ export const BecomeMerchantPage: React.FC = () => {
       .filter(Boolean);
 
     if (pincodes.length === 0 || !pincodes.every((p) => /^[1-9][0-9]{5}$/.test(p))) {
-      setErrorMessage('Please provide valid 6-digit Indian PIN codes separated by commas.');
+      setErrorMessage('Please enter valid 6-digit PIN codes separated by commas.');
       return;
     }
 
@@ -126,12 +126,10 @@ export const BecomeMerchantPage: React.FC = () => {
       });
 
       const data = await response.json();
-
       if (!response.ok || !data.success) {
-        throw new Error(data.error?.message || 'Failed to submit merchant application.');
+        throw new Error(data.error?.message || 'Failed to submit application.');
       }
 
-      // Establish session with token and navigate to Merchant Workspace (which displays pending status)
       setSession(
         data.data.accessToken,
         {
@@ -153,376 +151,319 @@ export const BecomeMerchantPage: React.FC = () => {
   };
 
   return (
-    <div className="w-full h-[100dvh] max-h-[100dvh] overflow-hidden flex flex-col lg:flex-row bg-[#FAFAF7] dark:bg-[#0E0F10] text-stone-900 dark:text-[#F2F3F4] font-sans antialiased">
-      {/* ── Left Column: Value Proposition & Partner Brand Showcase ────── */}
-      <aside className="hidden lg:flex lg:w-[40%] xl:w-[38%] shrink-0 h-full flex-col justify-between p-8 xl:p-10 border-r border-stone-200/80 dark:border-[#2A2D31] bg-stone-50/50 dark:bg-[#121416] relative overflow-hidden">
-        {/* Subtle decorative glow */}
-        <div className="absolute -top-24 -left-24 w-80 h-80 rounded-full bg-emerald-500/10 dark:bg-emerald-500/5 blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -right-24 w-80 h-80 rounded-full bg-emerald-600/10 dark:bg-emerald-600/5 blur-3xl pointer-events-none" />
-
-        {/* Top Branding & Mode Switcher */}
-        <div className="flex items-center justify-between relative z-10">
+    <div className="w-full min-h-dvh flex flex-col lg:flex-row bg-[--bg] text-[--ink]">
+      <aside className="hidden lg:flex lg:w-[40%] xl:w-[38%] shrink-0 flex-col justify-between p-8 xl:p-10 border-r border-[--line] bg-[--surface]">
+        <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-700 text-white flex items-center justify-center shadow-xs">
-              <Leaf className="w-5 h-5 fill-white" />
+            <div className="w-10 h-10 rounded-[--r-md] bg-[--brand] text-[--on-brand] flex items-center justify-center">
+              <Leaf className="w-5 h-5" />
             </div>
             <div>
-              <span className="font-heading font-black text-xl text-stone-900 dark:text-white tracking-tight">
-                CartPilot
-              </span>
-              <span className="block text-[10px] font-mono uppercase tracking-wider text-emerald-700 dark:text-emerald-400 font-semibold">
-                Merchant Partner Network
-              </span>
+              <span className="font-bold text-xl text-[--ink]">CartPilot</span>
+              <span className="block text-xs text-[--mut]">Merchant Network</span>
             </div>
           </div>
 
           <button
             type="button"
             onClick={toggleTheme}
-            className="p-2 rounded-xl bg-white dark:bg-[#1E2124] border border-stone-200 dark:border-[#2A2D31] text-stone-600 dark:text-stone-300 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors shadow-2xs cursor-pointer"
-            title="Toggle Light / Dark Mode"
-            aria-label="Toggle Theme"
+            className="min-w-[44px] min-h-[44px] rounded-[--r-md] bg-[--bg] border border-[--line] text-[--mut] hover:text-[--ink] flex items-center justify-center cursor-pointer"
+            aria-label="Toggle theme"
           >
             {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
         </div>
 
-        {/* Hero Narrative */}
-        <div className="space-y-5 my-auto relative z-10 py-4">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100/70 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 text-xs font-semibold border border-emerald-200/60 dark:border-emerald-800/40">
-            <Store className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span>Direct Merchant Onboarding</span>
+        <div className="space-y-5 my-auto py-6">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[--brand-soft] text-[--brand] text-xs font-semibold">
+            <Store className="w-3.5 h-3.5" />
+            <span>Merchant Onboarding</span>
           </div>
 
-          <h1 className="text-3xl xl:text-4xl font-heading font-black tracking-tight leading-[1.15] text-stone-900 dark:text-white">
-            Expand Your Store with <br />
-            <span className="text-emerald-700 dark:text-emerald-400">Agentic Commerce</span>.
+          <h1 className="text-3xl xl:text-4xl font-bold tracking-tight leading-tight text-[--ink]">
+            Grow your store with CartPilot.
           </h1>
 
-          <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed max-w-md">
-            Join the certified vegetarian hyper-local marketplace. AI agents autonomously route
-            grocery demand to your shelves with guaranteed morning and evening delivery fulfillment.
+          <p className="text-sm text-[--mut] leading-relaxed max-w-md">
+            Supply local households through scheduled next-day morning and evening slots with
+            automated order routing.
           </p>
 
-          {/* Key Merchant Benefits */}
           <div className="grid grid-cols-2 gap-3 max-w-lg">
-            <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-[#16181A]/80 border border-stone-200/80 dark:border-[#2A2D31] shadow-2xs backdrop-blur-xs space-y-1">
-              <div className="flex items-center gap-2">
-                <CreditCard className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span className="font-heading font-bold text-xs text-stone-900 dark:text-white">
-                  0% Listing Fee
-                </span>
+            <div className="p-3.5 rounded-[--r-md] bg-[--bg] border border-[--line] space-y-1">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[--ink]">
+                <CreditCard className="w-4 h-4 text-[--brand]" />
+                <span>0% listing fee</span>
               </div>
-              <p className="text-[11px] text-stone-500 dark:text-stone-400">
-                Zero onboarding fee. Keep maximum margin on your sales.
-              </p>
+              <p className="text-xs text-[--mut]">No onboarding fee to join.</p>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-[#16181A]/80 border border-stone-200/80 dark:border-[#2A2D31] shadow-2xs backdrop-blur-xs space-y-1">
-              <div className="flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span className="font-heading font-bold text-xs text-stone-900 dark:text-white">
-                  Next-Day Payout
-                </span>
+            <div className="p-3.5 rounded-[--r-md] bg-[--bg] border border-[--line] space-y-1">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[--ink]">
+                <TrendingUp className="w-4 h-4 text-[--brand]" />
+                <span>Next-day payouts</span>
               </div>
-              <p className="text-[11px] text-stone-500 dark:text-stone-400">
-                Daily bank settlement with transparent ledger tracking.
-              </p>
+              <p className="text-xs text-[--mut]">Transparent settlement ledger.</p>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-[#16181A]/80 border border-stone-200/80 dark:border-[#2A2D31] shadow-2xs backdrop-blur-xs space-y-1">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span className="font-heading font-bold text-xs text-stone-900 dark:text-white">
-                  100% Pure Veg
-                </span>
+            <div className="p-3.5 rounded-[--r-md] bg-[--bg] border border-[--line] space-y-1">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[--ink]">
+                <ShieldCheck className="w-4 h-4 text-[--brand]" />
+                <span>100% pure veg</span>
               </div>
-              <p className="text-[11px] text-stone-500 dark:text-stone-400">
-                High-trust consumer pool seeking meat-free groceries.
-              </p>
+              <p className="text-xs text-[--mut]">Verified vegetarian marketplace.</p>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-[#16181A]/80 border border-stone-200/80 dark:border-[#2A2D31] shadow-2xs backdrop-blur-xs space-y-1">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span className="font-heading font-bold text-xs text-stone-900 dark:text-white">
-                  Autonomous Flow
-                </span>
+            <div className="p-3.5 rounded-[--r-md] bg-[--bg] border border-[--line] space-y-1">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[--ink]">
+                <Store className="w-4 h-4 text-[--brand]" />
+                <span>Live inventory</span>
               </div>
-              <p className="text-[11px] text-stone-500 dark:text-stone-400">
-                Automated dispatch, packing slips, and inventory sync.
-              </p>
+              <p className="text-xs text-[--mut]">Real-time stock and dispatch sync.</p>
             </div>
           </div>
         </div>
 
-        {/* Bottom Social Proof */}
-        <div className="pt-4 border-t border-stone-200/60 dark:border-[#2A2D31] flex items-center justify-between text-xs text-stone-500 dark:text-stone-400 relative z-10">
+        <div className="pt-4 border-t border-[--line] flex items-center justify-between text-xs text-[--mut]">
           <div className="flex items-center gap-1.5 font-medium">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            <span>Fast 24-hr verification</span>
+            <CheckCircle2 className="w-4 h-4 text-[--brand]" />
+            <span>Fast review</span>
           </div>
           <Link
             to="/login"
-            className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 hover:underline font-semibold"
+            className="inline-flex items-center gap-1 text-[--brand] hover:underline font-semibold"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Sign In</span>
+            <span>Back to sign in</span>
           </Link>
         </div>
       </aside>
 
-      {/* ── Right Column: Application Form Panel (Scroll-Free Desktop) ───── */}
-      <main className="flex-1 h-full flex flex-col justify-between items-center px-4 py-4 sm:px-8 sm:py-6 lg:px-8 lg:py-5 overflow-y-auto lg:overflow-hidden relative">
-        {/* Mobile Header Bar (< 1024px) */}
-        <div className="w-full flex lg:hidden items-center justify-between pb-3 shrink-0">
+      <main className="flex-1 flex flex-col justify-between items-center px-4 py-4 sm:px-8 sm:py-6">
+        <div className="w-full flex lg:hidden items-center justify-between pb-3">
           <Link
             to="/login"
-            className="flex items-center gap-2 text-xs font-semibold text-stone-600 dark:text-stone-300"
+            className="flex items-center gap-2 text-xs font-semibold text-[--mut] min-h-[44px]"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Sign In</span>
+            <span>Sign in</span>
           </Link>
 
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-emerald-700 text-white flex items-center justify-center shadow-2xs">
+            <div className="w-8 h-8 rounded-[--r-sm] bg-[--brand] text-[--on-brand] flex items-center justify-center">
               <Store className="w-4 h-4" />
             </div>
-            <span className="font-heading font-extrabold text-sm text-stone-900 dark:text-white">
-              Merchant Partner
-            </span>
+            <span className="font-bold text-sm text-[--ink]">Merchant Partner</span>
           </div>
 
           <button
             type="button"
             onClick={toggleTheme}
-            className="p-1.5 rounded-xl bg-stone-100 dark:bg-[#1E2124] border border-stone-200 dark:border-[#2A2D31] text-stone-600 dark:text-stone-300"
-            title="Toggle Theme"
+            className="min-w-[44px] min-h-[44px] rounded-[--r-md] bg-[--surface] border border-[--line] text-[--mut] flex items-center justify-center cursor-pointer"
+            aria-label="Toggle theme"
           >
-            {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
         </div>
 
-        {/* Central Application Form Container */}
-        <div className="w-full max-w-xl my-auto space-y-3">
-          {/* Header Title */}
+        <div className="w-full max-w-xl my-auto space-y-4">
           <div>
-            <div className="flex items-center gap-2">
-              <h2 className="font-heading font-extrabold text-xl lg:text-2xl text-stone-900 dark:text-white tracking-tight">
-                Partner Store Application
-              </h2>
-              <span className="text-[10px] font-mono uppercase bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-bold px-2 py-0.5 rounded-full border border-emerald-500/20">
-                100% Veg
-              </span>
-            </div>
-            <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
-              Enter your store details below to start receiving orders from CartPilot AI shoppers.
+            <h2 className="font-bold text-xl lg:text-2xl text-[--ink]">
+              Partner store application
+            </h2>
+            <p className="text-xs text-[--mut] mt-0.5">
+              Enter your store details to apply as a CartPilot supplier.
             </p>
           </div>
 
-          {/* Error Banner */}
           {errorMessage && (
-            <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/40 text-rose-700 dark:text-rose-400 text-xs flex items-center gap-2 animate-in fade-in duration-200">
+            <div
+              role="alert"
+              className="p-3 rounded-[--r-md] bg-rose-500/10 border border-rose-500/30 text-[--danger] text-xs flex items-center gap-2"
+            >
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span className="flex-1 font-medium">{errorMessage}</span>
             </div>
           )}
 
-          {/* Application Form */}
-          <form onSubmit={handleSubmit} className="space-y-2.5">
-            {/* Row 1: Store Name & Owner Name */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <form onSubmit={handleSubmit} className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-heading font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                  Store / Business Name
+                <label className="block text-xs font-semibold text-[--ink-2] mb-1">
+                  Store name
                 </label>
                 <div className="relative">
-                  <Store className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Store className="w-4 h-4 text-[--mut] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={storeName}
                     onChange={(e) => setStoreName(e.target.value)}
                     placeholder="Fresh Greens Organics"
                     required
-                    className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-stone-200 dark:border-[#2A2D31] bg-white dark:bg-[#16181A] text-xs text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition-all"
+                    className="w-full min-h-[44px] pl-9 pr-3 rounded-[--r-sm] border border-[--line] bg-[--surface] text-sm text-[--ink] placeholder:text-[--mut] focus:outline-none focus:border-[--brand]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-heading font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                  Owner / Manager Name
+                <label className="block text-xs font-semibold text-[--ink-2] mb-1">
+                  Owner name
                 </label>
                 <div className="relative">
-                  <User className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <User className="w-4 h-4 text-[--mut] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={ownerName}
                     onChange={(e) => setOwnerName(e.target.value)}
                     placeholder="Ramesh Patel"
                     required
-                    className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-stone-200 dark:border-[#2A2D31] bg-white dark:bg-[#16181A] text-xs text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition-all"
+                    className="w-full min-h-[44px] pl-9 pr-3 rounded-[--r-sm] border border-[--line] bg-[--surface] text-sm text-[--ink] placeholder:text-[--mut] focus:outline-none focus:border-[--brand]"
                   />
                 </div>
               </div>
             </div>
 
-            {/* Row 2: Business Email & Phone */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-heading font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                  Business Email
+                <label className="block text-xs font-semibold text-[--ink-2] mb-1">
+                  Business email
                 </label>
                 <div className="relative">
-                  <Mail className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Mail className="w-4 h-4 text-[--mut] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="partner@freshgreens.in"
                     required
-                    className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-stone-200 dark:border-[#2A2D31] bg-white dark:bg-[#16181A] text-xs text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition-all"
+                    className="w-full min-h-[44px] pl-9 pr-3 rounded-[--r-sm] border border-[--line] bg-[--surface] text-sm text-[--ink] placeholder:text-[--mut] focus:outline-none focus:border-[--brand]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-heading font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                  Contact Phone
+                <label className="block text-xs font-semibold text-[--ink-2] mb-1">
+                  Contact phone
                 </label>
                 <div className="relative">
-                  <Phone className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Phone className="w-4 h-4 text-[--mut] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="tel"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="9876543210"
                     required
-                    className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-stone-200 dark:border-[#2A2D31] bg-white dark:bg-[#16181A] text-xs text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition-all"
+                    className="w-full min-h-[44px] pl-9 pr-3 rounded-[--r-sm] border border-[--line] bg-[--surface] text-sm text-[--ink] placeholder:text-[--mut] focus:outline-none focus:border-[--brand] tabular-nums"
                   />
                 </div>
               </div>
             </div>
 
-            {/* Row 3: Password & Confirm Password */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-heading font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                  Password
-                </label>
+                <label className="block text-xs font-semibold text-[--ink-2] mb-1">Password</label>
                 <div className="relative">
-                  <Lock className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Lock className="w-4 h-4 text-[--mut] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Min 8 chars, 1 uppercase, 1 digit"
                     required
-                    className="w-full pl-9 pr-8 py-1.5 rounded-xl border border-stone-200 dark:border-[#2A2D31] bg-white dark:bg-[#16181A] text-xs text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition-all"
+                    className="w-full min-h-[44px] pl-9 pr-10 rounded-[--r-sm] border border-[--line] bg-[--surface] text-sm text-[--ink] placeholder:text-[--mut] focus:outline-none focus:border-[--brand]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 dark:hover:text-stone-200"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[32px] min-h-[32px] flex items-center justify-center text-[--mut] hover:text-[--ink] cursor-pointer"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
-                    {showPassword ? (
-                      <EyeOff className="w-3.5 h-3.5" />
-                    ) : (
-                      <Eye className="w-3.5 h-3.5" />
-                    )}
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-heading font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                  Confirm Password
+                <label className="block text-xs font-semibold text-[--ink-2] mb-1">
+                  Confirm password
                 </label>
                 <div className="relative">
-                  <Lock className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Lock className="w-4 h-4 text-[--mut] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type={showPassword ? 'text' : 'password'}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Re-enter password"
                     required
-                    className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-stone-200 dark:border-[#2A2D31] bg-white dark:bg-[#16181A] text-xs text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition-all"
+                    className="w-full min-h-[44px] pl-9 pr-3 rounded-[--r-sm] border border-[--line] bg-[--surface] text-sm text-[--ink] placeholder:text-[--mut] focus:outline-none focus:border-[--brand]"
                   />
                 </div>
               </div>
             </div>
 
-            {/* Row 4: Store Street Address & Service PIN Codes */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-heading font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                  Street Address
+                <label className="block text-xs font-semibold text-[--ink-2] mb-1">
+                  Street address
                 </label>
                 <div className="relative">
-                  <MapPin className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <MapPin className="w-4 h-4 text-[--mut] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={street}
                     onChange={(e) => setStreet(e.target.value)}
                     placeholder="100 Feet Rd, Boring Road"
                     required
-                    className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-stone-200 dark:border-[#2A2D31] bg-white dark:bg-[#16181A] text-xs text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition-all"
+                    className="w-full min-h-[44px] pl-9 pr-3 rounded-[--r-sm] border border-[--line] bg-[--surface] text-sm text-[--ink] placeholder:text-[--mut] focus:outline-none focus:border-[--brand]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-heading font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                  Delivery PIN Codes
+                <label className="block text-xs font-semibold text-[--ink-2] mb-1">
+                  Service PIN codes
                 </label>
                 <div className="relative">
-                  <Building className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Building className="w-4 h-4 text-[--mut] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={pincodesInput}
                     onChange={(e) => setPincodesInput(e.target.value)}
-                    placeholder="800001, 800013, 800020"
+                    placeholder="800001, 800013"
                     required
-                    className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-stone-200 dark:border-[#2A2D31] bg-white dark:bg-[#16181A] text-xs text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition-all"
+                    className="w-full min-h-[44px] pl-9 pr-3 rounded-[--r-sm] border border-[--line] bg-[--surface] text-sm text-[--ink] placeholder:text-[--mut] focus:outline-none focus:border-[--brand] tabular-nums"
                   />
                 </div>
               </div>
             </div>
 
-            {/* Row 5: City, State, Postal Code */}
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-2.5">
               <div>
-                <label className="block text-[11px] font-heading font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                  City
-                </label>
+                <label className="block text-xs font-semibold text-[--ink-2] mb-1">City</label>
                 <input
                   type="text"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                   placeholder="Patna"
                   required
-                  className="w-full px-2.5 py-1.5 rounded-xl border border-stone-200 dark:border-[#2A2D31] bg-white dark:bg-[#16181A] text-xs text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition-all"
+                  className="w-full min-h-[44px] px-3 rounded-[--r-sm] border border-[--line] bg-[--surface] text-sm text-[--ink] focus:outline-none focus:border-[--brand]"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-heading font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                  State
-                </label>
+                <label className="block text-xs font-semibold text-[--ink-2] mb-1">State</label>
                 <input
                   type="text"
                   value={state}
                   onChange={(e) => setState(e.target.value)}
                   placeholder="Bihar"
                   required
-                  className="w-full px-2.5 py-1.5 rounded-xl border border-stone-200 dark:border-[#2A2D31] bg-white dark:bg-[#16181A] text-xs text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition-all"
+                  className="w-full min-h-[44px] px-3 rounded-[--r-sm] border border-[--line] bg-[--surface] text-sm text-[--ink] focus:outline-none focus:border-[--brand]"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-heading font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                  Postal Code
-                </label>
+                <label className="block text-xs font-semibold text-[--ink-2] mb-1">PIN code</label>
                 <input
                   type="text"
                   value={postalCode}
@@ -530,77 +471,63 @@ export const BecomeMerchantPage: React.FC = () => {
                   placeholder="800001"
                   maxLength={6}
                   required
-                  className="w-full px-2.5 py-1.5 rounded-xl border border-stone-200 dark:border-[#2A2D31] bg-white dark:bg-[#16181A] text-xs text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition-all"
+                  className="w-full min-h-[44px] px-3 rounded-[--r-sm] border border-[--line] bg-[--surface] text-sm text-[--ink] focus:outline-none focus:border-[--brand] tabular-nums"
                 />
               </div>
             </div>
 
-            {/* Pure Vegetarian Certification Checkbox */}
-            <div className="p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-900/40">
+            <div className="p-3 rounded-[--r-md] bg-[--brand-soft]">
               <label
                 htmlFor="vegetarianDeclaration"
-                className="flex items-start gap-2 cursor-pointer select-none"
+                className="flex items-start gap-2.5 cursor-pointer select-none"
               >
                 <input
                   type="checkbox"
                   id="vegetarianDeclaration"
                   checked={vegetarianDeclaration}
                   onChange={(e) => setVegetarianDeclaration(e.target.checked)}
-                  className="mt-0.5 w-4 h-4 rounded text-emerald-700 focus:ring-emerald-500 border-stone-300 dark:border-stone-700 cursor-pointer"
+                  className="mt-0.5 w-4 h-4 rounded accent-[--brand] cursor-pointer"
                   required
                 />
-                <span className="text-[11px] text-stone-700 dark:text-stone-300 leading-snug">
-                  <strong className="text-emerald-800 dark:text-emerald-300">
-                    100% Vegetarian Pledge:
-                  </strong>{' '}
-                  I certify that all products listed by my store are free from meat, poultry, fish,
-                  seafood, and animal byproducts.
+                <span className="text-xs text-[--ink] leading-snug">
+                  <strong>100% Vegetarian Pledge:</strong> I confirm all products listed by my store
+                  contain no meat, poultry, fish, seafood, or animal byproducts.
                 </span>
               </label>
             </div>
 
-            {/* Submit Action */}
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 active:scale-[0.99] text-white font-heading font-bold text-xs shadow-xs transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
-            >
+            <Button type="submit" fullWidth disabled={isLoading}>
               {isLoading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Submitting Application...</span>
+                  <span>Submitting...</span>
                 </>
               ) : (
                 <>
-                  <span>Submit Merchant Application</span>
+                  <span>Submit application</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
-            </button>
+            </Button>
           </form>
 
-          {/* Direct Sign In Switcher */}
-          <div className="pt-2 text-center text-xs text-stone-500 dark:text-stone-400">
-            <span>Already registered as a merchant or shopper? </span>
-            <Link
-              to="/login"
-              className="text-emerald-700 dark:text-emerald-400 font-bold hover:underline"
-            >
-              Sign In here
+          <div className="pt-2 text-center text-xs text-[--mut]">
+            <span>Already registered? </span>
+            <Link to="/login" className="text-[--brand] font-semibold hover:underline">
+              Sign in
             </Link>
           </div>
         </div>
 
-        {/* Micro-Footer */}
-        <div className="w-full pt-2 flex items-center justify-between text-[11px] text-stone-400 dark:text-stone-500 shrink-0 border-t border-stone-200/60 dark:border-[#2A2D31]">
-          <span>© 2026 CartPilot Commerce Inc.</span>
+        <div className="w-full pt-3 mt-4 flex items-center justify-between text-xs text-[--mut] border-t border-[--line]">
+          <span>© 2026 CartPilot</span>
           <div className="flex items-center gap-3">
             <Link to="/privacy" className="hover:underline">
-              Privacy Policy
+              Privacy
             </Link>
-            <span>•</span>
+            <span>·</span>
             <Link to="/terms" className="hover:underline">
-              Terms of Service
+              Terms
             </Link>
           </div>
         </div>

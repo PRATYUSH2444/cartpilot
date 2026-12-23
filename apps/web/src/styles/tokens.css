@@ -1,0 +1,111 @@
+:root {
+  /* Typography */
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-heading: var(--font-sans);
+  --font-body: var(--font-sans);
+
+  /* 4/8px Spacing Scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Radius Scale */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 20px;
+  --r-full: 9999px;
+
+  --radius-card: var(--r-lg);
+  --radius-bubble: var(--r-lg);
+  --radius-input: var(--r-md);
+  --radius-chip: var(--r-full);
+
+  /* Light Theme — Crisp Neutral Surfaces + Single Green Accent (WCAG AA) */
+  --bg: #f6f6f7;
+  --surface: #ffffff;
+  --surface-2: #eeeef0;
+  --ink: #09090b;
+  --mut: #52525b;
+  --line: #e4e4e7;
+
+  --brand: #0b7a4b;
+  --brand-hover: #08633c;
+  --brand-btn-bg: #0b7a4b;
+  --brand-btn-ink: #ffffff;
+  --on-brand: #ffffff;
+  --ink-2: #3f3f46;
+  --brand-soft: #e8f5ee;
+
+  --ok: #0b7a4b;
+  --ok-soft: #e8f5ee;
+  --warn: #b45309;
+  --warn-soft: #fef3c7;
+  --danger: #dc2626;
+  --danger-soft: #fef2f2;
+  --info: #1d4ed8;
+  --info-soft: #eff6ff;
+
+  --go: var(--ok);
+  --ask: var(--warn);
+  --stop: var(--danger);
+
+  /* Calm AI token (no neon glow) */
+  --ai-accent: #18181b;
+  --ai-soft: #f4f4f5;
+  --ai-border: #d4d4d8;
+
+  /* Elevation & Motion */
+  --shadow-sm: 0 1px 2px rgba(9, 9, 11, 0.04);
+  --shadow-md: 0 4px 16px rgba(9, 9, 11, 0.06);
+  --shadow-lg: 0 12px 32px rgba(9, 9, 11, 0.12);
+  --shadow-card: var(--shadow-sm);
+
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --bottom-nav-h: 64px;
+}
+
+.dark {
+  /* Dark Theme — Strictly Neutral Near-Black, Zero Brown or Green Tints */
+  --bg: #0a0a0b;
+  --surface: #141417;
+  --surface-2: #1c1c21;
+  --ink: #fafafa;
+  --mut: #a1a1aa;
+  --line: #27272a;
+
+  --brand: #10b981;
+  --brand-hover: #059669;
+  --brand-btn-bg: #05855a;
+  --brand-btn-ink: #ffffff;
+  --brand-soft: rgba(16, 185, 129, 0.14);
+
+  --on-brand: #052e16;
+  --ink-2: #d4d4d8;
+  --ok: #10b981;
+  --ok-soft: rgba(16, 185, 129, 0.14);
+  --warn: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.14);
+  --danger: #f87171;
+  --danger-soft: rgba(239, 68, 68, 0.14);
+  --info: #60a5fa;
+  --info-soft: rgba(59, 130, 246, 0.14);
+
+  --ai-accent: #e4e4e7;
+  --ai-soft: #1c1c21;
+  --ai-border: #3f3f46;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.6);
+  --shadow-card: var(--shadow-sm);
+}

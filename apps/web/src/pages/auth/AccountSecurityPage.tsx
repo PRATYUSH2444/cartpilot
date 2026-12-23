@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE, getRoleHomePath } from '../../config/api';
+import { Button } from '../../components/ui';
 
 interface SessionItem {
   id: string;
@@ -35,7 +36,6 @@ export const AccountSecurityPage: React.FC = () => {
   const [isLoadingSessions, setIsLoadingSessions] = useState(true);
   const [sessionError, setSessionError] = useState<string | null>(null);
 
-  // Change password form state
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -46,6 +46,7 @@ export const AccountSecurityPage: React.FC = () => {
     message: string;
   } | null>(null);
   const [isSubmittingPassword, setIsSubmittingPassword] = useState(false);
+  const [confirmLogoutAll, setConfirmLogoutAll] = useState(false);
 
   const fetchSessions = useCallback(async () => {
     if (!token) return;
@@ -60,11 +61,11 @@ export const AccountSecurityPage: React.FC = () => {
         setSessionError(data.error?.message || 'Failed to load active sessions');
       }
     } catch {
-      setSessionError('Network error connecting to session registry');
+      setSessionError('Network error loading sessions');
     } finally {
       setIsLoadingSessions(false);
     }
-  }, [token]);
+  }, [authFetch, token]);
 
   useEffect(() => {
     fetchSessions();
@@ -80,7 +81,7 @@ export const AccountSecurityPage: React.FC = () => {
         setSessions((prev) => prev.filter((s) => s.id !== sessionId));
       }
     } catch {
-      // Ignored
+      // Ignore
     }
   };
 
@@ -92,7 +93,6 @@ export const AccountSecurityPage: React.FC = () => {
       { replace: true }
     );
   };
-  const [confirmLogoutAll, setConfirmLogoutAll] = useState(false);
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -121,9 +121,7 @@ export const AccountSecurityPage: React.FC = () => {
 
       const res = await authFetch(endpoint, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
 
@@ -131,7 +129,7 @@ export const AccountSecurityPage: React.FC = () => {
       if (res.ok && data.success) {
         setPasswordStatus({
           type: 'success',
-          message: 'Password updated successfully! Other sessions have been revoked.',
+          message: 'Password updated. Other sessions have been signed out.',
         });
         setCurrentPassword('');
         setNewPassword('');
@@ -146,7 +144,7 @@ export const AccountSecurityPage: React.FC = () => {
     } catch {
       setPasswordStatus({
         type: 'error',
-        message: 'Network error submitting password update.',
+        message: 'Network error updating password.',
       });
     } finally {
       setIsSubmittingPassword(false);
@@ -156,95 +154,83 @@ export const AccountSecurityPage: React.FC = () => {
   const workspaceRoute = getRoleHomePath(user?.role);
 
   return (
-    <div className="min-h-screen bg-paper text-ink font-sans p-4 md:p-8">
+    <div className="min-h-dvh bg-[--bg] text-[--ink] p-4 md:p-8">
       <div className="max-w-4xl mx-auto space-y-6">
-        {/* Navigation Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-brd">
+        <div className="flex items-center justify-between pb-4 border-b border-[--line]">
           <Link
             to={workspaceRoute}
-            className="inline-flex items-center gap-2 text-xs font-semibold text-mut hover:text-ink transition-colors"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-[--mut] hover:text-[--ink] transition-colors min-h-[44px]"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Return to Workspace</span>
+            <span>Back to workspace</span>
           </Link>
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-            <span className="text-xs font-mono font-medium text-mut">{user?.email}</span>
-          </div>
+          <span className="text-xs font-medium text-[--mut]">{user?.email || user?.phone}</span>
         </div>
 
-        {/* Forced Password Change Notice Banner */}
         {user?.mustChangePassword && (
-          <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+          <div className="p-4 rounded-[--r-lg] bg-amber-500/10 border border-amber-500/30 flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-[--warn] shrink-0 mt-0.5" />
             <div className="space-y-1 text-xs">
-              <span className="font-bold text-amber-600 block text-sm">
-                Action Required: Change Administrator Password
+              <span className="font-bold text-[--ink] block text-sm">
+                Action required: change your temporary password
               </span>
-              <p className="text-mut">
-                This administrator account was provisioned with a temporary password. You must
-                establish a personalized, secure password to access administrative controls.
+              <p className="text-[--mut]">
+                This account was created with a temporary password. Choose a permanent password to
+                continue.
               </p>
             </div>
           </div>
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Active Sessions Panel */}
-          <div className="bg-card border border-brd rounded-2xl p-6 shadow-sm space-y-5">
-            <div className="flex items-center justify-between">
+          {/* Active Sessions */}
+          <div className="bg-[--surface] border border-[--line] rounded-[--r-lg] p-5 sm:p-6 space-y-5">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-acc/10 flex items-center justify-center text-acc">
+                <div className="w-9 h-9 rounded-[--r-md] bg-[--brand-soft] flex items-center justify-center text-[--brand]">
                   <Globe className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-heading font-bold text-sm text-ink">Active Sessions</h3>
-                  <p className="text-[11px] text-mut">Authorized devices and tokens</p>
+                  <h3 className="font-bold text-sm text-[--ink]">Active sessions</h3>
+                  <p className="text-xs text-[--mut]">Signed-in devices</p>
                 </div>
               </div>
               {confirmLogoutAll ? (
                 <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => void handleSignOutEverywhere()}
-                    className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition-colors cursor-pointer"
-                  >
-                    Confirm Revoke All
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmLogoutAll(false)}
-                    className="px-2.5 py-1.5 rounded-lg border border-brd text-xs text-mut hover:text-ink cursor-pointer"
-                  >
+                  <Button size="sm" variant="danger" onClick={() => void handleSignOutEverywhere()}>
+                    Confirm
+                  </Button>
+                  <Button size="sm" variant="secondary" onClick={() => setConfirmLogoutAll(false)}>
                     Cancel
-                  </button>
+                  </Button>
                 </div>
               ) : (
-                <button
-                  type="button"
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-[--danger]"
                   onClick={() => setConfirmLogoutAll(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-500/20 text-rose-500 hover:bg-rose-500/10 text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
-                  <span>Revoke All</span>
-                </button>
+                  <span>Sign out all</span>
+                </Button>
               )}
             </div>
 
             {sessionError && (
-              <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-500 text-xs flex items-center gap-2">
+              <div className="p-3 rounded-[--r-sm] bg-rose-500/10 border border-rose-500/30 text-[--danger] text-xs flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{sessionError}</span>
               </div>
             )}
 
             {isLoadingSessions ? (
-              <div className="py-8 flex items-center justify-center gap-2 text-xs text-mut">
-                <Loader2 className="w-4 h-4 animate-spin text-acc" />
-                <span>Scanning active session families...</span>
+              <div className="py-8 flex items-center justify-center gap-2 text-xs text-[--mut]">
+                <Loader2 className="w-4 h-4 animate-spin text-[--brand]" />
+                <span>Loading sessions...</span>
               </div>
             ) : sessions.length === 0 ? (
-              <p className="text-xs text-mut py-4 text-center">No active sessions found.</p>
+              <p className="text-xs text-[--mut] py-4 text-center">No active sessions found.</p>
             ) : (
               <div className="space-y-2.5">
                 {sessions.map((s) => {
@@ -254,15 +240,19 @@ export const AccountSecurityPage: React.FC = () => {
                   return (
                     <div
                       key={s.id}
-                      className={`p-3 rounded-xl border flex items-center justify-between text-xs transition-colors ${
+                      className={`p-3 rounded-[--r-md] border flex items-center justify-between text-xs ${
                         s.isCurrent
-                          ? 'bg-emerald-500/5 border-emerald-500/30'
-                          : 'bg-paper/40 border-brd'
+                          ? 'bg-[--brand-soft] border-[--brand]/40'
+                          : 'bg-[--bg] border-[--line]'
                       }`}
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
                         <div
-                          className={`p-2 rounded-lg ${s.isCurrent ? 'bg-emerald-500/15 text-emerald-600' : 'bg-paper text-mut'}`}
+                          className={`w-9 h-9 rounded-[--r-sm] flex items-center justify-center shrink-0 ${
+                            s.isCurrent
+                              ? 'bg-[--surface] text-[--brand]'
+                              : 'bg-[--surface] text-[--mut]'
+                          }`}
                         >
                           {isMobile ? (
                             <Smartphone className="w-4 h-4" />
@@ -270,18 +260,18 @@ export const AccountSecurityPage: React.FC = () => {
                             <Laptop className="w-4 h-4" />
                           )}
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <span className="font-semibold text-ink text-[11px]">
+                            <span className="font-semibold text-[--ink] truncate">
                               {s.deviceInfo}
                             </span>
                             {s.isCurrent && (
-                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/20 text-emerald-600 uppercase">
+                              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[--surface] text-[--brand] shrink-0">
                                 Current
                               </span>
                             )}
                           </div>
-                          <span className="text-[10px] text-mut font-mono block">
+                          <span className="text-xs text-[--mut] block tabular-nums">
                             IP: {s.ipAddress}
                           </span>
                         </div>
@@ -289,11 +279,12 @@ export const AccountSecurityPage: React.FC = () => {
 
                       {!s.isCurrent && (
                         <button
+                          type="button"
                           onClick={() => handleRevokeSession(s.id)}
-                          title="Revoke Session"
-                          className="p-1.5 rounded-lg text-mut hover:text-rose-500 hover:bg-rose-500/10 transition-colors"
+                          aria-label="Revoke session"
+                          className="min-w-[36px] min-h-[36px] rounded-full text-[--mut] hover:text-[--danger] hover:bg-[--surface] flex items-center justify-center cursor-pointer shrink-0"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       )}
                     </div>
@@ -303,24 +294,24 @@ export const AccountSecurityPage: React.FC = () => {
             )}
           </div>
 
-          {/* Change Password Panel */}
-          <div className="bg-card border border-brd rounded-2xl p-6 shadow-sm space-y-5">
+          {/* Change Password */}
+          <div className="bg-[--surface] border border-[--line] rounded-[--r-lg] p-5 sm:p-6 space-y-5">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-acc/10 flex items-center justify-center text-acc">
+              <div className="w-9 h-9 rounded-[--r-md] bg-[--brand-soft] flex items-center justify-center text-[--brand]">
                 <KeyRound className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="font-heading font-bold text-sm text-ink">Change Password</h3>
-                <p className="text-[11px] text-mut">Revokes other device sessions automatically</p>
+                <h3 className="font-bold text-sm text-[--ink]">Change password</h3>
+                <p className="text-xs text-[--mut]">Signs out other devices automatically</p>
               </div>
             </div>
 
             {passwordStatus && (
               <div
-                className={`p-3 rounded-lg text-xs flex items-center gap-2 ${
+                className={`p-3 rounded-[--r-sm] text-xs flex items-center gap-2 ${
                   passwordStatus.type === 'success'
-                    ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-600'
-                    : 'bg-rose-500/10 border border-rose-500/20 text-rose-500'
+                    ? 'bg-[--brand-soft] text-[--brand]'
+                    : 'bg-rose-500/10 border border-rose-500/30 text-[--danger]'
                 }`}
               >
                 {passwordStatus.type === 'success' ? (
@@ -335,8 +326,8 @@ export const AccountSecurityPage: React.FC = () => {
             <form onSubmit={handleChangePassword} className="space-y-3.5">
               {!user?.mustChangePassword && (
                 <div>
-                  <label className="block text-[11px] font-semibold text-ink mb-1">
-                    Current Password
+                  <label className="block text-xs font-semibold text-[--ink-2] mb-1">
+                    Current password
                   </label>
                   <div className="relative">
                     <input
@@ -345,17 +336,18 @@ export const AccountSecurityPage: React.FC = () => {
                       value={currentPassword}
                       onChange={(e) => setCurrentPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="w-full text-xs px-3 py-2 rounded-xl border border-brd bg-paper text-ink focus:outline-none focus:ring-1 focus:ring-acc"
+                      className="w-full min-h-[44px] text-sm px-3.5 pr-11 rounded-[--r-sm] border border-[--line] bg-[--bg] text-[--ink] focus:outline-none focus:border-[--brand]"
                     />
                     <button
                       type="button"
                       onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-mut hover:text-ink"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center text-[--mut] hover:text-[--ink] cursor-pointer"
+                      aria-label={showCurrentPassword ? 'Hide password' : 'Show password'}
                     >
                       {showCurrentPassword ? (
-                        <EyeOff className="w-3.5 h-3.5" />
+                        <EyeOff className="w-4 h-4" />
                       ) : (
-                        <Eye className="w-3.5 h-3.5" />
+                        <Eye className="w-4 h-4" />
                       )}
                     </button>
                   </div>
@@ -363,8 +355,8 @@ export const AccountSecurityPage: React.FC = () => {
               )}
 
               <div>
-                <label className="block text-[11px] font-semibold text-ink mb-1">
-                  New Password (at least 8 chars)
+                <label className="block text-xs font-semibold text-[--ink-2] mb-1">
+                  New password (min 8 chars)
                 </label>
                 <div className="relative">
                   <input
@@ -373,25 +365,22 @@ export const AccountSecurityPage: React.FC = () => {
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full text-xs px-3 py-2 rounded-xl border border-brd bg-paper text-ink focus:outline-none focus:ring-1 focus:ring-acc"
+                    className="w-full min-h-[44px] text-sm px-3.5 pr-11 rounded-[--r-sm] border border-[--line] bg-[--bg] text-[--ink] focus:outline-none focus:border-[--brand]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowNewPassword(!showNewPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-mut hover:text-ink"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center text-[--mut] hover:text-[--ink] cursor-pointer"
+                    aria-label={showNewPassword ? 'Hide password' : 'Show password'}
                   >
-                    {showNewPassword ? (
-                      <EyeOff className="w-3.5 h-3.5" />
-                    ) : (
-                      <Eye className="w-3.5 h-3.5" />
-                    )}
+                    {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-ink mb-1">
-                  Confirm New Password
+                <label className="block text-xs font-semibold text-[--ink-2] mb-1">
+                  Confirm new password
                 </label>
                 <input
                   type="password"
@@ -399,27 +388,23 @@ export const AccountSecurityPage: React.FC = () => {
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full text-xs px-3 py-2 rounded-xl border border-brd bg-paper text-ink focus:outline-none focus:ring-1 focus:ring-acc"
+                  className="w-full min-h-[44px] text-sm px-3.5 rounded-[--r-sm] border border-[--line] bg-[--bg] text-[--ink] focus:outline-none focus:border-[--brand]"
                 />
               </div>
 
-              <button
-                type="submit"
-                disabled={isSubmittingPassword}
-                className="w-full py-2.5 rounded-xl bg-acc text-white text-xs font-semibold flex items-center justify-center gap-2 hover:bg-acc/90 transition-all disabled:opacity-50 shadow-sm"
-              >
+              <Button type="submit" fullWidth disabled={isSubmittingPassword}>
                 {isSubmittingPassword ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Updating Password...</span>
+                    <span>Updating...</span>
                   </>
                 ) : (
                   <>
                     <ShieldCheck className="w-4 h-4" />
-                    <span>Save New Password</span>
+                    <span>Save new password</span>
                   </>
                 )}
-              </button>
+              </Button>
             </form>
           </div>
         </div>

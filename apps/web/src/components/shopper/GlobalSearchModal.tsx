@@ -12,6 +12,8 @@ import {
 import { Product, OrderData } from '../../types';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
+import { EmptyState } from '../ui';
+import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
 
 interface GlobalSearchModalProps {
   isOpen: boolean;
@@ -27,14 +29,14 @@ interface GlobalSearchModalProps {
 
 type SearchFilter = 'ALL' | 'PRODUCTS' | 'CATEGORIES' | 'ORDERS' | 'CHATS';
 
-const POPULAR_SEARCHES = ['milk', 'tomato', 'rice', 'paneer', 'atta', 'bread', 'ghee'];
+const POPULAR_SEARCHES = ['Milk', 'Tomato', 'Rice', 'Paneer', 'Atta', 'Bread', 'Ghee'];
 
 const POPULAR_CATEGORIES = [
-  { name: 'Fresh Vegetables', emoji: '🥦' },
-  { name: 'Breakfast Essentials', emoji: '🍞' },
-  { name: 'Dairy Products', emoji: '🥛' },
-  { name: 'Healthy Snacks', emoji: '🍿' },
-  { name: 'Organic Spices', emoji: '🌰' },
+  'Fresh Vegetables',
+  'Breakfast Essentials',
+  'Dairy Products',
+  'Healthy Snacks',
+  'Organic Spices',
 ];
 
 export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
@@ -51,22 +53,8 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   useScrollLock(isOpen, { onEscape: onClose });
   const [query, setQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<SearchFilter>('ALL');
-  const [recentSearches, setRecentSearches] = useState<string[]>([
-    'tomato',
-    'milk',
-    'paneer',
-    'chawal',
-  ]);
+  const [recentSearches, setRecentSearches] = useState<string[]>(['Tomato', 'Milk', 'Paneer']);
 
-  const handleRecentClick = (text: string) => {
-    setQuery(text);
-  };
-
-  const handleClearRecent = () => {
-    setRecentSearches([]);
-  };
-
-  // Filtered results - hooks must always execute unconditionally
   const matchingProducts = useMemo(() => {
     if (!query.trim()) return [];
     const q = query.toLowerCase().trim();
@@ -77,7 +65,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
           p.description?.toLowerCase().includes(q) ||
           p.aliases?.some((a) => a.toLowerCase().includes(q))
       )
-      .slice(0, 6);
+      .slice(0, 8);
   }, [products, query]);
 
   const matchingOrders = useMemo(() => {
@@ -98,84 +86,93 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     return chatSessions.filter((s) => s.title.toLowerCase().includes(q)).slice(0, 4);
   }, [chatSessions, query]);
 
-  // Early return placed AFTER all hooks adhering strictly to React Rules of Hooks
   if (!isOpen) return null;
+
+  const hasAnyResults =
+    matchingProducts.length > 0 || matchingOrders.length > 0 || matchingChats.length > 0;
 
   return (
     <ModalPortal>
       <div
-        className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-md flex flex-col justify-start"
+        className="fixed inset-0 z-[100] bg-black/70 backdrop-blur-sm flex flex-col justify-start md:p-6"
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Search groceries and orders"
       >
         <div
-          className="w-full max-w-2xl mx-auto h-full bg-[--surface] flex flex-col shadow-2xl animate-in fade-in duration-200"
+          className="w-full max-w-2xl mx-auto h-full md:h-auto md:max-h-[85vh] bg-[--bg] md:rounded-[--r-lg] md:border md:border-[--line] flex flex-col overflow-hidden"
           onClick={(e) => e.stopPropagation()}
         >
-          {/* ── Search Input Bar ────────────────────────────────────────────── */}
-          <div className="p-4 border-b border-[--line] space-y-3">
+          {/* Search Bar */}
+          <div className="p-4 border-b border-[--line] bg-[--surface] space-y-3">
             <div className="flex items-center gap-2">
               <div className="relative flex-1">
-                <Search className="w-4 h-4 text-[--mut] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-[--mut] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   autoFocus
                   type="text"
-                  placeholder="Search products, orders, or conversations…"
+                  placeholder="Search products, orders, or conversations"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  className="w-full pl-10 pr-9 py-2.5 rounded-[var(--radius-input)] bg-[--surface-2] border border-[--line] text-xs text-[--ink] placeholder:text-[--mut] focus:outline-none focus:ring-2 focus:ring-[--brand]/20 focus:border-[--brand]"
+                  className="w-full min-h-[44px] pl-10 pr-10 rounded-[--r-sm] bg-[--surface-2] border border-[--line] text-sm text-[--ink] placeholder:text-[--mut] focus:outline-none focus:border-[--brand]"
                 />
                 {query && (
                   <button
+                    type="button"
                     onClick={() => setQuery('')}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[--mut] hover:text-[--ink] p-0.5"
+                    aria-label="Clear search"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] flex items-center justify-center text-[--mut] hover:text-[--ink] cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 )}
               </div>
               <button
+                type="button"
                 onClick={onClose}
-                className="px-3 py-2 text-xs font-bold text-[--brand] hover:underline cursor-pointer"
+                className="min-h-[44px] px-3 text-sm font-semibold text-[--brand] hover:underline cursor-pointer"
               >
                 Cancel
               </button>
             </div>
 
-            {/* Filter Chips */}
+            {/* Filter Pills */}
             <div className="flex gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
               {(['ALL', 'PRODUCTS', 'CATEGORIES', 'ORDERS', 'CHATS'] as SearchFilter[]).map((f) => (
                 <button
                   key={f}
+                  type="button"
                   onClick={() => setActiveFilter(f)}
-                  className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                  className={`min-h-[36px] px-3.5 rounded-full text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
                     activeFilter === f
-                      ? 'bg-[--brand] text-white shadow-xs'
+                      ? 'bg-[--brand] text-[--on-brand]'
                       : 'bg-[--surface-2] text-[--mut] hover:text-[--ink]'
                   }`}
                 >
-                  {f ? f.charAt(0) + f.slice(1).toLowerCase() : ''}
+                  {f.charAt(0) + f.slice(1).toLowerCase()}
                 </button>
               ))}
             </div>
           </div>
 
-          {/* ── Search Body ─────────────────────────────────────────────────── */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-5">
+          {/* Search Body */}
+          <div className="flex-1 overflow-y-auto p-4 space-y-6">
             {!query.trim() ? (
               <>
-                {/* Recent Searches */}
                 {recentSearches.length > 0 && (
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-[--ink] flex items-center gap-1.5">
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-[--ink] flex items-center gap-1.5">
                         <Clock className="w-3.5 h-3.5 text-[--mut]" />
-                        Recent Searches
+                        Recent searches
                       </span>
                       <button
-                        onClick={handleClearRecent}
-                        className="text-[10px] text-[--mut] hover:text-rose-600 cursor-pointer"
+                        type="button"
+                        onClick={() => setRecentSearches([])}
+                        className="min-h-[32px] px-2 text-xs text-[--mut] hover:text-[--danger] cursor-pointer"
                       >
                         Clear all
                       </button>
@@ -184,8 +181,9 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                       {recentSearches.map((s) => (
                         <button
                           key={s}
-                          onClick={() => handleRecentClick(s)}
-                          className="px-3 py-1.5 rounded-full bg-[--surface-2] hover:bg-[--brand-soft] text-[--ink] hover:text-[--brand] text-xs font-medium transition-colors cursor-pointer"
+                          type="button"
+                          onClick={() => setQuery(s)}
+                          className="min-h-[38px] px-3.5 rounded-full bg-[--surface] border border-[--line] hover:border-[--brand] text-[--ink] text-xs font-medium transition-colors cursor-pointer"
                         >
                           {s}
                         </button>
@@ -194,37 +192,35 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                   </div>
                 )}
 
-                {/* Popular Right Now */}
-                <div className="space-y-2">
-                  <span className="font-bold text-xs text-[--ink] flex items-center gap-1.5">
+                <div className="space-y-2.5">
+                  <span className="text-xs font-semibold text-[--ink] flex items-center gap-1.5">
                     <TrendingUp className="w-3.5 h-3.5 text-[--brand]" />
-                    Popular Right Now
+                    Popular categories
                   </span>
                   <div className="grid grid-cols-2 gap-2">
-                    {POPULAR_CATEGORIES.map((c) => (
+                    {POPULAR_CATEGORIES.map((name) => (
                       <button
-                        key={c.name}
-                        onClick={() => setQuery(c.name)}
-                        className="flex items-center gap-2.5 p-3 rounded-2xl bg-[--surface-2] hover:bg-[--brand-soft] text-left transition-colors cursor-pointer group"
+                        key={name}
+                        type="button"
+                        onClick={() => setQuery(name)}
+                        className="min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-[--r-md] bg-[--surface] border border-[--line] hover:border-[--brand] text-left transition-colors cursor-pointer"
                       >
-                        <span className="text-xl">{c.emoji}</span>
-                        <span className="text-xs font-semibold text-[--ink] group-hover:text-[--brand]">
-                          {c.name}
-                        </span>
+                        <span className="text-xs font-semibold text-[--ink] truncate">{name}</span>
+                        <ArrowRight className="w-3.5 h-3.5 text-[--mut] shrink-0" />
                       </button>
                     ))}
                   </div>
                 </div>
 
-                {/* Popular Searches */}
-                <div className="space-y-2">
-                  <span className="font-bold text-xs text-[--mut]">Suggestions</span>
+                <div className="space-y-2.5">
+                  <span className="text-xs font-semibold text-[--mut]">Suggestions</span>
                   <div className="flex flex-wrap gap-2">
                     {POPULAR_SEARCHES.map((ps) => (
                       <button
                         key={ps}
+                        type="button"
                         onClick={() => setQuery(ps)}
-                        className="px-3 py-1 rounded-full border border-[--line] text-xs text-[--mut] hover:text-[--ink] hover:border-[--brand]"
+                        className="min-h-[36px] px-3 rounded-full border border-[--line] bg-[--surface] text-xs text-[--ink-2] hover:text-[--ink] hover:border-[--brand] cursor-pointer"
                       >
                         {ps}
                       </button>
@@ -232,16 +228,23 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                   </div>
                 </div>
               </>
+            ) : !hasAnyResults ? (
+              <EmptyState
+                icon={<Search className="w-6 h-6" />}
+                title={`No results for "${query.trim()}"`}
+                description="Try searching by product name, category, or order number."
+              />
             ) : (
               <>
-                {/* Product Matches */}
-                {(activeFilter === 'ALL' || activeFilter === 'PRODUCTS') && (
-                  <div className="space-y-2">
-                    <span className="font-bold text-xs text-[--ink]">
+                {(activeFilter === 'ALL' ||
+                  activeFilter === 'PRODUCTS' ||
+                  activeFilter === 'CATEGORIES') && (
+                  <div className="space-y-2.5">
+                    <span className="text-xs font-semibold text-[--ink] tabular-nums">
                       Products ({matchingProducts.length})
                     </span>
                     {matchingProducts.length === 0 ? (
-                      <p className="text-xs text-[--mut]">No matching grocery items</p>
+                      <p className="text-xs text-[--mut]">No matching products found.</p>
                     ) : (
                       <div className="space-y-2">
                         {matchingProducts.map((p) => (
@@ -251,10 +254,10 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                               onSelectProduct(p);
                               onClose();
                             }}
-                            className="flex items-center justify-between p-2.5 rounded-2xl bg-[--surface-2] hover:bg-[--brand-soft]/40 transition-colors cursor-pointer"
+                            className="flex items-center justify-between gap-3 p-2.5 rounded-[--r-md] bg-[--surface] border border-[--line] hover:border-[--brand] transition-colors cursor-pointer"
                           >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <div className="w-10 h-10 rounded-xl bg-[--surface] overflow-hidden flex items-center justify-center flex-shrink-0">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-11 h-11 rounded-[--r-sm] bg-[--surface-2] overflow-hidden flex items-center justify-center shrink-0">
                                 {p.imageUrl ? (
                                   <img
                                     src={p.imageUrl}
@@ -262,29 +265,30 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                                     className="w-full h-full object-cover"
                                   />
                                 ) : (
-                                  <span>🥦</span>
+                                  <Package className="w-5 h-5 text-[--mut]" />
                                 )}
                               </div>
                               <div className="min-w-0">
-                                <h5 className="font-heading font-bold text-xs text-[--ink] truncate">
+                                <h5 className="font-semibold text-sm text-[--ink] truncate">
                                   {p.name}
                                 </h5>
-                                <p className="text-[10px] text-[--mut]">
-                                  {p.packageSize} {p.packageUnit} · ₹
-                                  {(p.pricePaise / 100).toFixed(0)}
+                                <p className="text-xs text-[--mut] tabular-nums">
+                                  {p.packageSize} {p.packageUnit} ·{' '}
+                                  {formatRupeesFromPaise(p.pricePaise)}
                                 </p>
                               </div>
                             </div>
 
                             <button
+                              type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 onAddToCart(p._id, 1);
                                 onClose();
                               }}
-                              className="px-3 py-1.5 rounded-full bg-[--brand] text-white text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer flex items-center gap-1"
+                              className="min-h-[40px] px-3.5 rounded-[--r-sm] bg-[--brand] text-[--on-brand] text-xs font-semibold hover:opacity-95 transition-opacity cursor-pointer flex items-center gap-1 shrink-0"
                             >
-                              <Plus className="w-3 h-3" />
+                              <Plus className="w-3.5 h-3.5" />
                               <span>Add</span>
                             </button>
                           </div>
@@ -294,62 +298,64 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                   </div>
                 )}
 
-                {/* Order Matches */}
                 {(activeFilter === 'ALL' || activeFilter === 'ORDERS') &&
                   matchingOrders.length > 0 && (
-                    <div className="space-y-2 pt-2 border-t border-[--line]">
-                      <span className="font-bold text-xs text-[--ink]">Past Orders</span>
+                    <div className="space-y-2.5 pt-3 border-t border-[--line]">
+                      <span className="text-xs font-semibold text-[--ink]">Orders</span>
                       <div className="space-y-2">
                         {matchingOrders.map((o) => (
-                          <div
+                          <button
                             key={o._id}
+                            type="button"
                             onClick={() => {
                               onSelectOrder(o);
                               onClose();
                             }}
-                            className="flex items-center justify-between p-2.5 rounded-2xl bg-[--surface-2] hover:bg-[--brand-soft]/40 transition-colors cursor-pointer"
+                            className="w-full min-h-[52px] flex items-center justify-between p-3 rounded-[--r-md] bg-[--surface] border border-[--line] hover:border-[--brand] transition-colors cursor-pointer text-left"
                           >
-                            <div className="flex items-center gap-2">
-                              <Package className="w-4 h-4 text-blue-600" />
-                              <div>
-                                <span className="font-bold text-xs text-[--ink]">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <Package className="w-4 h-4 text-[--brand] shrink-0" />
+                              <div className="min-w-0">
+                                <span className="font-semibold text-xs text-[--ink] tabular-nums block">
                                   Order #{o.orderNumber}
                                 </span>
-                                <span className="text-[10px] text-[--mut] block">
-                                  {o.status} · {o.items?.length || 0} items
+                                <span className="text-xs text-[--mut] block tabular-nums">
+                                  {o.items?.length || 0} {o.items?.length === 1 ? 'item' : 'items'}
                                 </span>
                               </div>
                             </div>
-                            <span className="text-xs font-bold text-[--brand] flex items-center gap-1">
-                              Track <ArrowRight className="w-3 h-3" />
+                            <span className="text-xs font-semibold text-[--brand] flex items-center gap-1 shrink-0">
+                              Track <ArrowRight className="w-3.5 h-3.5" />
                             </span>
-                          </div>
+                          </button>
                         ))}
                       </div>
                     </div>
                   )}
 
-                {/* Chat Matches */}
                 {(activeFilter === 'ALL' || activeFilter === 'CHATS') &&
                   matchingChats.length > 0 && (
-                    <div className="space-y-2 pt-2 border-t border-[--line]">
-                      <span className="font-bold text-xs text-[--ink]">Conversations</span>
+                    <div className="space-y-2.5 pt-3 border-t border-[--line]">
+                      <span className="text-xs font-semibold text-[--ink]">Conversations</span>
                       <div className="space-y-2">
                         {matchingChats.map((c) => (
-                          <div
+                          <button
                             key={c._id}
+                            type="button"
                             onClick={() => {
                               onSelectChat(c._id);
                               onClose();
                             }}
-                            className="flex items-center justify-between p-2.5 rounded-2xl bg-[--surface-2] hover:bg-[--brand-soft]/40 transition-colors cursor-pointer"
+                            className="w-full min-h-[48px] flex items-center justify-between p-3 rounded-[--r-md] bg-[--surface] border border-[--line] hover:border-[--brand] transition-colors cursor-pointer text-left"
                           >
-                            <div className="flex items-center gap-2">
-                              <MessageSquare className="w-4 h-4 text-[--brand]" />
-                              <span className="text-xs font-medium text-[--ink]">{c.title}</span>
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <MessageSquare className="w-4 h-4 text-[--brand] shrink-0" />
+                              <span className="text-xs font-medium text-[--ink] truncate">
+                                {c.title}
+                              </span>
                             </div>
-                            <ArrowRight className="w-3.5 h-3.5 text-[--mut]" />
-                          </div>
+                            <ArrowRight className="w-4 h-4 text-[--mut] shrink-0" />
+                          </button>
                         ))}
                       </div>
                     </div>

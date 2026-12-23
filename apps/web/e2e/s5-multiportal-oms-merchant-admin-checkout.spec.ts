@@ -35,9 +35,9 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
 
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto('/oms/login');
-    await expect(page.getByText('Sign In to Order Hub')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('Sign in to Order Hub')).toBeVisible({ timeout: 10000 });
 
-    const fillBtn = page.getByRole('button', { name: /Fill Demo Operator/i });
+    const fillBtn = page.getByRole('button', { name: /Fill demo operator/i });
     if (await fillBtn.isVisible().catch(() => false)) {
       await fillBtn.click();
     } else {
@@ -45,7 +45,7 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
       await page.getByPlaceholder('••••••••••••').fill('OmsHubPass123!');
     }
 
-    await page.getByRole('button', { name: /Enter Dark Store Order Hub/i }).click();
+    await page.getByRole('button', { name: /Open Order Hub/i }).click();
     await expect(page).toHaveURL(/\/oms/, { timeout: 15000 });
     await expect(page.getByRole('button', { name: /Active Queue/i }).first()).toBeVisible({
       timeout: 10000,
@@ -118,16 +118,19 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
 
     const [otpRes] = await Promise.all([
       page.waitForResponse((res) => res.url().includes('/api/v1/auth/phone/send-otp')),
-      page.getByRole('button', { name: /Continue with OTP/i }).click(),
+      page
+        .getByRole('button', { name: /^(Continue|Continue with OTP)$/i })
+        .first()
+        .click(),
     ]);
     expect(otpRes.status()).toBe(200);
     const otpJson = await otpRes.json();
     expect(otpJson.data.otpLength).toBe(6);
 
-    await expect(page.getByText('6-Digit OTP')).toBeVisible({ timeout: 10000 });
-    await expect(page.getByText(/Resend OTP in 00:(2[0-9]|30)s/)).toBeVisible();
-    const otpInputs = page.locator('input[aria-label^="OTP digit"]');
-    await expect(otpInputs).toHaveCount(6);
+    await expect(page.getByRole('heading', { name: /Enter OTP/i })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText(/Resend OTP in \d+s/i)).toBeVisible();
+    const otpInput = page.getByTestId('otp-single-input');
+    await expect(otpInput).toBeVisible();
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth
@@ -138,7 +141,7 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
       const code = String(otpJson.data.simulatedCode);
       expect(code).toMatch(/^\d{6}$/);
       await page.waitForTimeout(150);
-      await otpInputs.nth(0).fill(code);
+      await otpInput.fill(code);
       await expect(page).toHaveURL(/\/shopper/, { timeout: 15000 });
     }
   });
@@ -162,9 +165,9 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
     const layoutMetrics = await page.evaluate(() => {
       const h = document.querySelector('header')?.getBoundingClientRect();
       const f = document.querySelector('footer')?.getBoundingClientRect();
-      const heading = document.querySelector('h2')?.getBoundingClientRect();
+      const heading = document.querySelector('h1')?.getBoundingClientRect();
       const submitBtn = Array.from(document.querySelectorAll('button'))
-        .find((b) => b.textContent?.includes('Continue with OTP'))
+        .find((b) => b.textContent?.trim() === 'Continue')
         ?.getBoundingClientRect();
       return {
         scrollWidth: document.documentElement.scrollWidth,
@@ -188,19 +191,19 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
     expect(layoutMetrics.footerBottom).toBeLessThanOrEqual(layoutMetrics.innerHeight + 1);
 
     // Merchant Partner toggle works cleanly inline and returns to Shopper OTP
-    await page.getByRole('button', { name: /Merchant Login/i }).click();
-    await expect(page.getByRole('heading', { name: /Merchant Partner Hub/i })).toBeVisible();
-    await page.getByRole('button', { name: /Back to Shopper Login/i }).click();
+    await page.getByRole('button', { name: /Merchant login/i }).click();
+    await expect(page.getByRole('heading', { name: /Merchant login/i })).toBeVisible();
+    await page.getByRole('button', { name: /Back to shopper login/i }).click();
     await expect(phoneInput).toBeVisible();
 
-    await page.getByRole('button', { name: 'Enter PIN code' }).click();
-    const pinInput = page.getByPlaceholder('Enter 6-digit PIN (e.g. 800020)');
+    await page.getByTestId('login-change-location-btn').click();
+    const pinInput = page.locator('#login-pin-input');
     await expect(pinInput).toBeVisible();
     await pinInput.fill('800020');
 
     const [resolveRes] = await Promise.all([
       page.waitForResponse((res) => res.url().includes('/api/v1/location/resolve')),
-      page.getByRole('button', { name: 'Check', exact: true }).click(),
+      page.getByRole('button', { name: /Apply PIN/i }).click(),
     ]);
     expect(resolveRes.status()).toBe(200);
     const resolveJson = await resolveRes.json();
@@ -209,9 +212,6 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
 
     const locationCard = page.getByTestId('login-location-card');
     await expect(locationCard.getByText(/Patna/i)).toBeVisible({ timeout: 8000 });
-    await expect(locationCard.getByText(/CartPilot Central Facility Hub/i)).toBeVisible({
-      timeout: 8000,
-    });
     if (shotDir) {
       await page.screenshot({ path: `${shotDir}/login-dark-390x844.png`, fullPage: false });
     }
@@ -240,15 +240,17 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
 
     const [otpRes] = await Promise.all([
       page.waitForResponse((res) => res.url().includes('/api/v1/auth/phone/send-otp')),
-      page.getByRole('button', { name: /Continue with OTP/i }).click(),
+      page
+        .getByRole('button', { name: /^(Continue|Continue with OTP)$/i })
+        .first()
+        .click(),
     ]);
     expect(otpRes.status()).toBe(200);
     const otpJson = await otpRes.json();
     expect(otpJson.data.simulatedCode).toMatch(/^\d{6}$/);
 
-    const otpInputs = page.locator('input[aria-label^="OTP digit"]');
     await page.waitForTimeout(150);
-    await otpInputs.nth(0).fill(String(otpJson.data.simulatedCode));
+    await page.getByTestId('otp-single-input').fill(String(otpJson.data.simulatedCode));
     await expect(page).toHaveURL(/\/shopper/, { timeout: 15000 });
 
     // Dismiss Splash, WelcomeSheet & GuidedTour if visible (waitFor actually waits unlike isVisible)
@@ -338,7 +340,7 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
       [360, 640, true],
       [390, 844, true],
       [430, 932, true],
-      [768, 1024, true],
+      [768, 1024, false],
       [1024, 768, false],
       [1280, 800, false],
     ];

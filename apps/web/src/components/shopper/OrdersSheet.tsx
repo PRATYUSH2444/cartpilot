@@ -4,6 +4,8 @@ import { OrderData } from '../../types';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { InvoiceModal } from './InvoiceModal';
+import { Button, EmptyState } from '../ui';
+import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
 
 interface OrdersSheetProps {
   isOpen: boolean;
@@ -24,6 +26,56 @@ const CANCELLABLE_STATUSES = new Set([
   'PREPARING',
   'PACKING',
 ]);
+
+function getHumanStatus(status: string): string {
+  switch (status) {
+    case 'DELIVERED':
+      return 'Delivered';
+    case 'OUT_FOR_DELIVERY':
+    case 'DISPATCHED':
+      return 'Out for delivery';
+    case 'PACKED':
+    case 'READY_FOR_HANDOVER':
+      return 'Packed & ready';
+    case 'ACCEPTED':
+    case 'PREPARING':
+    case 'PACKING':
+      return 'Being packed';
+    case 'CONFIRMED':
+    case 'PAID':
+      return 'Order confirmed';
+    case 'PENDING_PAYMENT':
+      return 'Payment pending';
+    case 'CANCELLED':
+      return 'Cancelled';
+    case 'REJECTED':
+      return 'Unable to fulfill';
+    case 'FAILED':
+      return 'Failed';
+    case 'REFUNDED':
+      return 'Refunded';
+    default:
+      return status;
+  }
+}
+
+function getStatusPillClass(status: string): string {
+  if (status === 'DELIVERED') {
+    return 'bg-[--brand-soft] text-[--brand]';
+  }
+  if (
+    status === 'CANCELLED' ||
+    status === 'REJECTED' ||
+    status === 'FAILED' ||
+    status === 'REFUNDED'
+  ) {
+    return 'bg-rose-500/10 text-[--danger]';
+  }
+  if (status === 'PENDING_PAYMENT') {
+    return 'bg-amber-500/10 text-[--warn]';
+  }
+  return 'bg-[--surface] border border-[--line] text-[--ink]';
+}
 
 export const OrdersSheet: React.FC<OrdersSheetProps> = ({
   isOpen,
@@ -56,30 +108,6 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
 
   if (!isOpen) return null;
 
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'DELIVERED':
-        return 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border-emerald-500/30';
-      case 'CONFIRMED':
-      case 'PAID':
-      case 'ACCEPTED':
-      case 'PREPARING':
-      case 'PACKING':
-      case 'PACKED':
-      case 'READY_FOR_HANDOVER':
-      case 'OUT_FOR_DELIVERY':
-      case 'DISPATCHED':
-        return 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30';
-      case 'CANCELLED':
-      case 'REJECTED':
-      case 'FAILED':
-      case 'REFUNDED':
-        return 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30';
-      default:
-        return 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30';
-    }
-  };
-
   const handleConfirmCancel = async (orderId: string) => {
     if (!onCancelOrder || cancellingId) return;
     setCancellingId(orderId);
@@ -106,8 +134,8 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
   return (
     <ModalPortal>
       <div
-        className={`fixed inset-0 z-[100] bg-black/75 backdrop-blur-md flex ${
-          isSlideOver ? 'justify-end' : 'items-center justify-center p-3 sm:p-4'
+        className={`fixed inset-0 z-[100] bg-black/65 flex ${
+          isSlideOver ? 'justify-end' : 'items-end sm:items-center justify-center p-0 sm:p-4'
         }`}
         onClick={onClose}
         role="dialog"
@@ -117,38 +145,37 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
         <div
           data-testid="orders-sheet"
           className={`w-full ${
-            isSlideOver ? 'max-w-xl h-full' : 'max-w-2xl max-h-[88dvh] rounded-3xl'
-          } bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-stone-900 dark:text-zinc-100 shadow-2xl flex flex-col overflow-hidden animate-in ${
-            isSlideOver ? 'slide-in-from-right' : 'zoom-in-95'
-          } duration-200`}
+            isSlideOver
+              ? 'max-w-xl h-full'
+              : 'max-w-2xl max-h-[88dvh] rounded-t-[--r-xl] sm:rounded-[--r-xl]'
+          } bg-[--surface] border border-[--line] text-[--ink] shadow-[--shadow-lg] flex flex-col overflow-hidden`}
           onClick={(e) => e.stopPropagation()}
         >
-          {/* Mobile Drag Handle */}
           {!isSlideOver && (
-            <div className="w-12 h-1.5 bg-stone-300 dark:bg-zinc-700 rounded-full mx-auto mt-3 mb-1 sm:hidden flex-shrink-0" />
+            <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0">
+              <span className="w-9 h-1 rounded-full bg-[--line]" />
+            </div>
           )}
 
           {/* Header */}
-          <div className="p-4 sm:p-5 border-b border-stone-200 dark:border-zinc-800 bg-stone-50/70 dark:bg-zinc-900/60 flex items-center justify-between flex-shrink-0">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold">
-                <Package className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+          <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-b border-[--line] flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-[--r-md] bg-[--brand-soft] text-[--brand] flex items-center justify-center shrink-0">
+                <Package className="w-5 h-5" />
               </div>
-              <div>
-                <h2
-                  id="orders-sheet-title"
-                  className="text-base sm:text-lg font-bold text-stone-900 dark:text-white"
-                >
-                  Your Orders &amp; Delivery Tracking
+              <div className="min-w-0">
+                <h2 id="orders-sheet-title" className="text-base font-semibold text-[--ink]">
+                  Your orders
                 </h2>
-                <p className="text-xs text-stone-500 dark:text-zinc-400 font-mono">
+                <p className="text-xs text-[--mut] tabular-nums">
                   {orders.length} {orders.length === 1 ? 'order' : 'orders'} placed
                 </p>
               </div>
             </div>
             <button
+              type="button"
               onClick={onClose}
-              className="p-2 rounded-full text-stone-400 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-zinc-900 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center cursor-pointer"
+              className="min-h-[44px] min-w-[44px] rounded-full text-[--mut] hover:text-[--ink] hover:bg-[--surface-2] transition-colors flex items-center justify-center cursor-pointer"
               aria-label="Close orders sheet"
             >
               <X className="w-5 h-5" />
@@ -156,21 +183,19 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
           </div>
 
           {/* Orders list */}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+          <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-4">
             {orders.length === 0 ? (
-              <div className="py-16 text-center space-y-2.5">
-                <Package className="w-12 h-12 text-stone-300 dark:text-zinc-700 mx-auto" />
-                <h3 className="text-base font-bold text-stone-900 dark:text-white">
-                  No orders yet
-                </h3>
-                <p className="text-xs text-stone-500 dark:text-zinc-400 max-w-sm mx-auto">
-                  When you place quick-commerce grocery orders, they will appear here with live
-                  tracking and official tax bills.
-                </p>
-              </div>
+              <EmptyState
+                icon={<Package className="w-6 h-6" />}
+                title="No orders yet"
+                description="Your placed orders, delivery updates, and bills will appear here."
+              />
             ) : (
               orders.map((order) => {
-                const totalRupees = ((order.pricingSnapshot?.totalPaise || 0) / 100).toFixed(2);
+                const totalRupees = formatRupeesFromPaise(
+                  order.pricingSnapshot?.totalPaise || 0,
+                  2
+                );
                 const invoiceNum =
                   (order as any).invoiceNumber ||
                   `INV-${String(order.orderNumber || '').replace(/^CP-/, '')}`;
@@ -182,36 +207,34 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
                 return (
                   <div
                     key={order._id}
-                    className="p-4 rounded-2xl border border-stone-200 dark:border-zinc-800 bg-stone-50/70 dark:bg-zinc-900/70 space-y-3 transition-all"
+                    className="p-4 rounded-[--r-lg] border border-[--line] bg-[--bg] space-y-3"
                   >
-                    {/* Top Bar */}
                     <div className="flex items-start justify-between gap-2">
-                      <div>
+                      <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-mono font-bold text-xs text-stone-900 dark:text-white">
+                          <span className="font-semibold text-sm text-[--ink] tabular-nums">
                             {order.orderNumber}
                           </span>
                           <span
-                            className={`text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full border ${getStatusBadge(
+                            className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${getStatusPillClass(
                               order.status
                             )}`}
                           >
-                            {order.status}
+                            {getHumanStatus(order.status)}
                           </span>
                           {isRefunded && (
-                            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
-                              Refund ₹{((order.refundedAmountPaise || 0) / 100).toFixed(0)}
+                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[--brand-soft] text-[--brand] tabular-nums">
+                              Refunded {formatRupeesFromPaise(order.refundedAmountPaise || 0)}
                             </span>
                           )}
                         </div>
-                        <span className="text-[11px] text-stone-500 dark:text-zinc-400 font-mono mt-0.5 block">
-                          Placed:{' '}
+                        <span className="text-xs text-[--mut] mt-0.5 block tabular-nums">
                           {order.placedAt || (order as any).createdAt
                             ? new Date(order.placedAt || (order as any).createdAt).toLocaleString(
                                 'en-IN',
                                 {
                                   day: '2-digit',
-                                  month: '2-digit',
+                                  month: 'short',
                                   year: 'numeric',
                                   hour: '2-digit',
                                   minute: '2-digit',
@@ -221,52 +244,51 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
                         </span>
                       </div>
 
-                      <div className="text-right">
-                        <span className="font-display font-black text-sm text-stone-900 dark:text-white block">
-                          ₹{totalRupees}
+                      <div className="text-right shrink-0">
+                        <span className="font-bold text-sm text-[--ink] tabular-nums block">
+                          {totalRupees}
                         </span>
-                        <span className="text-[10px] text-stone-500 dark:text-zinc-400 font-mono">
+                        <span className="text-xs text-[--mut] tabular-nums">
                           {order.items?.length || 0} {order.items?.length === 1 ? 'item' : 'items'}
                         </span>
                       </div>
                     </div>
 
                     {/* Items summary */}
-                    <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs space-y-1">
+                    <div className="p-3 rounded-[--r-md] bg-[--surface] border border-[--line] space-y-1.5">
                       {order.items?.map((it, idx) => (
-                        <div key={idx} className="flex items-center justify-between text-xs py-0.5">
-                          <span className="text-stone-900 dark:text-zinc-100 truncate mr-2">
+                        <div key={idx} className="flex items-center justify-between gap-2 text-xs">
+                          <span className="text-[--ink] truncate">
                             {it.name}{' '}
-                            <span className="text-stone-500 dark:text-zinc-400 font-mono">
+                            <span className="text-[--mut] tabular-nums">
                               ({it.packageSize} {it.packageUnit}) × {it.quantity}
                             </span>
                           </span>
-                          <span className="font-mono text-stone-900 dark:text-white text-[11px] flex-shrink-0">
-                            ₹{(it.subtotalPaise / 100).toFixed(2)}
+                          <span className="font-medium text-[--ink] tabular-nums shrink-0">
+                            {formatRupeesFromPaise(it.subtotalPaise || 0, 2)}
                           </span>
                         </div>
                       ))}
                     </div>
 
-                    {/* Delivery Note if present */}
                     {order.deliveryNote && (
-                      <div className="p-2 rounded-lg bg-amber-500/5 border border-amber-500/20 text-[11px] text-amber-700 dark:text-amber-300 font-mono flex items-center gap-1.5">
-                        <FileText className="w-3.5 h-3.5 flex-shrink-0" />
-                        <span className="italic truncate">"{order.deliveryNote}"</span>
+                      <div className="p-2.5 rounded-[--r-sm] bg-[--surface-2] border border-[--line] text-xs text-[--ink-2] flex items-center gap-2">
+                        <FileText className="w-3.5 h-3.5 text-[--mut] shrink-0" />
+                        <span className="truncate">{order.deliveryNote}</span>
                       </div>
                     )}
 
-                    {/* Cancellation confirmation inline panel */}
+                    {/* Cancel confirmation */}
                     {confirmCancelId === order._id && isCancellable && onCancelOrder && (
-                      <div className="p-3 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/30 space-y-2.5 text-xs">
-                        <p className="font-semibold text-rose-800 dark:text-rose-200">
-                          Confirm cancellation? Prepaid funds are refunded immediately.
+                      <div className="p-3 rounded-[--r-md] border border-rose-500/30 bg-rose-500/5 space-y-2.5 text-xs">
+                        <p className="font-semibold text-[--danger]">
+                          Cancel this order? Prepaid amounts are refunded immediately.
                         </p>
                         <div className="flex flex-col sm:flex-row gap-2">
                           <select
                             value={cancelReason}
                             onChange={(e) => setCancelReason(e.target.value)}
-                            className="flex-1 px-2.5 py-1.5 rounded-lg border border-rose-200 dark:border-rose-800 bg-white dark:bg-zinc-900 text-xs"
+                            className="flex-1 min-h-[40px] px-3 rounded-[--r-sm] border border-[--line] bg-[--surface] text-xs text-[--ink]"
                           >
                             <option value="Changed my mind">Changed my mind</option>
                             <option value="Ordered by mistake">Ordered by mistake</option>
@@ -274,46 +296,47 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
                               Update delivery slot or address
                             </option>
                           </select>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
+                          <div className="flex items-center gap-2">
+                            <Button
+                              size="sm"
+                              variant="secondary"
                               onClick={() => setConfirmCancelId(null)}
-                              className="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-zinc-700 text-xs font-semibold cursor-pointer"
                             >
                               Keep
-                            </button>
-                            <button
-                              type="button"
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="danger"
                               onClick={() => handleConfirmCancel(order._id)}
                               disabled={cancellingId === order._id}
-                              className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50 flex items-center gap-1"
                             >
                               {cancellingId === order._id && (
-                                <Loader2 className="w-3 h-3 animate-spin" />
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
                               )}
-                              <span>Confirm Cancel</span>
-                            </button>
+                              <span>Confirm cancel</span>
+                            </Button>
                           </div>
                         </div>
                       </div>
                     )}
 
-                    {/* Post-delivery rating panel */}
+                    {/* Rating panel */}
                     {ratingOrderId === order._id && isDelivered && onRateOrder && (
-                      <div className="p-3 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-950/20 space-y-2 text-xs">
+                      <div className="p-3 rounded-[--r-md] border border-[--line] bg-[--surface] space-y-2.5 text-xs">
                         <div className="flex items-center gap-1">
                           {[1, 2, 3, 4, 5].map((star) => (
                             <button
                               key={star}
                               type="button"
                               onClick={() => setDraftRating(star)}
-                              className="p-0.5 cursor-pointer"
+                              aria-label={`Rate ${star} stars`}
+                              className="min-w-[36px] min-h-[36px] flex items-center justify-center cursor-pointer"
                             >
                               <Star
-                                className={`w-4 h-4 ${
+                                className={`w-5 h-5 ${
                                   star <= draftRating
                                     ? 'fill-amber-400 text-amber-500'
-                                    : 'text-stone-300 dark:text-zinc-700'
+                                    : 'text-[--line]'
                                 }`}
                               />
                             </button>
@@ -324,88 +347,90 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
                             type="text"
                             value={draftComment}
                             onChange={(e) => setDraftComment(e.target.value)}
-                            placeholder="Share feedback on freshness or delivery..."
-                            className="flex-1 px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs"
+                            placeholder="Share feedback on quality or delivery"
+                            className="flex-1 min-h-[40px] px-3 rounded-[--r-sm] border border-[--line] bg-[--bg] text-xs text-[--ink]"
                           />
-                          <button
-                            type="button"
+                          <Button
+                            size="sm"
+                            variant="primary"
                             onClick={() => handleReviewSubmit(order._id)}
                             disabled={submittingReview}
-                            className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                           >
                             {submittingReview ? 'Saving' : 'Save'}
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     )}
 
-                    {/* Action buttons */}
+                    {/* Actions */}
                     <div className="flex items-center gap-2 pt-1 flex-wrap">
                       {onTrackOrder && (
-                        <button
-                          type="button"
+                        <Button
+                          size="sm"
+                          variant="secondary"
                           onClick={() => {
                             onClose();
                             onTrackOrder(order);
                           }}
-                          className="py-2.5 px-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer min-h-[40px]"
                         >
-                          <Truck className="w-3.5 h-3.5" />
+                          <Truck className="w-3.5 h-3.5 text-[--brand]" />
                           <span>Track</span>
-                        </button>
+                        </Button>
                       )}
 
-                      <button
-                        type="button"
+                      <Button
+                        size="sm"
+                        variant="primary"
                         onClick={() => onReorder(order)}
-                        className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-display font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer min-h-[40px]"
+                        className="flex-1"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
-                        <span>Buy Again</span>
-                      </button>
+                        <span>Buy again</span>
+                      </Button>
 
-                      <button
-                        type="button"
+                      <Button
+                        size="sm"
+                        variant="secondary"
                         data-testid={`view-bill-${order._id}`}
                         onClick={() => setSelectedInvoiceOrder(order)}
-                        className="py-2.5 px-3 rounded-xl border border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-stone-50 dark:hover:bg-zinc-700 text-stone-900 dark:text-white font-semibold text-xs flex items-center gap-1.5 transition-all cursor-pointer min-h-[40px]"
-                        title={`View Tax Invoice (${invoiceNum})`}
+                        title={`View Bill (${invoiceNum})`}
                       >
-                        <Receipt className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-                        <span>View Bill</span>
-                      </button>
+                        <Receipt className="w-3.5 h-3.5 text-[--brand]" />
+                        <span>View bill</span>
+                      </Button>
 
                       {isCancellable && onCancelOrder && confirmCancelId !== order._id && (
-                        <button
-                          type="button"
+                        <Button
+                          size="sm"
+                          variant="ghost"
                           onClick={() => setConfirmCancelId(order._id)}
-                          className="py-2.5 px-3 rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50/50 dark:bg-rose-950/20 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-rose-700 dark:text-rose-300 font-semibold text-xs flex items-center gap-1 transition-all cursor-pointer min-h-[40px]"
+                          className="text-[--danger]"
                         >
                           <Ban className="w-3.5 h-3.5" />
                           <span>Cancel</span>
-                        </button>
+                        </Button>
                       )}
 
                       {isDelivered &&
                         !order.review &&
                         onRateOrder &&
                         ratingOrderId !== order._id && (
-                          <button
-                            type="button"
+                          <Button
+                            size="sm"
+                            variant="secondary"
                             onClick={() => {
                               setRatingOrderId(order._id);
                               setDraftRating(5);
                               setDraftComment('');
                             }}
-                            className="py-2.5 px-3 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 font-semibold text-xs flex items-center gap-1 transition-all cursor-pointer min-h-[40px]"
                           >
                             <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
                             <span>Rate</span>
-                          </button>
+                          </Button>
                         )}
 
                       {order.review && (
-                        <span className="text-[11px] font-mono text-amber-700 dark:text-amber-300 font-bold px-2">
+                        <span className="text-xs font-semibold text-[--ink] px-2 tabular-nums">
                           ★ {order.review.rating}/5
                         </span>
                       )}
@@ -418,7 +443,6 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
         </div>
       </div>
 
-      {/* White-Labeled Tax Invoice Modal */}
       <InvoiceModal
         isOpen={Boolean(selectedInvoiceOrder)}
         onClose={() => setSelectedInvoiceOrder(null)}

@@ -81,8 +81,7 @@ export const AdminTodayBoardView: React.FC<
             </span>
           </div>
           <p className="text-xs text-mut">
-            Cutoff Engine: Orders before 2:00 PM routed to Same-Day Evening (5-9 PM) • Orders after
-            2:00 PM routed to Next-Day Morning (6-10 AM).
+            Scheduled Next-Day Fulfilment: Morning (6–10 AM) and Evening (5–9 PM) delivery slots.
           </p>
         </div>
 

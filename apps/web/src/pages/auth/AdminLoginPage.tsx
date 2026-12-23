@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -15,8 +15,8 @@ import {
   Copy,
   CheckCircle2,
   KeyRound,
-  Radio,
 } from 'lucide-react';
+import { Button, OtpInput } from '../../components/ui';
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
 
@@ -24,43 +24,34 @@ export const AdminLoginPage: React.FC = () => {
   const navigate = useNavigate();
   const { user, token, setSession } = useAuth() as any;
 
-  // Step: 'CREDENTIALS' -> 'MFA'
   const [step, setStep] = useState<'CREDENTIALS' | 'MFA'>('CREDENTIALS');
   const [email, setEmail] = useState('admin@cartpilot.com');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  // MFA Challenge State
   const [mfaToken, setMfaToken] = useState<string | null>(null);
   const [simulatedMfaCode, setSimulatedMfaCode] = useState<string | null>(null);
   const [copiedPill, setCopiedPill] = useState(false);
-  const [mfaDigits, setMfaDigits] = useState<string[]>(['', '', '', '', '', '']);
-  const [mfaCooldown, setMfaCooldown] = useState(300); // 5 minutes
-  const digitRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const [mfaCode, setMfaCode] = useState('');
+  const [mfaCooldown, setMfaCooldown] = useState(300);
 
-  // UI state
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Redirect if already authenticated as Admin
   useEffect(() => {
     if (token && user && user.role === 'ADMIN') {
       navigate('/admin', { replace: true });
     }
   }, [token, user, navigate]);
 
-  // MFA Countdown Timer
   useEffect(() => {
-    let timer: NodeJS.Timeout;
-    if (step === 'MFA' && mfaCooldown > 0) {
-      timer = setInterval(() => {
-        setMfaCooldown((prev) => (prev > 0 ? prev - 1 : 0));
-      }, 1000);
-    }
+    if (step !== 'MFA' || mfaCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setMfaCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
     return () => clearInterval(timer);
   }, [step, mfaCooldown]);
 
-  // Step 1: Submit Credentials & Generate MFA Challenge
   const handleCredentialsSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
@@ -89,88 +80,20 @@ export const AdminLoginPage: React.FC = () => {
         }
         setStep('MFA');
         setMfaCooldown(data.data.expiresInSeconds || 300);
-        setMfaDigits(['', '', '', '', '', '']);
-        setTimeout(() => {
-          digitRefs.current[0]?.focus();
-        }, 100);
+        setMfaCode('');
       } else {
-        setErrorMessage('Unexpected response from authentication gate');
+        setErrorMessage('Unexpected response from authentication server');
       }
     } catch {
       setIsLoading(false);
-      setErrorMessage('Unable to connect to security gateway. Please verify network connectivity.');
+      setErrorMessage('Unable to connect to authentication server.');
     }
-  };
-
-  // Step 2: MFA Digit Handlers
-  const handleDigitChange = (index: number, val: string) => {
-    const cleaned = val.replace(/\D/g, '');
-    if (!cleaned) {
-      const copy = [...mfaDigits];
-      copy[index] = '';
-      setMfaDigits(copy);
-      return;
-    }
-
-    const char = cleaned.slice(-1);
-    const updated = [...mfaDigits];
-    updated[index] = char;
-    setMfaDigits(updated);
-
-    if (index < 5 && char) {
-      digitRefs.current[index + 1]?.focus();
-    }
-
-    if (index === 5 || updated.every((d) => d !== '')) {
-      const fullCode = updated.join('');
-      if (fullCode.length === 6) {
-        handleMfaSubmit(fullCode);
-      }
-    }
-  };
-
-  const handleDigitKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Backspace' && !mfaDigits[index] && index > 0) {
-      digitRefs.current[index - 1]?.focus();
-    }
-  };
-
-  const handleDigitPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
-    e.preventDefault();
-    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
-    if (!pasted) return;
-
-    const chars = pasted.split('');
-    const nextDigits = ['', '', '', '', '', ''];
-    chars.forEach((c, idx) => {
-      if (idx < 6) nextDigits[idx] = c;
-    });
-    setMfaDigits(nextDigits);
-
-    if (chars.length === 6) {
-      handleMfaSubmit(pasted);
-    } else {
-      const focusIndex = Math.min(chars.length, 5);
-      digitRefs.current[focusIndex]?.focus();
-    }
-  };
-
-  const autoFillSimulatedCode = (code: string) => {
-    const chars = code.slice(0, 6).split('');
-    const nextDigits = ['', '', '', '', '', ''];
-    chars.forEach((c, idx) => {
-      if (idx < 6) nextDigits[idx] = c;
-    });
-    setMfaDigits(nextDigits);
-    setCopiedPill(true);
-    setTimeout(() => setCopiedPill(false), 2000);
-    handleMfaSubmit(code);
   };
 
   const handleMfaSubmit = async (codeToVerify?: string) => {
-    const code = codeToVerify || mfaDigits.join('');
+    const code = codeToVerify || mfaCode;
     if (!mfaToken || code.length !== 6) {
-      setErrorMessage('Please enter the complete 6-digit MFA code');
+      setErrorMessage('Enter the 6-digit verification code');
       return;
     }
 
@@ -189,13 +112,11 @@ export const AdminLoginPage: React.FC = () => {
       setIsLoading(false);
 
       if (!res.ok || !data.success) {
-        setErrorMessage(data.error?.message || 'Invalid or expired MFA verification code');
-        setMfaDigits(['', '', '', '', '', '']);
-        digitRefs.current[0]?.focus();
+        setErrorMessage(data.error?.message || 'Invalid or expired verification code');
+        setMfaCode('');
         return;
       }
 
-      // Store authenticated admin session and redirect to Admin Control Center
       if (data.data?.accessToken && data.data?.user) {
         if (typeof setSession === 'function') {
           setSession(data.data.accessToken, data.data.user, data.data.refreshToken);
@@ -209,7 +130,7 @@ export const AdminLoginPage: React.FC = () => {
       }
     } catch {
       setIsLoading(false);
-      setErrorMessage('MFA verification request failed. Please try again.');
+      setErrorMessage('Verification request failed. Please try again.');
     }
   };
 
@@ -220,84 +141,70 @@ export const AdminLoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen w-full flex flex-col justify-center items-center px-4 py-8 bg-gradient-to-br from-slate-950 via-stone-900 to-emerald-950/60 font-sans text-white relative overflow-hidden selection:bg-emerald-500 selection:text-white">
-      {/* Security Ambient Aurora Glows */}
-      <div className="absolute top-1/4 -left-32 w-[500px] h-[500px] rounded-full bg-emerald-500/10 blur-[130px] pointer-events-none" />
-      <div className="absolute bottom-1/4 -right-32 w-[520px] h-[520px] rounded-full bg-teal-500/10 blur-[140px] pointer-events-none" />
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[700px] rounded-full bg-emerald-600/5 blur-[160px] pointer-events-none" />
-
-      {/* Glassmorphic Security Operations Card */}
-      <div className="w-full max-w-[450px] bg-slate-900/80 backdrop-blur-3xl border border-slate-700/60 rounded-[32px] shadow-[0_25px_60px_-15px_rgba(0,0,0,0.7),0_0_0_1px_rgba(255,255,255,0.08)_inset] p-7 sm:p-9 relative z-10 transition-all duration-300">
-        {/* Top Header */}
-        <div className="flex flex-col items-center text-center">
-          <div className="w-13 h-13 rounded-2xl bg-gradient-to-br from-emerald-600 to-emerald-800 text-white flex items-center justify-center shadow-lg shadow-emerald-950/50 mb-3 border border-emerald-400/30">
+    <div className="min-h-dvh w-full flex flex-col justify-center items-center px-4 py-8 bg-[--bg] text-[--ink]">
+      <div className="w-full max-w-[440px] bg-[--surface] border border-[--line] rounded-[--r-xl] shadow-[--shadow-lg] p-6 sm:p-8 space-y-6">
+        <div className="flex flex-col items-center text-center space-y-2">
+          <div className="w-12 h-12 rounded-[--r-md] bg-[--brand-soft] text-[--brand] flex items-center justify-center mb-1">
             {step === 'CREDENTIALS' ? (
-              <ShieldAlert className="w-7 h-7 text-emerald-300" />
+              <ShieldAlert className="w-6 h-6" />
             ) : (
-              <KeyRound className="w-7 h-7 text-emerald-300 animate-pulse" />
+              <KeyRound className="w-6 h-6" />
             )}
           </div>
-
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[11px] font-bold tracking-wide uppercase mb-2">
-            <Radio className="w-3 h-3 animate-ping text-emerald-400" />
-            <span>Master Admin Gate · MFA Guard</span>
-          </div>
-
-          <h1 className="font-black text-2xl tracking-tight text-white">
-            CartPilot Security Suite
-          </h1>
-          <p className="text-xs text-slate-400 mt-1 max-w-xs">
+          <span className="text-xs font-semibold text-[--brand]">Admin sign in</span>
+          <h1 className="font-bold text-2xl tracking-tight text-[--ink]">CartPilot Admin</h1>
+          <p className="text-xs text-[--mut] max-w-xs">
             {step === 'CREDENTIALS'
-              ? 'Authorized Personnel Only — Enter credentials to initiate multi-factor challenge'
-              : 'Multi-Factor Challenge — Enter the 6-digit verification code'}
+              ? 'Sign in with your administrator email and password'
+              : 'Enter the 6-digit verification code sent to your email'}
           </p>
         </div>
 
         {errorMessage && (
-          <div className="mt-5 p-3 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2.5">
-            <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-400" />
+          <div
+            role="alert"
+            className="p-3 rounded-[--r-md] bg-rose-500/10 border border-rose-500/30 text-[--danger] text-xs flex items-center gap-2"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{errorMessage}</span>
           </div>
         )}
 
-        {/* -------------------- STEP 1: CREDENTIALS -------------------- */}
         {step === 'CREDENTIALS' ? (
-          <form onSubmit={handleCredentialsSubmit} className="mt-6 space-y-4">
+          <form onSubmit={handleCredentialsSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                Master Admin Email
+              <label className="block text-xs font-semibold text-[--ink-2] mb-1.5">
+                Admin email
               </label>
-              <div className="relative flex items-center rounded-2xl bg-slate-800/80 border border-slate-700 px-4 py-3 shadow-inner focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/20 transition-all">
-                <Mail className="w-4 h-4 text-slate-400 mr-2.5 flex-shrink-0" />
+              <div className="flex items-center rounded-[--r-sm] bg-[--bg] border border-[--line] px-3.5 min-h-[44px] focus-within:border-[--brand]">
+                <Mail className="w-4 h-4 text-[--mut] mr-2.5 shrink-0" />
                 <input
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="admin@cartpilot.com"
                   required
-                  className="w-full bg-transparent text-xs font-medium text-white placeholder:text-slate-500 focus:outline-none"
+                  className="w-full bg-transparent text-sm text-[--ink] placeholder:text-[--mut] focus:outline-none"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                Master Password
-              </label>
-              <div className="relative flex items-center rounded-2xl bg-slate-800/80 border border-slate-700 px-4 py-3 shadow-inner focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/20 transition-all">
-                <Lock className="w-4 h-4 text-slate-400 mr-2.5 flex-shrink-0" />
+              <label className="block text-xs font-semibold text-[--ink-2] mb-1.5">Password</label>
+              <div className="flex items-center rounded-[--r-sm] bg-[--bg] border border-[--line] px-3.5 min-h-[44px] focus-within:border-[--brand]">
+                <Lock className="w-4 h-4 text-[--mut] mr-2.5 shrink-0" />
                 <input
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
                   required
-                  className="w-full bg-transparent text-xs font-medium text-white placeholder:text-slate-500 focus:outline-none"
+                  className="w-full bg-transparent text-sm text-[--ink] placeholder:text-[--mut] focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="text-slate-400 hover:text-slate-200 transition-colors cursor-pointer ml-1"
+                  className="min-w-[36px] min-h-[36px] flex items-center justify-center text-[--mut] hover:text-[--ink] cursor-pointer"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -305,124 +212,100 @@ export const AdminLoginPage: React.FC = () => {
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={isLoading || !password}
-              className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600 text-white font-bold text-xs shadow-lg shadow-emerald-950/60 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer mt-4 active:scale-[0.99]"
-            >
+            <Button type="submit" fullWidth disabled={isLoading || !password}>
               {isLoading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Initiating MFA Challenge...</span>
+                  <span>Sending verification code...</span>
                 </>
               ) : (
                 <>
-                  <span>Initiate MFA Challenge</span>
+                  <span>Continue</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
-            </button>
+            </Button>
           </form>
         ) : (
-          /* -------------------- STEP 2: MFA CHALLENGE -------------------- */
-          <div className="mt-6">
-            <div className="flex items-center justify-between mb-3">
+          <div className="space-y-5">
+            <div className="flex items-center justify-between">
               <button
                 type="button"
                 onClick={() => {
                   setStep('CREDENTIALS');
                   setErrorMessage(null);
+                  setMfaCode('');
                 }}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[--mut] hover:text-[--ink] cursor-pointer min-h-[36px]"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Back</span>
               </button>
-              <span className="text-[11px] font-mono text-emerald-400">
+              <span className="text-xs font-semibold text-[--brand] tabular-nums">
                 Expires in {formatTimer(mfaCooldown)}
               </span>
             </div>
 
-            {/* Simulated MFA Code Pill Banner for Developer Convenience */}
             {simulatedMfaCode && (
-              <div
-                onClick={() => autoFillSimulatedCode(simulatedMfaCode)}
-                className="mb-4 p-2.5 px-3.5 rounded-2xl bg-slate-800 text-white shadow-lg flex items-center justify-between cursor-pointer hover:bg-slate-750 active:scale-[0.99] transition-all border border-slate-700"
+              <button
+                type="button"
+                onClick={() => {
+                  setMfaCode(simulatedMfaCode);
+                  setCopiedPill(true);
+                  setTimeout(() => setCopiedPill(false), 2000);
+                  handleMfaSubmit(simulatedMfaCode);
+                }}
+                className="w-full p-2.5 px-3.5 rounded-[--r-md] bg-[--bg] border border-[--line] flex items-center justify-between cursor-pointer text-xs tabular-nums"
               >
-                <div className="flex items-center gap-2 text-xs truncate">
-                  <span className="text-sm">🔑</span>
-                  <span className="truncate text-slate-300">
-                    MFA Code:{' '}
-                    <span className="font-mono font-black text-emerald-400 tracking-wider text-sm">
-                      {simulatedMfaCode}
-                    </span>
-                  </span>
-                </div>
-                <div className="flex items-center gap-1 text-[10px] font-bold text-emerald-400 bg-slate-900 px-2 py-0.5 rounded-lg border border-slate-700">
+                <span className="text-[--mut]">
+                  Dev code: <strong className="text-[--brand]">{simulatedMfaCode}</strong>
+                </span>
+                <span className="flex items-center gap-1 font-semibold text-[--brand]">
                   {copiedPill ? (
                     <>
-                      <CheckCircle2 className="w-3 h-3" />
+                      <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>Filled</span>
                     </>
                   ) : (
                     <>
-                      <Copy className="w-3 h-3" />
+                      <Copy className="w-3.5 h-3.5" />
                       <span>Auto-fill</span>
                     </>
                   )}
-                </div>
-              </div>
+                </span>
+              </button>
             )}
 
-            {/* 6-Digit MFA Input Array */}
-            <div className="flex items-center justify-center gap-2 sm:gap-2.5 my-6">
-              {mfaDigits.map((digit, idx) => (
-                <input
-                  key={idx}
-                  ref={(el) => {
-                    digitRefs.current[idx] = el;
-                  }}
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={1}
-                  value={digit}
-                  onChange={(e) => handleDigitChange(idx, e.target.value)}
-                  onKeyDown={(e) => handleDigitKeyDown(idx, e)}
-                  onPaste={handleDigitPaste}
-                  className={`w-11 h-14 sm:w-13 sm:h-16 text-center text-xl sm:text-2xl font-black rounded-2xl border-2 transition-all focus:outline-none ${
-                    digit
-                      ? 'border-emerald-500 bg-emerald-500/10 text-emerald-400 shadow-sm'
-                      : 'border-slate-700 bg-slate-800/80 text-white focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/20'
-                  }`}
-                />
-              ))}
-            </div>
+            <OtpInput
+              length={6}
+              value={mfaCode}
+              onChange={setMfaCode}
+              onComplete={handleMfaSubmit}
+              disabled={isLoading}
+            />
 
-            <button
-              type="button"
+            <Button
+              fullWidth
               onClick={() => handleMfaSubmit()}
-              disabled={mfaDigits.some((d) => d === '') || isLoading}
-              className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600 text-white font-bold text-xs shadow-lg shadow-emerald-950/60 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
+              disabled={mfaCode.length < 6 || isLoading}
             >
               {isLoading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Verifying MFA Code...</span>
+                  <span>Verifying...</span>
                 </>
               ) : (
                 <>
                   <ShieldCheck className="w-4 h-4" />
-                  <span>Verify MFA & Enter Command Center</span>
+                  <span>Verify &amp; open admin</span>
                 </>
               )}
-            </button>
+            </Button>
           </div>
         )}
 
-        {/* Security Legal Micro-Footer */}
-        <div className="mt-7 pt-4 border-t border-slate-800 text-center text-[10px] text-slate-500">
-          <span>All administrative actions are cryptographically signed and hash-chained. </span>
-          <span className="text-slate-400 font-semibold">Strict audit logging active.</span>
+        <div className="pt-4 border-t border-[--line] text-center text-xs text-[--mut]">
+          Protected by two-factor verification
         </div>
       </div>
     </div>

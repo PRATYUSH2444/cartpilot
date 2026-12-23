@@ -43,8 +43,10 @@ import { validateAndComputeCoupon } from '../../config/couponConfig';
 import { NotificationsModal, NotificationItem } from '../../components/shopper/NotificationsModal';
 import { NotificationToast } from '../../components/shopper/NotificationToast';
 import { DynamicIsland } from '../../components/shopper/DynamicIsland';
+import { StickyCartBar } from '../../components/shopper/StickyCartBar';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { updateCartOptimistically, calculateOptimisticPricing } from '../../utils/optimisticCart';
+import { getShopperDisplayName } from '../../utils/shopperDisplay';
 
 interface ServerChatMessage {
   _id: string;
@@ -216,41 +218,21 @@ export const ShopperWorkspace: React.FC = () => {
   const [isWelcomeSheetOpen, setIsWelcomeSheetOpen] = useState(false);
   const [isTourOpen, setIsTourOpen] = useState(false);
 
-  const checkAndTriggerTour = useCallback(() => {
-    try {
-      const localTourDone = localStorage.getItem(userTourKey) === 'true';
-      const serverTourDone = Boolean(user?.hasSeenTour);
-      if (!localTourDone && !serverTourDone) {
-        setTimeout(() => {
-          setIsTourOpen(true);
-        }, 300);
-      }
-    } catch {
-      // Ignore
-    }
-  }, [userTourKey, user?.hasSeenTour]);
-
   const handleSplashComplete = useCallback(() => {
     setIsSplashActive(false);
     try {
       const welcomeSeen = localStorage.getItem(userWelcomeKey) === 'true';
-      if (!welcomeSeen) {
+      if (!welcomeSeen && !getShopperDisplayName(user?.name)) {
         setIsWelcomeSheetOpen(true);
-        return;
       }
     } catch {}
-
-    checkAndTriggerTour();
-  }, [userWelcomeKey, checkAndTriggerTour]);
+  }, [userWelcomeKey, user?.name]);
 
   const handleWelcomeComplete = useCallback(() => {
     setIsWelcomeSheetOpen(false);
     try {
       localStorage.setItem(userWelcomeKey, 'true');
     } catch {}
-    setTimeout(() => {
-      setIsTourOpen(true);
-    }, 200);
   }, [userWelcomeKey]);
 
   const handleTourComplete = useCallback(async () => {
@@ -287,14 +269,12 @@ export const ShopperWorkspace: React.FC = () => {
     if (!isSplashActive) {
       try {
         const welcomeSeen = localStorage.getItem(userWelcomeKey) === 'true';
-        if (!welcomeSeen) {
+        if (!welcomeSeen && !getShopperDisplayName(user?.name)) {
           setIsWelcomeSheetOpen(true);
-        } else {
-          checkAndTriggerTour();
         }
       } catch {}
     }
-  }, [isSplashActive, userWelcomeKey, checkAndTriggerTour]);
+  }, [isSplashActive, userWelcomeKey, user?.name]);
 
   const [isPhoneLoginOpen, setIsPhoneLoginOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -303,6 +283,13 @@ export const ShopperWorkspace: React.FC = () => {
   const [walletBalance, setWalletBalance] = useState<number>(() => {
     const saved = localStorage.getItem('cartpilot_wallet_balance');
     return saved ? parseFloat(saved) : 0;
+  });
+  const [isWalletLoaded, setIsWalletLoaded] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('cartpilot_wallet_balance') !== null;
+    } catch {
+      return false;
+    }
   });
 
   // Authoritative real-time ledger wallet sync via REST & WebSocket
@@ -319,6 +306,7 @@ export const ShopperWorkspace: React.FC = () => {
         if (data?.data?.wallet && typeof data.data.wallet.balancePaise === 'number' && isMounted) {
           const balRupees = data.data.wallet.balancePaise / 100;
           setWalletBalance(balRupees);
+          setIsWalletLoaded(true);
           try {
             localStorage.setItem('cartpilot_wallet_balance', balRupees.toString());
           } catch {}
@@ -627,8 +615,8 @@ export const ShopperWorkspace: React.FC = () => {
       }
     });
 
-    // Real contextual wallet notification (low balance alert only)
-    if (walletBalance < 100) {
+    // Real contextual wallet notification (low balance alert only after wallet hydration)
+    if (isWalletLoaded && walletBalance < 100) {
       const stableWalletId = 'wallet_low_balance_alert';
       if (!dismissedNotificationIds.includes(stableWalletId)) {
         list.push({
@@ -670,6 +658,7 @@ export const ShopperWorkspace: React.FC = () => {
     orders,
     persistedNotifications,
     walletBalance,
+    isWalletLoaded,
     policyEval,
     readNotificationIds,
     dismissedNotificationIds,
@@ -2267,19 +2256,20 @@ export const ShopperWorkspace: React.FC = () => {
     }
   }, [activeMobileTab]);
 
-  const userInitial = user?.name ? user.name.charAt(0).toUpperCase() : 'P';
+  const cleanDisplayName = getShopperDisplayName(user?.name);
+  const userInitial = cleanDisplayName ? cleanDisplayName.charAt(0).toUpperCase() : 'U';
 
   return (
     <div
-      className={`w-full flex flex-col bg-[--bg] text-[--ink] selection:bg-brand selection:text-white ${
+      className={`w-full flex flex-col bg-[var(--bg)] text-[var(--ink)] selection:bg-brand selection:text-white ${
         activeMobileTab === 'chat' || activeMobileTab === 'browse'
           ? 'fixed inset-0 h-[100dvh] max-h-[100dvh] overflow-hidden'
           : activeMobileTab === 'cart'
-            ? 'min-h-screen lg:h-[100dvh] lg:max-h-[100dvh] lg:overflow-hidden'
-            : 'min-h-screen'
+            ? 'min-h-dvh md:h-[100dvh] md:max-h-[100dvh] md:overflow-hidden'
+            : 'min-h-dvh'
       }`}
     >
-      {/* ── Desktop Full-Width Top Header (Screen >= 1024px) ───────────────── */}
+      {/* ── Desktop & Tablet Top Header (>= 768px) ───────────────── */}
       <DesktopHeader
         activeTab={activeMobileTab}
         onSelectTab={handleSelectTab}
@@ -2295,7 +2285,7 @@ export const ShopperWorkspace: React.FC = () => {
         onOpenProfile={() => setActiveMobileTab('account')}
         onLogout={() => logout()}
         userInitial={userInitial}
-        userName={user?.name || 'Customer'}
+        userName={cleanDisplayName || ''}
         avatarUrl={user?.avatarUrl}
         walletBalance={walletBalance}
         favoritesCount={favorites.length}
@@ -2307,13 +2297,9 @@ export const ShopperWorkspace: React.FC = () => {
 
       {/* ── Real-time Celebration Banner when area is activated live ───────── */}
       {isCelebrationBannerVisible && (
-        <div className="bg-emerald-600 text-white px-4 py-2.5 text-xs font-bold flex items-center justify-between shadow-md z-50 animate-pulse">
+        <div className="bg-[var(--brand-btn-bg)] text-[var(--brand-btn-ink)] px-4 py-2.5 text-xs font-semibold flex items-center justify-between z-50">
           <div className="flex items-center space-x-2">
-            <span>🎉</span>
-            <span>
-              Great news! Farm-fresh delivery is now LIVE in {currentLocation?.label || 'your area'}
-              !
-            </span>
+            <span>Delivery is now available in {currentLocation?.label || 'your area'}!</span>
           </div>
           <button
             onClick={dismissCelebrationBanner}
@@ -2362,12 +2348,12 @@ export const ShopperWorkspace: React.FC = () => {
               activeMobileTab === 'chat'
                 ? 'min-h-0 overflow-hidden pb-0'
                 : activeMobileTab === 'browse'
-                  ? 'min-h-0 overflow-hidden pb-16 lg:pb-0'
+                  ? 'min-h-0 overflow-hidden pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+68px)] md:pb-16'
                   : activeMobileTab === 'cart'
-                    ? 'min-h-0 overflow-y-auto lg:overflow-hidden pb-24 lg:pb-0'
+                    ? 'min-h-0 overflow-y-auto md:overflow-hidden pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+20px)] md:pb-0'
                     : activeMobileTab === 'account'
-                      ? 'pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+16px)] lg:pb-6'
-                      : 'pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+16px)] lg:pb-0'
+                      ? 'pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+20px)] md:pb-8'
+                      : 'pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+76px)] md:pb-20'
             }`}
           >
             {activeMobileTab === 'home' && (
@@ -2541,9 +2527,19 @@ export const ShopperWorkspace: React.FC = () => {
         </div>
       )}
 
-      {/* ── Static Bottom 5-Destination Navigation Bar (Visible only on mobile/tablet) ────── */}
+      {/* Sticky "View cart" bar above mobile bottom nav or floating on tablet/desktop */}
+      {(activeMobileTab === 'home' || activeMobileTab === 'browse') &&
+        (cart?.itemCount ?? 0) > 0 &&
+        !isAnyModalOpen &&
+        !isKeyboardOpen && (
+          <div className="fixed left-0 right-0 z-30 bottom-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+4px)] md:bottom-4 pointer-events-none">
+            <StickyCartBar cart={cart} onOpenCart={() => handleSelectTab('cart')} />
+          </div>
+        )}
+
+      {/* ── Static Bottom 5-Destination Navigation Bar (Visible on mobile < 768px) ────── */}
       <div
-        className={`block lg:hidden fixed bottom-0 left-0 right-0 z-40 w-full bg-white dark:bg-stone-900 border-t border-stone-200/80 dark:border-stone-800 transition-all duration-200 ease-in-out ${
+        className={`block md:hidden fixed bottom-0 left-0 right-0 z-40 w-full bg-[var(--surface)] border-t border-[var(--line)] transition-all duration-200 ease-in-out ${
           isAnyModalOpen || isKeyboardOpen
             ? 'translate-y-full opacity-0 pointer-events-none invisible'
             : 'translate-y-0 opacity-100 pointer-events-auto'

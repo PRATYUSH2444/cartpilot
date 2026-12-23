@@ -24,6 +24,7 @@ import { useAuth } from '../../context/AuthContext';
 import { AvatarModal } from './AvatarModal';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
+import { formatShopperPhone, getShopperDisplayName } from '../../utils/shopperDisplay';
 
 const safeErrorMessage = (data: any, fallback: string): string => {
   if (!data) return fallback;
@@ -154,7 +155,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         if (res.ok && data.success) {
           const u: UserProfile = data.data;
           setProfile(u);
-          setName(u.name || '');
+          setName(getShopperDisplayName(u.name) || '');
           setEmail(u.displayEmail || u.email || '');
           setPhone(u.phone || '');
           setIsPhoneVerified(Boolean(u.isPhoneVerified && u.phone));
@@ -304,7 +305,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
     try {
       const payload: Record<string, any> = {
-        name: name.trim(),
+        ...(name.trim() ? { name: name.trim() } : {}),
         phone: phone.trim(),
         gender,
         dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : undefined,
@@ -425,20 +426,19 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           onClick={(e) => e.stopPropagation()}
         >
           {/* Modal Header */}
-          <div className="flex items-center justify-between px-6 py-4 border-b border-stone-200 dark:border-zinc-800 bg-stone-50/80 dark:bg-zinc-900/80">
+          <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--line)] bg-[var(--surface-2)]">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-sm">
-                {profile?.name ? profile.name[0].toUpperCase() : 'U'}
+              <div className="w-9 h-9 rounded-full bg-[var(--brand-soft)] text-[var(--brand)] flex items-center justify-center font-bold text-sm">
+                {(getShopperDisplayName(profile?.name) || 'U')[0].toUpperCase()}
               </div>
               <div>
-                <h2
-                  id="profile-modal-title"
-                  className="text-sm font-bold text-stone-900 dark:text-white"
-                >
-                  {profile?.name || 'Customer Account'}
+                <h2 id="profile-modal-title" className="text-sm font-bold text-[var(--ink)]">
+                  {getShopperDisplayName(profile?.name) ||
+                    formatShopperPhone(profile?.phone) ||
+                    'Edit Profile'}
                 </h2>
-                <p className="text-[11px] text-stone-500 dark:text-zinc-400">
-                  {profile?.email || 'Logged in shopper'}
+                <p className="text-xs text-[var(--mut)]">
+                  {profile?.displayEmail || formatShopperPhone(profile?.phone) || 'Your profile'}
                 </p>
               </div>
             </div>

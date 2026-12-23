@@ -1,6 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { Plus, Minus, Check, ShoppingCart, CheckCircle2, XCircle, Info } from 'lucide-react';
 import { PopulatedCartItem } from '../../types';
+import { Button } from '../ui';
+import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
 
 export interface IngredientLineItem {
   ingredientKey?: string;
@@ -64,7 +66,6 @@ export interface IngredientLineItem {
       availableStock: number;
     };
   };
-  // Fallbacks for direct catalog proposals
   productId?: string;
   unitPricePaise?: number;
   pricePaise?: number;
@@ -110,7 +111,6 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
   const [addingId, setAddingId] = useState<string | null>(null);
   const [isAddingAll, setIsAddingAll] = useState(false);
 
-  // Normalize card payload
   const payload: DynamicRecipeCardPayload = cardData || {};
   const initialServings = Number(payload.servings) || 4;
   const [servings, setServings] = useState<number>(initialServings);
@@ -122,13 +122,9 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
     return [];
   }, [payload.lines, payload.items, cardData]);
 
-  // Dish metadata
-  const dishName = payload.dishName || payload.dish || 'Curated Recipe Ingredients';
-
-  // Servings scale ratio
+  const dishName = payload.dishName || payload.dish || 'Recipe ingredients';
   const scaleRatio = initialServings > 0 ? servings / initialServings : 1;
 
-  // Normalized items with active scaling
   const normalizedItems = useMemo(() => {
     return rawLines.map((item, idx) => {
       const name = item.ingredientName || item.name || `Ingredient #${idx + 1}`;
@@ -142,10 +138,8 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
         ? Math.round(item.requiredAmount * scaleRatio)
         : undefined;
       const requiredUnit = item.requiredUnit || '';
-
       const isPantry = Boolean(item.isPantry || item.role === 'pantry');
 
-      // Canonical status normalize
       let status: 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK' | 'NOT_IN_CATALOG' = 'IN_STOCK';
       const rawStatus = (item.status || '').toUpperCase();
 
@@ -155,11 +149,7 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
         status = 'OUT_OF_STOCK';
       } else if (rawStatus === 'LOW_STOCK' || stock <= 5) {
         status = 'LOW_STOCK';
-      } else {
-        status = 'IN_STOCK';
       }
-
-      const subtotalPaise = unitPricePaise * scaledPackCount;
 
       return {
         id: prodId || `unmatched-${idx}`,
@@ -177,15 +167,13 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
         isPantry,
         role: item.role || (isPantry ? 'pantry' : 'core'),
         status,
-        subtotalPaise,
-        imageUrl: (prod as any)?.imageUrl,
+        subtotalPaise: unitPricePaise * scaledPackCount,
         alternatives: item.alternatives || [],
         altSuggestion: item.alternativeSuggestion,
       };
     });
   }, [rawLines, scaleRatio]);
 
-  // Selected items checkboxes (Pantry items start unticked as "I already have it", all other available items start ticked)
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>(() => {
     const initialMap: Record<string, boolean> = {};
     for (const item of rawLines) {
@@ -193,7 +181,6 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
       const prodId = prod?.id || item.productId;
       if (prodId) {
         const isPantry = item.isPantry || item.role === 'pantry';
-        // Non-pantry available items default to TRUE, pantry items default to FALSE
         initialMap[prodId] = !isPantry;
       }
     }
@@ -207,22 +194,16 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
     }));
   };
 
-  // Split items into available and not-in-catalog
   const { availableItems, unavailableItems } = useMemo(() => {
     const avail: typeof normalizedItems = [];
     const unavail: typeof normalizedItems = [];
-
     for (const it of normalizedItems) {
-      if (it.status === 'NOT_IN_CATALOG') {
-        unavail.push(it);
-      } else {
-        avail.push(it);
-      }
+      if (it.status === 'NOT_IN_CATALOG') unavail.push(it);
+      else avail.push(it);
     }
     return { availableItems: avail, unavailableItems: unavail };
   }, [normalizedItems]);
 
-  // Calculate dynamic total of currently selected in-stock / low-stock items
   const { selectedCount, totalSelectedPaise, itemsToBulkAdd } = useMemo(() => {
     let count = 0;
     let totalPaise = 0;
@@ -238,7 +219,6 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
     return { selectedCount: count, totalSelectedPaise: totalPaise, itemsToBulkAdd: toAdd };
   }, [availableItems, selectedIds]);
 
-  // Check if item is already in user's active cart
   const getCartQuantity = (productId: string): number => {
     if (!cartItems || !productId) return 0;
     const match = cartItems.find(
@@ -250,7 +230,6 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
     return match ? match.quantity : 0;
   };
 
-  // Add individual item to cart
   const handleSingleAdd = async (productId: string, qty: number) => {
     if (!productId || addingId) return;
     setAddingId(productId);
@@ -261,7 +240,6 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
     }
   };
 
-  // Bulk add all selected items
   const handleBulkAdd = async () => {
     if (itemsToBulkAdd.length === 0 || isAddingAll) return;
     setIsAddingAll(true);
@@ -279,59 +257,46 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
   };
 
   return (
-    <div className="w-full max-w-xl mx-auto rounded-3xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-xl overflow-hidden my-3 transition-all">
-      {/* ── Card Header: Dish title, Servings Stepper, Strict Veg badge ──────── */}
-      <div className="p-4 sm:p-5 bg-stone-50 dark:bg-stone-850/80 border-b border-stone-200/80 dark:border-stone-800">
-        <div className="flex items-start justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-300/40 dark:border-emerald-700/50">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                100% Pure Vegetarian
-              </span>
-              <span className="text-[11px] font-semibold text-stone-500 dark:text-stone-400">
-                Direct Catalog Match
-              </span>
-            </div>
-            <h3 className="text-base sm:text-lg font-black text-stone-900 dark:text-white tracking-tight">
-              {dishName}
-            </h3>
-          </div>
+    <div className="w-full max-w-xl mx-auto rounded-[--r-lg] bg-[--surface] border border-[--line] overflow-hidden my-3">
+      {/* Header */}
+      <div className="p-4 bg-[--bg] border-b border-[--line] flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-base font-bold text-[--ink] truncate">{dishName}</h3>
+          <p className="text-xs text-[--mut] tabular-nums mt-0.5">
+            {availableItems.length} ingredients matched in store
+          </p>
+        </div>
 
-          {/* Servings Stepper */}
-          <div className="flex flex-col items-end">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 dark:text-stone-500 mb-1">
-              Servings
+        <div className="flex flex-col items-end shrink-0">
+          <span className="text-xs text-[--mut] mb-1">Servings</span>
+          <div className="inline-flex items-center rounded-[--r-sm] bg-[--surface] border border-[--line] p-0.5">
+            <button
+              type="button"
+              onClick={() => setServings((s) => Math.max(1, s - 1))}
+              disabled={servings <= 1}
+              className="min-w-[32px] min-h-[32px] rounded-[--r-sm] flex items-center justify-center text-[--ink] hover:bg-[--surface-2] disabled:opacity-30 cursor-pointer"
+              aria-label="Decrease servings"
+            >
+              <Minus className="w-3.5 h-3.5" />
+            </button>
+            <span className="w-8 text-center text-xs font-bold text-[--ink] tabular-nums">
+              {servings}
             </span>
-            <div className="inline-flex items-center rounded-xl bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 p-0.5 shadow-2xs">
-              <button
-                type="button"
-                onClick={() => setServings((s) => Math.max(1, s - 1))}
-                disabled={servings <= 1}
-                className="w-7 h-7 rounded-lg flex items-center justify-center text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-700 disabled:opacity-30 disabled:pointer-events-none transition-colors"
-                title="Decrease servings"
-              >
-                <Minus className="w-3.5 h-3.5" />
-              </button>
-              <span className="w-8 text-center text-xs font-black text-stone-900 dark:text-white font-mono">
-                {servings}
-              </span>
-              <button
-                type="button"
-                onClick={() => setServings((s) => Math.min(20, s + 1))}
-                disabled={servings >= 20}
-                className="w-7 h-7 rounded-lg flex items-center justify-center text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-700 disabled:opacity-30 disabled:pointer-events-none transition-colors"
-                title="Increase servings"
-              >
-                <Plus className="w-3.5 h-3.5" />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setServings((s) => Math.min(20, s + 1))}
+              disabled={servings >= 20}
+              className="min-w-[32px] min-h-[32px] rounded-[--r-sm] flex items-center justify-center text-[--ink] hover:bg-[--surface-2] disabled:opacity-30 cursor-pointer"
+              aria-label="Increase servings"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
       </div>
 
-      {/* ── Ingredients List ──────────────────────────────────────────────── */}
-      <div className="p-3 sm:p-4 space-y-2.5 max-h-[460px] overflow-y-auto overscroll-contain">
+      {/* Ingredients */}
+      <div className="p-3 sm:p-4 space-y-2.5 max-h-[440px] overflow-y-auto overscroll-contain">
         {availableItems.map((item) => {
           const inCartQty = getCartQuantity(item.productId);
           const isSelected = Boolean(selectedIds[item.productId]);
@@ -341,63 +306,59 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
           return (
             <div
               key={item.id}
-              className={`p-3 rounded-2xl border transition-all ${
+              className={`p-3 rounded-[--r-md] border transition-colors ${
                 isOOS
-                  ? 'bg-stone-50/70 dark:bg-stone-900/40 border-stone-200/50 dark:border-stone-800/40 opacity-70'
+                  ? 'bg-[--bg] border-[--line] opacity-65'
                   : isSelected
-                    ? 'bg-white dark:bg-stone-850 border-emerald-500/40 dark:border-emerald-500/30 shadow-xs'
-                    : 'bg-white dark:bg-stone-900 border-stone-200/80 dark:border-stone-800'
+                    ? 'bg-[--bg] border-[--brand]'
+                    : 'bg-[--bg] border-[--line]'
               }`}
             >
               <div className="flex items-center gap-3">
-                {/* Checkbox (Ticked for items to add, unticked for pantry items) */}
                 {!isOOS ? (
                   <button
                     type="button"
                     onClick={() => toggleSelect(item.productId)}
-                    className={`w-5 h-5 rounded-md flex items-center justify-center transition-all flex-shrink-0 cursor-pointer ${
+                    aria-label={`Select ${item.productName}`}
+                    className={`w-5 h-5 rounded flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
                       isSelected
-                        ? 'bg-emerald-600 text-white'
-                        : 'border-2 border-stone-300 dark:border-stone-600 bg-transparent'
+                        ? 'bg-[--brand] text-[--on-brand]'
+                        : 'border-2 border-[--mut] bg-transparent'
                     }`}
                   >
                     {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                   </button>
                 ) : (
-                  <div className="w-5 h-5 rounded-md flex items-center justify-center text-stone-400 dark:text-stone-600 flex-shrink-0">
+                  <div className="w-5 h-5 flex items-center justify-center text-[--mut] shrink-0">
                     <XCircle className="w-4 h-4" />
                   </div>
                 )}
 
-                {/* Product / Ingredient Details */}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="font-bold text-xs sm:text-sm text-stone-900 dark:text-white truncate">
+                    <span className="font-semibold text-xs sm:text-sm text-[--ink] truncate">
                       {item.productName}
                     </span>
 
-                    {/* Pantry chip */}
                     {item.isPantry && (
-                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 font-medium">
+                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-500/10 text-[--warn] font-medium">
                         Pantry staple
                       </span>
                     )}
 
-                    {/* Stock status indicator */}
                     {isLow && (
-                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 font-bold">
+                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-rose-500/10 text-[--danger] font-semibold tabular-nums">
                         Only {item.stock} left
                       </span>
                     )}
                     {isOOS && (
-                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-stone-200 dark:bg-stone-800 text-stone-600 dark:text-stone-400 font-bold">
+                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-[--surface-2] text-[--mut] font-medium">
                         Out of stock
                       </span>
                     )}
                   </div>
 
-                  {/* Quantity & Pack Spec */}
-                  <div className="flex items-center gap-2 mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
+                  <div className="flex items-center gap-2 mt-0.5 text-xs text-[--mut] tabular-nums flex-wrap">
                     {item.packageSize && (
                       <span>
                         {item.packageSize} {item.packageUnit} pack
@@ -405,74 +366,67 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
                     )}
                     {item.requiredAmount && (
                       <span>
-                        • Needed: {item.requiredAmount} {item.requiredUnit}
+                        · Need {item.requiredAmount} {item.requiredUnit}
                       </span>
                     )}
                     <span>
-                      • {item.packCount} {item.packCount > 1 ? 'packs' : 'pack'}
+                      · {item.packCount} {item.packCount > 1 ? 'packs' : 'pack'}
                     </span>
                   </div>
 
-                  {/* Out of stock alternative suggestions */}
                   {isOOS && (item.alternatives.length > 0 || item.altSuggestion) && (
-                    <div className="mt-2 p-2 rounded-xl bg-stone-100 dark:bg-stone-800/60 text-[11px] text-stone-600 dark:text-stone-300">
-                      <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                        Suggested alternative:{' '}
-                      </span>
-                      {item.alternatives[0]?.name || item.altSuggestion?.name} (₹
-                      {(
-                        (item.alternatives[0]?.unitPricePaise ||
+                    <div className="mt-2 p-2 rounded-[--r-sm] bg-[--surface] text-xs text-[--ink-2]">
+                      <span className="font-semibold text-[--brand]">Alternative: </span>
+                      {item.alternatives[0]?.name || item.altSuggestion?.name} (
+                      {formatRupeesFromPaise(
+                        item.alternatives[0]?.unitPricePaise ||
                           item.altSuggestion?.availableProduct?.pricePaise ||
-                          0) / 100
-                      ).toFixed(2)}
+                          0,
+                        2
+                      )}
                       )
                     </div>
                   )}
                 </div>
 
-                {/* Price and individual Add button */}
-                <div className="flex flex-col items-end gap-1.5 flex-shrink-0">
-                  <span className="font-mono font-black text-xs sm:text-sm text-stone-900 dark:text-white">
-                    ₹{(item.subtotalPaise / 100).toFixed(2)}
+                <div className="flex flex-col items-end gap-1.5 shrink-0">
+                  <span className="font-bold text-xs sm:text-sm text-[--ink] tabular-nums">
+                    {formatRupeesFromPaise(item.subtotalPaise, 2)}
                   </span>
 
-                  {!isOOS && (
-                    <>
-                      {inCartQty > 0 ? (
-                        <div className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950 border border-emerald-500/30 text-emerald-600 dark:text-emerald-300 text-[10px] font-bold">
-                          <CheckCircle2 className="w-3 h-3" />
-                          <span>{inCartQty} in cart</span>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => handleSingleAdd(item.productId, item.packCount)}
-                          disabled={addingId === item.productId}
-                          className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 text-xs font-bold transition-all cursor-pointer disabled:opacity-40"
-                        >
-                          {addingId === item.productId ? 'Adding...' : 'Add'}
-                        </button>
-                      )}
-                    </>
-                  )}
+                  {!isOOS &&
+                    (inCartQty > 0 ? (
+                      <div className="inline-flex items-center gap-1 px-2 py-1 rounded-[--r-sm] bg-[--brand-soft] text-[--brand] text-xs font-semibold tabular-nums">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>{inCartQty} in cart</span>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleSingleAdd(item.productId, item.packCount)}
+                        disabled={addingId === item.productId}
+                        className="min-h-[36px] px-3 rounded-[--r-sm] bg-[--surface] border border-[--line] hover:border-[--brand] text-[--ink] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40"
+                      >
+                        {addingId === item.productId ? 'Adding...' : 'Add'}
+                      </button>
+                    ))}
                 </div>
               </div>
             </div>
           );
         })}
 
-        {/* ── Items Not In Catalogue ───────────────────────────────────────── */}
         {unavailableItems.length > 0 && (
-          <div className="mt-3 p-3 rounded-2xl bg-stone-50 dark:bg-stone-850 border border-dashed border-stone-300 dark:border-stone-700">
-            <div className="flex items-center gap-1.5 text-stone-500 dark:text-stone-400 text-xs font-semibold mb-2">
-              <Info className="w-3.5 h-3.5 text-stone-400" />
-              <span>Not in catalogue (source from your pantry / local store):</span>
+          <div className="mt-3 p-3 rounded-[--r-md] bg-[--bg] border border-dashed border-[--line]">
+            <div className="flex items-center gap-1.5 text-[--mut] text-xs font-semibold mb-2">
+              <Info className="w-3.5 h-3.5" />
+              <span>Not in store (use from pantry):</span>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {unavailableItems.map((u, i) => (
                 <span
                   key={i}
-                  className="px-2.5 py-1 rounded-lg bg-stone-200/80 dark:bg-stone-800 text-[11px] font-medium text-stone-600 dark:text-stone-300"
+                  className="px-2.5 py-1 rounded-[--r-sm] bg-[--surface-2] text-xs font-medium text-[--ink-2] tabular-nums"
                 >
                   {u.name} {u.requiredAmount ? `(${u.requiredAmount} ${u.requiredUnit})` : ''}
                 </span>
@@ -482,31 +436,24 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
         )}
       </div>
 
-      {/* ── Footer Action: "Add all available items · ₹X" ─────────────────── */}
-      <div className="p-4 bg-stone-50 dark:bg-stone-850/80 border-t border-stone-200/80 dark:border-stone-800">
-        <button
-          type="button"
+      {/* Footer */}
+      <div className="p-4 bg-[--bg] border-t border-[--line] space-y-2">
+        <Button
+          fullWidth
           onClick={handleBulkAdd}
           disabled={isAddingAll || selectedCount === 0}
-          className="w-full py-3.5 px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-extrabold text-sm sm:text-base shadow-lg shadow-emerald-600/20 transition-all cursor-pointer flex items-center justify-between disabled:opacity-50 disabled:pointer-events-none"
+          className="w-full justify-between"
         >
-          <div className="flex items-center gap-2">
-            <ShoppingCart className="w-5 h-5" />
-            <span>
-              {isAddingAll
-                ? 'Adding items to cart...'
-                : `Add all available items (${selectedCount})`}
-            </span>
-          </div>
-
-          <span className="font-mono text-base font-black">
-            ₹{(totalSelectedPaise / 100).toFixed(2)}
+          <span className="flex items-center gap-2">
+            <ShoppingCart className="w-4 h-4" />
+            <span>{isAddingAll ? 'Adding items...' : `Add selected (${selectedCount})`}</span>
           </span>
-        </button>
+          <span className="font-bold tabular-nums">
+            {formatRupeesFromPaise(totalSelectedPaise, 2)}
+          </span>
+        </Button>
 
-        <p className="text-center text-[11px] text-stone-400 dark:text-stone-500 mt-2">
-          Pantry items are unselected by default. Tap checkboxes to toggle.
-        </p>
+        <p className="text-center text-xs text-[--mut]">Pantry staples are unchecked by default.</p>
       </div>
     </div>
   );

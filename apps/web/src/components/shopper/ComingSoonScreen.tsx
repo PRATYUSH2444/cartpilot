@@ -323,13 +323,13 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
   const isResolvingSkeleton = isDetectingLocation && !currentLocation;
 
   return (
-    <div className="w-full max-w-full overflow-x-clip bg-[--bg] text-[--ink] flex flex-col min-h-[calc(100dvh-var(--bottom-nav-h,64px)-env(safe-area-inset-bottom,0px))] lg:min-h-[calc(100dvh-64px)] pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+16px)] lg:pb-8">
-      {/* ── 1. Sticky Compact Location Bar (56px + safe-area-top) ── */}
+    <div className="w-full max-w-full overflow-x-clip bg-[--bg] text-[--ink] flex-1 flex flex-col pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+8px)] md:pb-2">
+      {/* ── 1. Sticky Compact Location Bar ── */}
       <header
         className="sticky top-0 z-30 w-full bg-[--bg]/95 backdrop-blur-md border-b border-[--line]"
         style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
       >
-        <div className="w-full max-w-[480px] mx-auto px-4 min-h-[56px] py-1.5 flex items-center justify-between gap-2.5">
+        <div className="w-full max-w-[480px] mx-auto px-4 min-h-[48px] py-1 flex items-center justify-between gap-2.5">
           {isResolvingSkeleton ? (
             <div className="flex items-center gap-2.5 flex-1 min-w-0 animate-pulse motion-reduce:animate-none">
               <div className="w-8 h-8 rounded-xl bg-[--surface-2] shrink-0" />
@@ -385,10 +385,10 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
       </header>
 
       {/* ── 2. Centered Single-Screen Waitlist Body (max-w-480px across mobile/tablet/desktop) ── */}
-      <main className="w-full max-w-[480px] mx-auto px-4 flex-1 flex flex-col justify-center py-2.5 sm:py-6">
+      <main className="w-full max-w-[480px] mx-auto px-4 flex-1 flex flex-col justify-center py-2 sm:py-3">
         {isResolvingSkeleton ? (
           <div className="w-full space-y-4 animate-pulse motion-reduce:animate-none">
-            <div className="w-14 h-14 sm:w-[76px] sm:h-[76px] mx-auto rounded-2xl bg-[--surface-2]" />
+            <div className="w-11 h-11 sm:w-12 sm:h-12 mx-auto rounded-2xl bg-[--surface-2]" />
             <div className="h-6 w-3/4 mx-auto rounded bg-[--surface-2]" />
             <div className="h-4 w-5/6 mx-auto rounded bg-[--surface-2]" />
             <div className="h-48 w-full rounded-2xl bg-[--surface] border border-[--line]" />
@@ -396,7 +396,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
         ) : (
           <div className="w-full flex flex-col items-center text-center">
             {/* Compact Hub Icon */}
-            <div className="w-14 h-14 sm:w-[76px] sm:h-[76px] rounded-2xl bg-[--surface] border border-[--line] p-2.5 sm:p-3.5 shadow-sm flex items-center justify-center mb-2.5 sm:mb-3.5">
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[--surface] border border-[--line] p-2 shadow-sm flex items-center justify-center mb-2">
               <svg
                 className="w-full h-full text-emerald-500"
                 viewBox="0 0 100 100"
@@ -462,24 +462,23 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
             </div>
 
             {/* Crisp Two-Line Hero */}
-            <h1 className="text-[22px] sm:text-[26px] font-heading font-extrabold tracking-tight leading-[1.2] text-[--ink] line-clamp-2">
-              We&apos;re not in{' '}
-              <span className="text-emerald-600 dark:text-emerald-400">{displayLocality}</span> yet.
+            <h1 className="text-[20px] sm:text-[22px] font-bold tracking-tight leading-[1.2] text-[--ink] line-clamp-2">
+              We&apos;re not in <span className="text-[--brand]">{displayLocality}</span> yet.
             </h1>
 
-            <p className="text-[13px] sm:text-sm text-zinc-700 dark:text-zinc-300 mt-1.5 max-w-[360px] leading-snug line-clamp-2">
+            <p className="text-[13px] sm:text-sm text-zinc-700 dark:text-zinc-300 mt-1 max-w-[360px] leading-snug line-clamp-2">
               We&apos;re opening new areas soon. Get a WhatsApp alert the day we launch here.
             </p>
 
             {waitlistCount >= 3 && !isJoined && (
-              <p className="mt-2.5 text-xs font-medium text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/20 px-3 py-1 rounded-full">
+              <p className="mt-2 text-xs font-medium text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/20 px-3 py-1 rounded-full">
                 {waitlistCount} neighbors in {displayLocality} already waiting
               </p>
             )}
 
             {/* ── 3. Single Tight Waitlist Card ── */}
             <div
-              className="w-full mt-3 sm:mt-4 rounded-2xl bg-[--surface] border border-[--line] p-3.5 sm:p-5 shadow-md text-left transition-all duration-200 motion-reduce:transition-none"
+              className="w-full mt-2.5 sm:mt-3 rounded-2xl bg-[--surface] border border-[--line] p-3.5 sm:p-4 shadow-md text-left transition-all duration-200 motion-reduce:transition-none"
               aria-live="polite"
             >
               {isJoined ? (

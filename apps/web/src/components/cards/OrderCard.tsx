@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { OrderData } from '../../types';
 import { InvoiceModal } from '../shopper/InvoiceModal';
+import { Button } from '../ui';
+import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
 
 interface OrderCardProps {
   order: OrderData;
@@ -22,7 +24,6 @@ interface OrderCardProps {
 }
 
 export const OrderCard: React.FC<OrderCardProps> = ({ order, onTrackOrder, isLoading = false }) => {
-  // Defensive fallbacks for all order fields to prevent runtime errors
   const orderId = order?._id || (order as any)?.orderId || '';
   const orderNumber =
     order?.orderNumber ||
@@ -45,29 +46,22 @@ export const OrderCard: React.FC<OrderCardProps> = ({ order, onTrackOrder, isLoa
   const taxPaise = pricing.taxPaise ?? 0;
   const discountPaise = pricing.discountPaise ?? 0;
 
-  const totalRupees = (totalPaise / 100).toFixed(2);
-  const subtotalRupees = (subtotalPaise / 100).toFixed(2);
-  const deliveryRupees = (deliveryFeePaise / 100).toFixed(2);
-  const platformFeeRupees = (platformFeePaise / 100).toFixed(2);
-  const taxRupees = (taxPaise / 100).toFixed(2);
-  const discountRupees = (discountPaise / 100).toFixed(2);
-
   const items = order?.items ?? [];
   const shippingAddress = order?.shippingAddressSnapshot || (order as any)?.shippingAddress;
   const deliveryNote = order?.deliveryNote || (order as any)?.deliveryInstructions;
   const placedAt = order?.placedAt
-    ? new Date(order.placedAt).toLocaleString(undefined, {
+    ? new Date(order.placedAt).toLocaleString('en-IN', {
         dateStyle: 'medium',
         timeStyle: 'short',
       })
     : 'Just now';
 
-  // Defensive address string resolution
   const addressDisplay = shippingAddress?.street
-    ? `${shippingAddress.street}, ${shippingAddress.city}, ${shippingAddress.state} — ${shippingAddress.postalCode}`
-    : 'Boring Road, Patna, Bihar — 800001';
+    ? `${shippingAddress.street}, ${shippingAddress.city || ''}${
+        shippingAddress.state ? `, ${shippingAddress.state}` : ''
+      }${shippingAddress.postalCode ? ` — ${shippingAddress.postalCode}` : ''}`
+    : 'Saved delivery address';
 
-  // Official Tax Invoice Modal State
   const [isInvoiceOpen, setIsInvoiceOpen] = useState(false);
   const [copiedNumber, setCopiedNumber] = useState(false);
 
@@ -78,11 +72,10 @@ export const OrderCard: React.FC<OrderCardProps> = ({ order, onTrackOrder, isLoa
     setTimeout(() => setCopiedNumber(false), 2000);
   };
 
-  // 4-stage Fulfillment Timeline
   const steps = [
     { key: 'CONFIRMED', label: 'Confirmed', icon: CheckCircle2 },
     { key: 'PACKING', label: 'Packing', icon: Package },
-    { key: 'OUT_FOR_DELIVERY', label: 'On the Way', icon: Truck },
+    { key: 'OUT_FOR_DELIVERY', label: 'On the way', icon: Truck },
     { key: 'DELIVERED', label: 'Delivered', icon: Home },
   ];
 
@@ -104,80 +97,51 @@ export const OrderCard: React.FC<OrderCardProps> = ({ order, onTrackOrder, isLoa
 
   const currentStepIdx = getStepIndex(status);
 
-  // Status Badge Metadata
   const getStatusBadge = () => {
     switch (status) {
       case 'DELIVERED':
-        return {
-          label: 'Delivered',
-          classes: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
-          pulse: false,
-        };
+        return { label: 'Delivered', classes: 'bg-[--brand-soft] text-[--brand]' };
       case 'OUT_FOR_DELIVERY':
-        return {
-          label: 'Out for Delivery',
-          classes: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30',
-          pulse: true,
-        };
+        return { label: 'Out for delivery', classes: 'bg-[--brand-soft] text-[--brand]' };
       case 'PACKING':
       case 'PACKED':
-        return {
-          label: 'Packing Items',
-          classes: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30',
-          pulse: true,
-        };
+        return { label: 'Packing', classes: 'bg-amber-500/10 text-[--warn]' };
       case 'CANCELLED':
       case 'FAILED':
-        return {
-          label: status,
-          classes: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30',
-          pulse: false,
-        };
+        return { label: 'Cancelled', classes: 'bg-rose-500/10 text-[--danger]' };
       default:
-        return {
-          label: 'Confirmed & Locked',
-          classes: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
-          pulse: false,
-        };
+        return { label: 'Order confirmed', classes: 'bg-[--brand-soft] text-[--brand]' };
     }
   };
 
   const badge = getStatusBadge();
 
   return (
-    <div className="w-full rounded-2xl border border-emerald-500/25 bg-card/95 dark:bg-card-top/95 backdrop-blur-xl p-4 sm:p-5 shadow-xl shadow-emerald-500/5 transition-all text-ink">
-      {/* 1. Header with Status, Order Number & Amount */}
-      <div className="flex items-start justify-between gap-3 pb-4 mb-4 border-b border-brd">
-        <div className="space-y-1">
+    <div className="w-full rounded-[--r-lg] border border-[--line] bg-[--surface] p-4 sm:p-5 text-[--ink] space-y-4">
+      <div className="flex items-start justify-between gap-3 pb-3 border-b border-[--line]">
+        <div className="space-y-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span
-              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider border ${badge.classes}`}
-            >
-              {badge.pulse && (
-                <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
-              )}
+            <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${badge.classes}`}>
               {badge.label}
             </span>
-            <span className="text-[11px] text-mut font-mono">{placedAt}</span>
+            <span className="text-xs text-[--mut] tabular-nums">{placedAt}</span>
           </div>
 
           <div className="flex items-center gap-1.5 pt-0.5">
             {order?.tokenNumber && (
-              <span className="px-2 py-0.5 rounded-md bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 font-mono font-bold text-[11px]">
+              <span className="px-2 py-0.5 rounded-[--r-sm] bg-[--ink] text-[--surface] font-semibold text-xs tabular-nums">
                 {order.tokenNumber}
               </span>
             )}
-            <h3 className="text-base sm:text-lg font-display font-black tracking-tight text-ink">
-              {orderNumber}
-            </h3>
+            <h3 className="text-base font-bold text-[--ink] tabular-nums">{orderNumber}</h3>
             <button
+              type="button"
               onClick={handleCopyOrderNumber}
-              title="Copy Order Number"
-              className="p-1 rounded-md text-mut hover:text-ink hover:bg-paper transition-colors"
               aria-label="Copy order number"
+              className="min-w-[32px] min-h-[32px] rounded-full text-[--mut] hover:text-[--ink] hover:bg-[--surface-2] flex items-center justify-center cursor-pointer"
             >
               {copiedNumber ? (
-                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <Check className="w-3.5 h-3.5 text-[--brand]" />
               ) : (
                 <Copy className="w-3.5 h-3.5" />
               )}
@@ -185,24 +149,20 @@ export const OrderCard: React.FC<OrderCardProps> = ({ order, onTrackOrder, isLoa
           </div>
         </div>
 
-        <div className="text-right flex-shrink-0">
-          <span className="text-[10px] text-mut uppercase font-mono tracking-wider block">
-            Amount Paid
-          </span>
-          <div className="text-lg sm:text-xl font-display font-black text-emerald-600 dark:text-emerald-400">
-            ₹{totalRupees}
+        <div className="text-right shrink-0">
+          <span className="text-xs text-[--mut] block">Total</span>
+          <div className="text-lg font-bold text-[--brand] tabular-nums">
+            {formatRupeesFromPaise(totalPaise, 2)}
           </div>
         </div>
       </div>
 
-      {/* 2. Interactive Fulfillment Progression Timeline */}
-      <div className="p-4 rounded-xl border border-brd bg-paper/60 mb-4">
+      {/* 4-stage timeline */}
+      <div className="p-4 rounded-[--r-md] border border-[--line] bg-[--bg]">
         <div className="flex items-center justify-between relative">
-          {/* Base inactive bar */}
-          <div className="absolute top-4 left-6 right-6 h-0.5 bg-brd -translate-y-1/2 z-0" />
-          {/* Active emerald progress bar */}
+          <div className="absolute top-4 left-6 right-6 h-0.5 bg-[--line] -translate-y-1/2 z-0" />
           <div
-            className="absolute top-4 left-6 h-0.5 bg-emerald-500 -translate-y-1/2 z-0 transition-all duration-500"
+            className="absolute top-4 left-6 h-0.5 bg-[--brand] -translate-y-1/2 z-0 transition-all duration-300"
             style={{ width: `${Math.min(100, (currentStepIdx / 3) * 100)}%` }}
           />
 
@@ -214,21 +174,21 @@ export const OrderCard: React.FC<OrderCardProps> = ({ order, onTrackOrder, isLoa
             return (
               <div key={st.key} className="relative z-10 flex flex-col items-center">
                 <div
-                  className={`w-8 h-8 rounded-full flex items-center justify-center transition-all ${
+                  className={`w-8 h-8 rounded-full flex items-center justify-center ${
                     isCompleted
-                      ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
-                      : 'bg-card border border-brd text-mut'
-                  } ${isCurrent ? 'ring-4 ring-emerald-500/25 ring-offset-2 ring-offset-card' : ''}`}
+                      ? 'bg-[--brand] text-[--on-brand]'
+                      : 'bg-[--surface] border border-[--line] text-[--mut]'
+                  }`}
                 >
                   <Icon className="w-4 h-4" />
                 </div>
                 <span
-                  className={`text-[11px] mt-1.5 font-medium text-center ${
+                  className={`text-xs mt-1.5 text-center ${
                     isCurrent
-                      ? 'text-emerald-600 dark:text-emerald-400 font-bold'
+                      ? 'text-[--brand] font-semibold'
                       : isCompleted
-                        ? 'text-ink font-semibold'
-                        : 'text-mut'
+                        ? 'text-[--ink] font-medium'
+                        : 'text-[--mut]'
                   }`}
                 >
                   {st.label}
@@ -239,158 +199,125 @@ export const OrderCard: React.FC<OrderCardProps> = ({ order, onTrackOrder, isLoa
         </div>
       </div>
 
-      {/* 3. Itemized Basket Snapshot */}
-      <div className="p-3.5 rounded-xl border border-brd bg-paper/50 mb-4 space-y-2.5">
-        <div className="flex items-center justify-between">
-          <span className="text-[10px] text-mut uppercase font-mono tracking-wider">
-            Verified Line Items Snapshot
-          </span>
-          <span className="text-[11px] text-mut font-mono">
+      {/* Items */}
+      <div className="p-3.5 rounded-[--r-md] border border-[--line] bg-[--bg] space-y-2.5">
+        <div className="flex items-center justify-between text-xs text-[--mut]">
+          <span className="font-semibold text-[--ink]">Items</span>
+          <span className="tabular-nums">
             {items.length} {items.length === 1 ? 'item' : 'items'}
           </span>
         </div>
 
         {items.length > 0 ? (
-          <div className="space-y-1.5 divide-y divide-brd/50">
+          <div className="space-y-1.5 divide-y divide-[--line]">
             {items.map((item, idx) => (
               <div
                 key={idx}
-                className="pt-1.5 first:pt-0 flex items-center justify-between text-xs"
+                className="pt-1.5 first:pt-0 flex items-center justify-between text-xs gap-2"
               >
-                <div className="flex items-center gap-1.5 truncate mr-2">
-                  <span
-                    className="w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0"
-                    title="100% Vegetarian"
-                  />
-                  <span className="text-ink truncate font-medium">{item.name}</span>
-                  <span className="text-mut font-mono text-[11px] flex-shrink-0">
+                <span className="text-[--ink] truncate font-medium">
+                  {item.name}{' '}
+                  <span className="text-[--mut] tabular-nums">
                     ({item.packageSize} {item.packageUnit}) × {item.quantity}
                   </span>
-                </div>
-                <span className="font-mono font-semibold text-ink text-xs flex-shrink-0">
-                  ₹{(item.subtotalPaise / 100).toFixed(2)}
+                </span>
+                <span className="font-semibold text-[--ink] shrink-0 tabular-nums">
+                  {formatRupeesFromPaise(item.subtotalPaise, 2)}
                 </span>
               </div>
             ))}
           </div>
         ) : (
-          <p className="text-xs text-mut italic">No line items snapshot recorded</p>
+          <p className="text-xs text-[--mut]">No item details recorded</p>
         )}
 
-        {/* Pricing Summary */}
-        <div className="pt-2.5 border-t border-brd space-y-1.5 text-xs text-mut">
+        <div className="pt-2.5 border-t border-[--line] space-y-1 text-xs text-[--mut] tabular-nums">
           <div className="flex justify-between">
-            <span>Items Subtotal</span>
-            <span className="font-mono text-ink">₹{subtotalRupees}</span>
+            <span>Items total</span>
+            <span className="text-[--ink]">{formatRupeesFromPaise(subtotalPaise, 2)}</span>
           </div>
-
           <div className="flex justify-between">
-            <span>Estimated Delivery</span>
-            <span className="font-mono text-ink">
+            <span>Delivery</span>
+            <span className="text-[--ink]">
               {deliveryFeePaise === 0 ? (
-                <span className="text-emerald-600 dark:text-emerald-400 font-bold uppercase text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10">
-                  FREE
-                </span>
+                <span className="text-[--brand] font-semibold">Free</span>
               ) : (
-                `₹${deliveryRupees}`
+                formatRupeesFromPaise(deliveryFeePaise, 2)
               )}
             </span>
           </div>
-
           {platformFeePaise > 0 && (
             <div className="flex justify-between">
-              <span>Platform Fee</span>
-              <span className="font-mono text-ink">₹{platformFeeRupees}</span>
+              <span>Handling fee</span>
+              <span className="text-[--ink]">{formatRupeesFromPaise(platformFeePaise, 2)}</span>
             </div>
           )}
-
           {taxPaise > 0 && (
             <div className="flex justify-between">
-              <span>Taxes (GST)</span>
-              <span className="font-mono text-ink">₹{taxRupees}</span>
+              <span>Taxes</span>
+              <span className="text-[--ink]">{formatRupeesFromPaise(taxPaise, 2)}</span>
             </div>
           )}
-
           {discountPaise > 0 && (
-            <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
+            <div className="flex justify-between text-[--brand]">
               <span>Discount</span>
-              <span className="font-mono font-semibold">-₹{discountRupees}</span>
+              <span className="font-semibold">-{formatRupeesFromPaise(discountPaise, 2)}</span>
             </div>
           )}
-
-          <div className="flex justify-between pt-1.5 border-t border-brd font-bold text-ink">
-            <span>Total Paid (Integer Paise Sealed)</span>
-            <span className="font-mono font-black text-emerald-600 dark:text-emerald-400">
-              ₹{totalRupees}
-            </span>
+          <div className="flex justify-between pt-1.5 border-t border-[--line] font-bold text-[--ink]">
+            <span>Total paid</span>
+            <span className="text-[--brand]">{formatRupeesFromPaise(totalPaise, 2)}</span>
           </div>
         </div>
       </div>
 
-      {/* 4. Delivery Instructions (if provided) */}
       {deliveryNote && (
-        <div className="p-3 rounded-xl border border-amber-500/20 bg-amber-500/5 text-xs mb-4">
-          <div className="flex items-center gap-1.5 font-semibold text-amber-600 dark:text-amber-400 mb-1">
-            <FileText className="w-3.5 h-3.5" />
-            <span>Delivery Instructions:</span>
+        <div className="p-3 rounded-[--r-md] border border-[--line] bg-[--bg] text-xs space-y-1">
+          <div className="flex items-center gap-1.5 font-semibold text-[--ink]">
+            <FileText className="w-3.5 h-3.5 text-[--brand]" />
+            <span>Delivery note</span>
           </div>
-          <p className="text-ink font-mono text-[11px] italic">"{deliveryNote}"</p>
+          <p className="text-[--ink-2]">{deliveryNote}</p>
         </div>
       )}
 
-      {/* 5. Delivery Address Snapshot (Guarded against undefined) */}
-      <div className="p-3.5 rounded-xl border border-brd bg-paper/50 text-xs mb-4">
-        <div className="flex items-center gap-1.5 text-mut mb-1">
-          <MapPin className="w-3.5 h-3.5 text-acc" />
-          <span className="text-[10px] uppercase font-mono tracking-wider font-semibold">
-            Delivery Destination
-          </span>
+      <div className="p-3.5 rounded-[--r-md] border border-[--line] bg-[--bg] text-xs space-y-1">
+        <div className="flex items-center gap-1.5 text-[--mut] font-semibold">
+          <MapPin className="w-3.5 h-3.5 text-[--brand]" />
+          <span>Delivering to</span>
         </div>
-        <p className="text-ink leading-relaxed font-sans pl-5">{addressDisplay}</p>
+        <p className="text-[--ink] pl-5">{addressDisplay}</p>
       </div>
 
-      {/* 6. Official White-Labeled Retail Tax Invoice */}
-      <div className="p-3.5 rounded-xl border border-emerald-500/20 bg-emerald-500/5 mb-4 flex items-center justify-between gap-3 flex-wrap">
-        <div className="space-y-0.5">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-ink font-display">
-            <Receipt className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            <span>Official Tax Invoice &amp; Bill</span>
-          </div>
-          <p className="text-[11px] text-mut">
-            Download, print, or email your white-labeled GST retail invoice (
-            {(order as any).invoiceNumber || `INV-${orderNumber.replace(/^CP-/, '')}`}).
-          </p>
-        </div>
-
-        <button
-          type="button"
+      <div className="flex items-center gap-2.5 flex-wrap">
+        <Button
+          variant="secondary"
           onClick={() => setIsInvoiceOpen(true)}
           disabled={!orderId}
-          className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer disabled:opacity-50 min-h-[38px]"
+          className="flex-1"
         >
-          <Receipt className="w-3.5 h-3.5" />
-          <span>View / Print Bill</span>
-        </button>
-      </div>
+          <Receipt className="w-4 h-4 text-[--brand]" />
+          <span>View bill</span>
+        </Button>
 
-      {/* 7. Live Order Tracking CTA */}
-      <button
-        type="button"
-        onClick={() => {
-          if (onTrackOrder) {
-            onTrackOrder(order);
-          } else if (typeof window !== 'undefined' && orderId) {
-            window.dispatchEvent(
-              new CustomEvent('cartpilot:track-order', { detail: { orderId, order } })
-            );
-          }
-        }}
-        disabled={isLoading || !orderId}
-        className="w-full py-3 px-4 rounded-xl border border-emerald-500/30 bg-emerald-500/5 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600 hover:text-white font-display font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-sm hover:shadow-md cursor-pointer disabled:opacity-50 min-h-[44px]"
-      >
-        <Navigation className="w-4 h-4" />
-        <span>{status === 'DELIVERED' ? 'View Delivery Summary' : 'Track Live Fulfillment'}</span>
-      </button>
+        <Button
+          variant="primary"
+          onClick={() => {
+            if (onTrackOrder) {
+              onTrackOrder(order);
+            } else if (typeof window !== 'undefined' && orderId) {
+              window.dispatchEvent(
+                new CustomEvent('cartpilot:track-order', { detail: { orderId, order } })
+              );
+            }
+          }}
+          disabled={isLoading || !orderId}
+          className="flex-1"
+        >
+          <Navigation className="w-4 h-4" />
+          <span>{status === 'DELIVERED' ? 'Delivery details' : 'Track order'}</span>
+        </Button>
+      </div>
 
       <InvoiceModal
         isOpen={isInvoiceOpen}

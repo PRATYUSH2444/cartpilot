@@ -19,6 +19,7 @@ import {
   Truck,
   KeyRound,
 } from 'lucide-react';
+import { Button } from '../../components/ui';
 
 export const OmsLoginPage: React.FC = () => {
   const { login, isAuthenticated, user, isLoading: authLoading } = useAuth();
@@ -32,9 +33,12 @@ export const OmsLoginPage: React.FC = () => {
 
   const [isDark, setIsDark] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('cartpilot_theme') === 'dark';
+      const saved = localStorage.getItem('cartpilot_theme');
+      if (saved === 'dark') return true;
+      if (saved === 'light') return false;
+      return true;
     } catch {
-      return false;
+      return true;
     }
   });
 
@@ -71,25 +75,24 @@ export const OmsLoginPage: React.FC = () => {
         navigate(getRoleHomePath(result.role), { replace: true });
       }
     } else {
-      setErrorMessage(result.error || 'Invalid Dark Store Hub credentials');
+      setErrorMessage(result.error || 'Invalid credentials');
     }
   };
 
   return (
-    <div className="min-h-screen w-full flex flex-col lg:flex-row bg-[#FAFAFA] dark:bg-[#09090B] text-zinc-950 dark:text-zinc-100 transition-colors">
-      {/* Left Monochrome Architectural Showcase */}
-      <aside className="hidden lg:flex lg:w-[46%] xl:w-[44%] flex-col justify-between p-10 xl:p-12 border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#0C0C0E] relative overflow-hidden">
+    <div className="min-h-dvh w-full flex flex-col lg:flex-row bg-[--bg] text-[--ink]">
+      <aside className="hidden lg:flex lg:w-[46%] xl:w-[44%] flex-col justify-between p-10 xl:p-12 border-r border-[--line] bg-[--surface]">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 flex items-center justify-center shadow-xs">
+            <div className="w-10 h-10 rounded-[--r-md] bg-[--brand] text-[--on-brand] flex items-center justify-center">
               <PackageCheck className="w-5 h-5" />
             </div>
             <div>
-              <span className="font-heading font-black text-lg tracking-tight block leading-none">
+              <span className="font-bold text-lg text-[--ink] block leading-none">
                 CartPilot Order Hub
               </span>
-              <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-500 mt-1 block">
-                Dark Store Dispatch &amp; Fulfilment
+              <span className="text-xs text-[--mut] mt-1 block">
+                Store Dispatch &amp; Fulfilment
               </span>
             </div>
           </div>
@@ -97,108 +100,92 @@ export const OmsLoginPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsDark((p) => !p)}
-            className="p-2 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors cursor-pointer"
-            title="Toggle theme"
+            className="min-w-[44px] min-h-[44px] rounded-[--r-md] border border-[--line] hover:bg-[--surface-2] flex items-center justify-center cursor-pointer"
+            aria-label="Toggle theme"
           >
-            {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
+            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
         </div>
 
         <div className="my-auto space-y-6 py-8">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-[11px] font-mono font-bold uppercase tracking-wider">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Standalone Dark Store Station</span>
-          </div>
-
-          <h1 className="text-3xl xl:text-4xl font-heading font-black tracking-tight leading-[1.12]">
-            Receive, Pick, Pack <br />
-            &amp; Dispatch with Zero Clutter.
+          <h1 className="text-3xl xl:text-4xl font-bold tracking-tight leading-tight text-[--ink]">
+            Receive, pack &amp; dispatch orders clearly.
           </h1>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400 max-w-md leading-relaxed">
-            Dedicated operations console for Dark Store order coordinators. Token-queued workflows,
-            step-by-step progression, FEFO bin picking, and live inventory sync.
+          <p className="text-sm text-[--mut] max-w-md leading-relaxed">
+            Operations console for order coordinators with token queues, shelf picking, and live
+            inventory sync.
           </p>
 
           <div className="grid grid-cols-2 gap-3 max-w-lg pt-2">
-            <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 space-y-1.5">
-              <div className="flex items-center gap-2 text-xs font-bold">
-                <Clock className="w-4 h-4 text-emerald-500" />
-                <span>Token Queueing</span>
+            <div className="p-4 rounded-[--r-lg] border border-[--line] bg-[--bg] space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[--ink]">
+                <Clock className="w-4 h-4 text-[--brand]" />
+                <span>Token queue</span>
               </div>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                Sequential daily TKN-# queue synced to Shopper &amp; Admin.
-              </p>
+              <p className="text-xs text-[--mut]">Daily order tokens synced across portals.</p>
             </div>
-            <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 space-y-1.5">
-              <div className="flex items-center gap-2 text-xs font-bold">
-                <Layers className="w-4 h-4 text-zinc-700 dark:text-zinc-300" />
-                <span>FEFO Bin Picking</span>
+            <div className="p-4 rounded-[--r-lg] border border-[--line] bg-[--bg] space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[--ink]">
+                <Layers className="w-4 h-4 text-[--brand]" />
+                <span>Bin picking</span>
               </div>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                Direct shelf-bin routing, item edits &amp; substitution approvals.
-              </p>
+              <p className="text-xs text-[--mut]">Shelf routing and item substitutions.</p>
             </div>
-            <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 space-y-1.5">
-              <div className="flex items-center gap-2 text-xs font-bold">
-                <Truck className="w-4 h-4 text-zinc-700 dark:text-zinc-300" />
-                <span>Fulfilment Staging</span>
+            <div className="p-4 rounded-[--r-lg] border border-[--line] bg-[--bg] space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[--ink]">
+                <Truck className="w-4 h-4 text-[--brand]" />
+                <span>Dispatch staging</span>
               </div>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                Unified runner crates, packing bins, and delivery manifests.
-              </p>
+              <p className="text-xs text-[--mut]">Packing crates and runner manifests.</p>
             </div>
-            <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 space-y-1.5">
-              <div className="flex items-center gap-2 text-xs font-bold">
-                <KeyRound className="w-4 h-4 text-amber-500" />
-                <span>Scoped Access</span>
+            <div className="p-4 rounded-[--r-lg] border border-[--line] bg-[--bg] space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[--ink]">
+                <KeyRound className="w-4 h-4 text-[--brand]" />
+                <span>Role access</span>
               </div>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                Isolated from Admin GRC &amp; keys—operators see orders only.
-              </p>
+              <p className="text-xs text-[--mut]">Dedicated access for warehouse operators.</p>
             </div>
           </div>
         </div>
 
-        <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs text-zinc-500">
-          <span>Dark Store Operations Terminal</span>
-          <span className="font-mono">v2.5 • Live Sync</span>
+        <div className="pt-4 border-t border-[--line] flex items-center justify-between text-xs text-[--mut]">
+          <span>CartPilot Operations</span>
+          <span>Live sync</span>
         </div>
       </aside>
 
-      {/* Right Login Card */}
       <main className="flex-1 flex flex-col justify-between items-center p-6 sm:p-10">
         <div className="w-full flex lg:hidden items-center justify-between pb-4">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 flex items-center justify-center">
+            <div className="w-9 h-9 rounded-[--r-md] bg-[--brand] text-[--on-brand] flex items-center justify-center">
               <PackageCheck className="w-4 h-4" />
             </div>
-            <span className="font-heading font-black text-base">CartPilot Order Hub</span>
+            <span className="font-bold text-base">Order Hub</span>
           </div>
           <button
             type="button"
             onClick={() => setIsDark((p) => !p)}
-            className="p-2 rounded-xl border border-zinc-200 dark:border-zinc-800"
+            className="min-w-[44px] min-h-[44px] rounded-[--r-md] border border-[--line] flex items-center justify-center cursor-pointer"
+            aria-label="Toggle theme"
           >
-            {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
+            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
         </div>
 
         <div className="w-full max-w-md my-auto space-y-6">
           <div className="space-y-1.5">
-            <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-500 font-bold">
-              Dark Store Hub Access
-            </span>
-            <h2 className="text-2xl font-heading font-black tracking-tight">
-              Sign In to Order Hub
-            </h2>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Enter your Dark Store Operator credentials to manage live orders, picking bins, and
-              dispatches.
+            <span className="text-xs font-semibold text-[--brand]">Operator login</span>
+            <h2 className="text-2xl font-bold tracking-tight text-[--ink]">Sign in to Order Hub</h2>
+            <p className="text-xs text-[--mut]">
+              Enter your operator credentials to manage orders and dispatches.
             </p>
           </div>
 
           {errorMessage && (
-            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2">
+            <div
+              role="alert"
+              className="p-3 rounded-[--r-md] bg-rose-500/10 border border-rose-500/30 text-[--danger] text-xs flex items-center gap-2"
+            >
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMessage}</span>
             </div>
@@ -206,83 +193,90 @@ export const OmsLoginPage: React.FC = () => {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-bold mb-1.5">Operator Email</label>
-              <div className="flex items-center rounded-xl bg-white dark:bg-[#121216] border border-zinc-300 dark:border-zinc-800 px-3.5 py-2.5 focus-within:border-zinc-950 dark:focus-within:border-white transition-colors">
-                <Mail className="w-4 h-4 text-zinc-400 mr-2.5 shrink-0" />
+              <label className="block text-xs font-semibold text-[--ink-2] mb-1.5">
+                Operator email
+              </label>
+              <div className="flex items-center rounded-[--r-sm] bg-[--surface] border border-[--line] px-3.5 min-h-[44px] focus-within:border-[--brand]">
+                <Mail className="w-4 h-4 text-[--mut] mr-2.5 shrink-0" />
                 <input
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="oms@cartpilot.com"
-                  className="w-full bg-transparent text-xs font-medium focus:outline-none"
+                  className="w-full bg-transparent text-sm text-[--ink] focus:outline-none"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold mb-1.5">Password</label>
-              <div className="flex items-center rounded-xl bg-white dark:bg-[#121216] border border-zinc-300 dark:border-zinc-800 px-3.5 py-2.5 focus-within:border-zinc-950 dark:focus-within:border-white transition-colors">
-                <Lock className="w-4 h-4 text-zinc-400 mr-2.5 shrink-0" />
+              <label className="block text-xs font-semibold text-[--ink-2] mb-1.5">Password</label>
+              <div className="flex items-center rounded-[--r-sm] bg-[--surface] border border-[--line] px-3.5 min-h-[44px] focus-within:border-[--brand]">
+                <Lock className="w-4 h-4 text-[--mut] mr-2.5 shrink-0" />
                 <input
                   type={showPassword ? 'text' : 'password'}
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  className="w-full bg-transparent text-xs font-medium focus:outline-none"
+                  className="w-full bg-transparent text-sm text-[--ink] focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((p) => !p)}
-                  className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
+                  className="min-w-[36px] min-h-[36px] flex items-center justify-center text-[--mut] hover:text-[--ink] cursor-pointer"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="w-full py-3 px-4 rounded-xl bg-zinc-950 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-100 text-white dark:text-zinc-950 font-heading font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-50"
-            >
+            <Button type="submit" fullWidth disabled={isLoading}>
               {isLoading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Authenticating Hub Session...</span>
+                  <span>Signing in...</span>
                 </>
               ) : (
                 <>
-                  <span>Enter Dark Store Order Hub</span>
+                  <span>Open Order Hub</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
-            </button>
+            </Button>
 
             {import.meta.env.DEV && (
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                fullWidth
+                size="sm"
                 onClick={() => {
                   setEmail(DEMO_CREDENTIALS.OMS_OPERATOR.email);
                   setPassword(DEMO_CREDENTIALS.OMS_OPERATOR.password);
                   setErrorMessage(null);
                 }}
-                className="w-full py-2 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 hover:bg-zinc-100 dark:bg-zinc-900/60 dark:hover:bg-zinc-900 text-zinc-700 dark:text-zinc-300 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
-                <KeyRound className="w-3.5 h-3.5 text-emerald-500" />
-                <span>Fill Demo Operator ({DEMO_CREDENTIALS.OMS_OPERATOR.email})</span>
-              </button>
+                <KeyRound className="w-3.5 h-3.5 text-[--brand]" />
+                <span>Fill demo operator ({DEMO_CREDENTIALS.OMS_OPERATOR.email})</span>
+              </Button>
             )}
           </form>
         </div>
 
-        <div className="w-full pt-4 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-[11px] text-zinc-500">
-          <Link to="/login" className="hover:text-zinc-900 dark:hover:text-white font-medium">
-            ← Shopper &amp; Merchant Login
+        <div className="w-full pt-4 border-t border-[--line] flex items-center justify-between text-xs text-[--mut]">
+          <Link
+            to="/login"
+            className="hover:text-[--ink] font-medium min-h-[36px] flex items-center"
+          >
+            ← Back to sign in
           </Link>
-          <Link to="/admin/login" className="hover:text-zinc-900 dark:hover:text-white font-medium">
-            Master Admin Gate →
+          <Link
+            to="/admin/login"
+            className="hover:text-[--ink] font-medium min-h-[36px] flex items-center"
+          >
+            Admin login →
           </Link>
         </div>
       </main>

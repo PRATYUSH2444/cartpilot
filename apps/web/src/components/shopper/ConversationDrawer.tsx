@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
+import { Button } from '../ui';
 
 interface ChatSessionItem {
   _id: string;
@@ -65,7 +66,6 @@ export const ConversationDrawer: React.FC<ConversationDrawerProps> = ({
     s.title.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  // Group sessions into Today, Yesterday, Older
   const now = new Date();
   const todayStr = now.toDateString();
   const yesterday = new Date(now);
@@ -91,306 +91,253 @@ export const ConversationDrawer: React.FC<ConversationDrawerProps> = ({
     }
   });
 
+  const renderGroup = (label: string, items: ChatSessionItem[], allowEdit: boolean) => {
+    if (items.length === 0) return null;
+    return (
+      <div className="space-y-1">
+        <span className="text-xs font-semibold text-[--mut] px-2.5 block">{label}</span>
+        {items.map((s) => (
+          <div
+            key={s._id}
+            className={`w-full min-h-[44px] flex items-center justify-between gap-1 px-3 py-2 rounded-[--r-md] text-left text-xs transition-colors group cursor-pointer ${
+              s._id === activeSessionId
+                ? 'bg-[--brand-soft] text-[--brand] font-semibold'
+                : 'text-[--ink] hover:bg-[--surface-2]'
+            }`}
+            onClick={() => {
+              if (editingSessionId === s._id) return;
+              onSelectSession(s._id);
+              onClose();
+            }}
+          >
+            {allowEdit && editingSessionId === s._id ? (
+              <form
+                className="flex items-center gap-1.5 w-full"
+                onClick={(e) => e.stopPropagation()}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const trimmed = editingTitle.trim();
+                  if (trimmed && trimmed !== s.title) {
+                    onRenameSession(s._id, trimmed);
+                  }
+                  setEditingSessionId(null);
+                }}
+              >
+                <input
+                  type="text"
+                  value={editingTitle}
+                  onChange={(e) => setEditingTitle(e.target.value)}
+                  autoFocus
+                  className="flex-1 min-w-0 min-h-[36px] px-2.5 rounded-[--r-sm] bg-[--bg] border border-[--line] text-xs text-[--ink] focus:outline-none focus:border-[--brand]"
+                />
+                <button
+                  type="submit"
+                  className="min-w-[32px] min-h-[32px] flex items-center justify-center text-[--brand] cursor-pointer"
+                  aria-label="Save title"
+                >
+                  <Check className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingSessionId(null)}
+                  className="min-w-[32px] min-h-[32px] flex items-center justify-center text-[--mut] hover:text-[--ink] cursor-pointer"
+                  aria-label="Cancel rename"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </form>
+            ) : (
+              <>
+                <div className="flex items-center gap-2.5 truncate min-w-0 flex-1">
+                  <MessageSquare className="w-4 h-4 shrink-0 text-[--mut]" />
+                  <span className="truncate">{s.title}</span>
+                </div>
+                {allowEdit && (
+                  <div
+                    className={`flex items-center gap-1 transition-opacity ${
+                      confirmDeleteId === s._id
+                        ? 'opacity-100'
+                        : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'
+                    }`}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {confirmDeleteId === s._id ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onDeleteSession(s._id);
+                            setConfirmDeleteId(null);
+                          }}
+                          className="px-2 py-1 rounded-[--r-sm] bg-[--danger] text-white text-[11px] font-semibold cursor-pointer"
+                        >
+                          Delete
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-2 py-1 rounded-[--r-sm] text-[11px] font-semibold text-[--mut] hover:text-[--ink] cursor-pointer"
+                        >
+                          Keep
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmDeleteId(null);
+                            setEditingSessionId(s._id);
+                            setEditingTitle(s.title);
+                          }}
+                          className="p-1.5 text-[--mut] hover:text-[--ink] cursor-pointer"
+                          aria-label="Rename conversation"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(s._id)}
+                          className="p-1.5 text-[--mut] hover:text-[--danger] cursor-pointer"
+                          aria-label="Delete conversation"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        ))}
+      </div>
+    );
+  };
+
   return (
     <ModalPortal>
-      <div className="fixed inset-0 z-[100] flex">
-        {/* Backdrop */}
-        <div
-          className="fixed inset-0 bg-black/75 backdrop-blur-md transition-opacity animate-in fade-in duration-200"
-          onClick={onClose}
-        />
+      <div
+        className="fixed inset-0 z-[100] flex"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Chat history"
+      >
+        <div className="fixed inset-0 bg-black/65" onClick={onClose} />
 
-        {/* Drawer content: 82-85% width */}
-        <div className="relative w-[85%] max-w-[340px] h-full bg-[--surface] flex flex-col z-10 shadow-2xl animate-in slide-in-from-left duration-250">
+        <div className="relative w-[85%] max-w-[340px] h-full bg-[--surface] border-r border-[--line] flex flex-col z-10 shadow-[--shadow-lg]">
           {/* Header */}
           <div className="p-4 border-b border-[--line] flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-[--brand] flex items-center justify-center text-white shadow-xs">
+              <div className="w-9 h-9 rounded-[--r-md] bg-[--brand] flex items-center justify-center text-[--on-brand]">
                 <Leaf className="w-4 h-4" />
               </div>
               <div>
-                <h2 className="font-heading font-bold text-sm text-[--ink] leading-tight">
-                  CartPilot
-                </h2>
-                <p className="text-[10px] text-[--mut]">AI Shopping</p>
+                <h2 className="font-bold text-sm text-[--ink] leading-tight">CartPilot</h2>
+                <p className="text-xs text-[--mut]">AI assistant</p>
               </div>
             </div>
             <button
+              type="button"
               onClick={onClose}
-              className="p-1.5 text-[--mut] hover:text-[--ink] rounded-full hover:bg-[--surface-2] transition-colors cursor-pointer"
+              className="min-w-[44px] min-h-[44px] text-[--mut] hover:text-[--ink] rounded-full hover:bg-[--surface-2] flex items-center justify-center cursor-pointer"
+              aria-label="Close drawer"
             >
-              <X className="w-4 h-4" />
+              <X className="w-5 h-5" />
             </button>
           </div>
 
-          {/* New Chat Button */}
-          <div className="p-3 border-b border-[--line]/60">
-            <button
+          <div className="p-3 border-b border-[--line]">
+            <Button
+              fullWidth
+              className="w-full"
               onClick={() => {
                 onNewChat();
                 onClose();
               }}
-              className="w-full py-2.5 px-4 rounded-[var(--radius-input)] bg-[--brand] hover:bg-[--brand-hover] text-white font-heading font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer min-h-[44px]"
             >
               <Plus className="w-4 h-4" />
-              <span>New Chat</span>
-            </button>
+              <span>New chat</span>
+            </Button>
           </div>
 
-          {/* Search Conversations */}
-          <div className="px-3 py-2 border-b border-[--line]/60">
+          <div className="px-3 py-2.5 border-b border-[--line]">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[--mut] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-[--mut] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
-                placeholder="Search conversations…"
+                placeholder="Search conversations"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-[--surface-2] border-0 text-xs text-[--ink] placeholder:text-[--mut] focus:outline-none focus:ring-1 focus:ring-[--brand]"
+                className="w-full min-h-[40px] pl-9 pr-3 rounded-[--r-sm] bg-[--bg] border border-[--line] text-xs text-[--ink] placeholder:text-[--mut] focus:outline-none focus:border-[--brand]"
               />
             </div>
           </div>
 
-          {/* Sessions List */}
           <div className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
-            {/* Today Group */}
-            {todaySessions.length > 0 && (
-              <div className="space-y-1">
-                <span className="text-[10px] font-bold text-[--mut] uppercase tracking-wider px-2">
-                  Today
-                </span>
-                {todaySessions.map((s) => (
-                  <div
-                    key={s._id}
-                    className={`w-full flex items-center justify-between gap-1 px-3 py-2 rounded-xl text-left text-xs transition-colors group cursor-pointer ${
-                      s._id === activeSessionId
-                        ? 'bg-[--brand-soft] text-[--brand] font-semibold'
-                        : 'text-[--ink] hover:bg-[--surface-2]'
-                    }`}
-                    onClick={() => {
-                      if (editingSessionId === s._id) return;
-                      onSelectSession(s._id);
-                      onClose();
-                    }}
-                  >
-                    {editingSessionId === s._id ? (
-                      <form
-                        className="flex items-center gap-1.5 w-full"
-                        onClick={(e) => e.stopPropagation()}
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          const trimmed = editingTitle.trim();
-                          if (trimmed && trimmed !== s.title) {
-                            onRenameSession(s._id, trimmed);
-                          }
-                          setEditingSessionId(null);
-                        }}
-                      >
-                        <input
-                          type="text"
-                          value={editingTitle}
-                          onChange={(e) => setEditingTitle(e.target.value)}
-                          autoFocus
-                          className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-[--surface] border border-[--line] text-xs text-[--ink] focus:outline-none focus:ring-1 focus:ring-[--brand]"
-                        />
-                        <button
-                          type="submit"
-                          className="p-1 text-emerald-600 hover:text-emerald-700"
-                          title="Save title"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingSessionId(null)}
-                          className="p-1 text-[--mut] hover:text-[--ink]"
-                          title="Cancel"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </form>
-                    ) : (
-                      <>
-                        <div className="flex items-center gap-2 truncate min-w-0 flex-1">
-                          <MessageSquare className="w-3.5 h-3.5 flex-shrink-0 text-[--mut]" />
-                          <span className="truncate">{s.title}</span>
-                        </div>
-                        <div
-                          className={`flex items-center gap-0.5 transition-opacity ${
-                            confirmDeleteId === s._id
-                              ? 'opacity-100'
-                              : 'opacity-0 group-hover:opacity-100'
-                          }`}
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {confirmDeleteId === s._id ? (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onDeleteSession(s._id);
-                                  setConfirmDeleteId(null);
-                                }}
-                                className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold hover:bg-rose-700"
-                              >
-                                Delete
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteId(null)}
-                                className="px-1.5 py-0.5 rounded text-[10px] font-semibold text-[--mut] hover:text-[--ink]"
-                              >
-                                Cancel
-                              </button>
-                            </>
-                          ) : (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setConfirmDeleteId(null);
-                                  setEditingSessionId(s._id);
-                                  setEditingTitle(s.title);
-                                }}
-                                className="p-1 text-[--mut] hover:text-[--ink]"
-                                title="Rename"
-                              >
-                                <Edit2 className="w-3 h-3" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteId(s._id)}
-                                className="p-1 text-[--mut] hover:text-rose-600"
-                                title="Delete"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Yesterday Group */}
-            {yesterdaySessions.length > 0 && (
-              <div className="space-y-1">
-                <span className="text-[10px] font-bold text-[--mut] uppercase tracking-wider px-2">
-                  Yesterday
-                </span>
-                {yesterdaySessions.map((s) => (
-                  <div
-                    key={s._id}
-                    className={`w-full flex items-center justify-between gap-1 px-3 py-2 rounded-xl text-left text-xs transition-colors group cursor-pointer ${
-                      s._id === activeSessionId
-                        ? 'bg-[--brand-soft] text-[--brand] font-semibold'
-                        : 'text-[--ink] hover:bg-[--surface-2]'
-                    }`}
-                    onClick={() => {
-                      onSelectSession(s._id);
-                      onClose();
-                    }}
-                  >
-                    <div className="flex items-center gap-2 truncate min-w-0 flex-1">
-                      <MessageSquare className="w-3.5 h-3.5 flex-shrink-0 text-[--mut]" />
-                      <span className="truncate">{s.title}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Older Group */}
-            {olderSessions.length > 0 && (
-              <div className="space-y-1">
-                <span className="text-[10px] font-bold text-[--mut] uppercase tracking-wider px-2">
-                  Older
-                </span>
-                {olderSessions.map((s) => (
-                  <div
-                    key={s._id}
-                    className={`w-full flex items-center justify-between gap-1 px-3 py-2 rounded-xl text-left text-xs transition-colors group cursor-pointer ${
-                      s._id === activeSessionId
-                        ? 'bg-[--brand-soft] text-[--brand] font-semibold'
-                        : 'text-[--ink] hover:bg-[--surface-2]'
-                    }`}
-                    onClick={() => {
-                      onSelectSession(s._id);
-                      onClose();
-                    }}
-                  >
-                    <div className="flex items-center gap-2 truncate min-w-0 flex-1">
-                      <MessageSquare className="w-3.5 h-3.5 flex-shrink-0 text-[--mut]" />
-                      <span className="truncate">{s.title}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+            {renderGroup('Today', todaySessions, true)}
+            {renderGroup('Yesterday', yesterdaySessions, false)}
+            {renderGroup('Earlier', olderSessions, false)}
 
             {filteredSessions.length === 0 && (
-              <p className="text-center text-[--mut] text-xs py-6">No chat sessions found</p>
+              <p className="text-center text-[--mut] text-xs py-6">No chats yet</p>
             )}
           </div>
 
-          {/* Quick Access Section */}
-          <div className="border-t border-[--line] p-3 space-y-1 bg-[--surface-2]/60">
-            <span className="text-[10px] font-bold text-[--mut] uppercase tracking-wider px-2 block mb-1">
-              Quick Access
-            </span>
-
+          <div className="border-t border-[--line] p-3 space-y-1 bg-[--bg]">
             <button
+              type="button"
               onClick={() => {
                 onOpenOrders();
                 onClose();
               }}
-              className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-left text-xs text-[--ink] hover:bg-[--surface] transition-colors cursor-pointer"
+              className="w-full min-h-[44px] flex items-center justify-between px-3 rounded-[--r-sm] text-left text-xs font-medium text-[--ink] hover:bg-[--surface] transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2.5">
-                <Package className="w-4 h-4 text-blue-600" />
-                <span>My Orders</span>
+                <Package className="w-4 h-4 text-[--brand]" />
+                <span>Your orders</span>
               </div>
               {activeOrdersCount > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full bg-[--brand-soft] text-[--brand] font-bold text-[10px]">
+                <span className="px-2 py-0.5 rounded-full bg-[--brand-soft] text-[--brand] font-semibold text-xs tabular-nums">
                   {activeOrdersCount}
                 </span>
               )}
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 onOpenAddresses();
                 onClose();
               }}
-              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-xs text-[--ink] hover:bg-[--surface] transition-colors cursor-pointer"
+              className="w-full min-h-[44px] flex items-center gap-2.5 px-3 rounded-[--r-sm] text-left text-xs font-medium text-[--ink] hover:bg-[--surface] transition-colors cursor-pointer"
             >
-              <MapPin className="w-4 h-4 text-emerald-600" />
-              <span>Saved Addresses</span>
+              <MapPin className="w-4 h-4 text-[--brand]" />
+              <span>Saved addresses</span>
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 onOpenRules();
                 onClose();
               }}
-              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-xs text-[--ink] hover:bg-[--surface] transition-colors cursor-pointer"
+              className="w-full min-h-[44px] flex items-center gap-2.5 px-3 rounded-[--r-sm] text-left text-xs font-medium text-[--ink] hover:bg-[--surface] transition-colors cursor-pointer"
             >
-              <Shield className="w-4 h-4 text-purple-600" />
-              <span>Spending Permissions</span>
+              <Shield className="w-4 h-4 text-[--brand]" />
+              <span>Spending limits</span>
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 onOpenAccount();
                 onClose();
               }}
-              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-xs text-[--ink] hover:bg-[--surface] transition-colors cursor-pointer"
+              className="w-full min-h-[44px] flex items-center gap-2.5 px-3 rounded-[--r-sm] text-left text-xs font-medium text-[--ink] hover:bg-[--surface] transition-colors cursor-pointer"
             >
               <User className="w-4 h-4 text-[--mut]" />
-              <span>My Account</span>
+              <span>Account</span>
             </button>
           </div>
         </div>

@@ -17,7 +17,10 @@ export async function loginAsShopper(page: Page): Promise<void> {
 
   const [otpRes] = await Promise.all([
     page.waitForResponse((res) => res.url().includes('/api/v1/auth/phone/send-otp')),
-    page.getByRole('button', { name: /Continue with OTP/i }).click(),
+    page
+      .getByRole('button', { name: /^(Continue|Continue with OTP)$/i })
+      .first()
+      .click(),
   ]);
   expect(otpRes.status()).toBe(200);
   const otpJson = await otpRes.json();
@@ -26,10 +29,17 @@ export async function loginAsShopper(page: Page): Promise<void> {
   const code = String(otpJson.data.simulatedCode || '');
   expect(code).toMatch(/^\d{6}$/);
 
-  const otpInputs = page.locator('input[aria-label^="OTP digit"]');
-  await expect(otpInputs).toHaveCount(6);
-  await page.waitForTimeout(100);
-  await otpInputs.nth(0).fill(code);
+  const singleOtpInput = page.getByTestId('otp-single-input');
+  if ((await singleOtpInput.count()) > 0) {
+    await expect(singleOtpInput).toBeVisible();
+    await page.waitForTimeout(100);
+    await singleOtpInput.fill(code);
+  } else {
+    const otpInputs = page.locator('input[aria-label^="OTP digit"]');
+    await expect(otpInputs).toHaveCount(6);
+    await page.waitForTimeout(100);
+    await otpInputs.nth(0).fill(code);
+  }
   await expect(page).toHaveURL(/\/shopper/, { timeout: 15000 });
 
   // Wait for / dismiss the splash screen so first-run WelcomeSheet mounts deterministically

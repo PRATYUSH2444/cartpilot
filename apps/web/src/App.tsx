@@ -16,6 +16,7 @@ import { BecomeMerchantPage } from './pages/auth/BecomeMerchantPage';
 import { AcceptStaffInvitePage } from './pages/auth/AcceptStaffInvitePage';
 import { AccountSecurityPage } from './pages/auth/AccountSecurityPage';
 import { LegalPage } from './pages/legal/LegalPage';
+import { NotFoundPage } from './pages/legal/NotFoundPage';
 
 function lazyWithRetry<T extends React.ComponentType<any>>(
   factory: () => Promise<{ default: T }>
@@ -81,7 +82,7 @@ export function App() {
 
             <Suspense
               fallback={
-                <div className="min-h-screen flex items-center justify-center bg-stone-50 dark:bg-zinc-950 text-xs font-mono text-stone-500">
+                <div className="min-h-dvh flex items-center justify-center bg-[var(--bg)] text-sm text-[var(--mut)]">
                   Loading CartPilot...
                 </div>
               }
@@ -242,9 +243,9 @@ export function App() {
                   }
                 />
 
-                {/* Root & Fallback Redirection */}
+                {/* Root & 404 Not Found */}
                 <Route path="/" element={<RootRedirect />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
+                <Route path="*" element={<NotFoundPage />} />
               </Routes>
             </Suspense>
           </BrowserRouter>

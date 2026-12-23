@@ -1,70 +1,18 @@
-@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500;600;700&family=Instrument+Sans:wght@400;500;600&display=swap');
+@import './styles/tokens.css';
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --bg: #fafafb;
-  --surface: #ffffff;
-  --surface-2: #f4f4f6;
-  --ink: #0a0a0c;
-  --mut: #5c5e67;
-  --line: #e4e4e7;
-  --brand: #059669;
-  --brand-hover: #047857;
-  --brand-soft: #ecfdf5;
-  --go: #059669;
-  --ask: #d97706;
-  --stop: #dc2626;
-
-  /* Dedicated AI Assistant single semantic token (replaces scattered purple/green drift) */
-  --ai-accent: #6d28d9;
-  --ai-soft: #f5f3ff;
-  --ai-border: #ddd6fe;
-
-  --radius-card: 20px;
-  --radius-bubble: 18px;
-  --radius-input: 14px;
-  --radius-chip: 99px;
-
-  --shadow-card: 0 4px 20px -2px rgba(10, 10, 12, 0.05), 0 2px 6px -1px rgba(10, 10, 12, 0.03);
-  --font-heading: 'Bricolage Grotesque', system-ui, sans-serif;
-  --font-body: 'Instrument Sans', system-ui, sans-serif;
-  --bottom-nav-h: 64px;
-}
-
-.dark {
-  --bg: #09090b;
-  --surface: #111115;
-  --surface-2: #18181e;
-  --ink: #ffffff;
-  --mut: #a1a1aa;
-  --line: #27272a;
-  --brand: #10b981;
-  --brand-hover: #34d399;
-  --brand-soft: rgba(16, 185, 129, 0.12);
-  --go: #10b981;
-  --ask: #f59e0b;
-  --stop: #ef4444;
-
-  --ai-accent: #8b5cf6;
-  --ai-soft: #2e1065;
-  --ai-border: #4c1d95;
-
-  --shadow-card: 0 4px 24px -2px rgba(0, 0, 0, 0.5), 0 2px 6px -1px rgba(0, 0, 0, 0.3);
-}
-
-/* ── Document Scroller Architecture (Enables native browser pull-to-refresh on mobile) ── */
+/* ── Document Scroller Architecture ─────────────────────────────────────── */
 html,
 body {
-  height: 100%;
-  min-height: 100%;
+  min-height: 100dvh;
   margin: 0;
   padding: 0;
   background-color: var(--bg);
   color: var(--ink);
-  font-family: var(--font-body);
+  font-family: var(--font-sans);
   font-size: 16px;
   -webkit-font-smoothing: antialiased;
   min-width: 320px;
@@ -74,8 +22,7 @@ body {
 }
 
 #root {
-  height: 100%;
-  min-height: 100%;
+  min-height: 100dvh;
   width: 100%;
   overflow-x: clip;
   margin: 0;
@@ -85,13 +32,25 @@ body {
   background-color: var(--bg);
 }
 
-body {
-  background-color: var(--bg);
-  color: var(--ink);
-  font-family: var(--font-body);
-  font-size: 16px;
-  -webkit-font-smoothing: antialiased;
-  min-width: 320px;
+/* Global accessible focus ring & tabular pricing numerals */
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Safe Area Insets Utilities (iOS Gesture Bar & Android Nav Bar) */
@@ -141,11 +100,11 @@ h4,
 .glass {
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  background: rgba(246, 244, 236, 0.85);
+  background: rgba(255, 255, 255, 0.9);
 }
 
 .dark .glass {
-  background: rgba(14, 20, 17, 0.85);
+  background: rgba(10, 10, 11, 0.9);
 }
 
 /* Smooth scrollbar */
@@ -168,11 +127,11 @@ h4,
 .glass-panel {
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
-  background: rgba(246, 244, 236, 0.82);
+  background: rgba(255, 255, 255, 0.9);
   border: 1px solid var(--line);
 }
 .dark .glass-panel {
-  background: rgba(14, 20, 17, 0.82);
+  background: rgba(20, 20, 23, 0.9);
 }
 
 /* Decision lamp glowing orb effects */
@@ -233,11 +192,11 @@ h4,
   width: 100vw;
   max-width: 100vw;
   overflow: hidden;
-  background-color: #f9fafb;
+  background-color: var(--bg);
 }
 
 .dark .merchant-app-shell {
-  background-color: #050507;
+  background-color: var(--bg);
 }
 
 @media (max-width: 767px) {
@@ -357,41 +316,41 @@ h4,
 
 /* ── CartPilot Order Hub (/oms) Design Tokens & Viewport Shell ────────── */
 :root {
-  --oms-canvas: #f6f7f8;
-  --oms-surface: #ffffff;
-  --oms-surface-2: #f0f2f5;
-  --oms-ink: #101418;
-  --oms-muted: #5f6b76;
-  --oms-line: #e3e7eb;
-  --oms-accent: #101418;
-  --oms-accent-ink: #ffffff;
-  --oms-ok: #0f8a5f;
-  --oms-ok-bg: #ecfdf5;
-  --oms-warn: #b86e00;
-  --oms-warn-bg: #fffbeb;
-  --oms-late: #c62839;
-  --oms-late-bg: #fef2f2;
-  --oms-info: #1e40af;
-  --oms-info-bg: #eff6ff;
+  --oms-canvas: var(--bg);
+  --oms-surface: var(--surface);
+  --oms-surface-2: var(--surface-2);
+  --oms-ink: var(--ink);
+  --oms-muted: var(--mut);
+  --oms-line: var(--line);
+  --oms-accent: var(--ink);
+  --oms-accent-ink: var(--surface);
+  --oms-ok: var(--ok);
+  --oms-ok-bg: var(--ok-soft);
+  --oms-warn: var(--warn);
+  --oms-warn-bg: var(--warn-soft);
+  --oms-late: var(--danger);
+  --oms-late-bg: var(--danger-soft);
+  --oms-info: var(--info);
+  --oms-info-bg: var(--info-soft);
 }
 
 .dark {
-  --oms-canvas: #0d1014;
-  --oms-surface: #14181e;
-  --oms-surface-2: #1b2129;
-  --oms-ink: #f1f4f8;
-  --oms-muted: #98a4b3;
-  --oms-line: #262d36;
-  --oms-accent: #f1f4f8;
-  --oms-accent-ink: #101418;
-  --oms-ok: #34d399;
-  --oms-ok-bg: rgba(15, 138, 95, 0.16);
-  --oms-warn: #fbbf24;
-  --oms-warn-bg: rgba(184, 110, 0, 0.16);
-  --oms-late: #f87171;
-  --oms-late-bg: rgba(198, 40, 57, 0.16);
-  --oms-info: #60a5fa;
-  --oms-info-bg: rgba(30, 64, 175, 0.16);
+  --oms-canvas: var(--bg);
+  --oms-surface: var(--surface);
+  --oms-surface-2: var(--surface-2);
+  --oms-ink: var(--ink);
+  --oms-muted: var(--mut);
+  --oms-line: var(--line);
+  --oms-accent: var(--ink);
+  --oms-accent-ink: var(--bg);
+  --oms-ok: var(--ok);
+  --oms-ok-bg: var(--ok-soft);
+  --oms-warn: var(--warn);
+  --oms-warn-bg: var(--warn-soft);
+  --oms-late: var(--danger);
+  --oms-late-bg: var(--danger-soft);
+  --oms-info: var(--info);
+  --oms-info-bg: var(--info-soft);
 }
 
 .oms-shell {

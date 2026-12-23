@@ -90,14 +90,17 @@ test.describe('Phase 5D — Login & Waitlist Geometry Matrix + Soft Keyboard + R
     await page.getByPlaceholder('Enter 10-digit mobile number').fill(mobile);
     const [otpRes] = await Promise.all([
       page.waitForResponse((res) => res.url().includes('/api/v1/auth/phone/send-otp')),
-      page.getByRole('button', { name: /Continue with OTP/i }).click(),
+      page
+        .getByRole('button', { name: /^(Continue|Continue with OTP)$/i })
+        .first()
+        .click(),
     ]);
     expect(otpRes.status()).toBe(200);
-    await expect(page.locator('input[aria-label^="OTP digit"]')).toHaveCount(6);
+    const otpInput = page.getByTestId('otp-single-input');
+    await expect(otpInput).toBeVisible();
 
-    // Verify wrong OTP triggers inline shake alert without alert()
-    const otpInputs = page.locator('input[aria-label^="OTP digit"]');
-    await otpInputs.nth(0).fill('000001');
+    // Verify wrong OTP triggers inline error alert without browser alert()
+    await otpInput.fill('000001');
     await expect(page.getByRole('alert')).toBeVisible({ timeout: 5000 });
 
     // Step 2 Matrix
@@ -130,13 +133,13 @@ test.describe('Phase 5D — Login & Waitlist Geometry Matrix + Soft Keyboard + R
     await page.getByPlaceholder('Enter 10-digit mobile number').fill(phone);
     const [otpRes] = await Promise.all([
       page.waitForResponse((res) => res.url().includes('/api/v1/auth/phone/send-otp')),
-      page.getByRole('button', { name: /Continue with OTP/i }).click(),
+      page
+        .getByRole('button', { name: /^(Continue|Continue with OTP)$/i })
+        .first()
+        .click(),
     ]);
     const otpJson = await otpRes.json();
-    await page
-      .locator('input[aria-label^="OTP digit"]')
-      .nth(0)
-      .fill(String(otpJson.data.simulatedCode));
+    await page.getByTestId('otp-single-input').fill(String(otpJson.data.simulatedCode));
     await expect(page).toHaveURL(/\/shopper/, { timeout: 15000 });
 
     // Dismiss splash / onboarding if present
@@ -199,7 +202,7 @@ test.describe('Phase 5D — Login & Waitlist Geometry Matrix + Soft Keyboard + R
         await page.setViewportSize({ width, height });
         await assertNoHorizontalOverflowOrClip(page);
 
-        const navVisible = width < 1024;
+        const navVisible = width < 768;
         const geo = await page.evaluate((hasNav) => {
           window.scrollTo(0, document.documentElement.scrollHeight);
           const bar = document

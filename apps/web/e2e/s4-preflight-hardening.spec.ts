@@ -83,18 +83,18 @@ test.describe.serial('Task S4 Preflight Hardening Suite (S3.1)', () => {
           expect(sendBox.height, 'Composer send button height').toBeGreaterThanOrEqual(44);
         }
 
-        // Open Rules Sheet via Account tab
+        // Open Limits Sheet via Account tab
         await page.locator('[data-testid="tab-account"]').click();
-        await page.locator('[data-testid="account-rules-card"]').click();
+        await page.locator('[data-testid="account-row-limits"]').click();
         const rulesSheet = page.locator('[data-testid="rules-sheet"]');
         await expect(rulesSheet).toBeVisible();
 
-        const saveLimitsBtn = rulesSheet.locator('button:has-text("Save Spending Limits")');
+        const saveLimitsBtn = rulesSheet.locator('button:has-text("Save limits")');
         await expect(saveLimitsBtn).toBeVisible();
         const saveBox = await saveLimitsBtn.boundingBox();
         expect(saveBox).not.toBeNull();
         if (saveBox) {
-          expect(saveBox.height, 'Save Spending Limits button height').toBeGreaterThanOrEqual(44);
+          expect(saveBox.height, 'Save limits button height').toBeGreaterThanOrEqual(44);
         }
 
         await page.keyboard.press('Escape');
@@ -130,7 +130,7 @@ test.describe.serial('Task S4 Preflight Hardening Suite (S3.1)', () => {
       const browseScreen = page.locator('[data-testid="browse-screen"]');
       await expect(browseScreen).toBeVisible();
 
-      const firstProduct = browseScreen.locator('[data-testid="product-tile"]').first();
+      const firstProduct = browseScreen.locator('[data-testid^="product-card-"] button').first();
       await firstProduct.click();
       const productSheet = page.locator('[data-testid="product-sheet"]');
       await expect(productSheet).toBeVisible();
@@ -150,10 +150,10 @@ test.describe.serial('Task S4 Preflight Hardening Suite (S3.1)', () => {
       await productSheet.getByRole('button', { name: 'Close' }).click();
       await expect(productSheet).not.toBeVisible();
 
-      // Scan Spending Rules Sheet via Account screen
+      // Scan Spending Limits Sheet via Account screen
       await page.locator('[data-testid="header-profile-btn"]').click();
-      await page.getByRole('button', { name: /My Profile & Settings/i }).click();
-      await page.locator('[data-testid="account-rules-card"]').click();
+      await page.getByRole('button', { name: /Account & Appearance/i }).click();
+      await page.locator('[data-testid="account-row-limits"]').click();
       const rulesSheet = page.locator('[data-testid="rules-sheet"]');
       await expect(rulesSheet).toBeVisible();
 
@@ -211,7 +211,7 @@ test.describe.serial('Task S4 Preflight Hardening Suite (S3.1)', () => {
       await expect(page).toHaveURL(/\/shopper/);
 
       await page.locator('[data-testid="header-profile-btn"]').click();
-      await page.getByRole('button', { name: /Order History/i }).click();
+      await page.getByRole('button', { name: /^Orders$/i }).click();
       const ordersSheet = page.locator('[data-testid="orders-sheet"]');
       await expect(ordersSheet).toBeVisible();
 

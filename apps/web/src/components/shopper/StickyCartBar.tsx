@@ -13,32 +13,28 @@ export const StickyCartBar: React.FC<StickyCartBarProps> = ({ cart, onOpenCart }
   return (
     <div
       data-testid="sticky-cart-bar"
-      className="w-full px-4 py-2 bg-transparent pointer-events-auto"
+      className="w-full max-w-2xl mx-auto px-4 py-2 pointer-events-auto"
     >
       <button
+        type="button"
         onClick={onOpenCart}
-        className="w-full py-3 px-4 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white flex items-center justify-between shadow-lg shadow-emerald-900/20 transition-all cursor-pointer min-h-[48px]"
+        className="w-full min-h-[52px] px-4 py-2.5 rounded-[var(--r-lg)] bg-[var(--brand-btn-bg)] hover:bg-[var(--brand-hover)] text-[var(--brand-btn-ink)] flex items-center justify-between shadow-[var(--shadow-md)] transition-colors cursor-pointer active:scale-[0.99]"
         aria-label={`View cart with ${cart.itemCount} items, total ${cart.pricing.formatted.total}`}
       >
         <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center font-bold text-xs">
-            <ShoppingBag className="w-4 h-4 text-white" />
-          </div>
-          <div className="text-left">
-            <span className="text-xs font-bold block font-display">
-              {cart.itemCount} {cart.itemCount === 1 ? 'item' : 'items'} in Cart
-            </span>
-            <span className="text-[10px] text-emerald-100 font-mono">Pure server-side pricing</span>
-          </div>
+          <ShoppingBag className="w-4 h-4 shrink-0" />
+          <span className="text-sm font-semibold tabular-nums">
+            {cart.itemCount} {cart.itemCount === 1 ? 'item' : 'items'}
+          </span>
+          <span aria-hidden="true" className="opacity-60">
+            ·
+          </span>
+          <span className="text-sm font-bold tabular-nums">{cart.pricing.formatted.total}</span>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="font-display font-extrabold text-sm tracking-tight">
-            {cart.pricing.formatted.total}
-          </span>
-          <div className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center">
-            <ArrowRight className="w-3.5 h-3.5" />
-          </div>
+        <div className="flex items-center gap-1.5 text-sm font-semibold">
+          <span>View cart</span>
+          <ArrowRight className="w-4 h-4" />
         </div>
       </button>
     </div>

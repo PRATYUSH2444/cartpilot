@@ -83,8 +83,7 @@ export const OmsTodayView: React.FC<SectionBaseProps> = ({
             Dark Store Today Operations
           </h2>
           <p className="text-xs text-[var(--oms-muted)]">
-            IST Day Window · Same-day cutoff 2:00 PM → Evening (5–9 PM), Post-2:00 PM → Next Morning
-            (6–10 AM)
+            Scheduled Next-Day Delivery · Morning (6–10 AM) &amp; Evening (5–9 PM) slots
           </p>
         </div>
         <button
