@@ -459,6 +459,9 @@ export interface LocalityLabelInfo {
   label: string;
   subLabel: string;
   locality: string;
+  street?: string;
+  houseFlat?: string;
+  formattedAddress?: string;
   city: string;
   district: string;
   state: string;

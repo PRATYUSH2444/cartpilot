@@ -56,7 +56,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   onLogout,
 }) => {
   useScrollLock(isOpen, { onEscape: onClose });
-  const { authFetch, setUserProfile, token: contextToken, user } = useAuth();
+  const {
+    authFetch,
+    setUserProfile,
+    token: contextToken,
+    user,
+    sendEmailVerification,
+    verifyEmail,
+  } = useAuth();
   const activeToken = token || contextToken;
   const [activeTab, setActiveTab] = useState<'PROFILE' | 'SECURITY' | 'PREFERENCES'>('PROFILE');
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -93,6 +100,19 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const [simulatedCode, setSimulatedCode] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState<number>(0);
 
+  // Email OTP Verification state
+  const [isEmailVerified, setIsEmailVerified] = useState<boolean>(false);
+  const [showEmailOtpInput, setShowEmailOtpInput] = useState<boolean>(false);
+  const [emailOtpCode, setEmailOtpCode] = useState<string>('');
+  const [isSendingEmailOtp, setIsSendingEmailOtp] = useState<boolean>(false);
+  const [isVerifyingEmailOtp, setIsVerifyingEmailOtp] = useState<boolean>(false);
+  const [emailOtpNotice, setEmailOtpNotice] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [simulatedEmailCode, setSimulatedEmailCode] = useState<string | null>(null);
+  const [emailResendCooldown, setEmailResendCooldown] = useState<number>(0);
+
   useEffect(() => {
     if (resendCooldown <= 0) return;
     const timer = setInterval(() => {
@@ -100,6 +120,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     }, 1000);
     return () => clearInterval(timer);
   }, [resendCooldown]);
+
+  useEffect(() => {
+    if (emailResendCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setEmailResendCooldown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [emailResendCooldown]);
 
   // Password Change state
   const [currentPassword, setCurrentPassword] = useState('');
@@ -156,7 +184,13 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           const u: UserProfile = data.data;
           setProfile(u);
           setName(getShopperDisplayName(u.name) || '');
-          setEmail(u.displayEmail || u.email || '');
+          const loadedEmail = u.displayEmail || u.email || '';
+          setEmail(loadedEmail);
+          setIsEmailVerified(Boolean(u.isEmailVerified && loadedEmail.trim()));
+          setShowEmailOtpInput(false);
+          setEmailOtpCode('');
+          setEmailOtpNotice(null);
+          setSimulatedEmailCode(null);
           setPhone(u.phone || '');
           setIsPhoneVerified(Boolean(u.isPhoneVerified && u.phone));
           setGender(u.gender || 'PREFER_NOT_TO_SAY');
@@ -208,7 +242,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       const data = await res.json();
       if (res.ok && data.success) {
         setShowOtpInput(true);
-        setResendCooldown(60);
+        setResendCooldown(data.data?.cooldownSeconds || 30);
         const simCode = data.data?.simulatedCode;
         if (simCode) {
           setSimulatedCode(simCode);
@@ -297,6 +331,117 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     }
   };
 
+  const handleSendEmailVerification = async () => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setEmailOtpNotice({ type: 'error', text: 'Please enter a valid email address first.' });
+      return;
+    }
+
+    setIsSendingEmailOtp(true);
+    setEmailOtpNotice(null);
+    try {
+      // Save email on profile first if edited / not yet linked on server
+      if (cleanEmail !== (profile?.email || '').toLowerCase()) {
+        const saveRes = await authFetch(`${API_BASE}/users/profile`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: cleanEmail }),
+        });
+        const saveData = await saveRes.json();
+        if (!saveRes.ok || !saveData.success) {
+          setEmailOtpNotice({
+            type: 'error',
+            text: safeErrorMessage(saveData, 'Could not link email to your profile.'),
+          });
+          setIsSendingEmailOtp(false);
+          return;
+        }
+        const savedProfile = saveData.data;
+        setProfile(savedProfile);
+        setIsEmailVerified(false);
+        if (setUserProfile) {
+          (setUserProfile as any)({
+            ...(user || {}),
+            ...savedProfile,
+            email: cleanEmail,
+            displayEmail: cleanEmail,
+            hasRealEmail: true,
+            isEmailVerified: false,
+          });
+        }
+      }
+
+      const result = await sendEmailVerification();
+      if (result.success) {
+        setShowEmailOtpInput(true);
+        setEmailResendCooldown(30);
+        if (result.simulatedCode) {
+          setSimulatedEmailCode(result.simulatedCode);
+          setEmailOtpCode(result.simulatedCode);
+          setEmailOtpNotice({
+            type: 'success',
+            text: `Verification code sent! (Sandbox code: ${result.simulatedCode})`,
+          });
+        } else {
+          setSimulatedEmailCode(null);
+          setEmailOtpNotice({
+            type: 'success',
+            text: result.message || `Verification code sent to ${cleanEmail}`,
+          });
+        }
+      } else {
+        setEmailOtpNotice({
+          type: 'error',
+          text: result.error || 'Failed to send verification code.',
+        });
+      }
+    } catch {
+      setEmailOtpNotice({
+        type: 'error',
+        text: 'Network error sending verification code. Please check your connection.',
+      });
+    } finally {
+      setIsSendingEmailOtp(false);
+    }
+  };
+
+  const handleVerifyEmailCode = async () => {
+    const rawCode = emailOtpCode.trim();
+    if (!/^\d{6}$/.test(rawCode)) {
+      setEmailOtpNotice({ type: 'error', text: 'Please enter the 6-digit verification code.' });
+      return;
+    }
+
+    setIsVerifyingEmailOtp(true);
+    setEmailOtpNotice(null);
+    try {
+      const result = await verifyEmail(rawCode);
+      if (result.success) {
+        setIsEmailVerified(true);
+        setShowEmailOtpInput(false);
+        setEmailOtpCode('');
+        setSimulatedEmailCode(null);
+        setEmailOtpNotice({ type: 'success', text: 'Email address verified successfully!' });
+        setProfile((prev) =>
+          prev ? { ...prev, email: email.trim().toLowerCase(), isEmailVerified: true } : null
+        );
+      } else {
+        setEmailOtpNotice({
+          type: 'error',
+          text: result.error || 'Invalid or expired verification code.',
+        });
+      }
+    } catch {
+      setEmailOtpNotice({
+        type: 'error',
+        text: 'Network error verifying email. Please try again.',
+      });
+    } finally {
+      setIsVerifyingEmailOtp(false);
+    }
+  };
+
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -334,6 +479,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         setProfile(updated);
         const cleanUpdatedEmail = updated.displayEmail || updated.email || '';
         setEmail(cleanUpdatedEmail);
+        setIsEmailVerified(Boolean(updated.isEmailVerified && cleanUpdatedEmail.trim()));
         if (setUserProfile) {
           (setUserProfile as any)({
             ...(profile || {}),
@@ -580,23 +726,33 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   </div>
                 </div>
 
-                {/* Email Address */}
+                {/* Email Address with Verification */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-semibold text-stone-900 dark:text-white">
                       Email Address
                     </label>
-                    {!profile?.email?.trim() ? (
+                    {!email.trim() ? (
                       <span className="text-[10px] text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-full border border-amber-200 dark:border-amber-800 font-semibold">
-                        + Add for Order Invoices
+                        Optional · For Order Invoices
                       </span>
-                    ) : profile?.isEmailVerified ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                    ) : isEmailVerified ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
                         <CheckCircle2 className="w-3.5 h-3.5" /> Verified
                       </span>
+                    ) : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? (
+                      <button
+                        type="button"
+                        onClick={handleSendEmailVerification}
+                        disabled={isSendingEmailOtp}
+                        className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:underline flex items-center gap-1 disabled:opacity-50 cursor-pointer transition-colors"
+                      >
+                        {isSendingEmailOtp && <Loader2 className="w-3 h-3 animate-spin" />}
+                        Verify Email
+                      </button>
                     ) : (
-                      <span className="text-[10px] text-stone-400 dark:text-zinc-500 uppercase tracking-wider font-semibold">
-                        Primary Identifier
+                      <span className="text-[10px] text-stone-400 dark:text-zinc-500 font-medium">
+                        Unverified
                       </span>
                     )}
                   </div>
@@ -605,16 +761,139 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     <input
                       type="email"
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setEmail(val);
+                        if (val.trim().toLowerCase() !== (profile?.email || '').toLowerCase()) {
+                          setIsEmailVerified(false);
+                        } else {
+                          setIsEmailVerified(Boolean(profile?.isEmailVerified && val.trim()));
+                        }
+                      }}
                       placeholder="Enter your email (e.g. name@example.com)"
                       className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
                     />
                   </div>
-                  {!profile?.email?.trim() && (
+                  {!profile?.email?.trim() && !emailOtpNotice && !showEmailOtpInput && (
                     <p className="mt-1.5 text-[11px] text-stone-500 dark:text-zinc-400">
-                      You signed in via mobile OTP. Add your real email to receive order invoices,
-                      receipts, and delivery notifications.
+                      Add and verify your email if you would like tax invoices and receipts sent to
+                      your inbox.
                     </p>
+                  )}
+
+                  {emailOtpNotice && !showEmailOtpInput && (
+                    <div
+                      className={`mt-2 p-2.5 rounded-xl text-xs flex items-center gap-2 ${
+                        emailOtpNotice.type === 'success'
+                          ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50'
+                          : 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/50'
+                      }`}
+                    >
+                      {emailOtpNotice.type === 'success' ? (
+                        <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                      ) : (
+                        <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                      )}
+                      <span className="flex-1 font-medium">{emailOtpNotice.text}</span>
+                    </div>
+                  )}
+
+                  {showEmailOtpInput && (
+                    <div className="mt-2.5 p-3.5 rounded-xl bg-gradient-to-b from-stone-50 to-stone-100 dark:from-zinc-900/90 dark:to-zinc-950 border border-emerald-500/30 dark:border-emerald-500/40 shadow-xs space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div className="text-xs font-semibold text-stone-900 dark:text-white flex items-center gap-1.5">
+                          <Lock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                          Verify Email Address
+                        </div>
+                        {emailResendCooldown > 0 ? (
+                          <span className="text-[10px] text-stone-400 dark:text-zinc-500 tabular-nums">
+                            Resend in {emailResendCooldown}s
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={handleSendEmailVerification}
+                            disabled={isSendingEmailOtp}
+                            className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline disabled:opacity-50 cursor-pointer"
+                          >
+                            Resend Code
+                          </button>
+                        )}
+                      </div>
+
+                      <p className="text-[11px] text-stone-500 dark:text-zinc-400">
+                        Enter the 6-digit verification code sent to{' '}
+                        <strong className="text-stone-800 dark:text-zinc-200">{email}</strong>:
+                      </p>
+
+                      {simulatedEmailCode && (
+                        <div className="flex items-center justify-between p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs">
+                          <span className="text-emerald-800 dark:text-emerald-300 font-medium">
+                            Sandbox Code:{' '}
+                            <strong className="tracking-wider font-bold tabular-nums">
+                              {simulatedEmailCode}
+                            </strong>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setEmailOtpCode(simulatedEmailCode)}
+                            className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-900/60 px-2 py-0.5 rounded cursor-pointer hover:bg-emerald-200 dark:hover:bg-emerald-800 transition-colors"
+                          >
+                            Auto-fill
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={emailOtpCode}
+                          onChange={(e) =>
+                            setEmailOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                          }
+                          placeholder="••••••"
+                          className="w-36 px-3 py-2 text-center tracking-[0.25em] tabular-nums text-base font-bold bg-white dark:bg-zinc-950 border border-stone-300 dark:border-zinc-700 rounded-lg text-stone-900 dark:text-white focus:outline-hidden focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleVerifyEmailCode}
+                          disabled={isVerifyingEmailOtp || emailOtpCode.trim().length !== 6}
+                          className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50 transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
+                        >
+                          {isVerifyingEmailOtp && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                          Confirm & Verify
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowEmailOtpInput(false);
+                            setEmailOtpNotice(null);
+                          }}
+                          className="text-xs text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-white px-2 py-1.5 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+
+                      {emailOtpNotice && (
+                        <div
+                          className={`text-[11px] p-2 rounded-lg flex items-center gap-1.5 ${
+                            emailOtpNotice.type === 'success'
+                              ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40'
+                              : 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/40'
+                          }`}
+                        >
+                          {emailOtpNotice.type === 'success' ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                          ) : (
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-600 dark:text-rose-400" />
+                          )}
+                          <span>{emailOtpNotice.text}</span>
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
 

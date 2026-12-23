@@ -31,7 +31,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { API_BASE, connectRealtimeSocket } from '../../config/api';
+import { API_BASE, connectRealtimeSocket, safeCloseSocket } from '../../config/api';
 import { useAuth } from '../../context/AuthContext';
 import { InvoiceModal } from '../../components/shopper/InvoiceModal';
 import {
@@ -376,15 +376,12 @@ export const OmsWorkspace: React.FC = () => {
       }
     };
 
-    connect();
+    const connectTimer = setTimeout(connect, 30);
     return () => {
       closedByEffect = true;
+      clearTimeout(connectTimer);
       if (retryTimer) clearTimeout(retryTimer);
-      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
-        try {
-          ws.close();
-        } catch {}
-      }
+      safeCloseSocket(ws);
     };
   }, [token, soundEnabled, soundVolume, loadSummaryAndOrders]);
 

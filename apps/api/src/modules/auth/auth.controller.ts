@@ -85,14 +85,27 @@ export async function login(req: Request, res: Response, next: NextFunction): Pr
 
 export async function refresh(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const rawToken =
-      (req.cookies && (req.cookies[REFRESH_COOKIE_NAME] as string)) ||
-      (req.body.refreshToken as string) ||
-      (req.headers['x-refresh-token'] as string);
+    const bodyToken =
+      typeof req.body?.refreshToken === 'string' && req.body.refreshToken.trim()
+        ? req.body.refreshToken.trim()
+        : undefined;
+    const headerToken =
+      typeof req.headers['x-refresh-token'] === 'string' && req.headers['x-refresh-token'].trim()
+        ? req.headers['x-refresh-token'].trim()
+        : undefined;
+    const cookieToken =
+      req.cookies && typeof req.cookies[REFRESH_COOKIE_NAME] === 'string'
+        ? req.cookies[REFRESH_COOKIE_NAME]
+        : undefined;
+
+    const rawToken = bodyToken || headerToken || cookieToken;
 
     const context = getClientContext(req);
     const result = await AuthService.refreshAccessToken(rawToken, context);
-    setRefreshCookie(res, result.refreshToken, result.user.role);
+    // Only update browser-wide refresh cookie for default shopper sessions or cookie-only callers
+    if (!bodyToken || result.user.role === 'CUSTOMER') {
+      setRefreshCookie(res, result.refreshToken, result.user.role);
+    }
 
     res.status(200).json({
       success: true,

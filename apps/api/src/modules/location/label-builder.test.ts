@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { buildLocalityLabel, stripUnitDetails } from './label-builder.js';
+import { MapsService } from './maps.service.js';
 
 describe('Locality Label Builder & Unit Stripper', () => {
   it('strips unit, tower, flat, floor, and plot identifiers from strings', () => {
@@ -228,5 +229,40 @@ describe('Locality Label Builder & Unit Stripper', () => {
       expect(res.subLabel).toBe(tc.expectedSubLabel);
       expect(res.label).not.toMatch(/tower|flat|room|plot|house|villa|#|flr|floor/i);
     });
+  });
+
+  it('normalizes OSM sub-town Danapur inside central Patna 8000xx to Patna while preserving 801503 Danapur', () => {
+    const centralPatna = MapsService.extractOsmIndianAddress(
+      {
+        quarter: 'RBI staff quarter',
+        suburb: 'Rajendra Nagar',
+        city: 'Danapur',
+        county: 'Patna Rural',
+        state_district: 'Patna',
+        state: 'Bihar',
+        postcode: '800016',
+      },
+      'RBI staff quarter, Rajendra Nagar, Danapur, Patna, Patna Rural, Patna, Bihar, 800016, India'
+    );
+    expect(centralPatna.locality).toBe('Rajendra Nagar');
+    expect(centralPatna.city).toBe('Patna');
+    expect(centralPatna.pincode).toBe('800016');
+
+    const labelRes = buildLocalityLabel(centralPatna);
+    expect(labelRes.label).toBe('Rajendra Nagar, Patna');
+    expect(labelRes.label).not.toMatch(/danapur/i);
+
+    const danapurCantt = MapsService.extractOsmIndianAddress(
+      {
+        suburb: 'Danapur Cantt',
+        city: 'Danapur',
+        state_district: 'Patna',
+        state: 'Bihar',
+        postcode: '801503',
+      },
+      'Danapur Cantt, Danapur, Patna, Bihar, 801503, India'
+    );
+    expect(danapurCantt.city).toBe('Danapur');
+    expect(danapurCantt.pincode).toBe('801503');
   });
 });

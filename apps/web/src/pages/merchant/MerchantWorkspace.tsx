@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { API_BASE, connectRealtimeSocket } from '../../config/api';
+import { API_BASE, connectRealtimeSocket, safeCloseSocket } from '../../config/api';
 import { ModalPortal } from '../../components/common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import {
@@ -344,17 +344,14 @@ export const MerchantWorkspace: React.FC = () => {
       } catch {}
     };
 
-    connectWs();
+    const connectTimer = setTimeout(connectWs, 30);
 
     return () => {
       isMounted = false;
+      clearTimeout(connectTimer);
       if (retryTimer) clearTimeout(retryTimer);
       clearInterval(pollInterval);
-      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
-        try {
-          ws.close();
-        } catch {}
-      }
+      safeCloseSocket(ws);
     };
   }, [token, user, fetchMerchantData]);
 

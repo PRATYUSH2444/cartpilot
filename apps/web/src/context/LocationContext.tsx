@@ -7,9 +7,10 @@ import React, {
   ReactNode,
 } from 'react';
 import { UserAddress, ServiceabilityInfo, LocalityLabelInfo } from '../types';
-import { API_BASE, connectRealtimeSocket } from '../config/api';
+import { API_BASE, connectRealtimeSocket, safeCloseSocket } from '../config/api';
 import { useAuth } from './AuthContext';
 import { LocationService, WaitlistJoinResult } from '../services/LocationService';
+import { getShopperDisplayName } from '../utils/shopperDisplay';
 
 interface Coordinates {
   latitude: number;
@@ -70,7 +71,19 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
   const [currentLocation, setCurrentLocation] = useState<LocalityLabelInfo | null>(() => {
     try {
       const stored = localStorage.getItem(CURRENT_LOC_KEY);
-      return stored ? JSON.parse(stored) : null;
+      if (!stored) return null;
+      const parsed = JSON.parse(stored) as LocalityLabelInfo;
+      // Clear stale mis-labeled Patna entries (e.g. "Danapur" with urban 800xxx PIN other than 801503)
+      if (
+        parsed?.label &&
+        /danapur/i.test(parsed.label) &&
+        /^800\d{3}$/.test(parsed.pincode || '') &&
+        parsed.pincode !== '801503'
+      ) {
+        localStorage.removeItem(CURRENT_LOC_KEY);
+        return null;
+      }
+      return parsed;
     } catch {
       return null;
     }
@@ -207,15 +220,15 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
       setServiceability(serv);
       localStorage.setItem(CURRENT_LOC_KEY, JSON.stringify(loc));
 
-      // 3. Assemble unified user address object
+      // 3. Assemble unified user address object (never mix city into apartmentStreet or locality into houseFlat)
       const detectedAddress: UserAddress = {
         _id: `gps_${Date.now()}`,
         userId: user?.id || 'guest',
-        fullName: user?.name || 'Customer',
+        fullName: getShopperDisplayName(user?.name) || '',
         phone: user?.phone || '',
-        houseFlat: loc.locality || 'Detected Location',
-        apartmentStreet: loc.label,
-        areaLocality: loc.locality,
+        houseFlat: loc.houseFlat || '',
+        apartmentStreet: loc.street || loc.locality || '',
+        areaLocality: loc.locality || '',
         landmark: '',
         city: loc.city,
         state: loc.state,
@@ -285,11 +298,11 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
         const newAddr: UserAddress = {
           _id: addressInfo?._id || `manual_${Date.now()}`,
           userId: user?.id || 'guest',
-          fullName: addressInfo?.fullName || user?.name || 'Customer',
+          fullName: addressInfo?.fullName || getShopperDisplayName(user?.name) || '',
           phone: addressInfo?.phone || user?.phone || '',
-          houseFlat: addressInfo?.houseFlat || loc.locality,
-          apartmentStreet: addressInfo?.apartmentStreet || loc.label,
-          areaLocality: loc.locality,
+          houseFlat: addressInfo?.houseFlat || loc.houseFlat || '',
+          apartmentStreet: addressInfo?.apartmentStreet || loc.street || loc.locality || '',
+          areaLocality: loc.locality || '',
           landmark: addressInfo?.landmark || '',
           city: loc.city,
           state: loc.state,
@@ -384,51 +397,57 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
     [currentLocation, selectedAddress, currentCoordinates, token]
   );
 
-  // Real-time Serviceability updates via WebSocket
+  // Real-time Serviceability updates via WebSocket (deferred to avoid React StrictMode mount/abort noise)
   useEffect(() => {
     let ws: WebSocket | null = null;
-    try {
-      ws = connectRealtimeSocket(token);
+    let isDisposed = false;
+    const connectTimer = setTimeout(() => {
+      if (isDisposed) return;
+      try {
+        ws = connectRealtimeSocket(token);
 
-      ws.onmessage = (event) => {
-        try {
-          const payload = JSON.parse(event.data);
-          if (
-            payload.event === 'location.serviceability.changed' ||
-            payload.type === 'location.serviceability.changed'
-          ) {
-            const evtData = payload.data || {};
-            const changedArea = evtData.area;
-            const currentPin = currentLocation?.pincode || selectedAddress?.pincode;
-            if (!currentPin) return;
+        ws.onmessage = (event) => {
+          try {
+            const payload = JSON.parse(event.data);
+            if (
+              payload.event === 'location.serviceability.changed' ||
+              payload.type === 'location.serviceability.changed'
+            ) {
+              const evtData = payload.data || {};
+              const changedArea = evtData.area;
+              const currentPin = currentLocation?.pincode || selectedAddress?.pincode;
+              if (!currentPin) return;
 
-            const action = evtData.action;
-            const changedPin = changedArea?.pincode || evtData.pincode;
-            const isBulkPinMatch =
-              action === 'bulk_import' &&
-              Array.isArray(evtData.pincodes) &&
-              evtData.pincodes.includes(currentPin);
+              const action = evtData.action;
+              const changedPin = changedArea?.pincode || evtData.pincode;
+              const isBulkPinMatch =
+                action === 'bulk_import' &&
+                Array.isArray(evtData.pincodes) &&
+                evtData.pincodes.includes(currentPin);
 
-            if (changedPin === currentPin || isBulkPinMatch) {
-              checkServiceability(
-                selectedAddress?.latitude ?? currentCoordinates?.latitude,
-                selectedAddress?.longitude ?? currentCoordinates?.longitude,
-                currentPin
-              );
-              if (
-                action === 'launched' ||
-                (changedArea?.status === 'active' && action !== 'deleted')
-              ) {
-                setIsCelebrationBannerVisible(true);
+              if (changedPin === currentPin || isBulkPinMatch) {
+                checkServiceability(
+                  selectedAddress?.latitude ?? currentCoordinates?.latitude,
+                  selectedAddress?.longitude ?? currentCoordinates?.longitude,
+                  currentPin
+                );
+                if (
+                  action === 'launched' ||
+                  (changedArea?.status === 'active' && action !== 'deleted')
+                ) {
+                  setIsCelebrationBannerVisible(true);
+                }
               }
             }
-          }
-        } catch {}
-      };
-    } catch {}
+          } catch {}
+        };
+      } catch {}
+    }, 30);
 
     return () => {
-      if (ws) ws.close();
+      isDisposed = true;
+      clearTimeout(connectTimer);
+      safeCloseSocket(ws);
     };
   }, [
     currentLocation?.pincode,

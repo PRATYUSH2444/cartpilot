@@ -446,4 +446,79 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
     await page.goto('/field/run/nonexistent-token-e2e');
     await expect(page.getByText('Run Sheet Unavailable')).toBeVisible({ timeout: 10000 });
   });
+
+  test('End-to-End Checkout (no 403 email gate), Portal Isolation (/oms/login while shopper signed in) & Clean WebSockets', async ({
+    page,
+    context,
+  }) => {
+    const wsConsoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error' && msg.text().includes('WebSocket is closed before')) {
+        wsConsoleErrors.push(msg.text());
+      }
+    });
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/login');
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+
+    // 1. Resolve Patna 800020 and verify clean Patna label (no Danapur)
+    await page.getByTestId('login-change-location-btn').click();
+    await page.locator('#login-pin-input').fill('800020');
+    const [resolveRes] = await Promise.all([
+      page.waitForResponse((res) => res.url().includes('/api/v1/location/resolve')),
+      page.getByRole('button', { name: /Apply PIN/i }).click(),
+    ]);
+    expect(resolveRes.status()).toBe(200);
+    const resolveJson = await resolveRes.json();
+    expect(resolveJson.data.location.city).toBe('Patna');
+    expect(resolveJson.data.location.label).not.toMatch(/danapur/i);
+
+    // 2. Authenticate fresh phone-only shopper (no email linked)
+    const phoneDigits = `96${String(Date.now()).slice(-8)}`;
+    await page.locator('#shopper-mobile-input').fill(phoneDigits);
+    const [otpRes] = await Promise.all([
+      page.waitForResponse((res) => res.url().includes('/api/v1/auth/phone/send-otp')),
+      page.getByTestId('login-continue-btn').click(),
+    ]);
+    const otpJson = await otpRes.json();
+    await page.getByTestId('otp-single-input').fill(String(otpJson.data.simulatedCode));
+    await expect(page).toHaveURL(/\/shopper/, { timeout: 15000 });
+
+    // 3. Open second tab directly on /oms/login -> must NOT clash/redirect to /shopper
+    const omsTab = await context.newPage();
+    await omsTab.goto('/oms/login');
+    await expect(omsTab).toHaveURL(/\/oms\/login/, { timeout: 8000 });
+    await omsTab.close();
+
+    // 4. Complete or skip the first-signup name prompt once splash settles, then add product & place COD order
+    await page
+      .getByRole('status', { name: /Loading CartPilot/i })
+      .waitFor({ state: 'detached', timeout: 8000 })
+      .catch(() => {});
+    const skipIntroBtn = page.getByRole('button', { name: /Skip/i });
+    await skipIntroBtn
+      .waitFor({ state: 'visible', timeout: 4000 })
+      .then(() => skipIntroBtn.click())
+      .catch(() => {});
+    await page.getByTestId('header-browse-btn').click();
+    const addBtn = page.getByRole('button', { name: 'ADD' }).first();
+    await expect(addBtn).toBeVisible({ timeout: 10000 });
+    await addBtn.click();
+
+    await page.getByTestId('header-cart-btn').click();
+    const checkoutCta = page.getByRole('button', { name: /Proceed to checkout/i });
+    await expect(checkoutCta).toBeVisible({ timeout: 10000 });
+    await checkoutCta.click();
+
+    await expect(page.getByRole('dialog', { name: 'Checkout' })).toBeVisible({ timeout: 8000 });
+    await page.getByText(/Cash on Delivery/i).click();
+    const [initRes] = await Promise.all([
+      page.waitForResponse((res) => res.url().includes('/api/v1/checkout/initiate')),
+      page.getByRole('button', { name: /Place order/i }).click(),
+    ]);
+    expect(initRes.status()).toBe(201);
+    expect(wsConsoleErrors).toEqual([]);
+  });
 });

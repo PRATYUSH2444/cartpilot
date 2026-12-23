@@ -74,6 +74,7 @@ export const envSchema = z
 
     RESERVATION_SWEEPER_INTERVAL_MS: z.coerce.number().default(60000),
     FEATURE_EMAIL_VERIFICATION: strictBooleanEnv(false),
+    ALLOW_DEV_OTP: strictBooleanEnv(false),
     USE_IN_MEMORY_DB: strictBooleanEnv(false),
     FREE_DELIVERY_THRESHOLD_PAISE: z.coerce.number().default(50000),
   })
@@ -171,6 +172,13 @@ export const envSchema = z
           code: z.ZodIssueCode.custom,
           message: 'TWILIO_ACCOUNT_SID contains placeholder value in production',
           path: ['TWILIO_ACCOUNT_SID'],
+        });
+      }
+      if (data.ALLOW_DEV_OTP) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'ALLOW_DEV_OTP cannot be enabled in production',
+          path: ['ALLOW_DEV_OTP'],
         });
       }
     }

@@ -17,7 +17,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { API_BASE, connectRealtimeSocket } from '../../config/api';
+import { API_BASE, connectRealtimeSocket, safeCloseSocket } from '../../config/api';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { InvoiceModal } from '../shopper/InvoiceModal';
@@ -330,23 +330,25 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
   useEffect(() => {
     if (!token) return;
     let ws: WebSocket | null = null;
-    try {
-      ws = connectRealtimeSocket(token);
-      ws.onmessage = (evt) => {
-        try {
-          const msg = JSON.parse(evt.data);
-          if (msg.event === 'order:updated' || msg.event === 'stock:changed') {
-            fetchOrders(true);
-          }
-        } catch {}
-      };
-    } catch {}
+    let isDisposed = false;
+    const connectTimer = setTimeout(() => {
+      if (isDisposed) return;
+      try {
+        ws = connectRealtimeSocket(token);
+        ws.onmessage = (evt) => {
+          try {
+            const msg = JSON.parse(evt.data);
+            if (msg.event === 'order:updated' || msg.event === 'stock:changed') {
+              fetchOrders(true);
+            }
+          } catch {}
+        };
+      } catch {}
+    }, 30);
     return () => {
-      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
-        try {
-          ws.close();
-        } catch {}
-      }
+      isDisposed = true;
+      clearTimeout(connectTimer);
+      safeCloseSocket(ws);
     };
   }, [token, fetchOrders]);
 

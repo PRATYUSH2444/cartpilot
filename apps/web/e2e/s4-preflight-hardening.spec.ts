@@ -112,7 +112,11 @@ test.describe.serial('Task S4 Preflight Hardening Suite (S3.1)', () => {
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.goto('/shopper');
       await expect(page).toHaveURL(/\/shopper/);
-      await page.waitForTimeout(600);
+      await page
+        .getByRole('status', { name: /Loading CartPilot/i })
+        .waitFor({ state: 'detached', timeout: 5000 })
+        .catch(() => {});
+      await page.waitForTimeout(300);
 
       const workspaceScan = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])

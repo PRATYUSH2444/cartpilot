@@ -50,6 +50,30 @@ export function connectRealtimeSocket(token?: string | null, lastEventTs?: numbe
   return token ? new WebSocket(url, ['cartpilot-ws', token]) : new WebSocket(url);
 }
 
+/**
+ * Safely closes a WebSocket without triggering Chrome's
+ * "WebSocket is closed before the connection is established" console error
+ * during React StrictMode mount/unmount cycles.
+ */
+export function safeCloseSocket(ws: WebSocket | null): void {
+  if (!ws) return;
+  try {
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.close();
+    } else if (ws.readyState === WebSocket.CONNECTING) {
+      ws.addEventListener(
+        'open',
+        () => {
+          try {
+            ws.close();
+          } catch {}
+        },
+        { once: true }
+      );
+    }
+  } catch {}
+}
+
 const CHUNK_RELOAD_KEY = 'cartpilot_chunk_reload_at';
 const CHUNK_RELOAD_COOLDOWN_MS = 10000;
 

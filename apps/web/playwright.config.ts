@@ -35,8 +35,9 @@ export default defineConfig({
       stderr: 'pipe',
       env: {
         ...process.env,
-        NODE_ENV: process.env.NODE_ENV || 'development',
+        NODE_ENV: process.env.NODE_ENV || 'test',
         USE_IN_MEMORY_DB: process.env.USE_IN_MEMORY_DB || 'true',
+        ALLOW_DEV_OTP: process.env.ALLOW_DEV_OTP || 'true',
         AI_PROVIDER: process.env.AI_PROVIDER || 'mock',
         CORS_ORIGIN: process.env.CORS_ORIGIN || 'http://localhost:5173,http://127.0.0.1:5173',
         PORT: '5000',

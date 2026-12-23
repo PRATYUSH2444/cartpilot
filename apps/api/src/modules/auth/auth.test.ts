@@ -268,7 +268,7 @@ describe('Auth & Session Lifecycle Integration Tests', () => {
       expect(meRes.body.data.isEmailVerified).toBe(true);
     });
 
-    it('should reject checkout when user email is unverified (403 Forbidden)', async () => {
+    it('should allow phone-verified checkout when FEATURE_EMAIL_VERIFICATION=false and enforce 403 when true', async () => {
       const otpSend = await request(app).post('/api/v1/auth/phone/send-otp').send({
         phone: '+919876540888',
         purpose: 'PHONE_LOGIN',
@@ -277,25 +277,41 @@ describe('Auth & Session Lifecycle Integration Tests', () => {
         phone: '+919876540888',
         code: otpSend.body.data.simulatedCode,
       });
-      const blockedToken = regRes.body.data.accessToken;
+      const shopperToken = regRes.body.data.accessToken;
 
       const { ProductModel } = await import('../catalog/product.model.js');
+      const { env } = await import('../../config/env.config.js');
       const product = await ProductModel.findOne();
       expect(product).not.toBeNull();
 
       await request(app)
         .post('/api/v1/cart/items')
-        .set('Authorization', `Bearer ${blockedToken}`)
+        .set('Authorization', `Bearer ${shopperToken}`)
         .send({ productId: product!._id.toString(), quantity: 1 });
 
-      const checkoutRes = await request(app)
-        .post('/api/v1/checkout/initiate')
-        .set('Authorization', `Bearer ${blockedToken}`)
-        .send({});
+      // 1. Strict gate when FEATURE_EMAIL_VERIFICATION is enabled
+      const prevFlag = env.FEATURE_EMAIL_VERIFICATION;
+      try {
+        (env as { FEATURE_EMAIL_VERIFICATION: boolean }).FEATURE_EMAIL_VERIFICATION = true;
+        const blockedRes = await request(app)
+          .post('/api/v1/checkout/initiate')
+          .set('Authorization', `Bearer ${shopperToken}`)
+          .send({});
+        expect(blockedRes.status).toBe(403);
+        expect(blockedRes.body.success).toBe(false);
+        expect(blockedRes.body.error.code).toBe('EMAIL_VERIFICATION_REQUIRED');
 
-      expect(checkoutRes.status).toBe(403);
-      expect(checkoutRes.body.success).toBe(false);
-      expect(checkoutRes.body.error.code).toBe('EMAIL_VERIFICATION_REQUIRED');
+        // 2. Default phone-first mode (FEATURE_EMAIL_VERIFICATION=false) permits phone-verified checkout
+        (env as { FEATURE_EMAIL_VERIFICATION: boolean }).FEATURE_EMAIL_VERIFICATION = false;
+        const okRes = await request(app)
+          .post('/api/v1/checkout/initiate')
+          .set('Authorization', `Bearer ${shopperToken}`)
+          .send({});
+        expect(okRes.status).toBe(201);
+        expect(okRes.body.success).toBe(true);
+      } finally {
+        (env as { FEATURE_EMAIL_VERIFICATION: boolean }).FEATURE_EMAIL_VERIFICATION = prevFlag;
+      }
     });
   });
 });

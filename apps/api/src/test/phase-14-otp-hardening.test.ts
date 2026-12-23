@@ -253,4 +253,94 @@ describe('Phase 5A — Phone Identity Normalizer & Hardened 6-Digit OTP Suite', 
     expect(dispatchedBody).toMatch(/\n@[a-z0-9.-]+ #\d{6}$/i);
     vi.restoreAllMocks();
   });
+
+  it('4. Hides simulatedCode when ALLOW_DEV_OTP=false in development, completes email verify without duplicate accounts, and allows phone-verified checkout', async () => {
+    const devPhone = '+919876500933';
+    const testEmail = 'shopper.verify.e2e@cartpilot.in';
+    await UserModel.deleteMany({ $or: [{ phone: devPhone }, { email: testEmail }] });
+    await OtpVerificationModel.deleteMany({ phone: devPhone });
+
+    // In development with ALLOW_DEV_OTP=false, simulatedCode must NOT be exposed in HTTP response
+    const prevNodeEnv = env.NODE_ENV;
+    const prevAllowDevOtp = env.ALLOW_DEV_OTP;
+    try {
+      (env as { NODE_ENV: string }).NODE_ENV = 'development';
+      (env as { ALLOW_DEV_OTP: boolean }).ALLOW_DEV_OTP = false;
+      const devSend = await request(app).post('/api/v1/auth/phone/send-otp').send({
+        phone: devPhone,
+        purpose: 'PHONE_LOGIN',
+      });
+      expect(devSend.status).toBe(200);
+      expect(devSend.body.data.simulatedCode).toBeUndefined();
+      expect(devSend.body.data.message).not.toMatch(/Dev fallback/i);
+    } finally {
+      (env as { NODE_ENV: string }).NODE_ENV = prevNodeEnv;
+      (env as { ALLOW_DEV_OTP: boolean }).ALLOW_DEV_OTP = prevAllowDevOtp;
+    }
+
+    // Reset OTP and log in via test mode OTP
+    await OtpVerificationModel.deleteMany({ phone: devPhone });
+    const sendRes = await request(app).post('/api/v1/auth/phone/send-otp').send({
+      phone: devPhone,
+      purpose: 'PHONE_LOGIN',
+    });
+    expect(sendRes.status).toBe(200);
+    const loginRes = await request(app).post('/api/v1/auth/phone/login').send({
+      phone: devPhone,
+      code: sendRes.body.data.simulatedCode,
+    });
+    expect(loginRes.status).toBe(200);
+    const shopperToken = loginRes.body.data.accessToken as string;
+    const shopperId = loginRes.body.data.user.id as string;
+
+    // Phone-verified shopper without email MUST NOT be blocked by 403 EMAIL_VERIFICATION_REQUIRED when flag is off
+    const { ProductModel } = await import('../modules/catalog/product.model.js');
+    const prod = await ProductModel.findOne({ isActive: true, availableStock: { $gt: 2 } }).lean();
+    expect(prod).not.toBeNull();
+    await request(app)
+      .post('/api/v1/cart/items')
+      .set('Authorization', `Bearer ${shopperToken}`)
+      .send({ productId: prod!._id.toString(), quantity: 1 });
+
+    const checkoutRes = await request(app)
+      .post('/api/v1/checkout/initiate')
+      .set('Authorization', `Bearer ${shopperToken}`)
+      .send({
+        paymentMethod: 'COD',
+        deliverySlot: 'Morning Slot (6:00 AM - 10:00 AM)',
+        shippingAddress: {
+          name: 'Test Shopper',
+          phone: devPhone,
+          street: 'Kankarbagh Main Road',
+          city: 'Patna',
+          state: 'Bihar',
+          postalCode: '800020',
+        },
+      });
+    expect(checkoutRes.status).toBe(201);
+
+    // Link email and verify via /auth/email/send-verification + /auth/email/verify on the SAME user
+    const updateRes = await request(app)
+      .put('/api/v1/users/profile')
+      .set('Authorization', `Bearer ${shopperToken}`)
+      .send({ email: testEmail, name: 'Verified Shopper' });
+    expect(updateRes.status).toBe(200);
+    expect(updateRes.body.data.id).toBe(shopperId);
+    expect(updateRes.body.data.isEmailVerified).toBe(false);
+
+    const emailSendRes = await request(app)
+      .post('/api/v1/auth/email/send-verification')
+      .set('Authorization', `Bearer ${shopperToken}`);
+    expect(emailSendRes.status).toBe(200);
+    expect(emailSendRes.body.data.simulatedCode).toMatch(/^\d{6}$/);
+
+    const emailVerifyRes = await request(app)
+      .post('/api/v1/auth/email/verify')
+      .set('Authorization', `Bearer ${shopperToken}`)
+      .send({ code: emailSendRes.body.data.simulatedCode });
+    expect(emailVerifyRes.status).toBe(200);
+    expect(emailVerifyRes.body.data.isEmailVerified).toBe(true);
+    expect(await UserModel.countDocuments({ phone: devPhone })).toBe(1);
+    expect(await UserModel.countDocuments({ email: testEmail })).toBe(1);
+  });
 });

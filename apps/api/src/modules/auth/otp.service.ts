@@ -190,13 +190,18 @@ export class OtpService {
         );
       }
       logger.info(
-        { phone: maskIndianPhone(cleanPhone, 'log'), purpose },
-        '📱 [DEV/TEST OTP] Twilio credentials not configured; local test OTP active.'
+        {
+          phone: maskIndianPhone(cleanPhone, 'log'),
+          purpose,
+          ...(env.NODE_ENV !== 'production' ? { devOtp: rawOtp } : {}),
+        },
+        '📱 [DEV/TEST OTP] Twilio credentials not configured; local verification code generated on server log.'
       );
     }
 
     const expiresInSeconds = Math.max(1, Math.round((expiresAt.getTime() - Date.now()) / 1000));
-    const exposeDevCode = !dispatchedViaCarrier && !env.isProduction;
+    const exposeDevCode =
+      !dispatchedViaCarrier && !env.isProduction && (env.ALLOW_DEV_OTP || env.NODE_ENV === 'test');
 
     return {
       success: true,

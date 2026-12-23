@@ -79,6 +79,69 @@ export interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+function getPortalRoleFromPath(): UserRole | null {
+  if (typeof window === 'undefined') return null;
+  const p = window.location.pathname;
+  if (p.startsWith('/admin')) return 'ADMIN';
+  if (p.startsWith('/oms') || p.startsWith('/orders-hub')) return 'OMS_OPERATOR';
+  if (p.startsWith('/supplier') || p.startsWith('/merchant')) return 'MERCHANT';
+  return null;
+}
+
+function getActiveTabRole(): UserRole {
+  const pathRole = getPortalRoleFromPath();
+  if (pathRole) return pathRole;
+  try {
+    const tabRole = sessionStorage.getItem('cartpilot_tab_role') as UserRole | null;
+    if (tabRole) return tabRole;
+  } catch {}
+  return 'CUSTOMER';
+}
+
+function persistRoleSession(role: UserRole, refreshToken?: string): void {
+  try {
+    sessionStorage.setItem('cartpilot_tab_role', role);
+    localStorage.setItem(`cartpilot_has_session_${role}`, 'true');
+    if (refreshToken) {
+      localStorage.setItem(`cartpilot_refresh_token_${role}`, refreshToken);
+    }
+    if (role === 'CUSTOMER') {
+      localStorage.setItem('cartpilot_has_session', 'true');
+      localStorage.setItem('cartpilot_user_role', role);
+      localStorage.setItem('cartpilot_auth_provider', 'native');
+      if (refreshToken) {
+        localStorage.setItem('cartpilot_refresh_token', refreshToken);
+      }
+    }
+  } catch {}
+}
+
+function clearRoleSessionStorage(role: UserRole): void {
+  try {
+    localStorage.removeItem(`cartpilot_has_session_${role}`);
+    localStorage.removeItem(`cartpilot_refresh_token_${role}`);
+    if (role === 'ADMIN') {
+      sessionStorage.removeItem('cartpilot_admin_token');
+      sessionStorage.removeItem('cartpilot_admin_user');
+    }
+    if (role === 'CUSTOMER') {
+      [
+        'cartpilot_has_session',
+        'cartpilot_user_role',
+        'cartpilot_auth_provider',
+        'cartpilot_refresh_token',
+        'cartpilot_wallet_balance',
+        'cartpilot_active_session_id',
+        'cartpilot_user_email',
+      ].forEach((k) => localStorage.removeItem(k));
+    }
+    localStorage.removeItem('cartpilot_admin_dismissed_notifs');
+    if (sessionStorage.getItem('cartpilot_tab_role') === role) {
+      sessionStorage.removeItem('cartpilot_tab_role');
+    }
+  } catch {}
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // Pure in-memory token state — XSS-safe (no access tokens in localStorage)
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -115,8 +178,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return false;
       }
 
+      const targetRole = getActiveTabRole();
       const storedRefreshToken =
-        typeof window !== 'undefined' ? localStorage.getItem('cartpilot_refresh_token') : null;
+        typeof window !== 'undefined'
+          ? localStorage.getItem(`cartpilot_refresh_token_${targetRole}`) ||
+            (targetRole === 'CUSTOMER' ? localStorage.getItem('cartpilot_refresh_token') : null)
+          : null;
+
+      // For non-customer portals opened independently (e.g. /oms/login, /admin/login),
+      // never fall back to the shared customer refresh cookie when that portal has no refresh token.
+      if (targetRole !== 'CUSTOMER' && !storedRefreshToken) {
+        return false;
+      }
 
       const performRefreshRequest = () =>
         fetch(`${API_BASE}/auth/refresh`, {
@@ -161,18 +234,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setAuthStatus('AUTHENTICATED');
           setIsSessionExpired(false);
 
+          persistRoleSession(profile.role, data.data.refreshToken);
           try {
-            localStorage.setItem('cartpilot_has_session', 'true');
-            localStorage.setItem('cartpilot_user_role', profile.role);
-            if (data.data.refreshToken) {
-              localStorage.setItem('cartpilot_refresh_token', data.data.refreshToken);
-            }
             if (profile.role === 'ADMIN') {
               sessionStorage.setItem('cartpilot_admin_token', data.data.accessToken);
               sessionStorage.setItem('cartpilot_admin_user', JSON.stringify(profile));
             }
             authChannelRef.current?.postMessage({
               type: 'AUTH_REFRESH',
+              role: profile.role,
               accessToken: data.data.accessToken,
               refreshToken: data.data.refreshToken,
               user: profile,
@@ -186,19 +256,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (isAuthRejection) {
             const hadSession =
               Boolean(latestTokenRef.current) ||
-              localStorage.getItem('cartpilot_has_session') === 'true';
+              localStorage.getItem(`cartpilot_has_session_${targetRole}`) === 'true' ||
+              (targetRole === 'CUSTOMER' &&
+                localStorage.getItem('cartpilot_has_session') === 'true');
             latestTokenRef.current = null;
             setToken(null);
             setUser(null);
             setAuthStatus('UNAUTHENTICATED');
+            clearRoleSessionStorage(targetRole);
             try {
-              localStorage.removeItem('cartpilot_has_session');
-              localStorage.removeItem('cartpilot_user_role');
-              localStorage.removeItem('cartpilot_auth_provider');
-              localStorage.removeItem('cartpilot_refresh_token');
-              sessionStorage.removeItem('cartpilot_admin_token');
-              sessionStorage.removeItem('cartpilot_admin_user');
-              if (hadSession) {
+              if (hadSession && targetRole === 'CUSTOMER') {
                 sessionStorage.setItem(
                   'cartpilot_login_notice',
                   'Sign in with your mobile number.'
@@ -231,25 +298,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       channel.onmessage = (event) => {
         if (!event.data) return;
         const { type } = event.data;
+        const activeRole = getActiveTabRole();
+        const eventRole = (event.data.role || event.data.user?.role) as UserRole | undefined;
         if (type === 'AUTH_LOGOUT') {
+          if (eventRole && eventRole !== activeRole) return;
           latestTokenRef.current = null;
           setToken(null);
           setUser(null);
           setAuthStatus('UNAUTHENTICATED');
-          try {
-            localStorage.removeItem('cartpilot_has_session');
-            localStorage.removeItem('cartpilot_user_role');
-            localStorage.removeItem('cartpilot_auth_provider');
-            localStorage.removeItem('cartpilot_refresh_token');
-          } catch {}
+          clearRoleSessionStorage(activeRole);
         } else if (type === 'AUTH_LOGIN') {
           if (event.data.accessToken && event.data.user) {
-            const currentStoredRole =
-              sessionStorage.getItem('cartpilot_user_role') ||
-              (sessionStorage.getItem('cartpilot_admin_token') ? 'ADMIN' : null) ||
-              localStorage.getItem('cartpilot_user_role');
-            // Isolate portal roles: do not let another portal/tab overwrite an active portal session of a different role
-            if (currentStoredRole && event.data.user.role !== currentStoredRole) {
+            if (event.data.user.role !== activeRole) {
               return;
             }
             lastRefreshFailureAtRef.current = 0;
@@ -264,11 +324,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         } else if (type === 'AUTH_REFRESH') {
           if (event.data.accessToken && event.data.user) {
-            const currentStoredRole =
-              sessionStorage.getItem('cartpilot_user_role') ||
-              (sessionStorage.getItem('cartpilot_admin_token') ? 'ADMIN' : null) ||
-              localStorage.getItem('cartpilot_user_role');
-            if (currentStoredRole && event.data.user.role !== currentStoredRole) {
+            if (event.data.user.role !== activeRole) {
               return;
             }
             latestTokenRef.current = event.data.accessToken;
@@ -342,8 +398,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     let isMounted = true;
     const initAuth = async () => {
-      // 1. Check for private Master Admin session first (only if token is not expired)
-      if (typeof window !== 'undefined') {
+      const targetRole = getActiveTabRole();
+
+      // 1. Check for private Master Admin session first when in ADMIN portal
+      if (typeof window !== 'undefined' && targetRole === 'ADMIN') {
         const adminToken = sessionStorage.getItem('cartpilot_admin_token');
         const adminUserStr = sessionStorage.getItem('cartpilot_admin_user');
         if (adminToken && adminUserStr) {
@@ -363,11 +421,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               setIsLoading(false);
               return;
             }
-            // Expired admin token: clear stale sessionStorage so we don't mount with an invalid token
             if (!isStillValid) {
               sessionStorage.removeItem('cartpilot_admin_token');
               sessionStorage.removeItem('cartpilot_admin_user');
-              if (!localStorage.getItem('cartpilot_refresh_token')) {
+              if (!localStorage.getItem('cartpilot_refresh_token_ADMIN')) {
                 setAuthStatus('UNAUTHENTICATED');
                 setIsLoading(false);
                 return;
@@ -378,7 +435,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       const hasSession =
-        typeof window !== 'undefined' && localStorage.getItem('cartpilot_has_session') === 'true';
+        typeof window !== 'undefined' &&
+        (localStorage.getItem(`cartpilot_has_session_${targetRole}`) === 'true' ||
+          (targetRole === 'CUSTOMER' && localStorage.getItem('cartpilot_has_session') === 'true'));
 
       try {
         setAuthStatus('INITIALIZING');
@@ -491,13 +550,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setAuthStatus('AUTHENTICATED');
         setIsSessionExpired(false);
 
+        persistRoleSession(profile.role, data.data.refreshToken);
         try {
-          localStorage.setItem('cartpilot_has_session', 'true');
-          localStorage.setItem('cartpilot_user_role', profile.role);
-          localStorage.setItem('cartpilot_auth_provider', 'native');
-          if (data.data.refreshToken) {
-            localStorage.setItem('cartpilot_refresh_token', data.data.refreshToken);
-          }
           authChannelRef.current?.postMessage({
             type: 'AUTH_LOGIN',
             role: profile.role,
@@ -600,13 +654,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setAuthStatus('AUTHENTICATED');
         setIsSessionExpired(false);
 
+        persistRoleSession(profile.role, data.data.refreshToken);
         try {
-          localStorage.setItem('cartpilot_has_session', 'true');
-          localStorage.setItem('cartpilot_user_role', profile.role);
-          localStorage.setItem('cartpilot_auth_provider', 'native');
-          if (data.data.refreshToken) {
-            localStorage.setItem('cartpilot_refresh_token', data.data.refreshToken);
-          }
           authChannelRef.current?.postMessage({
             type: 'AUTH_LOGIN',
             role: profile.role,
@@ -690,8 +739,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async () => {
+    const activeRole = user?.role || getActiveTabRole();
     const storedRefreshToken =
-      typeof window !== 'undefined' ? localStorage.getItem('cartpilot_refresh_token') : null;
+      typeof window !== 'undefined'
+        ? localStorage.getItem(`cartpilot_refresh_token_${activeRole}`) ||
+          (activeRole === 'CUSTOMER' ? localStorage.getItem('cartpilot_refresh_token') : null)
+        : null;
     try {
       if (latestTokenRef.current || storedRefreshToken) {
         await fetch(`${API_BASE}/auth/logout`, {
@@ -716,26 +769,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(null);
       setAuthStatus('UNAUTHENTICATED');
       setIsSessionExpired(false);
+      clearRoleSessionStorage(activeRole);
       try {
-        [
-          'cartpilot_has_session',
-          'cartpilot_user_role',
-          'cartpilot_auth_provider',
-          'cartpilot_refresh_token',
-          'cartpilot_wallet_balance',
-          'cartpilot_active_session_id',
-          'cartpilot_user_email',
-          'cartpilot_admin_dismissed_notifs',
-        ].forEach((k) => localStorage.removeItem(k));
-        sessionStorage.removeItem('cartpilot_admin_token');
-        sessionStorage.removeItem('cartpilot_admin_user');
         sessionStorage.removeItem('cartpilot_redirect');
-        authChannelRef.current?.postMessage({ type: 'AUTH_LOGOUT' });
+        authChannelRef.current?.postMessage({ type: 'AUTH_LOGOUT', role: activeRole });
       } catch {}
     }
   };
 
   const logoutAll = async () => {
+    const activeRole = user?.role || getActiveTabRole();
     try {
       if (latestTokenRef.current) {
         await fetch(`${API_BASE}/auth/logout-all`, {
@@ -752,21 +795,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(null);
       setAuthStatus('UNAUTHENTICATED');
       setIsSessionExpired(false);
+      clearRoleSessionStorage(activeRole);
       try {
-        [
-          'cartpilot_has_session',
-          'cartpilot_user_role',
-          'cartpilot_auth_provider',
-          'cartpilot_refresh_token',
-          'cartpilot_wallet_balance',
-          'cartpilot_active_session_id',
-          'cartpilot_user_email',
-          'cartpilot_admin_dismissed_notifs',
-        ].forEach((k) => localStorage.removeItem(k));
-        sessionStorage.removeItem('cartpilot_admin_token');
-        sessionStorage.removeItem('cartpilot_admin_user');
         sessionStorage.removeItem('cartpilot_redirect');
-        authChannelRef.current?.postMessage({ type: 'AUTH_LOGOUT' });
+        authChannelRef.current?.postMessage({ type: 'AUTH_LOGOUT', role: activeRole });
       } catch {}
     }
   };
@@ -782,13 +814,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(userProfile);
     setAuthStatus('AUTHENTICATED');
     setIsSessionExpired(false);
+    persistRoleSession(userProfile.role, refreshToken);
     try {
-      localStorage.setItem('cartpilot_has_session', 'true');
-      localStorage.setItem('cartpilot_user_role', userProfile.role);
-      localStorage.setItem('cartpilot_auth_provider', 'native');
-      if (refreshToken) {
-        localStorage.setItem('cartpilot_refresh_token', refreshToken);
-      }
       if (userProfile.role === 'ADMIN') {
         sessionStorage.setItem('cartpilot_admin_token', accessToken);
         sessionStorage.setItem('cartpilot_admin_user', JSON.stringify(userProfile));

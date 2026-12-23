@@ -1447,7 +1447,8 @@ export class AuthService {
     return {
       message: `Verification code sent to ${user.email}`,
       expiresInSeconds: 900,
-      simulatedCode: !env.isProduction ? code : undefined,
+      simulatedCode:
+        !env.isProduction && (env.ALLOW_DEV_OTP || env.NODE_ENV === 'test') ? code : undefined,
     };
   }
 

@@ -12,7 +12,7 @@ import {
   Product,
   UserAddress,
 } from '../../types';
-import { API_BASE, connectRealtimeSocket } from '../../config/api';
+import { API_BASE, connectRealtimeSocket, safeCloseSocket } from '../../config/api';
 import { BottomTabBar, TabKey } from '../../components/shopper/BottomTabBar';
 import { HomeScreen } from '../../components/shopper/HomeScreen';
 import { BrowseScreen } from '../../components/shopper/BrowseScreen';
@@ -482,20 +482,15 @@ export const ShopperWorkspace: React.FC = () => {
       } catch {}
     };
 
-    connectWs();
+    const connectTimer = setTimeout(connectWs, 30);
 
     return () => {
       isMounted = false;
+      clearTimeout(connectTimer);
       if (retryTimer) clearTimeout(retryTimer);
       window.removeEventListener('focus', handleFocus);
       clearInterval(pollInterval);
-      if (ws) {
-        try {
-          if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
-            ws.close();
-          }
-        } catch {}
-      }
+      safeCloseSocket(ws);
     };
   }, [token, authFetch]);
   const [favorites, setFavorites] = useState<string[]>(() => {

@@ -25,6 +25,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useLocation } from '../../context/LocationContext';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
+import { getShopperDisplayName } from '../../utils/shopperDisplay';
 
 interface AddressModalProps {
   isOpen: boolean;
@@ -197,7 +198,7 @@ export const AddressModal: React.FC<AddressModalProps> = ({
         // Transition directly to address details form with detected GPS locality pre-filled
         setFormData({
           ...INITIAL_FORM,
-          fullName: user?.name || '',
+          fullName: getShopperDisplayName(user?.name) || '',
           phone: user?.phone || '',
           houseFlat:
             detected.houseFlat && !detected.houseFlat.includes('Location')
@@ -283,7 +284,7 @@ export const AddressModal: React.FC<AddressModalProps> = ({
         // Transition directly to address details form with selected location
         setFormData({
           ...INITIAL_FORM,
-          fullName: user?.name || '',
+          fullName: getShopperDisplayName(user?.name) || '',
           phone: user?.phone || '',
           houseFlat: '',
           apartmentStreet: item.mainText || geoData.street || geoData.locality || '',

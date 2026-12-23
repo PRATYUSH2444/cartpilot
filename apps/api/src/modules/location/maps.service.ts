@@ -50,6 +50,59 @@ export interface ServiceabilityCheckResult {
 }
 
 export class MapsService {
+  public static extractOsmIndianAddress(
+    addr: Record<string, any>,
+    displayName: string = ''
+  ): {
+    houseFlat: string;
+    street: string;
+    locality: string;
+    city: string;
+    district: string;
+    state: string;
+    pincode: string;
+  } {
+    const houseFlat = String(addr.house_number || addr.building || '').trim();
+    const street = String(addr.road || addr.street || addr.pedestrian || addr.quarter || '').trim();
+    const locality = String(
+      addr.neighbourhood ||
+        addr.suburb ||
+        addr.residential ||
+        addr.quarter ||
+        addr.city_district ||
+        addr.subdivision ||
+        addr.village ||
+        addr.road ||
+        ''
+    ).trim();
+    const district = String(addr.state_district || addr.county || '').trim();
+    const state = String(addr.state || '').trim();
+    const pincode = String(addr.postcode || '').trim();
+
+    let city = String(
+      addr.city || addr.town || addr.village || addr.municipality || addr.state_district || ''
+    ).trim();
+
+    // OSM India frequently labels urban Patna neighborhoods (8000xx) under nearby sub-town "Danapur" or "Patna Rural".
+    // Prefer state_district ("Patna") when postal code belongs to central Patna (800xxx) or displayName places it in Patna.
+    if (addr.state_district) {
+      const sd = String(addr.state_district).trim();
+      const isPatnaDistrict = /^patna$/i.test(sd);
+      const isSubTownOverride =
+        /danapur|phulwari|patna rural|bihta|fatuha/i.test(city) &&
+        pincode !== '801503' &&
+        (/^800\d{3}$/.test(pincode) || /\bpatna\b/i.test(displayName));
+      const isRuralCountyCity = Boolean(
+        city && sd && city.toLowerCase() === `${sd.toLowerCase()} rural`
+      );
+      if ((isPatnaDistrict && isSubTownOverride) || isRuralCountyCity) {
+        city = sd;
+      }
+    }
+
+    return { houseFlat, street, locality, city, district, state, pincode };
+  }
+
   /**
    * Geocodes an address, place name, or PIN code into geographic coordinates.
    * Caches results in MongoDB with 30-day TTL to avoid repeated external API requests.
@@ -58,7 +111,7 @@ export class MapsService {
     const cleanQuery = query.trim();
     if (!cleanQuery) return null;
 
-    const cacheKey = `geo:${cleanQuery.toLowerCase()}`;
+    const cacheKey = `geo_v2:${cleanQuery.toLowerCase()}`;
 
     // 0. Check TTL-indexed MongoDB cache
     try {
@@ -179,22 +232,13 @@ export class MapsService {
           if (list && list.length > 0) {
             const item = list[0];
             const addr = item.address || {};
-            const locality =
-              addr.suburb ||
-              addr.neighbourhood ||
-              addr.subdivision ||
-              addr.residential ||
-              addr.road ||
-              '';
-            const city = addr.city || addr.town || addr.village || addr.municipality || '';
-            const district = addr.county || addr.state_district || '';
-            const state = addr.state || '';
-            const pincode = addr.postcode || '';
+            const { houseFlat, street, locality, city, district, state, pincode } =
+              MapsService.extractOsmIndianAddress(addr, item.display_name || '');
 
             const labels = buildLocalityLabel(
               {
-                houseFlat: addr.house_number || addr.building,
-                street: addr.road || addr.street,
+                houseFlat,
+                street,
                 locality,
                 city,
                 district,
@@ -260,7 +304,7 @@ export class MapsService {
     // Cache key rounded to ~4 decimal places (~11m precision)
     const latRounded = Math.round(lat * 10000) / 10000;
     const lngRounded = Math.round(lng * 10000) / 10000;
-    const cacheKey = `rev:${latRounded},${lngRounded}`;
+    const cacheKey = `rev_v2:${latRounded},${lngRounded}`;
 
     try {
       const cached = await GeocodeCacheModel.findOne({ key: cacheKey }).lean();
@@ -378,31 +422,13 @@ export class MapsService {
           const item = (await res.json()) as any;
           if (item && item.lat && item.lon) {
             const addr = item.address || {};
-            const locality =
-              addr.suburb ||
-              addr.neighbourhood ||
-              addr.residential ||
-              addr.city_district ||
-              addr.quarter ||
-              addr.subdivision ||
-              addr.village ||
-              addr.road ||
-              '';
-            const city =
-              addr.city ||
-              addr.town ||
-              addr.village ||
-              addr.municipality ||
-              addr.state_district ||
-              '';
-            const district = addr.state_district || addr.county || '';
-            const state = addr.state || '';
-            const pincode = addr.postcode || '';
+            const { houseFlat, street, locality, city, district, state, pincode } =
+              MapsService.extractOsmIndianAddress(addr, item.display_name || '');
 
             const labels = buildLocalityLabel(
               {
-                houseFlat: addr.house_number || addr.building,
-                street: addr.road || addr.street,
+                houseFlat,
+                street,
                 locality,
                 city,
                 district,
@@ -422,8 +448,8 @@ export class MapsService {
               lat: parsedLat,
               lng: parsedLon,
               formattedAddress: item.display_name,
-              houseFlat: addr.house_number || addr.building || '',
-              street: addr.road || addr.street || '',
+              houseFlat,
+              street,
               locality: labels.locality,
               city: labels.city,
               district: labels.district,
@@ -454,9 +480,16 @@ export class MapsService {
         if (res.ok) {
           const item = (await res.json()) as any;
           const locality = item.locality || item.localityInfo?.administrative?.[3]?.name || '';
-          const city = item.city || item.localityInfo?.administrative?.[2]?.name || '';
+          let city = item.city || item.localityInfo?.administrative?.[2]?.name || '';
           const state = item.principalSubdivision || '';
           const pincode = item.postcode || '';
+          if (
+            /danapur|patna rural/i.test(city) &&
+            /^800\d{3}$/.test(pincode) &&
+            pincode !== '801503'
+          ) {
+            city = 'Patna';
+          }
           if (locality || city) {
             const labels = buildLocalityLabel({
               locality,

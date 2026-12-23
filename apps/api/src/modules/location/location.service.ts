@@ -89,6 +89,9 @@ export interface ServiceabilityResult {
 
 export interface ResolveLocationResponse {
   location: LocalityLabelResult & {
+    street?: string;
+    houseFlat?: string;
+    formattedAddress?: string;
     lat?: number;
     lng?: number;
     source: string;
@@ -209,20 +212,51 @@ export class LocationService {
       deliverySlots: settings.deliverySlots,
     });
 
-    // If GPS matched a ServiceArea by radius/store and lacked pincode, surface triangulated pincode
-    if (!effectivePincode && serviceability.serviceAreaId) {
+    // If GPS matched a ServiceArea tightly (<= 4km) and lacked pincode, surface triangulated pincode;
+    // Also enrich generic manual-PIN labels from ServiceArea locality when OSM returned only the city/county.
+    let enrichedLabelResult = labelResult;
+    if (serviceability.serviceAreaId) {
       const areaDoc = await ServiceAreaModel.findById(serviceability.serviceAreaId)
-        .select('pincode')
+        .select('pincode locality city state')
         .lean();
-      if (areaDoc?.pincode) {
-        effectivePincode = areaDoc.pincode;
+      if (areaDoc) {
+        if (
+          !effectivePincode &&
+          areaDoc.pincode &&
+          serviceability.distanceKm !== undefined &&
+          serviceability.distanceKm <= 4
+        ) {
+          effectivePincode = areaDoc.pincode;
+        }
+        const isGenericLocality =
+          !enrichedLabelResult.locality ||
+          enrichedLabelResult.locality === 'Local Area' ||
+          enrichedLabelResult.locality.toLowerCase() ===
+            (enrichedLabelResult.city || '').toLowerCase() ||
+          /patna rural/i.test(enrichedLabelResult.locality) ||
+          enrichedLabelResult.locality.startsWith('PIN Code');
+        if (input.pincode && isGenericLocality && areaDoc.locality) {
+          const areaCity = areaDoc.city || enrichedLabelResult.city;
+          const refinedLabel =
+            areaCity && areaDoc.locality.toLowerCase() !== areaCity.toLowerCase()
+              ? `${areaDoc.locality}, ${areaCity}`
+              : areaDoc.locality;
+          enrichedLabelResult = {
+            ...enrichedLabelResult,
+            locality: areaDoc.locality,
+            city: areaCity,
+            state: areaDoc.state || enrichedLabelResult.state,
+            label: refinedLabel,
+            fullCleanAddress: [refinedLabel, effectivePincode].filter(Boolean).join(' · '),
+          };
+        }
       }
     }
 
     // Record DPDP-compliant analytics asynchronously
     this.recordLocationEventAsync({
       input,
-      labelResult: { ...labelResult, pincode: effectivePincode },
+      labelResult: { ...enrichedLabelResult, pincode: effectivePincode },
       lat: effectiveLat,
       lng: effectiveLng,
       serviceability,
@@ -230,7 +264,10 @@ export class LocationService {
 
     return {
       location: {
-        ...labelResult,
+        ...enrichedLabelResult,
+        street: geo.street || '',
+        houseFlat: geo.houseFlat || '',
+        formattedAddress: geo.formattedAddress || enrichedLabelResult.fullCleanAddress,
         pincode: effectivePincode,
         lat: effectiveLat,
         lng: effectiveLng,

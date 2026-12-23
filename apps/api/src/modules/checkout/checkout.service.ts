@@ -106,12 +106,21 @@ export class CheckoutService {
   ): Promise<CheckoutResult> {
     const userObjectId = new mongoose.Types.ObjectId(userId);
 
-    // 0. Enforce mandatory email verification before checkout
+    // 0. Verify active account & contact verification (only gate on email if FEATURE_EMAIL_VERIFICATION is enabled)
     const user = await UserModel.findById(userObjectId);
-    if (!user || !user.isEmailVerified) {
+    if (!user || !user.isActive || user.isSuspended) {
+      throw new ForbiddenError('Your account is inactive or suspended. Please contact support.');
+    }
+    if (env.FEATURE_EMAIL_VERIFICATION && !user.isEmailVerified) {
       throw new ForbiddenError(
         'Email verification is required before checkout. Please verify your email to proceed.',
         'EMAIL_VERIFICATION_REQUIRED'
+      );
+    }
+    if (!user.isPhoneVerified && !user.isEmailVerified) {
+      throw new ForbiddenError(
+        'Please verify your mobile number or email address before checkout.',
+        'CONTACT_VERIFICATION_REQUIRED'
       );
     }
 
