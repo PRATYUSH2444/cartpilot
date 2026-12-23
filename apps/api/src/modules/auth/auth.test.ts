@@ -1,28 +1,7 @@
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../../app.js';
 import { setupTestDatabase, teardownTestDatabase } from '../../test/setup.js';
-import { env } from '../../config/env.config.js';
-
-vi.mock('@clerk/backend', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@clerk/backend')>();
-  return {
-    ...actual,
-    verifyToken: vi.fn(async (token: string) => {
-      if (token === 'valid_clerk_jwt_test') {
-        return {
-          sub: 'user_clerk_test_12345',
-          email: 'clerk_shopper@example.com',
-          email_verified: true,
-          name: 'Clerk Shopper Test',
-          phone_number: '+919876543210',
-          phone_number_verified: true,
-        };
-      }
-      throw new Error('Invalid Clerk token');
-    }),
-  };
-});
 
 describe('Auth & Session Lifecycle Integration Tests', () => {
   const app = createApp();
@@ -35,8 +14,8 @@ describe('Auth & Session Lifecycle Integration Tests', () => {
     await teardownTestDatabase();
   });
 
-  describe('User Registration', () => {
-    it('should register a new customer successfully', async () => {
+  describe('Retired Password Registration & Stale Deleted-User Sessions', () => {
+    it('should return 410 Gone for retired /api/v1/auth/register endpoint', async () => {
       const res = await request(app).post('/api/v1/auth/register').send({
         email: 'newuser@example.com',
         password: 'P@ssw0rdSecure!2026',
@@ -44,36 +23,37 @@ describe('Auth & Session Lifecycle Integration Tests', () => {
         role: 'CUSTOMER',
       });
 
-      expect(res.status).toBe(201);
-      expect(res.body.success).toBe(true);
-      expect(res.body.data.user.email).toBe('newuser@example.com');
-      expect(res.body.data.user.name).toBe('Aarav Gupta');
-      expect(res.body.data.accessToken).toBeDefined();
-      expect(res.headers['set-cookie']).toBeDefined();
+      expect(res.status).toBe(410);
+      expect(res.body.success).toBe(false);
+      expect(res.body.error.code).toBe('ENDPOINT_GONE');
     });
 
-    it('should reject registration with existing email (409 Conflict)', async () => {
-      const res = await request(app).post('/api/v1/auth/register').send({
-        email: 'newuser@example.com', // Already registered
-        password: 'P@ssw0rdSecure!2026',
-        name: 'Duplicate Aarav',
+    it('should return clean 401 (never 500) on /auth/me and /auth/refresh for deleted shopper tokens', async () => {
+      const sendRes = await request(app).post('/api/v1/auth/phone/send-otp').send({
+        phone: '+919876543990',
+        purpose: 'PHONE_LOGIN',
       });
-
-      expect(res.status).toBe(409);
-      expect(res.body.success).toBe(false);
-      expect(res.body.error.code).toBe('CONFLICT');
-    });
-
-    it('should reject registration with weak password (400 Validation Error)', async () => {
-      const res = await request(app).post('/api/v1/auth/register').send({
-        email: 'weakpass@example.com',
-        password: 'weak',
-        name: 'Weak Pass User',
+      const loginRes = await request(app).post('/api/v1/auth/phone/login').send({
+        phone: '+919876543990',
+        code: sendRes.body.data.simulatedCode,
       });
+      expect(loginRes.status).toBe(200);
+      const staleAccess = loginRes.body.data.accessToken;
+      const staleRefresh = loginRes.body.data.refreshToken;
+      const deletedId = loginRes.body.data.user.id;
 
-      expect(res.status).toBe(400);
-      expect(res.body.success).toBe(false);
-      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      const { UserModel } = await import('../users/user.model.js');
+      await UserModel.deleteOne({ _id: deletedId });
+
+      const meRes = await request(app)
+        .get('/api/v1/auth/me')
+        .set('Authorization', `Bearer ${staleAccess}`);
+      expect(meRes.status).toBe(401);
+
+      const refRes = await request(app)
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken: staleRefresh });
+      expect(refRes.status).toBe(401);
     });
   });
 
@@ -173,25 +153,14 @@ describe('Auth & Session Lifecycle Integration Tests', () => {
     });
   });
 
-  describe('Milestone 1: Identity Sync & Role-Based Access Isolation', () => {
-    it('should idempotently sync a newly authenticated Clerk shopper when Clerk Bearer JWT is verified', async () => {
-      const prevClerkSecret = env.CLERK_SECRET_KEY;
-      try {
-        env.CLERK_SECRET_KEY = 'sk_test_clerk_unit_test_secret';
-        const syncRes = await request(app)
-          .post('/api/v1/auth/sync')
-          .set('Authorization', 'Bearer valid_clerk_jwt_test')
-          .send({
-            role: 'ADMIN', // Ignored by server
-          });
+  describe('Milestone 1: Decommissioned Clerk Endpoints & Role-Based Access Isolation', () => {
+    it('should return 404 for decommissioned /auth/sync Clerk endpoint', async () => {
+      const syncRes = await request(app)
+        .post('/api/v1/auth/sync')
+        .set('Authorization', 'Bearer forged')
+        .send({ role: 'ADMIN' });
 
-        expect(syncRes.status).toBe(200);
-        expect(syncRes.body.success).toBe(true);
-        expect(syncRes.body.data.user.email).toBe('clerk_shopper@example.com');
-        expect(syncRes.body.data.user.role).toBe('CUSTOMER');
-      } finally {
-        env.CLERK_SECRET_KEY = prevClerkSecret;
-      }
+      expect(syncRes.status).toBe(404);
     });
 
     it('should reject a shopper attempting to access merchant-only endpoints (403 Forbidden)', async () => {
@@ -228,18 +197,26 @@ describe('Auth & Session Lifecycle Integration Tests', () => {
   describe('Milestone 2: Shopper Onboarding & Email Verification Enforcement', () => {
     let unverifiedToken: string;
 
-    it('should register a new shopper with isEmailVerified: false by default', async () => {
-      const res = await request(app).post('/api/v1/auth/register').send({
-        email: 'unverified_shopper@example.com',
-        password: 'P@ssw0rdSecure!2026',
-        name: 'Unverified Shopper',
-        role: 'CUSTOMER',
+    it('should onboard a phone shopper and allow attaching an unverified email', async () => {
+      const otpSend = await request(app).post('/api/v1/auth/phone/send-otp').send({
+        phone: '+919876540777',
+        purpose: 'PHONE_LOGIN',
+      });
+      const res = await request(app).post('/api/v1/auth/phone/login').send({
+        phone: '+919876540777',
+        code: otpSend.body.data.simulatedCode,
       });
 
-      expect(res.status).toBe(201);
-      expect(res.body.success).toBe(true);
+      expect(res.status).toBe(200);
       expect(res.body.data.user.isEmailVerified).toBe(false);
       unverifiedToken = res.body.data.accessToken;
+
+      const updRes = await request(app)
+        .put('/api/v1/users/profile')
+        .set('Authorization', `Bearer ${unverifiedToken}`)
+        .send({ email: 'unverified_shopper@example.com' });
+      expect(updRes.status).toBe(200);
+      expect(updRes.body.data.isEmailVerified).toBe(false);
     });
 
     it('should dispatch an email verification code (200 OK with simulated code)', async () => {
@@ -292,11 +269,13 @@ describe('Auth & Session Lifecycle Integration Tests', () => {
     });
 
     it('should reject checkout when user email is unverified (403 Forbidden)', async () => {
-      const regRes = await request(app).post('/api/v1/auth/register').send({
-        email: 'checkout_blocked@example.com',
-        password: 'P@ssw0rdSecure!2026',
-        name: 'Blocked Shopper',
-        role: 'CUSTOMER',
+      const otpSend = await request(app).post('/api/v1/auth/phone/send-otp').send({
+        phone: '+919876540888',
+        purpose: 'PHONE_LOGIN',
+      });
+      const regRes = await request(app).post('/api/v1/auth/phone/login').send({
+        phone: '+919876540888',
+        code: otpSend.body.data.simulatedCode,
       });
       const blockedToken = regRes.body.data.accessToken;
 

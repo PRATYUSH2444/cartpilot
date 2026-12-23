@@ -24,7 +24,7 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
       role="tablist"
       aria-label="Bottom Navigation"
       data-tour="bottom-nav"
-      className="w-full bg-white/95 dark:bg-stone-900/95 backdrop-blur-md border-t border-stone-200/90 dark:border-stone-800 shadow-[0_-2px_12px_rgba(0,0,0,0.04)] select-none"
+      className="w-full bg-white/95 dark:bg-[#09090B]/95 backdrop-blur-md border-t border-stone-200/90 dark:border-zinc-800 shadow-[0_-2px_12px_rgba(0,0,0,0.04)] select-none"
       style={{
         paddingBottom: 'env(safe-area-inset-bottom, 0px)',
       }}
@@ -42,7 +42,7 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
           className={`flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 py-1 transition-all cursor-pointer active:scale-95 ${
             activeTab === 'home'
               ? 'text-emerald-700 dark:text-emerald-400 font-bold'
-              : 'text-stone-400 dark:text-stone-500 hover:text-stone-700 dark:hover:text-stone-300 font-medium'
+              : 'text-stone-500 dark:text-zinc-400 hover:text-stone-800 dark:hover:text-zinc-200 font-medium'
           }`}
         >
           <div
@@ -77,7 +77,7 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
           className={`flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 py-1 transition-all cursor-pointer active:scale-95 ${
             activeTab === 'browse'
               ? 'text-emerald-700 dark:text-emerald-400 font-bold'
-              : 'text-stone-400 dark:text-stone-500 hover:text-stone-700 dark:hover:text-stone-300 font-medium'
+              : 'text-stone-500 dark:text-zinc-400 hover:text-stone-800 dark:hover:text-zinc-200 font-medium'
           }`}
         >
           <div
@@ -143,7 +143,7 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
           className={`flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 py-1 transition-all cursor-pointer active:scale-95 ${
             activeTab === 'cart'
               ? 'text-emerald-700 dark:text-emerald-400 font-bold'
-              : 'text-stone-400 dark:text-stone-500 hover:text-stone-700 dark:hover:text-stone-300 font-medium'
+              : 'text-stone-500 dark:text-zinc-400 hover:text-stone-800 dark:hover:text-zinc-200 font-medium'
           }`}
         >
           <div className="relative">
@@ -163,7 +163,7 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
               />
             </div>
             {cartCount > 0 && (
-              <span className="absolute -top-1 -right-0.5 px-1.5 min-w-[17px] h-4 rounded-full bg-rose-500 text-white text-[10px] font-mono font-bold flex items-center justify-center shadow-xs border-2 border-white dark:border-stone-900">
+              <span className="absolute -top-1 -right-0.5 px-1.5 min-w-[17px] h-4 rounded-full bg-rose-600 text-white text-[10px] font-mono font-bold flex items-center justify-center shadow-xs border-2 border-white dark:border-[#09090B]">
                 {cartCount > 99 ? '99+' : cartCount}
               </span>
             )}
@@ -185,7 +185,7 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
           className={`flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 py-1 transition-all cursor-pointer active:scale-95 ${
             activeTab === 'account'
               ? 'text-emerald-700 dark:text-emerald-400 font-bold'
-              : 'text-stone-400 dark:text-stone-500 hover:text-stone-700 dark:hover:text-stone-300 font-medium'
+              : 'text-stone-500 dark:text-zinc-400 hover:text-stone-800 dark:hover:text-zinc-200 font-medium'
           }`}
         >
           <div className="relative">

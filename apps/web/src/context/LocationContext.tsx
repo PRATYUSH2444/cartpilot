@@ -8,7 +8,7 @@ import React, {
 } from 'react';
 import { UserAddress, ServiceabilityInfo, LocalityLabelInfo } from '../types';
 import { API_BASE, connectRealtimeSocket } from '../config/api';
-import { useAuth, isPlaceholderEmail } from './AuthContext';
+import { useAuth } from './AuthContext';
 import { LocationService, WaitlistJoinResult } from '../services/LocationService';
 
 interface Coordinates {
@@ -351,8 +351,7 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
       const rawEmail = typeof params === 'string' ? params : params.email;
       const consentFlag = typeof params === 'string' ? legacyConsent : params.consent !== false;
 
-      const cleanEmail =
-        rawEmail && !isPlaceholderEmail(rawEmail) ? rawEmail.trim().toLowerCase() : undefined;
+      const cleanEmail = rawEmail?.trim() ? rawEmail.trim().toLowerCase() : undefined;
 
       const pincode = currentLocation?.pincode || selectedAddress?.pincode || '';
       const locality = currentLocation?.locality || selectedAddress?.areaLocality || 'Your Area';

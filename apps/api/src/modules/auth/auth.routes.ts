@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import {
-  register,
   login,
   refresh,
   logout,
@@ -17,8 +16,6 @@ import {
   sendPhoneOtp,
   verifyPhoneOtp,
   loginWithPhoneOtp,
-  syncClerkUser,
-  clerkWebhook,
   sendEmailVerification,
   verifyEmail,
   adminLogin,
@@ -29,9 +26,12 @@ import {
 } from './auth.controller.js';
 import { validate } from '../../common/middleware/validate.js';
 import { authenticate, authenticateOptional, requireRole } from '../../common/middleware/auth.js';
-import { authRateLimiter } from '../../common/middleware/rate-limiter.js';
 import {
-  registerSchema,
+  authRateLimiter,
+  otpIpHourlyRateLimiter,
+  otpPhoneRateLimiter,
+} from '../../common/middleware/rate-limiter.js';
+import {
   loginSchema,
   refreshSchema,
   forgotPasswordSchema,
@@ -50,9 +50,17 @@ import {
 export const authRouter = Router();
 
 // Public Authentication Flow
-authRouter.post('/sync', syncClerkUser);
-authRouter.post('/clerk-webhook', clerkWebhook);
-authRouter.post('/register', authRateLimiter, validate(registerSchema), register);
+// Shopper password registration retired (phone-first OTP signup only)
+authRouter.post('/register', (_req, res) => {
+  res.status(410).json({
+    success: false,
+    error: {
+      code: 'ENDPOINT_GONE',
+      message:
+        'Email/password shopper registration has been retired. Sign in directly with your +91 mobile number via /api/v1/auth/phone/send-otp.',
+    },
+  });
+});
 authRouter.post('/login', authRateLimiter, validate(loginSchema), login);
 authRouter.post('/refresh', validate(refreshSchema), refresh);
 authRouter.post(
@@ -63,22 +71,28 @@ authRouter.post(
 );
 authRouter.post('/reset-password', authRateLimiter, validate(resetPasswordSchema), resetPassword);
 
-// Phone OTP Verification & Authentication Flow
+// Phone OTP Verification & Authentication Flow (<=20/hr/IP, <=5/hr/phone)
 authRouter.post(
   '/phone/send-otp',
-  authRateLimiter,
+  otpIpHourlyRateLimiter,
+  otpPhoneRateLimiter,
   authenticateOptional,
   validate(phoneOtpSendSchema),
   sendPhoneOtp
 );
 authRouter.post(
   '/phone/verify-otp',
-  authRateLimiter,
+  otpIpHourlyRateLimiter,
   authenticateOptional,
   validate(phoneOtpVerifySchema),
   verifyPhoneOtp
 );
-authRouter.post('/phone/login', authRateLimiter, validate(phoneOtpLoginSchema), loginWithPhoneOtp);
+authRouter.post(
+  '/phone/login',
+  otpIpHourlyRateLimiter,
+  validate(phoneOtpLoginSchema),
+  loginWithPhoneOtp
+);
 
 // Master Admin Security Gate & MFA Guard Flow
 authRouter.get('/admin/status', getMasterAdminStatus);

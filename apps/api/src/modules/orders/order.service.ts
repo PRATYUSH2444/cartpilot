@@ -412,10 +412,7 @@ export class OrderService {
 
     const cleanCustomerEmail =
       order.shippingAddressSnapshot?.email ||
-      (customerUser?.email &&
-      !customerUser.email.endsWith('@cartpilot.local') &&
-      !customerUser.email.endsWith('@phone.cartpilot.com') &&
-      !customerUser.email.endsWith('.local')
+      (customerUser?.email && !customerUser.email.endsWith('.local')
         ? customerUser.email
         : undefined);
 
@@ -778,12 +775,7 @@ export class OrderService {
           try {
             const user = await UserModel.findById(order.userId);
             const cleanEmail =
-              user?.email &&
-              !user.email.endsWith('@cartpilot.local') &&
-              !user.email.endsWith('@phone.cartpilot.com') &&
-              !user.email.endsWith('.local')
-                ? user.email
-                : undefined;
+              user?.email && !user.email.endsWith('.local') ? user.email : undefined;
             await notificationService.dispatchRefundCompleted({
               orderNumber: order.orderNumber,
               userId: order.userId.toString(),
@@ -1175,13 +1167,7 @@ export class OrderService {
       void (async () => {
         try {
           const user = await UserModel.findById(order.userId);
-          const cleanEmail =
-            user?.email &&
-            !user.email.endsWith('@cartpilot.local') &&
-            !user.email.endsWith('@phone.cartpilot.com') &&
-            !user.email.endsWith('.local')
-              ? user.email
-              : undefined;
+          const cleanEmail = user?.email && !user.email.endsWith('.local') ? user.email : undefined;
 
           await notificationService.dispatchOrderDelivered({
             orderNumber: order.orderNumber,
@@ -1271,13 +1257,7 @@ export class OrderService {
       void (async () => {
         try {
           const user = await UserModel.findById(order.userId);
-          const cleanEmail =
-            user?.email &&
-            !user.email.endsWith('@cartpilot.local') &&
-            !user.email.endsWith('@phone.cartpilot.com') &&
-            !user.email.endsWith('.local')
-              ? user.email
-              : undefined;
+          const cleanEmail = user?.email && !user.email.endsWith('.local') ? user.email : undefined;
 
           await notificationService.dispatchOrderDelivered({
             orderNumber: order.orderNumber,
@@ -1856,13 +1836,7 @@ export class OrderService {
       void (async () => {
         try {
           const user = await UserModel.findById(order.userId);
-          const cleanEmail =
-            user?.email &&
-            !user.email.endsWith('@cartpilot.local') &&
-            !user.email.endsWith('@phone.cartpilot.com') &&
-            !user.email.endsWith('.local')
-              ? user.email
-              : undefined;
+          const cleanEmail = user?.email && !user.email.endsWith('.local') ? user.email : undefined;
 
           await notificationService.dispatchOrderDelivered({
             orderNumber: order.orderNumber,

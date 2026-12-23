@@ -106,7 +106,7 @@ export class SupportService {
           const dbUser = await UserModel.findById(resolvedUserId);
           if (dbUser) {
             resolvedName = resolvedName || dbUser.name || 'Shopper';
-            resolvedEmail = resolvedEmail || dbUser.email;
+            resolvedEmail = resolvedEmail || dbUser.email || '';
             resolvedPhone = resolvedPhone || dbUser.phone || '';
             if (!dto.senderRole && (dbUser.role === 'MERCHANT' || dbUser.role === 'ADMIN')) {
               resolvedRole = dbUser.role;

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useAuth, isPlaceholderEmail } from '../../context/AuthContext';
+import { useAuth } from '../../context/AuthContext';
 import {
   ShoppingBag,
   MapPin,
@@ -170,10 +170,9 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
 
     // 2. Update user state in AuthContext
     if (user && setUserProfile) {
-      const isPlaceholder = isPlaceholderEmail(user.email);
       setUserProfile({
         id: user.id || 'usr_current',
-        email: isPlaceholder ? '' : user.email || '',
+        email: user.email || '',
         name: user.name || 'Shopper',
         role: (user.role as any) || 'CUSTOMER',
         ...user,
@@ -328,7 +327,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
     (o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED' && o.status !== 'FAILED'
   ).length;
 
-  const hasRealEmail = Boolean(user?.email && !isPlaceholderEmail(user.email));
+  const hasRealEmail = Boolean(user?.email && user.email.trim());
   const displayName =
     user?.name || (hasRealEmail && user?.email ? user.email.split('@')[0] : 'Shopper');
   const displayPhone = user?.phone || '';
@@ -488,17 +487,21 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
                         )}
                       </div>
                     ) : (
-                      <button
-                        type="button"
-                        onClick={onOpenProfileModal}
-                        className="flex items-center gap-1.5 text-xs text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white cursor-pointer font-medium group transition-colors"
-                      >
-                        <Mail className="w-3.5 h-3.5 flex-shrink-0 text-stone-400 group-hover:text-stone-700 dark:group-hover:text-stone-300" />
-                        <span className="text-stone-500 dark:text-stone-400">No email linked</span>
-                        <span className="text-[10px] font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900 transition-colors">
-                          + Add Email
-                        </span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={onOpenProfileModal}
+                          className="flex items-center gap-1.5 text-xs text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white cursor-pointer font-medium group transition-colors"
+                        >
+                          <Mail className="w-3.5 h-3.5 flex-shrink-0 text-stone-400 group-hover:text-stone-700 dark:group-hover:text-stone-300" />
+                          <span className="text-stone-500 dark:text-stone-400">
+                            No email linked
+                          </span>
+                          <span className="text-[10px] font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900 transition-colors">
+                            + Add Email
+                          </span>
+                        </button>
+                      </div>
                     )}
                     <div className="flex items-center gap-1.5 text-xs text-stone-500 dark:text-stone-400 font-medium truncate">
                       <MapPin className="w-3.5 h-3.5 flex-shrink-0 text-stone-400" />
@@ -1421,6 +1424,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
           </div>
         </ModalPortal>
       )}
+
       {/* ── Avatar Upload & Photo Capture Modal ────────────────────────────── */}
       <AvatarModal
         isOpen={isAvatarModalOpen}

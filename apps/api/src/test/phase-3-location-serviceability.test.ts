@@ -36,7 +36,7 @@ describe('Phase 3 — Location, Serviceability & Waitlist Integrity (LOC-01..04)
     const cust = await UserModel.findOne({ email: 'customer@example.com' }).lean();
     expect(cust).not.toBeNull();
     customerId = cust!._id.toString();
-    customerEmail = cust!.email;
+    customerEmail = cust!.email || '';
     customerToken = AuthService.generateTokens(cust!).accessToken;
 
     const adm = await UserModel.findOne({ email: 'admin@cartpilot.com' }).lean();
@@ -300,17 +300,17 @@ describe('Phase 3 — Location, Serviceability & Waitlist Integrity (LOC-01..04)
   });
 
   // ── LOC-05: Phone-only DPDP waitlist, synthetic-email rejection, idempotency & status check ──
-  it('LOC-05: validates Indian mobile numbers, rejects @cartpilot.local, enforces idempotent upsert, and persists reload status', async () => {
+  it('LOC-05: validates Indian mobile numbers, rejects .local synthetic emails, enforces idempotent upsert, and persists reload status', async () => {
     const pin = '800099';
     await AreaWaitlistModel.deleteMany({ pincode: pin });
     await LocationDemandDailyModel.deleteMany({ pincode: pin });
 
-    // 1. Rejects synthetic @cartpilot.local address
+    // 1. Rejects synthetic .local address
     const syntheticRes = await request(app)
       .post('/api/v1/location/waitlist')
       .set('Authorization', `Bearer ${customerToken}`)
       .send({
-        email: '918409826244@cartpilot.local',
+        email: '918409826244@internal.local',
         phone: '8409826244',
         pincode: pin,
         locality: 'Boring Road',

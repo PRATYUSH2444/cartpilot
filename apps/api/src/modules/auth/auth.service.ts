@@ -13,6 +13,7 @@ import { emailAdapter } from '../../integrations/email/email-adapter.js';
 import { notificationService } from '../notifications/notification.service.js';
 import { parseDeviceInfo } from '../../common/utils/device-parser.js';
 import { validatePasswordStrength } from '../../common/utils/password-validator.js';
+import { normalizeIndianPhone } from '@cartpilot/shared/phone';
 import {
   BadRequestError,
   ConflictError,
@@ -112,7 +113,7 @@ export class AuthService {
       | IUser
       | {
           _id: mongoose.Types.ObjectId | string;
-          email: string;
+          email?: string;
           role: UserRole;
           tokenVersion: number;
         },
@@ -126,7 +127,7 @@ export class AuthService {
 
     const payload: TokenPayload = {
       userId: userIdStr,
-      email: user.email,
+      email: user.email || '',
       role: user.role,
       tokenVersion: user.tokenVersion,
       merchantId,
@@ -212,7 +213,7 @@ export class AuthService {
       | {
           _id?: mongoose.Types.ObjectId | string;
           userId?: string;
-          email: string;
+          email?: string;
           role: UserRole;
           tokenVersion: number;
           isMfaVerified?: boolean;
@@ -225,7 +226,7 @@ export class AuthService {
 
     const payload: TokenPayload = {
       userId: userIdStr,
-      email: user.email,
+      email: user.email || '',
       role: user.role,
       tokenVersion: user.tokenVersion,
       merchantId,
@@ -276,6 +277,15 @@ export class AuthService {
       throw new ConflictError('A user with this email address already exists');
     }
 
+    let normalizedPhone: string | undefined;
+    if (input.phone && input.phone.trim()) {
+      try {
+        normalizedPhone = normalizeIndianPhone(input.phone);
+      } catch {
+        throw new BadRequestError('Please enter a valid 10-digit Indian mobile number (+91)');
+      }
+    }
+
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(input.password, salt);
 
@@ -284,7 +294,7 @@ export class AuthService {
       passwordHash,
       name: input.name.trim(),
       role: input.role,
-      phone: input.phone?.trim(),
+      phone: normalizedPhone,
       isActive: true,
       tokenVersion: 0,
       failedLoginAttempts: 0,
@@ -300,10 +310,10 @@ export class AuthService {
       actorRole: user.role,
       resourceId: user._id.toString(),
       resourceType: 'USER',
-      payload: { email: user.email, role: user.role, action: 'REGISTER' },
+      payload: { email: user.email || '', role: user.role, action: 'REGISTER' },
     });
 
-    if (user.role === 'CUSTOMER' && !user.email.endsWith('.local')) {
+    if (user.role === 'CUSTOMER' && user.email) {
       void notificationService.dispatchShopperWelcome({
         id: user._id.toString(),
         email: user.email,
@@ -311,18 +321,20 @@ export class AuthService {
       });
     }
 
+    const emailStr = user.email || '';
+
     return {
       user: {
         id: user._id.toString(),
-        email: user.email,
-        displayEmail: user.email.endsWith('@cartpilot.local') ? '' : user.email,
-        hasRealEmail: !user.email.endsWith('@cartpilot.local'),
+        email: emailStr,
+        displayEmail: emailStr,
+        hasRealEmail: Boolean(emailStr),
         name: user.name,
         role: user.role,
         phone: user.phone || '',
         hasPhone: Boolean(user.phone && user.phone.trim()),
         avatarUrl: user.avatarUrl || '',
-        isEmailVerified: user.isEmailVerified,
+        isEmailVerified: Boolean(user.isEmailVerified && emailStr),
       },
       accessToken,
       refreshToken,
@@ -376,7 +388,7 @@ export class AuthService {
     // 4. Verify password
     if (!user.passwordHash) {
       throw new UnauthorizedError(
-        'This account is configured with Clerk SSO. Please sign in with Clerk or Google.'
+        'Password sign-in is disabled for this account. Please sign in with your mobile number (OTP).'
       );
     }
     const isMatch = await bcrypt.compare(input.password, user.passwordHash);
@@ -456,15 +468,17 @@ export class AuthService {
       actorRole: user.role,
       resourceId: user._id.toString(),
       resourceType: 'USER',
-      payload: { email: user.email, role: user.role, merchantId },
+      payload: { email: user.email || '', role: user.role, merchantId },
     });
+
+    const loginEmailStr = user.email || '';
 
     return {
       user: {
         id: user._id.toString(),
-        email: user.email,
-        displayEmail: user.email.endsWith('@cartpilot.local') ? '' : user.email,
-        hasRealEmail: !user.email.endsWith('@cartpilot.local'),
+        email: loginEmailStr,
+        displayEmail: loginEmailStr,
+        hasRealEmail: Boolean(loginEmailStr),
         name: user.name,
         role: user.role,
         phone: user.phone || '',
@@ -474,7 +488,7 @@ export class AuthService {
         isStaff,
         staffPermissions,
         mustChangePassword: user.mustChangePassword,
-        isEmailVerified: user.isEmailVerified,
+        isEmailVerified: Boolean(user.isEmailVerified && loginEmailStr),
         readNotificationIds: user.readNotificationIds || [],
         dismissedNotificationIds: user.dismissedNotificationIds || [],
       },
@@ -612,21 +626,14 @@ export class AuthService {
       { $set: { rotatedToSessionId: newSession._id } }
     );
 
-    const isSyntheticEmail = Boolean(
-      user.email &&
-      (user.email.endsWith('@cartpilot.local') ||
-        user.email.endsWith('@phone.cartpilot.com') ||
-        user.email.endsWith('.local') ||
-        user.email === 'shopper@cartpilot.local' ||
-        user.email.includes('@phone.'))
-    );
+    const refreshEmailStr = user.email || '';
 
     return {
       user: {
         id: user._id.toString(),
-        email: user.email,
-        displayEmail: isSyntheticEmail ? '' : user.email,
-        hasRealEmail: !isSyntheticEmail,
+        email: refreshEmailStr,
+        displayEmail: refreshEmailStr,
+        hasRealEmail: Boolean(refreshEmailStr),
         name: user.name,
         role: user.role,
         phone: user.phone || '',
@@ -636,7 +643,7 @@ export class AuthService {
         isStaff,
         staffPermissions,
         mustChangePassword: user.mustChangePassword,
-        isEmailVerified: user.isEmailVerified && !isSyntheticEmail,
+        isEmailVerified: Boolean(user.isEmailVerified && refreshEmailStr),
         ...(user.role === 'ADMIN' ? { isMfaVerified: Boolean(preservedMfa) } : {}),
         readNotificationIds: user.readNotificationIds || [],
         dismissedNotificationIds: user.dismissedNotificationIds || [],
@@ -798,7 +805,7 @@ export class AuthService {
 
     if (!user.passwordHash) {
       throw new BadRequestError(
-        'This account is authenticated through Clerk. Password management is handled by Clerk.'
+        'This account uses passwordless phone OTP sign-in and does not have a local password.'
       );
     }
     const isMatch = await bcrypt.compare(input.currentPassword, user.passwordHash);
@@ -1045,7 +1052,7 @@ export class AuthService {
 
     return {
       id: newAdmin._id.toString(),
-      email: newAdmin.email,
+      email: newAdmin.email || '',
       name: newAdmin.name,
       role: 'ADMIN',
     };
@@ -1101,7 +1108,7 @@ export class AuthService {
 
     return {
       id: operator._id.toString(),
-      email: operator.email,
+      email: operator.email || '',
       name: operator.name,
       role: 'OMS_OPERATOR',
       isActive: operator.isActive,
@@ -1117,7 +1124,7 @@ export class AuthService {
       .lean();
     return ops.map((o) => ({
       id: o._id.toString(),
-      email: o.email,
+      email: o.email || '',
       name: o.name,
       isActive: o.isActive,
       createdAt: o.createdAt,
@@ -1190,6 +1197,10 @@ export class AuthService {
     const hashedOtp = await bcrypt.hash(rawMfaCode, 10);
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
 
+    if (!user.email) {
+      throw new BadRequestError('Administrator account requires a configured email address.');
+    }
+
     // Remove any prior pending MFA challenge for this admin email
     await OtpVerificationModel.deleteMany({ phone: user.email, purpose: 'ADMIN_MFA' });
 
@@ -1227,7 +1238,7 @@ export class AuthService {
       payload: { email: user.email, action: 'MFA_CHALLENGE_ISSUED' },
     });
 
-    const allowDevMfaCode = !env.isProduction && (env.ALLOW_DEV_OTP || env.NODE_ENV === 'test');
+    const allowDevMfaCode = !env.isProduction;
 
     return {
       mfaRequired: true,
@@ -1325,7 +1336,7 @@ export class AuthService {
     return {
       user: {
         id: user._id.toString(),
-        email: user.email,
+        email: user.email || '',
         name: user.name,
         role: user.role,
         isEmailVerified: user.isEmailVerified,
@@ -1342,14 +1353,12 @@ export class AuthService {
    */
   public static async getMasterAdminStatus(): Promise<{
     isProvisioned: boolean;
-    clerkBindingActive: boolean;
     mfaEnforcementActive: boolean;
   }> {
     const adminCount = await UserModel.countDocuments({ role: 'ADMIN' });
 
     return {
       isProvisioned: adminCount > 0,
-      clerkBindingActive: Boolean(env.ADMIN_CLERK_USER_ID),
       mfaEnforcementActive: true,
     };
   }
@@ -1378,10 +1387,13 @@ export class AuthService {
 
     return {
       id: user._id.toString(),
-      email: user.email,
+      email: user.email || '',
+      displayEmail: user.email || '',
+      hasRealEmail: Boolean(user.email),
       name: user.name,
       role: user.role,
       phone: user.phone,
+      hasPhone: Boolean(user.phone && user.phone.trim()),
       avatarUrl: user.avatarUrl || '',
       merchantId,
       isStaff,
@@ -1393,231 +1405,6 @@ export class AuthService {
       readNotificationIds: user.readNotificationIds || [],
       dismissedNotificationIds: user.dismissedNotificationIds || [],
     };
-  }
-
-  /**
-   * Idempotently sync a Clerk user to the application database.
-   * Enforces server authority: database role is never overridden by client.
-   */
-  public static async syncClerkUser(input: {
-    clerkUserId: string;
-    email: string;
-    name?: string;
-    phone?: string;
-    avatarUrl?: string;
-    isEmailVerified?: boolean;
-    isPhoneVerified?: boolean;
-  }): Promise<AuthUserDTO> {
-    const normalizedEmail = input.email.toLowerCase().trim();
-
-    let user = await UserModel.findOne({ clerkUserId: input.clerkUserId });
-    if (!user && input.isEmailVerified) {
-      // Link existing account ONLY when Clerk has verified ownership of this email address,
-      // and NEVER permit Clerk email matching to take over privileged ADMIN or OMS_OPERATOR accounts.
-      const existingByEmail = await UserModel.findOne({ email: normalizedEmail });
-      if (existingByEmail) {
-        if (existingByEmail.role === 'ADMIN' || existingByEmail.role === 'OMS_OPERATOR') {
-          throw new ForbiddenError(
-            'Privileged platform accounts cannot be linked via public OAuth sync'
-          );
-        }
-        existingByEmail.clerkUserId = input.clerkUserId;
-        user = existingByEmail;
-      }
-    }
-
-    if (!user) {
-      user = new UserModel({
-        clerkUserId: input.clerkUserId,
-        email: normalizedEmail,
-        name: input.name || 'Shopper',
-        phone: input.phone,
-        avatarUrl: input.avatarUrl || '',
-        role: 'CUSTOMER',
-        isActive: true,
-        isEmailVerified: Boolean(input.isEmailVerified),
-        isPhoneVerified: Boolean(input.isPhoneVerified),
-      });
-    } else {
-      if (user.role === 'ADMIN' || user.role === 'OMS_OPERATOR') {
-        throw new ForbiddenError(
-          'Privileged platform accounts must use dedicated portal authentication'
-        );
-      }
-      if (input.name) user.name = input.name;
-      if (input.avatarUrl && (!user.avatarUrl || user.avatarUrl.trim() === '')) {
-        user.avatarUrl = input.avatarUrl;
-      }
-      if (input.isEmailVerified === true) user.isEmailVerified = true;
-    }
-
-    await user.save();
-
-    let merchantId: string | undefined;
-    let isStaff = false;
-    let staffPermissions: MerchantPermission[] = [];
-
-    if (user.role === 'MERCHANT') {
-      const mapping = await MerchantUserModel.findOne({ userId: user._id });
-      if (mapping) {
-        merchantId = mapping.merchantId.toString();
-        isStaff = mapping.role === 'STAFF';
-        staffPermissions = mapping.permissions || [];
-      }
-    }
-
-    return {
-      id: user._id.toString(),
-      email: user.email,
-      name: user.name,
-      role: user.role,
-      phone: user.phone,
-      avatarUrl: user.avatarUrl || '',
-      merchantId,
-      isStaff,
-      staffPermissions,
-      mustChangePassword: user.mustChangePassword,
-      isEmailVerified: user.isEmailVerified,
-      experienceRating: user.experienceRating,
-      hasSeenTour: user.hasSeenTour,
-      readNotificationIds: user.readNotificationIds || [],
-      dismissedNotificationIds: user.dismissedNotificationIds || [],
-    };
-  }
-
-  /**
-   * Handle incoming Clerk webhooks with Svix signature verification.
-   */
-  public static async handleClerkWebhook(
-    payload: string,
-    headers: Record<string, string>
-  ): Promise<void> {
-    const webhookSecret = env.CLERK_WEBHOOK_SECRET;
-    if (!webhookSecret) {
-      if (env.NODE_ENV === 'production') {
-        throw new UnauthorizedError('Clerk webhook verification secret is not configured');
-      }
-      logger.warn('Clerk webhook received but CLERK_WEBHOOK_SECRET is not configured');
-      return;
-    }
-
-    const { Webhook } = await import('svix');
-    const wh = new Webhook(webhookSecret);
-    let evt: { type: string; data: any } | undefined;
-    try {
-      const verified = wh.verify(payload, headers) as unknown as {
-        type: string;
-        data: any;
-      };
-      evt =
-        verified && typeof verified === 'object'
-          ? verified
-          : (JSON.parse(payload) as { type: string; data: any });
-    } catch (verifyErr: any) {
-      logger.warn({ err: verifyErr?.message }, 'Clerk webhook Svix signature verification failed');
-      throw new BadRequestError('Invalid Clerk webhook signature');
-    }
-
-    if (!evt || typeof evt !== 'object' || !evt.type) {
-      throw new BadRequestError('Invalid Clerk webhook payload: missing event type');
-    }
-
-    const eventType = evt.type;
-    const data = evt.data || {};
-
-    await auditService.recordEvent({
-      eventType: 'CLERK_WEBHOOK_RECEIVED',
-      actorId: data?.id || 'CLERK_SYSTEM',
-      actorRole: 'SYSTEM',
-      resourceId: data?.id || 'WEBHOOK',
-      resourceType: 'USER',
-      payload: { eventType, eventId: data?.id },
-    });
-
-    if (
-      eventType === 'user.created' ||
-      eventType === 'user.updated' ||
-      eventType === 'user.merged'
-    ) {
-      const clerkUserId = data.id || data.user?.id;
-      const primaryEmailId = data.primary_email_address_id || data.user?.primary_email_address_id;
-      const emailsList = data.email_addresses || data.user?.email_addresses;
-      const emailObj = emailsList?.find((e: any) => e.id === primaryEmailId) || emailsList?.[0];
-      const name =
-        [data.first_name, data.last_name].filter(Boolean).join(' ') ||
-        data.username ||
-        data.user?.username ||
-        'Shopper';
-      const phoneObj = data.phone_numbers?.[0] || data.user?.phone_numbers?.[0];
-      const phone = phoneObj?.phone_number;
-      const isEmailVerified = emailObj?.verification?.status === 'verified';
-      const isPhoneVerified = phoneObj?.verification?.status === 'verified';
-      const email =
-        emailObj?.email_address ||
-        (phone ? `${phone.replace(/\D/g, '')}@phone.cartpilot.com` : undefined);
-      const avatarUrl = data.image_url || data.profile_image_url || data.avatar_url;
-
-      if (email && clerkUserId) {
-        await this.syncClerkUser({
-          clerkUserId,
-          email,
-          name,
-          phone,
-          avatarUrl,
-          isEmailVerified,
-          isPhoneVerified,
-        });
-      }
-    } else if (eventType === 'user.deleted') {
-      const clerkUserId = data.id;
-      if (clerkUserId) {
-        const deletedUser = await UserModel.findOneAndUpdate(
-          { clerkUserId },
-          {
-            $set: { isActive: false, isSuspended: true, suspensionReason: 'User deleted in Clerk' },
-            $inc: { tokenVersion: 1 },
-          }
-        );
-        if (deletedUser) {
-          await SessionModel.updateMany({ userId: deletedUser._id }, { $set: { isRevoked: true } });
-        }
-      }
-    } else if (eventType === 'session.created') {
-      const clerkUserId = data.user_id;
-      if (clerkUserId) {
-        await UserModel.findOneAndUpdate(
-          { clerkUserId },
-          { lastLoginAt: new Date(), $inc: { tokenVersion: 0 } }
-        );
-        await auditService.recordEvent({
-          eventType: 'AUTH_LOGIN_SUCCESS',
-          actorId: clerkUserId,
-          actorRole: 'CUSTOMER',
-          resourceId: data.id || clerkUserId,
-          resourceType: 'SESSION',
-          payload: { clerkSessionId: data.id, clerkUserId },
-        });
-      }
-    } else if (
-      eventType === 'session.ended' ||
-      eventType === 'session.revoked' ||
-      eventType === 'session.removed'
-    ) {
-      const clerkUserId = data.user_id;
-      if (clerkUserId) {
-        await auditService.recordEvent({
-          eventType: 'AUTH_SESSION_REVOKED',
-          actorId: clerkUserId,
-          actorRole: 'CUSTOMER',
-          resourceId: data.id || clerkUserId,
-          resourceType: 'SESSION',
-          payload: { clerkSessionId: data.id, clerkUserId, status: data.status },
-        });
-      }
-    } else if (eventType === 'sms.created') {
-      const { TwilioSmsService } = await import('../sms/twilio-sms.service.js');
-      await TwilioSmsService.handleClerkSmsWebhook(payload, headers);
-    }
   }
 
   /**
@@ -1640,15 +1427,7 @@ export class AuthService {
       };
     }
 
-    const isSyntheticEmail = Boolean(
-      user.email &&
-      (user.email.endsWith('@cartpilot.local') ||
-        user.email.endsWith('@phone.cartpilot.com') ||
-        user.email.endsWith('.local') ||
-        user.email === 'shopper@cartpilot.local' ||
-        user.email.includes('@phone.'))
-    );
-    if (isSyntheticEmail) {
+    if (!user.email) {
       throw new BadRequestError(
         'Please link a valid email address to your account before requesting verification.'
       );
@@ -1668,8 +1447,7 @@ export class AuthService {
     return {
       message: `Verification code sent to ${user.email}`,
       expiresInSeconds: 900,
-      simulatedCode:
-        !env.isProduction && (env.ALLOW_DEV_OTP || env.NODE_ENV === 'test') ? code : undefined,
+      simulatedCode: !env.isProduction ? code : undefined,
     };
   }
 

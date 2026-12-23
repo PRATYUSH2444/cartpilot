@@ -98,12 +98,8 @@ export function csrfGuard(req: Request, _res: Response, next: NextFunction): voi
     return next();
   }
 
-  // Webhooks are verified via HMAC-SHA256 / Svix signature payloads and do not carry browser origin headers
-  if (
-    req.path.startsWith('/api/v1/webhooks') ||
-    req.path === '/api/v1/wallet/webhook/razorpay' ||
-    req.path === '/api/v1/auth/clerk-webhook'
-  ) {
+  // Webhooks are verified via HMAC-SHA256 signature payloads and do not carry browser origin headers
+  if (req.path.startsWith('/api/v1/webhooks') || req.path === '/api/v1/wallet/webhook/razorpay') {
     return next();
   }
 

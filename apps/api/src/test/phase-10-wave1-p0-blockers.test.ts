@@ -78,18 +78,16 @@ describe('Wave 1 (P0) — Env Coercion, Contracts, Substitutions, Supply Lock & 
       RAZORPAY_WEBHOOK_SECRET: 'real_webhook_secret_123',
       GEMINI_API_KEY: 'AIzaRealKeyValue12345',
       FEATURE_EMAIL_VERIFICATION: 'false',
-      ALLOW_DEV_OTP: 'false',
       USE_IN_MEMORY_DB: 'false',
     });
 
     expect(parsed.success).toBe(true);
     if (parsed.success) {
       expect(parsed.data.FEATURE_EMAIL_VERIFICATION).toBe(false);
-      expect(parsed.data.ALLOW_DEV_OTP).toBe(false);
       expect(parsed.data.USE_IN_MEMORY_DB).toBe(false);
     }
 
-    const bad = validateEnvConfig({ ALLOW_DEV_OTP: 'not_a_boolean' });
+    const bad = validateEnvConfig({ FEATURE_EMAIL_VERIFICATION: 'not_a_boolean' });
     expect(bad.success).toBe(false);
   });
 

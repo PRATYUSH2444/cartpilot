@@ -1,5 +1,6 @@
 import { AddressModel } from '../users/address.model.js';
 import mongoose from 'mongoose';
+import { tryNormalizeIndianPhone } from '@cartpilot/shared/phone';
 import { CartModel } from '../cart/cart.model.js';
 import { ProductModel, IProduct } from '../catalog/product.model.js';
 import { UserModel } from '../users/user.model.js';
@@ -218,17 +219,14 @@ export class CheckoutService {
     }
 
     if (shippingAddressSnapshot) {
-      const cleanUserEmail =
-        user.email &&
-        !user.email.endsWith('@cartpilot.local') &&
-        !user.email.endsWith('@phone.cartpilot.com') &&
-        !user.email.endsWith('.local')
-          ? user.email
-          : undefined;
+      const cleanUserEmail = user.email || undefined;
       shippingAddressSnapshot.name =
         shippingAddressSnapshot.name || defaultAddr?.fullName || user.name || undefined;
-      shippingAddressSnapshot.phone =
+      const rawSnapshotPhone =
         shippingAddressSnapshot.phone || defaultAddr?.phone || user.phone || undefined;
+      shippingAddressSnapshot.phone = rawSnapshotPhone
+        ? tryNormalizeIndianPhone(rawSnapshotPhone) || rawSnapshotPhone
+        : undefined;
       shippingAddressSnapshot.email = shippingAddressSnapshot.email || cleanUserEmail;
     }
 

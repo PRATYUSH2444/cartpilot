@@ -13,8 +13,13 @@ import {
   ChevronRight,
   AlertCircle,
 } from 'lucide-react';
+import {
+  INDIAN_MOBILE_10_REGEX,
+  sanitizeIndianPhoneInput,
+  toIndian10Digits,
+} from '@cartpilot/shared/phone';
 import { useLocation } from '../../context/LocationContext';
-import { useAuth, isPlaceholderEmail } from '../../context/AuthContext';
+import { useAuth } from '../../context/AuthContext';
 import { LocationService } from '../../services/LocationService';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
@@ -24,24 +29,8 @@ interface ComingSoonScreenProps {
   onExplorePreview?: () => void;
 }
 
-const INDIAN_MOBILE_10_REGEX = /^[6-9]\d{9}$/;
 const PINCODE_6_REGEX = /^[1-9][0-9]{5}$/;
 const WAITLIST_CACHE_KEY = 'cartpilot_waitlist_subscriptions_v2';
-
-function extractIndian10Digits(raw?: string | null): string {
-  if (!raw) return '';
-  const digits = raw.replace(/\D/g, '');
-  if (digits.length === 10 && INDIAN_MOBILE_10_REGEX.test(digits)) return digits;
-  if (digits.length === 12 && digits.startsWith('91')) {
-    const tail = digits.slice(2);
-    if (INDIAN_MOBILE_10_REGEX.test(tail)) return tail;
-  }
-  if (digits.length > 10) {
-    const tail = digits.slice(-10);
-    if (INDIAN_MOBILE_10_REGEX.test(tail)) return tail;
-  }
-  return digits.slice(0, 10);
-}
 
 function readCachedSubscription(pincode: string, identityKey: string): boolean {
   if (!pincode) return false;
@@ -92,7 +81,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
   } = useLocation();
   const { user, token } = useAuth();
 
-  const [phoneDigits, setPhoneDigits] = useState<string>(() => extractIndian10Digits(user?.phone));
+  const [phoneDigits, setPhoneDigits] = useState<string>(() => toIndian10Digits(user?.phone));
   const hasEditedPhoneRef = useRef(false);
 
   const [phoneError, setPhoneError] = useState<string | null>(null);
@@ -116,7 +105,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
   // Sync user phone into input once /auth/refresh hydrates if user hasn't typed yet
   useEffect(() => {
     if (hasEditedPhoneRef.current) return;
-    const prefilled = extractIndian10Digits(user?.phone);
+    const prefilled = toIndian10Digits(user?.phone);
     if (prefilled) {
       setPhoneDigits(prefilled);
     }
@@ -202,7 +191,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
 
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     hasEditedPhoneRef.current = true;
-    const cleaned = extractIndian10Digits(e.target.value);
+    const cleaned = sanitizeIndianPhoneInput(e.target.value);
     setPhoneDigits(cleaned);
     if (phoneError) setPhoneError(null);
     if (submitError) setSubmitError(null);
@@ -210,7 +199,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = extractIndian10Digits(phoneDigits);
+    const cleaned = toIndian10Digits(phoneDigits);
     if (!INDIAN_MOBILE_10_REGEX.test(cleaned)) {
       setPhoneError('Enter a valid 10-digit Indian mobile number starting with 6–9.');
       return;
@@ -226,8 +215,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
     setIsSubmitting(true);
 
     try {
-      const safeSecondaryEmail =
-        user?.email && !isPlaceholderEmail(user.email) ? user.email.trim() : undefined;
+      const safeSecondaryEmail = user?.email?.trim() ? user.email.trim() : undefined;
 
       await joinWaitlist({
         phone: cleaned,
@@ -397,18 +385,18 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
       </header>
 
       {/* ── 2. Centered Single-Screen Waitlist Body (max-w-480px across mobile/tablet/desktop) ── */}
-      <main className="w-full max-w-[480px] mx-auto px-4 flex-1 flex flex-col justify-center py-4 sm:py-6">
+      <main className="w-full max-w-[480px] mx-auto px-4 flex-1 flex flex-col justify-center py-2.5 sm:py-6">
         {isResolvingSkeleton ? (
           <div className="w-full space-y-4 animate-pulse motion-reduce:animate-none">
-            <div className="w-[76px] h-[76px] mx-auto rounded-2xl bg-[--surface-2]" />
+            <div className="w-14 h-14 sm:w-[76px] sm:h-[76px] mx-auto rounded-2xl bg-[--surface-2]" />
             <div className="h-6 w-3/4 mx-auto rounded bg-[--surface-2]" />
             <div className="h-4 w-5/6 mx-auto rounded bg-[--surface-2]" />
             <div className="h-48 w-full rounded-2xl bg-[--surface] border border-[--line]" />
           </div>
         ) : (
           <div className="w-full flex flex-col items-center text-center">
-            {/* Compact Hub Icon (76px) */}
-            <div className="w-[76px] h-[76px] rounded-2xl bg-[--surface] border border-[--line] p-3.5 shadow-sm flex items-center justify-center mb-3.5">
+            {/* Compact Hub Icon */}
+            <div className="w-14 h-14 sm:w-[76px] sm:h-[76px] rounded-2xl bg-[--surface] border border-[--line] p-2.5 sm:p-3.5 shadow-sm flex items-center justify-center mb-2.5 sm:mb-3.5">
               <svg
                 className="w-full h-full text-emerald-500"
                 viewBox="0 0 100 100"
@@ -491,7 +479,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
 
             {/* ── 3. Single Tight Waitlist Card ── */}
             <div
-              className="w-full mt-4 rounded-2xl bg-[--surface] border border-[--line] p-4 sm:p-5 shadow-md text-left transition-all duration-200 motion-reduce:transition-none"
+              className="w-full mt-3 sm:mt-4 rounded-2xl bg-[--surface] border border-[--line] p-3.5 sm:p-5 shadow-md text-left transition-all duration-200 motion-reduce:transition-none"
               aria-live="polite"
             >
               {isJoined ? (
@@ -569,7 +557,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
                     type="submit"
                     disabled={isSubmitting}
                     data-testid="waitlist-submit-btn"
-                    className="w-full min-h-[52px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white font-bold text-sm shadow-lg shadow-emerald-600/20 transition-all motion-reduce:transition-none flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-emerald-500"
+                    className="w-full min-h-[48px] sm:min-h-[52px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white font-bold text-sm shadow-lg shadow-emerald-600/20 transition-all motion-reduce:transition-none flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-emerald-500"
                   >
                     {isSubmitting ? (
                       <>

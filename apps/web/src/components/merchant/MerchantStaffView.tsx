@@ -259,7 +259,7 @@ export const MerchantStaffView: React.FC<StaffViewProps> = ({
                     <div className="grid grid-cols-3 gap-2">
                       {[
                         { id: 'FULFILLMENT', label: 'Fulfillment Staff' },
-                        { id: 'INVENTORY', label: 'Inventory Clerk' },
+                        { id: 'INVENTORY', label: 'Inventory Associate' },
                         { id: 'MANAGER', label: 'Store Manager' },
                       ].map((r) => (
                         <button

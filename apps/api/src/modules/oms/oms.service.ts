@@ -838,12 +838,7 @@ export class OmsService {
       void (async () => {
         try {
           const user = await UserModel.findById(updated.userId);
-          const cleanEmail =
-            user?.email &&
-            !user.email.endsWith('.local') &&
-            !user.email.endsWith('@cartpilot.local')
-              ? user.email
-              : undefined;
+          const cleanEmail = user?.email && !user.email.endsWith('.local') ? user.email : undefined;
           await notificationService.dispatchOrderDelivered({
             orderNumber: updated.orderNumber,
             userId: updated.userId.toString(),

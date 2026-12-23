@@ -1,4 +1,5 @@
 import mongoose, { Schema, Document, Model } from 'mongoose';
+import { tryNormalizeIndianPhone } from '@cartpilot/shared/phone';
 
 export type UserRole = 'CUSTOMER' | 'MERCHANT' | 'ADMIN' | 'OMS_OPERATOR';
 export type UserGender = 'MALE' | 'FEMALE' | 'OTHER' | 'PREFER_NOT_TO_SAY';
@@ -12,8 +13,7 @@ export interface INotificationPreferences {
 
 export interface IUser extends Document {
   _id: mongoose.Types.ObjectId;
-  clerkUserId?: string;
-  email: string;
+  email?: string;
   passwordHash?: string;
   name: string;
   role: UserRole;
@@ -57,19 +57,11 @@ export interface IUser extends Document {
 
 const UserSchema = new Schema<IUser>(
   {
-    clerkUserId: {
-      type: String,
-      unique: true,
-      sparse: true,
-      index: true,
-    },
     email: {
       type: String,
-      required: true,
-      unique: true,
+      required: false,
       lowercase: true,
       trim: true,
-      index: true,
     },
     passwordHash: {
       type: String,
@@ -244,18 +236,44 @@ const UserSchema = new Schema<IUser>(
   }
 );
 
-// Normalize empty phone string to undefined so sparse/partial unique index skips unset phones cleanly
-UserSchema.pre('save', function () {
-  if (typeof this.phone === 'string' && this.phone.trim() === '') {
-    this.phone = undefined;
+// Normalize empty email/phone strings and enforce canonical +91XXXXXXXXXX Indian phone format
+UserSchema.pre('validate', function () {
+  if (typeof this.email === 'string' && this.email.trim() === '') {
+    this.email = undefined;
+  }
+  if (typeof this.phone === 'string') {
+    const trimmed = this.phone.trim();
+    if (!trimmed) {
+      this.phone = undefined;
+    } else {
+      const normalized = tryNormalizeIndianPhone(trimmed);
+      if (normalized) {
+        this.phone = normalized;
+      } else if (this.role === 'CUSTOMER') {
+        this.invalidate(
+          'phone',
+          'Please enter a valid 10-digit Indian mobile number (+91XXXXXXXXXX)'
+        );
+      } else {
+        this.phone = trimmed;
+      }
+    }
   }
 });
+
+UserSchema.index(
+  { email: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { email: { $type: 'string', $gt: '' } },
+  }
+);
 
 UserSchema.index(
   { phone: 1 },
   {
     unique: true,
-    partialFilterExpression: { phone: { $type: 'string', $gt: '' } },
+    partialFilterExpression: { role: 'CUSTOMER', phone: { $type: 'string', $gt: '' } },
   }
 );
 

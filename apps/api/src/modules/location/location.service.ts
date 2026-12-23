@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { tryNormalizeIndianPhone, maskIndianPhone } from '@cartpilot/shared/phone';
 import {
   ServiceAreaModel,
   StoreModel,
@@ -19,45 +20,19 @@ import { UserModel } from '../users/user.model.js';
 
 const escapeRegex = (raw: string): string => raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const INDIAN_MOBILE_10_REGEX = /^[6-9]\d{9}$/;
-
 export function normalizeIndianMobile(raw?: string | null): string | undefined {
-  if (!raw) return undefined;
-  const digitsOnly = raw.replace(/\D/g, '');
-  if (INDIAN_MOBILE_10_REGEX.test(digitsOnly)) {
-    return `+91${digitsOnly}`;
-  }
-  if (digitsOnly.length === 12 && digitsOnly.startsWith('91')) {
-    const tail = digitsOnly.slice(2);
-    if (INDIAN_MOBILE_10_REGEX.test(tail)) {
-      return `+91${tail}`;
-    }
-  }
-  if (digitsOnly.length === 11 && digitsOnly.startsWith('0')) {
-    const tail = digitsOnly.slice(1);
-    if (INDIAN_MOBILE_10_REGEX.test(tail)) {
-      return `+91${tail}`;
-    }
-  }
-  return undefined;
+  return tryNormalizeIndianPhone(raw) ?? undefined;
 }
 
-export function isSyntheticLocalEmail(email?: string | null): boolean {
-  if (!email) return false;
+export function isInternalLocalEmail(email?: string | null): boolean {
+  if (!email || typeof email !== 'string') return false;
   const lower = email.toLowerCase().trim();
-  return (
-    lower.endsWith('@cartpilot.local') ||
-    lower.endsWith('@phone.cartpilot.com') ||
-    lower.endsWith('.local') ||
-    lower.includes('@phone.')
-  );
+  return lower.endsWith('.local') || lower.includes('@phone.');
 }
 
 export function maskPhoneNumber(phone?: string | null): string | undefined {
   if (!phone) return undefined;
-  const digits = phone.replace(/\D/g, '');
-  if (digits.length < 4) return '****';
-  return `${phone.startsWith('+') ? '+' : ''}${'*'.repeat(Math.max(0, digits.length - 4))}${digits.slice(-4)}`;
+  return maskIndianPhone(phone, 'log');
 }
 
 const toPublicAreaBroadcast = (area: any) =>
@@ -580,9 +555,9 @@ export class LocationService {
     }
 
     const rawEmail = params.email?.trim().toLowerCase();
-    if (rawEmail && isSyntheticLocalEmail(rawEmail)) {
+    if (rawEmail && isInternalLocalEmail(rawEmail)) {
       throw new BadRequestError(
-        'Synthetic @cartpilot.local addresses cannot be used for notifications. Please provide your mobile number.',
+        'Internal placeholder email addresses cannot be used for notifications. Please provide your mobile number.',
         'SYNTHETIC_EMAIL_REJECTED'
       );
     }
@@ -597,14 +572,14 @@ export class LocationService {
     }
 
     // Resolve user's real (non-synthetic) secondary email silently if authenticated
-    let cleanEmail = rawEmail && !isSyntheticLocalEmail(rawEmail) ? rawEmail : undefined;
+    let cleanEmail = rawEmail && !isInternalLocalEmail(rawEmail) ? rawEmail : undefined;
     let resolvedPhone = normalizedPhone;
     if (params.userId && (!cleanEmail || !resolvedPhone)) {
       const account = await UserModel.findById(params.userId)
         .select('email phone isEmailVerified')
         .lean();
       if (account) {
-        if (!cleanEmail && account.email && !isSyntheticLocalEmail(account.email)) {
+        if (!cleanEmail && account.email && !isInternalLocalEmail(account.email)) {
           cleanEmail = account.email.trim().toLowerCase();
         }
         if (!resolvedPhone && account.phone) {
@@ -735,7 +710,7 @@ export class LocationService {
     const account = await UserModel.findById(params.userId).select('phone email').lean();
     const normalizedAccountPhone = normalizeIndianMobile(account?.phone);
     const cleanAccountEmail =
-      account?.email && !isSyntheticLocalEmail(account.email)
+      account?.email && !isInternalLocalEmail(account.email)
         ? account.email.trim().toLowerCase()
         : undefined;
 

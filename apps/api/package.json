@@ -13,6 +13,8 @@
     "seed:clean": "tsx src/database/seed.ts --clean",
     "provision:admin": "tsx src/scripts/provision-admin.ts",
     "migrate:phase2": "tsx src/scripts/migrations/phase-02-indexes-and-ttl.ts",
+    "migrate:phone-identity": "tsx src/scripts/migrations/phase-03-phone-identity-indexes.ts",
+    "reset:customers": "tsx src/scripts/reset-customer-data.ts",
     "db:reset": "tsx src/scripts/reset-dev-database.ts",
     "lint": "eslint src --ext .ts"
   },
@@ -22,7 +24,7 @@
     }
   },
   "dependencies": {
-    "@clerk/backend": "^3.33.1",
+    "@cartpilot/shared": "*",
     "@types/bcryptjs": "^2.4.6",
     "@types/cookie-parser": "^1.4.10",
     "@types/cors": "^2.8.17",
@@ -40,7 +42,6 @@
     "pino": "^9.5.0",
     "pino-http": "^10.3.0",
     "razorpay": "^2.9.8",
-    "svix": "^2.11.1",
     "typescript": "^5.6.3",
     "ws": "^8.23.0",
     "zod": "^4.6.7"

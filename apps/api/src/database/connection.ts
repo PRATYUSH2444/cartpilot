@@ -2,7 +2,10 @@ import mongoose from 'mongoose';
 import { env } from '../config/env.config.js';
 import { logger } from '../common/logging/logger.js';
 
-export async function connectDatabase(uriOverride?: string): Promise<typeof mongoose> {
+export async function connectDatabase(
+  uriOverride?: string,
+  options?: { autoIndex?: boolean }
+): Promise<typeof mongoose> {
   try {
     const targetUri = uriOverride || env.MONGODB_URI;
     logger.info(
@@ -24,6 +27,7 @@ export async function connectDatabase(uriOverride?: string): Promise<typeof mong
 
     const conn = await mongoose.connect(targetUri, {
       serverSelectionTimeoutMS: 5000,
+      autoIndex: options?.autoIndex ?? !env.isProduction,
     });
 
     return conn;

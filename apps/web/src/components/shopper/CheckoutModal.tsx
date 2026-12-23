@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { CartData, UserAddress, OrderData } from '../../types';
 import { API_BASE } from '../../config/api';
-import { useAuth, isPlaceholderEmail } from '../../context/AuthContext';
+import { useAuth } from '../../context/AuthContext';
 import {
   DELIVERY_SLOTS,
   formatFullDeliverySlot,
@@ -269,7 +269,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               order_id: razorpay.orderId,
               prefill: {
                 name: user?.name || '',
-                email: isPlaceholderEmail(user?.email) ? '' : user?.email || '',
+                email: user?.email || '',
                 contact: user?.phone || '',
               },
               theme: {
