@@ -222,8 +222,8 @@ export class MapsService {
           headers: {
             'User-Agent': 'CartPilot-AgenticCommerce/1.0',
           },
-          timeoutMs: 8000,
-          retries: 1,
+          timeoutMs: 4000,
+          retries: 0,
           serviceName: 'osm-nominatim-search',
         });
 
@@ -413,8 +413,8 @@ export class MapsService {
           headers: {
             'User-Agent': 'CartPilot-AgenticCommerce/1.0',
           },
-          timeoutMs: 8000,
-          retries: 1,
+          timeoutMs: 4000,
+          retries: 0,
           serviceName: 'osm-nominatim-reverse',
         });
 

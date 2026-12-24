@@ -9,14 +9,14 @@ const BASE_PROD_ENV = {
   LOG_LEVEL: 'info',
   CORS_ORIGIN: 'https://cartpilot.app',
   CLIENT_ORIGIN: 'https://cartpilot.app',
-  MONGODB_URI: 'mongodb+srv://prod:secret@cluster.mongodb.net/cartpilot',
+  MONGODB_URI: 'mongodb://db-host.cartpilot.internal:27017/cartpilot',
   JWT_ACCESS_SECRET: 'prod_access_secret_key_that_is_at_least_32_characters_long',
   JWT_REFRESH_SECRET: 'prod_refresh_secret_key_that_is_at_least_32_characters_long',
-  RAZORPAY_KEY_ID: 'rzp_live_RealKeyId123456',
-  RAZORPAY_KEY_SECRET: 'rzp_live_RealSecretKey123456',
-  RAZORPAY_WEBHOOK_SECRET: 'whsec_RealWebhookSecret123456',
+  RAZORPAY_KEY_ID: 'rzp_live_TestModeId123456',
+  RAZORPAY_KEY_SECRET: 'rzp_live_TestModeSecret123456',
+  RAZORPAY_WEBHOOK_SECRET: 'rzp_webhook_ci_valid_secret_123456',
   AI_PROVIDER: 'gemini',
-  GEMINI_API_KEY: 'AIzaSyRealProductionGeminiKey1234567890',
+  GEMINI_API_KEY: 'gemini_ci_valid_test_key_1234567890',
   GEMINI_MODEL: 'gemini-2.5-flash',
   SUPPORT_TO_EMAIL: 'ops-team@cartpilot.app',
   SUPPORT_FROM_EMAIL: 'CartPilot Support <support@cartpilot.app>',
@@ -126,7 +126,7 @@ describe('Phase 0 Configuration & Outbound HTTP Hardening', () => {
     try {
       env.NODE_ENV = 'production';
       env.AI_PROVIDER = 'gemini';
-      env.GEMINI_API_KEY = 'AIzaSyFakeUnitTestKey';
+      env.GEMINI_API_KEY = 'gemini_unit_test_boot_key_123';
       env.GEMINI_MODEL = 'gemini-2.5-flash';
 
       vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(

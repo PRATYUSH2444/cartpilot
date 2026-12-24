@@ -13,6 +13,7 @@ export default defineConfig({
     timeout: 15000,
   },
   fullyParallel: false,
+  workers: 1,
   reporter: 'list',
   use: {
     baseURL: 'http://127.0.0.1:5173',
@@ -30,7 +31,7 @@ export default defineConfig({
       cwd: rootDir,
       url: 'http://127.0.0.1:5000/api/v1/health',
       reuseExistingServer: !process.env.CI,
-      timeout: 60000,
+      timeout: 120000,
       stdout: 'pipe',
       stderr: 'pipe',
       env: {
@@ -48,7 +49,7 @@ export default defineConfig({
       cwd: rootDir,
       url: 'http://127.0.0.1:5173',
       reuseExistingServer: !process.env.CI,
-      timeout: 60000,
+      timeout: 120000,
       stdout: 'pipe',
       stderr: 'pipe',
     },

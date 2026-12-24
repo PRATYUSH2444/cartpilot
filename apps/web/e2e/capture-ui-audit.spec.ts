@@ -3,7 +3,10 @@ import path from 'path';
 import { test, expect } from '@playwright/test';
 
 const STAGE = process.env.UI_SNAPSHOT_STAGE === 'after' ? 'after' : 'before';
-const SCREENSHOT_DIR = path.resolve(process.cwd(), `e2e/__screenshots__/ui_upgrade_${STAGE}`);
+const SCREENSHOT_DIR =
+  process.env.CI && !process.env.UI_SNAPSHOT_STAGE
+    ? path.resolve(process.cwd(), `test-results/ui_upgrade_${STAGE}`)
+    : path.resolve(process.cwd(), `e2e/__screenshots__/ui_upgrade_${STAGE}`);
 
 test.describe(`UI Audit Snapshot Capture (${STAGE})`, () => {
   test.beforeAll(() => {

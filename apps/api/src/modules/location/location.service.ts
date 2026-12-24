@@ -160,7 +160,29 @@ export class LocationService {
     ) {
       geo = await MapsService.reverseGeocode(input.lat, input.lng);
     } else if (input.pincode) {
-      geo = await MapsService.geocode(input.pincode.trim());
+      const cleanPin = input.pincode.trim();
+      const activeArea = await ServiceAreaModel.findOne({
+        pincode: cleanPin,
+        status: 'active',
+      }).lean();
+      if (activeArea) {
+        geo = {
+          latitude: activeArea.centre?.lat || 0,
+          longitude: activeArea.centre?.lng || 0,
+          lat: activeArea.centre?.lat || 0,
+          lng: activeArea.centre?.lng || 0,
+          formattedAddress: `${activeArea.locality}, ${activeArea.city}, ${activeArea.state} ${cleanPin}`,
+          locality: activeArea.locality,
+          city: activeArea.city,
+          district: activeArea.city,
+          state: activeArea.state,
+          pincode: cleanPin,
+          country: 'India',
+          source: 'cache',
+        };
+      } else {
+        geo = await MapsService.geocode(cleanPin);
+      }
     }
 
     // Fallback if geocoding failed or no coordinates
