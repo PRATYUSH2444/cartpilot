@@ -87,6 +87,24 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [isProcessing, setIsProcessing] = useState(false);
   const [processingStep, setProcessingStep] = useState<'idle' | 'authorizing' | 'approved'>('idle');
   const [error, setError] = useState<string | null>(null);
+  const idempotencyKeyRef = React.useRef<string>('');
+
+  const createAttemptKey = () => `ord_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
+
+  React.useEffect(() => {
+    if (isOpen) {
+      idempotencyKeyRef.current = createAttemptKey();
+    } else {
+      idempotencyKeyRef.current = '';
+    }
+  }, [
+    isOpen,
+    cart?.version,
+    selectedMethod,
+    deliverySlot,
+    appliedCoupon?.code,
+    selectedAddress?._id,
+  ]);
 
   React.useEffect(() => {
     if (initialDeliverySlot) {
@@ -156,8 +174,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     setIsProcessing(true);
     setError(null);
 
-    // Unique client-side idempotency key for this order placement attempt
-    const idempotencyKey = `ord_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    // Stable client-side idempotency key per checkout attempt prevents double orders on retry/double-tap
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current = createAttemptKey();
+    }
+    const idempotencyKey = idempotencyKeyRef.current;
 
     try {
       // 1. Initiate checkout on backend with verified address & slot
@@ -349,9 +370,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           className="w-full max-w-lg bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] rounded-t-[var(--r-xl)] sm:rounded-[var(--r-xl)] shadow-[var(--shadow-lg)] flex flex-col max-h-[90dvh] overflow-hidden relative"
           onClick={(e) => e.stopPropagation()}
         >
-          {/* Processing Payment Overlay */}
+          {/* Processing Payment Overlay (strictly opaque) */}
           {processingStep !== 'idle' && (
-            <div className="absolute inset-0 z-50 bg-[var(--surface)]/95 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center">
+            <div className="absolute inset-0 z-50 bg-[var(--surface)] flex flex-col items-center justify-center p-6 text-center">
               {processingStep === 'authorizing' ? (
                 <div className="space-y-4 max-w-xs">
                   <Loader2 className="w-10 h-10 text-[var(--brand)] animate-spin mx-auto" />
@@ -463,7 +484,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             <div className="p-3.5 rounded-[var(--r-lg)] bg-[var(--surface-2)] border border-[var(--line)] space-y-2.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold flex items-center gap-1.5">
-                  <Clock className="w-4 h-4 text-[var(--brand)]" />
+                  <Clock className="w-4 h-4 text-[var(--info)]" />
                   <span>Delivery slot ({formattedDate})</span>
                 </span>
               </div>
@@ -554,7 +575,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <span className="w-9 h-9 rounded-[var(--r-md)] bg-[var(--surface-2)] text-[var(--brand)] flex items-center justify-center">
+                  <span className="w-9 h-9 rounded-[var(--r-md)] bg-[var(--savings-soft)] text-[var(--savings)] flex items-center justify-center">
                     <Wallet className="w-4 h-4" />
                   </span>
                   <div>

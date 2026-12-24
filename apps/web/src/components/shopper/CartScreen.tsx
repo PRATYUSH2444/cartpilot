@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { ShoppingBag, Trash2, Plus, Minus, ArrowRight, Tag, Ticket, Clock } from 'lucide-react';
 import { CartData, PopulatedCartItem, Product } from '../../types';
 import { PRICING_CONFIG, computePricing, CartItemData } from '../../config/pricingConfig';
-import { AppBar, Button, Card, EmptyState, Input, ListRowsSkeleton } from '../ui';
+import { AppBar, Button, Card, EmptyState, Input, ListRowsSkeleton, ProductImage } from '../ui';
 
 export interface CartScreenProps {
   cart: CartData | null;
@@ -103,7 +103,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
   };
 
   return (
-    <div className="flex-1 w-full bg-[var(--bg)] text-[var(--ink)] md:overflow-y-auto">
+    <div className="flex-1 w-full bg-[var(--bg)] text-[var(--ink)] md:overflow-y-auto pb-24 md:pb-10">
       <AppBar
         title="Cart"
         subtitle={
@@ -189,13 +189,11 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                     >
                       <div className="flex items-center gap-3 min-w-0 flex-1">
                         <div className="w-14 h-14 rounded-[var(--r-md)] bg-[var(--surface-2)] border border-[var(--line)] overflow-hidden shrink-0">
-                          {item.imageUrl ? (
-                            <img
-                              src={item.imageUrl}
-                              alt={item.name}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : null}
+                          <ProductImage
+                            src={item.imageUrl}
+                            alt={item.name}
+                            category={item.category}
+                          />
                         </div>
 
                         <div className="min-w-0 flex-1">
@@ -258,14 +256,14 @@ export const CartScreen: React.FC<CartScreenProps> = ({
               <Card padding="md" className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-sm font-semibold">
-                    <Tag className="w-4 h-4 text-[var(--brand)]" />
+                    <Tag className="w-4 h-4 text-[var(--offer)]" />
                     <span>Coupons</span>
                   </div>
                   {onOpenCoupons && (
                     <button
                       type="button"
                       onClick={onOpenCoupons}
-                      className="min-h-[36px] text-xs font-semibold text-[var(--brand)] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                      className="min-h-[36px] text-xs font-semibold text-[var(--offer)] hover:underline inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Ticket className="w-3.5 h-3.5" />
                       View offers
@@ -274,9 +272,9 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                 </div>
 
                 {appliedCoupon ? (
-                  <div className="p-3 rounded-[var(--r-md)] bg-[var(--brand-soft)] flex items-center justify-between gap-2">
+                  <div className="p-3 rounded-[var(--r-md)] bg-[var(--offer-soft)] flex items-center justify-between gap-2">
                     <div>
-                      <p className="text-xs font-semibold text-[var(--brand)]">
+                      <p className="text-xs font-semibold text-[var(--offer)]">
                         {appliedCoupon.code} applied
                       </p>
                       <p className="text-xs text-[var(--ink)] tabular-nums">
@@ -369,9 +367,9 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                   Proceed to checkout
                 </Button>
 
-                <p className="flex items-center justify-center gap-1.5 text-xs text-[var(--mut)] pt-1">
+                <p className="flex items-center justify-center gap-1.5 text-xs text-[var(--info)] font-medium pt-1">
                   <Clock className="w-3.5 h-3.5" />
-                  <span>Select delivery slot &amp; instructions at checkout</span>
+                  <span>Select next-day delivery slot &amp; instructions at checkout</span>
                 </p>
               </Card>
             </div>
