@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import { Plus, Minus, Heart } from 'lucide-react';
 import { Product } from '../../types';
 import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
@@ -12,6 +13,7 @@ export interface ProductCardProps {
   onAdd: (productId: string, quantity: number) => void;
   onUpdateQuantity: (productId: string, quantity: number) => void;
   onToggleFavorite?: (productId: string) => void;
+  compact?: boolean;
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({
@@ -22,16 +24,20 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   onAdd,
   onUpdateQuantity,
   onToggleFavorite,
+  compact = false,
 }) => {
   const isOutOfStock = product.availableStock <= 0;
   const hasMrpDiscount =
     typeof product.mrpPaise === 'number' && product.mrpPaise > product.pricePaise;
+  const discountPct = hasMrpDiscount
+    ? Math.round(((product.mrpPaise! - product.pricePaise) / product.mrpPaise!) * 100)
+    : 0;
   const weightLabel = `${product.packageSize} ${product.packageUnit}`;
 
   return (
     <div
       data-testid={`product-card-${product._id}`}
-      className="group rounded-[var(--r-lg)] border border-[var(--line)] bg-[var(--surface)] overflow-hidden flex flex-col transition-colors hover:border-[var(--mut)]/40"
+      className="group rounded-[var(--r-lg)] border border-[var(--line)] bg-[var(--surface)] overflow-hidden flex flex-col transition-colors hover:border-[var(--mut)]/50"
     >
       <div className="relative w-full aspect-square bg-[var(--surface-2)] overflow-hidden">
         <button
@@ -50,11 +56,19 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           />
         </button>
 
+        {/* Real MRP % Discount Badge (Coral offer role — only when genuine mrpPaise > pricePaise) */}
+        {discountPct > 0 && !isOutOfStock && (
+          <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-[var(--r-sm)] bg-[var(--offer)] text-[var(--offer-ink)] text-[10px] font-bold tracking-tight tabular-nums shadow-xs">
+            {discountPct}% OFF
+          </span>
+        )}
+
+        {/* FSSAI Veg/Non-Veg product marker (placed neatly bottom-left when available) */}
         {typeof product.isVegetarian === 'boolean' && (
           <span
             aria-label={product.isVegetarian ? 'Vegetarian' : 'Non-vegetarian'}
             title={product.isVegetarian ? 'Vegetarian' : 'Non-vegetarian'}
-            className={`absolute top-2 left-2 w-4 h-4 rounded-[4px] bg-[var(--surface)] border flex items-center justify-center shadow-xs ${
+            className={`absolute bottom-1.5 left-1.5 w-4 h-4 rounded-[4px] bg-[var(--surface)] border flex items-center justify-center shadow-xs ${
               product.isVegetarian ? 'border-emerald-600' : 'border-red-600'
             }`}
           >
@@ -66,6 +80,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           </span>
         )}
 
+        {/* High-contrast solid opaque wishlist heart button (44x44px tap area) */}
         {onToggleFavorite && (
           <button
             type="button"
@@ -79,7 +94,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 : `Save ${product.name} to wishlist`
             }
             aria-pressed={isFavorite}
-            className="absolute top-1.5 right-1.5 min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-[var(--surface)] border border-[var(--line)] shadow-sm flex items-center justify-center text-[var(--ink)] hover:border-[var(--danger)] cursor-pointer transition-transform active:scale-95"
+            className="absolute top-1 right-1 min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-[var(--surface)] border border-[var(--line)] shadow-sm flex items-center justify-center text-[var(--ink)] hover:border-[var(--danger)] cursor-pointer transition-transform active:scale-90"
           >
             <Heart
               className={`w-4 h-4 transition-colors ${
@@ -90,27 +105,31 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         )}
 
         {isOutOfStock && (
-          <span className="absolute inset-x-2 bottom-2 py-1 rounded-[var(--r-sm)] bg-[var(--surface)]/95 border border-[var(--line)] text-[11px] font-medium text-[var(--mut)] text-center">
+          <span className="absolute inset-x-2 bottom-2 py-1 rounded-[var(--r-sm)] bg-[var(--surface)] border border-[var(--line)] text-[11px] font-semibold text-[var(--mut)] text-center shadow-xs">
             Out of stock
           </span>
         )}
       </div>
 
-      <div className="p-3 flex-1 flex flex-col justify-between gap-2.5">
+      <div
+        className={`${compact ? 'p-2.5 gap-2' : 'p-2.5 sm:p-3 gap-2'} flex-1 flex flex-col justify-between`}
+      >
         <button
           type="button"
           onClick={() => onSelect(product)}
           className="text-left cursor-pointer space-y-1 focus-visible:outline-none"
         >
-          <h4 className="text-[13px] font-medium text-[var(--ink)] leading-snug line-clamp-2 min-h-[36px]">
+          <span className="inline-block px-1.5 py-0.5 rounded bg-[var(--surface-2)] text-[11px] font-medium text-[var(--mut)] leading-none tabular-nums">
+            {weightLabel}
+          </span>
+          <h4 className="text-[13px] font-semibold text-[var(--ink)] leading-snug line-clamp-2 min-h-[36px]">
             {product.name}
           </h4>
-          <p className="text-xs text-[var(--mut)] leading-none">{weightLabel}</p>
         </button>
 
-        <div className="flex items-center justify-between gap-2 pt-0.5">
+        <div className="flex items-center justify-between gap-1.5 pt-0.5">
           <div className="min-w-0">
-            <div className="text-sm font-semibold text-[var(--ink)] tabular-nums leading-none">
+            <div className="text-sm font-bold text-[var(--ink)] tabular-nums leading-none">
               {formatRupeesFromPaise(product.pricePaise)}
             </div>
             {hasMrpDiscount && (
@@ -121,19 +140,23 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           </div>
 
           {isOutOfStock ? (
-            <span className="text-xs font-medium text-[var(--mut)]">Unavailable</span>
+            <span className="text-[11px] font-medium text-[var(--mut)]">Unavailable</span>
           ) : quantityInCart <= 0 ? (
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.94 }}
               data-testid={`add-to-cart-${product._id}`}
               onClick={() => onAdd(product._id, 1)}
-              className="min-h-[44px] min-w-[68px] px-3 rounded-[var(--r-md)] border border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand)] hover:bg-[var(--brand-btn-bg)] hover:text-[var(--brand-btn-ink)] text-xs font-semibold tracking-wide transition-colors cursor-pointer active:scale-95"
+              className="min-h-[44px] min-w-[66px] px-3 rounded-[var(--r-md)] border border-[var(--brand)] bg-[var(--surface)] text-[var(--brand)] hover:bg-[var(--brand-btn-bg)] hover:text-[var(--brand-btn-ink)] text-xs font-bold tracking-wide transition-colors cursor-pointer"
             >
               ADD
-            </button>
+            </motion.button>
           ) : (
-            <div
-              className="min-h-[44px] inline-flex items-center rounded-[var(--r-md)] bg-[var(--brand-btn-bg)] text-[var(--brand-btn-ink)] overflow-hidden"
+            <motion.div
+              initial={{ scale: 0.92 }}
+              animate={{ scale: 1 }}
+              transition={{ duration: 0.14 }}
+              className="min-h-[44px] inline-flex items-center rounded-[var(--r-md)] bg-[var(--brand-btn-bg)] text-[var(--brand-btn-ink)] overflow-hidden shadow-xs"
               role="group"
               aria-label={`Quantity controls for ${product.name}`}
             >
@@ -141,11 +164,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 type="button"
                 aria-label={`Decrease quantity of ${product.name}`}
                 onClick={() => onUpdateQuantity(product._id, quantityInCart - 1)}
-                className="min-w-[36px] min-h-[44px] flex items-center justify-center hover:bg-black/15 cursor-pointer"
+                className="min-w-[34px] min-h-[44px] flex items-center justify-center hover:bg-black/15 cursor-pointer"
               >
                 <Minus className="w-3.5 h-3.5" />
               </button>
-              <span className="min-w-[24px] text-center text-xs font-semibold tabular-nums">
+              <span className="min-w-[22px] text-center text-xs font-bold tabular-nums">
                 {quantityInCart}
               </span>
               <button
@@ -153,11 +176,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 aria-label={`Increase quantity of ${product.name}`}
                 disabled={quantityInCart >= product.availableStock}
                 onClick={() => onUpdateQuantity(product._id, quantityInCart + 1)}
-                className="min-w-[36px] min-h-[44px] flex items-center justify-center hover:bg-black/15 disabled:opacity-40 cursor-pointer"
+                className="min-w-[34px] min-h-[44px] flex items-center justify-center hover:bg-black/15 disabled:opacity-40 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
               </button>
-            </div>
+            </motion.div>
           )}
         </div>
       </div>

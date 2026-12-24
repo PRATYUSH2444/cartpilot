@@ -23,7 +23,7 @@ export const AppBar: React.FC<AppBarProps> = ({
   return (
     <header
       className={[
-        'sticky top-0 z-30 bg-[var(--surface)]/95 backdrop-blur-md border-b border-[var(--line)]',
+        'sticky top-0 z-30 bg-[var(--surface)] border-b border-[var(--line)]',
         'px-4 min-h-[56px] flex items-center justify-between gap-3',
         className,
       ].join(' ')}

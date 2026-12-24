@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'motion/react';
 
 export interface BottomNavItem {
   id: string;
@@ -30,7 +31,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       role="tablist"
       aria-label={ariaLabel}
       data-tour="bottom-nav"
-      className="w-full bg-[var(--surface)]/95 backdrop-blur-md border-t border-[var(--line)] select-none"
+      className="w-full bg-[var(--surface)] border-t border-[var(--line)] select-none"
       style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
     >
       <div className="max-w-lg mx-auto h-[var(--bottom-nav-h,64px)] flex items-center justify-around px-1.5">
@@ -48,25 +49,41 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               data-tour={item.dataTour}
               onClick={() => onSelect(item.id)}
               className={[
-                'flex-1 min-w-0 min-h-[48px] flex flex-col items-center justify-center gap-0.5 py-1',
+                'flex-1 min-w-0 min-h-[48px] flex flex-col items-center justify-center gap-0.5 py-1 relative',
                 'transition-colors cursor-pointer active:scale-95',
                 isActive
                   ? 'text-[var(--brand)] font-semibold'
                   : 'text-[var(--mut)] hover:text-[var(--ink)] font-medium',
               ].join(' ')}
             >
-              <div className="relative flex items-center justify-center w-11 h-7 rounded-full">
-                {isActive && item.activeIcon ? item.activeIcon : item.icon}
+              <div className="relative flex items-center justify-center w-12 h-7 rounded-full">
+                {isActive && (
+                  <motion.span
+                    layoutId="bottom-nav-pill"
+                    transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                    className="absolute inset-0 rounded-full bg-[var(--brand-soft)]"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="relative z-10 flex items-center justify-center">
+                  {isActive && item.activeIcon ? item.activeIcon : item.icon}
+                </span>
 
                 {badge > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--brand-btn-bg)] text-[var(--brand-btn-ink)] text-[10px] font-semibold tabular-nums flex items-center justify-center">
+                  <motion.span
+                    key={badge}
+                    initial={{ scale: 0.7 }}
+                    animate={{ scale: 1 }}
+                    transition={{ type: 'spring', stiffness: 520, damping: 24 }}
+                    className="absolute -top-0.5 -right-0.5 z-20 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--brand-btn-bg)] text-[var(--brand-btn-ink)] text-[10px] font-semibold tabular-nums flex items-center justify-center"
+                  >
                     {badge > 99 ? '99+' : badge}
-                  </span>
+                  </motion.span>
                 )}
 
                 {item.showDot && badge === 0 && (
                   <span
-                    className="absolute top-0.5 right-2 w-2 h-2 rounded-full bg-[var(--danger)]"
+                    className="absolute top-0.5 right-2 z-20 w-2 h-2 rounded-full bg-[var(--danger)]"
                     aria-hidden="true"
                   />
                 )}

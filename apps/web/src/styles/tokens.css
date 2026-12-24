@@ -27,44 +27,68 @@
   --radius-input: var(--r-md);
   --radius-chip: var(--r-full);
 
-  /* Light Theme — Crisp Neutral Surfaces + Single Green Accent (WCAG AA) */
-  --bg: #f6f6f7;
-  --surface: #ffffff;
-  --surface-2: #eeeef0;
-  --ink: #09090b;
-  --mut: #52525b;
-  --line: #e4e4e7;
+  /* Defined Z-Index Scale (prevents header/sheet/cart overlap) */
+  --z-sticky: 20;
+  --z-header: 30;
+  --z-floating: 35;
+  --z-bottom-nav: 40;
+  --z-modal: 100;
+  --z-toast: 150;
 
-  --brand: #0b7a4b;
+  /* Light Theme — Crisp Neutral Grocery Canvas + Disciplined Multi-Color Accents (WCAG AA) */
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #eff1f5;
+  --ink: #0f1115;
+  --ink-2: #3b4048;
+  --mut: #5b626e;
+  --line: #e2e5eb;
+
+  /* Primary Action Role (ADD, Checkout, Active Navigation) */
+  --brand: #0a7a4a;
   --brand-hover: #08633c;
-  --brand-btn-bg: #0b7a4b;
+  --brand-btn-bg: #0a7a4a;
   --brand-btn-ink: #ffffff;
   --on-brand: #ffffff;
-  --ink-2: #3f3f46;
-  --brand-soft: #e8f5ee;
+  --brand-soft: #e6f6ee;
 
-  --ok: #0b7a4b;
-  --ok-soft: #e8f5ee;
+  /* Multi-Color Role Accents */
+  --offer: #d92d4b; /* Coral: offers, promos, real % discount */
+  --offer-soft: #fff0f3;
+  --offer-ink: #ffffff;
+
+  --savings: #b45309; /* Amber: wallet balance & savings */
+  --savings-soft: #fef3c7;
+
+  --info: #1d4ed8; /* Blue: delivery info & live tracking */
+  --info-soft: #eff6ff;
+
+  --ok: #0a7a4a;
+  --ok-soft: #e6f6ee;
   --warn: #b45309;
   --warn-soft: #fef3c7;
   --danger: #dc2626;
   --danger-soft: #fef2f2;
-  --info: #1d4ed8;
-  --info-soft: #eff6ff;
 
-  --go: var(--ok);
-  --ask: var(--warn);
-  --stop: var(--danger);
+  /* 8 Distinct Category Pastel Tint Tiles */
+  --tile-produce: #ecfdf5;
+  --tile-fruits: #fff1f2;
+  --tile-dairy: #eff6ff;
+  --tile-staples: #fef3c7;
+  --tile-spices: #fff7ed;
+  --tile-bakery: #fefce8;
+  --tile-snacks: #f3e8ff;
+  --tile-care: #f0fdfa;
 
-  /* Calm AI token (no neon glow) */
+  /* Calm AI Accent */
   --ai-accent: #18181b;
   --ai-soft: #f4f4f5;
   --ai-border: #d4d4d8;
 
   /* Elevation & Motion */
-  --shadow-sm: 0 1px 2px rgba(9, 9, 11, 0.04);
-  --shadow-md: 0 4px 16px rgba(9, 9, 11, 0.06);
-  --shadow-lg: 0 12px 32px rgba(9, 9, 11, 0.12);
+  --shadow-sm: 0 1px 2px rgba(9, 9, 11, 0.05);
+  --shadow-md: 0 4px 16px rgba(9, 9, 11, 0.07);
+  --shadow-lg: 0 12px 32px rgba(9, 9, 11, 0.14);
   --shadow-card: var(--shadow-sm);
 
   --dur-fast: 140ms;
@@ -75,37 +99,54 @@
 }
 
 .dark {
-  /* Dark Theme — Strictly Neutral Near-Black, Zero Brown or Green Tints */
-  --bg: #0a0a0b;
-  --surface: #141417;
-  --surface-2: #1c1c21;
-  --ink: #fafafa;
-  --mut: #a1a1aa;
-  --line: #27272a;
+  /* Dark Theme — Neutral Charcoal Surfaces + Saturated Discipline Roles (WCAG AA) */
+  --bg: #0c0d10;
+  --surface: #15171c;
+  --surface-2: #1f222a;
+  --ink: #f8fafc;
+  --ink-2: #d4d8e0;
+  --mut: #9ca3af;
+  --line: #272b34;
 
   --brand: #10b981;
   --brand-hover: #059669;
   --brand-btn-bg: #05855a;
   --brand-btn-ink: #ffffff;
-  --brand-soft: rgba(16, 185, 129, 0.14);
+  --brand-soft: rgba(16, 185, 129, 0.16);
+  --on-brand: #ffffff;
 
-  --on-brand: #052e16;
-  --ink-2: #d4d4d8;
-  --ok: #10b981;
-  --ok-soft: rgba(16, 185, 129, 0.14);
-  --warn: #f59e0b;
-  --warn-soft: rgba(245, 158, 11, 0.14);
-  --danger: #f87171;
-  --danger-soft: rgba(239, 68, 68, 0.14);
+  --offer: #fb7185;
+  --offer-soft: rgba(244, 63, 94, 0.16);
+  --offer-ink: #ffffff;
+
+  --savings: #fbbf24;
+  --savings-soft: rgba(245, 158, 11, 0.16);
+
   --info: #60a5fa;
-  --info-soft: rgba(59, 130, 246, 0.14);
+  --info-soft: rgba(59, 130, 246, 0.16);
+
+  --ok: #10b981;
+  --ok-soft: rgba(16, 185, 129, 0.16);
+  --warn: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.16);
+  --danger: #f87171;
+  --danger-soft: rgba(239, 68, 68, 0.16);
+
+  --tile-produce: rgba(16, 185, 129, 0.14);
+  --tile-fruits: rgba(244, 63, 94, 0.14);
+  --tile-dairy: rgba(59, 130, 246, 0.14);
+  --tile-staples: rgba(245, 158, 11, 0.14);
+  --tile-spices: rgba(249, 115, 22, 0.14);
+  --tile-bakery: rgba(234, 179, 8, 0.14);
+  --tile-snacks: rgba(168, 85, 247, 0.14);
+  --tile-care: rgba(20, 184, 166, 0.14);
 
   --ai-accent: #e4e4e7;
-  --ai-soft: #1c1c21;
-  --ai-border: #3f3f46;
+  --ai-soft: #1f222a;
+  --ai-border: #3f4451;
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
-  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.6);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.65);
   --shadow-card: var(--shadow-sm);
 }

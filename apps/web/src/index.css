@@ -98,13 +98,11 @@ h4,
 }
 
 .glass {
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  background: rgba(255, 255, 255, 0.9);
+  background: var(--surface);
 }
 
 .dark .glass {
-  background: rgba(10, 10, 11, 0.9);
+  background: var(--surface);
 }
 
 /* Smooth scrollbar */
@@ -125,13 +123,11 @@ h4,
 
 /* Legacy class aliases for older components */
 .glass-panel {
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  background: rgba(255, 255, 255, 0.9);
+  background: var(--surface);
   border: 1px solid var(--line);
 }
 .dark .glass-panel {
-  background: rgba(20, 20, 23, 0.9);
+  background: var(--surface);
 }
 
 /* Decision lamp glowing orb effects */
