@@ -53,7 +53,7 @@ export class UserService {
       avatarUrl: user.avatarUrl || '',
       dateOfBirth: user.dateOfBirth,
       gender: user.gender,
-      dietaryPreferences: user.dietaryPreferences || ['VEGETARIAN'],
+      dietaryPreferences: user.dietaryPreferences || [],
       notificationPreferences: user.notificationPreferences || {
         email: true,
         sms: true,

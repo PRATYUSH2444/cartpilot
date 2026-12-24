@@ -1,6 +1,12 @@
 import { ProductCategory } from '../catalog/product.model.js';
+import {
+  BaseMeasurementUnit,
+  DietTag,
+  IPerPersonRange,
+  IUnitConversions,
+} from './canonical-ingredient.model.js';
 
-export interface SeedCanonicalIngredient {
+export interface RawCanonicalIngredient {
   ingredientKey: string;
   displayName: string;
   aliases: string[];
@@ -9,9 +15,118 @@ export interface SeedCanonicalIngredient {
   isPantryBasic: boolean;
   matchTerms: string[]; // Product name/slug substrings ordered by preference
   substituteKeys: string[];
+  dietTags?: DietTag[];
+  unitConversions?: IUnitConversions;
+  perPersonRange?: IPerPersonRange;
 }
 
-export const SEED_CANONICAL_INGREDIENTS: SeedCanonicalIngredient[] = [
+export interface SeedCanonicalIngredient extends RawCanonicalIngredient {
+  ingredientId: string;
+  baseUnit: BaseMeasurementUnit;
+  dietTags: DietTag[];
+  unitConversions: IUnitConversions;
+  perPersonRange: IPerPersonRange;
+}
+
+const NON_JAIN_KEYS = new Set(['onion', 'garlic', 'potato', 'ginger', 'carrot', 'mushroom']);
+const SPECIFIC_CONVERSIONS: Record<string, IUnitConversions> = {
+  jeera: { tspGrams: 3, tbspGrams: 9, cupGrams: 120, preferredKitchenUnit: 'tsp' },
+  turmeric: { tspGrams: 3, tbspGrams: 9, cupGrams: 120, preferredKitchenUnit: 'tsp' },
+  chilli_powder: { tspGrams: 2.5, tbspGrams: 7.5, cupGrams: 100, preferredKitchenUnit: 'tsp' },
+  garam_masala: { tspGrams: 2.5, tbspGrams: 7.5, cupGrams: 100, preferredKitchenUnit: 'tsp' },
+  coriander_powder: { tspGrams: 2.5, tbspGrams: 7.5, cupGrams: 100, preferredKitchenUnit: 'tsp' },
+  salt: { tspGrams: 5.5, tbspGrams: 17, cupGrams: 270, preferredKitchenUnit: 'tsp' },
+  rock_salt: { tspGrams: 5.5, tbspGrams: 17, cupGrams: 270, preferredKitchenUnit: 'tsp' },
+  hing: { tspGrams: 2.5, tbspGrams: 8, preferredKitchenUnit: 'tsp' },
+  kasuri_methi: { tspGrams: 1.5, tbspGrams: 4.5, preferredKitchenUnit: 'tbsp' },
+  sugar: { tspGrams: 4.2, tbspGrams: 12.5, cupGrams: 200, preferredKitchenUnit: 'tsp' },
+  ghee: { tspGrams: 4.5, tbspGrams: 14, cupGrams: 220, preferredKitchenUnit: 'tbsp' },
+  mustard_oil: { tspGrams: 4.5, tbspGrams: 14, cupGrams: 220, preferredKitchenUnit: 'tbsp' },
+  sunflower_oil: { tspGrams: 4.5, tbspGrams: 14, cupGrams: 220, preferredKitchenUnit: 'tbsp' },
+  butter: { tspGrams: 4.7, tbspGrams: 14, cupGrams: 227, preferredKitchenUnit: 'tbsp' },
+  honey: { tspGrams: 7, tbspGrams: 21, cupGrams: 340, preferredKitchenUnit: 'tbsp' },
+  milk: { tspGrams: 5, tbspGrams: 15, cupGrams: 240, preferredKitchenUnit: 'ml' },
+  cream: { tspGrams: 5, tbspGrams: 15, cupGrams: 235, preferredKitchenUnit: 'tbsp' },
+  curd: { tspGrams: 5, tbspGrams: 15, cupGrams: 240, preferredKitchenUnit: 'tbsp' },
+  basmati_rice: { cupGrams: 185, tbspGrams: 12, preferredKitchenUnit: 'g' },
+  toor_dal: { cupGrams: 200, tbspGrams: 13, preferredKitchenUnit: 'g' },
+  moong_dal: { cupGrams: 200, tbspGrams: 13, preferredKitchenUnit: 'g' },
+  chana_dal: { cupGrams: 200, tbspGrams: 13, preferredKitchenUnit: 'g' },
+  urad_dal: { cupGrams: 200, tbspGrams: 13, preferredKitchenUnit: 'g' },
+  rajma: { cupGrams: 185, preferredKitchenUnit: 'g' },
+  kala_chana: { cupGrams: 190, preferredKitchenUnit: 'g' },
+  atta: { cupGrams: 120, tbspGrams: 8, preferredKitchenUnit: 'g' },
+  maida: { cupGrams: 125, tbspGrams: 8, preferredKitchenUnit: 'g' },
+  besan: { cupGrams: 95, tbspGrams: 7, preferredKitchenUnit: 'g' },
+  sooji: { cupGrams: 165, tbspGrams: 11, preferredKitchenUnit: 'g' },
+  poha: { cupGrams: 90, preferredKitchenUnit: 'g' },
+  onion: { pieceGrams: 100, preferredKitchenUnit: 'piece' },
+  tomato: { pieceGrams: 90, preferredKitchenUnit: 'piece' },
+  potato: { pieceGrams: 120, preferredKitchenUnit: 'piece' },
+  capsicum: { pieceGrams: 110, preferredKitchenUnit: 'piece' },
+  lemon: { pieceGrams: 45, tspGrams: 5, preferredKitchenUnit: 'piece' },
+  ginger: { pieceGrams: 25, tspGrams: 4, tbspGrams: 12, preferredKitchenUnit: 'g' },
+  garlic: { pieceGrams: 40, tspGrams: 4, tbspGrams: 12, preferredKitchenUnit: 'g' },
+  green_chilli: { pieceGrams: 5, tspGrams: 4, preferredKitchenUnit: 'piece' },
+  paneer: { cupGrams: 150, preferredKitchenUnit: 'g' },
+  cauliflower: { pieceGrams: 500, preferredKitchenUnit: 'piece' },
+  papaya: { pieceGrams: 900, preferredKitchenUnit: 'piece' },
+  bread: { pieceGrams: 400, preferredKitchenUnit: 'piece' },
+  pav: { pieceGrams: 45, preferredKitchenUnit: 'piece' },
+};
+
+function deriveBaseUnit(defaultUnit: RawCanonicalIngredient['defaultUnit']): BaseMeasurementUnit {
+  if (defaultUnit === 'ml' || defaultUnit === 'l') return 'ml';
+  if (defaultUnit === 'piece') return 'piece';
+  return 'g';
+}
+
+function deriveDietTags(item: RawCanonicalIngredient): DietTag[] {
+  if (item.dietTags && item.dietTags.length > 0) return item.dietTags;
+  if (item.category === 'DAIRY' || item.ingredientKey === 'ghee' || item.ingredientKey === 'pav') {
+    return item.ingredientKey === 'tofu' ? ['veg', 'vegan', 'jain'] : ['veg', 'jain'];
+  }
+  if (item.ingredientKey === 'honey') return ['veg', 'jain'];
+  if (NON_JAIN_KEYS.has(item.ingredientKey)) return ['veg', 'vegan'];
+  return ['veg', 'vegan', 'jain'];
+}
+
+function derivePerPersonRange(
+  item: RawCanonicalIngredient,
+  baseUnit: BaseMeasurementUnit
+): IPerPersonRange {
+  if (item.perPersonRange) return item.perPersonRange;
+  if (baseUnit === 'piece') return { minPerServing: 0.25, maxPerServing: 5, baseUnit };
+  if (item.category === 'SPICES') return { minPerServing: 0.5, maxPerServing: 30, baseUnit };
+  if (item.category === 'OILS') return { minPerServing: 2, maxPerServing: 45, baseUnit };
+  if (baseUnit === 'ml') return { minPerServing: 10, maxPerServing: 400, baseUnit };
+  return { minPerServing: 5, maxPerServing: 350, baseUnit };
+}
+
+function enrichCanonicalSeed(raw: RawCanonicalIngredient): SeedCanonicalIngredient {
+  const baseUnit = deriveBaseUnit(raw.defaultUnit);
+  const conversions: IUnitConversions = {
+    preferredKitchenUnit:
+      raw.unitConversions?.preferredKitchenUnit ||
+      SPECIFIC_CONVERSIONS[raw.ingredientKey]?.preferredKitchenUnit ||
+      (raw.defaultUnit === 'tsp' || raw.defaultUnit === 'tbsp' || raw.defaultUnit === 'piece'
+        ? raw.defaultUnit
+        : baseUnit),
+    ...(SPECIFIC_CONVERSIONS[raw.ingredientKey] || {}),
+    ...(raw.unitConversions || {}),
+  };
+
+  return {
+    ...raw,
+    ingredientId: `ing_${raw.ingredientKey}`,
+    baseUnit,
+    dietTags: deriveDietTags(raw),
+    unitConversions: conversions,
+    perPersonRange: derivePerPersonRange(raw, baseUnit),
+  };
+}
+
+const RAW_CANONICAL_INGREDIENTS: RawCanonicalIngredient[] = [
   // ── Dairy ──────────────────────────────────────────────────────────────────
   {
     ingredientKey: 'paneer',
@@ -751,4 +866,118 @@ export const SEED_CANONICAL_INGREDIENTS: SeedCanonicalIngredient[] = [
     matchTerms: ['sugar'],
     substituteKeys: ['honey'],
   },
+  // ── Personal Care, Household, Baby & Pet Catalog Items ────────────────────
+  {
+    ingredientKey: 'bathing_soap',
+    displayName: 'Neem & Aloe Herbal Bathing Soap',
+    aliases: ['soap', 'bathing soap', 'neem soap', 'sabun'],
+    category: 'PERSONAL_CARE',
+    defaultUnit: 'piece',
+    isPantryBasic: false,
+    matchTerms: ['bathing soap', 'neem & aloe'],
+    substituteKeys: [],
+  },
+  {
+    ingredientKey: 'floor_cleaner',
+    displayName: 'Citrus Floor Cleaner Liquid',
+    aliases: ['floor cleaner', 'phenyl', 'cleaner'],
+    category: 'HOUSEHOLD_ESSENTIALS',
+    defaultUnit: 'ml',
+    isPantryBasic: false,
+    matchTerms: ['floor cleaner'],
+    substituteKeys: [],
+  },
+  {
+    ingredientKey: 'baby_cereal',
+    displayName: 'Organic Ragi Baby Cereal',
+    aliases: ['baby cereal', 'ragi cereal', 'cerelac'],
+    category: 'BABY_CARE',
+    defaultUnit: 'g',
+    isPantryBasic: false,
+    matchTerms: ['baby cereal', 'ragi'],
+    substituteKeys: ['oats'],
+  },
+  {
+    ingredientKey: 'dog_biscuits',
+    displayName: 'Peanut Butter Dog Biscuits',
+    aliases: ['dog biscuits', 'dog treats', 'pet treats'],
+    category: 'PET_CARE',
+    defaultUnit: 'g',
+    isPantryBasic: false,
+    matchTerms: ['dog biscuits', 'dog'],
+    substituteKeys: [],
+  },
 ];
+
+export const SEED_CANONICAL_INGREDIENTS: SeedCanonicalIngredient[] =
+  RAW_CANONICAL_INGREDIENTS.map(enrichCanonicalSeed);
+
+export function resolveIngredientMappingForProduct(
+  name: string,
+  aliases: string[] = [],
+  explicitIngredientId?: string
+): { ingredientId: string; ingredientKeys: string[] } {
+  const explicit = explicitIngredientId?.trim().toLowerCase();
+  if (explicit) {
+    const matched = SEED_CANONICAL_INGREDIENTS.find(
+      (item) =>
+        item.ingredientId === explicit || item.ingredientKey === explicit.replace(/^ing_/, '')
+    );
+    if (matched) {
+      return { ingredientId: matched.ingredientId, ingredientKeys: [matched.ingredientKey] };
+    }
+    const cleanKey = explicit.replace(/^ing_/, '').replace(/[^a-z0-9_]+/g, '_');
+    return {
+      ingredientId: explicit.startsWith('ing_') ? explicit : `ing_${cleanKey}`,
+      ingredientKeys: [cleanKey],
+    };
+  }
+
+  const normalizedHay = [name, ...aliases]
+    .join(' ')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  let bestScore = 0;
+  let best: SeedCanonicalIngredient | null = null;
+
+  for (const ing of SEED_CANONICAL_INGREDIENTS) {
+    const candidates = [ing.ingredientKey.replace(/_/g, ' '), ...ing.matchTerms, ...ing.aliases]
+      .map((term) =>
+        term
+          .toLowerCase()
+          .replace(/[^a-z0-9\s]/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+      )
+      .filter((term) => term.length >= 2);
+
+    for (const term of candidates) {
+      if (normalizedHay === term) {
+        return { ingredientId: ing.ingredientId, ingredientKeys: [ing.ingredientKey] };
+      }
+      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(`(?:^|\\s)${escaped}(?:\\s|$)`, 'i');
+      if (regex.test(normalizedHay)) {
+        const score = term.length + (ing.matchTerms.some((m) => m.toLowerCase() === term) ? 20 : 0);
+        if (score > bestScore) {
+          bestScore = score;
+          best = ing;
+        }
+      }
+    }
+  }
+
+  if (best) {
+    return { ingredientId: best.ingredientId, ingredientKeys: [best.ingredientKey] };
+  }
+
+  const slug =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'custom_item';
+  return { ingredientId: `ing_${slug}`, ingredientKeys: [slug] };
+}

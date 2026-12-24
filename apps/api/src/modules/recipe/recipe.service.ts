@@ -88,25 +88,6 @@ export interface RecipeResolutionResult {
   };
 }
 
-const NON_VEGETARIAN_TERMS = new Set([
-  'chicken',
-  'mutton',
-  'beef',
-  'pork',
-  'fish',
-  'egg',
-  'eggs',
-  'prawn',
-  'prawns',
-  'shrimp',
-  'crab',
-  'meat',
-  'bacon',
-  'ham',
-  'seafood',
-  'poultry',
-]);
-
 const KNOWN_RECIPES: KnownRecipe[] = [
   {
     id: 'paneer-pulao',
@@ -572,29 +553,6 @@ export class RecipeService {
     const cleanDish = dishName.trim().toLowerCase();
     const cleanDishTokens = cleanDish.split(/\s+/);
 
-    // 1. Guard against non-vegetarian requests
-    for (const token of cleanDishTokens) {
-      if (NON_VEGETARIAN_TERMS.has(token)) {
-        return {
-          dishName,
-          servings,
-          description: 'CartPilot operates an exclusively 100% certified vegetarian catalog.',
-          matchedItems: [],
-          ambiguousItems: [],
-          missingItems: [
-            {
-              ingredientName: token,
-              reason:
-                'CartPilot catalog strictly excludes non-vegetarian items (meat, poultry, fish, eggs).',
-              isVegetarianViolation: true,
-            },
-          ],
-          estimatedTotalPaise: 0,
-          formattedEstimatedTotal: PricingService.formatPaise(0),
-        };
-      }
-    }
-
     // 2. Locate known recipe template
     const matchedRecipe = KNOWN_RECIPES.find((r) =>
       r.aliases.some((alias) => cleanDish.includes(alias) || alias.includes(cleanDish))
@@ -652,18 +610,6 @@ export class RecipeService {
 
     // 4. Resolve each ingredient against active catalog
     for (const spec of ingredientSpecs) {
-      const ingredientLower = spec.searchTerm.toLowerCase();
-
-      // Check if ingredient itself is non-vegetarian
-      if (NON_VEGETARIAN_TERMS.has(ingredientLower)) {
-        missingItems.push({
-          ingredientName: spec.name,
-          reason: 'Violates vegetarian catalog policy. Non-vegetarian items cannot be fulfilled.',
-          isVegetarianViolation: true,
-        });
-        continue;
-      }
-
       const totalRequiredAmount = spec.baseAmountPerServing * servings;
 
       // Query active catalog

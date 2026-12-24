@@ -207,7 +207,8 @@ export async function getHomeContent(
         headline: 'Fresh Groceries, Delivered Every Morning',
         deliverySlot: '6 AM – 9 AM',
         orderCutoff: 'Order till Midnight',
-        subtitle: '100% Pure Vegetarian groceries handpicked fresh and delivered to your doorstep.',
+        subtitle:
+          'Fresh groceries and pantry essentials handpicked and delivered to your doorstep.',
         ctaText: 'Shop Now',
       },
       offers: [
@@ -224,12 +225,12 @@ export async function getHomeContent(
         {
           id: 'prop-morning',
           title: 'Scheduled Delivery',
-          subtitle: '6 AM – 9 AM fresh slots',
+          subtitle: 'Morning & evening fresh slots',
         },
         {
           id: 'prop-veg',
-          title: '100% Pure Veg',
-          subtitle: 'Strict vegetarian assurance',
+          title: 'Diet-Aware Store',
+          subtitle: 'Filter Veg, Vegan & Jain anytime',
         },
         {
           id: 'prop-guardrails',

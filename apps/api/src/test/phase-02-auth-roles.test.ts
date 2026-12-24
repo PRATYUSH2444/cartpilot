@@ -336,13 +336,13 @@ describe('Phase 02 — Authentication, Accounts, Token Rotation & Role Behavior'
     let newMerchantId: string;
     let newMerchantToken: string;
 
-    it('Rejects application if pure vegetarian declaration is missing or false', async () => {
+    it('Accepts merchant application regardless of vegetarianDeclaration (diet is shopper preference)', async () => {
       const res = await request(app).post('/api/v1/merchants/apply').send({
-        storeName: 'Non-Veg Mart',
-        ownerName: 'Invalid Applicant',
-        email: 'invalid@example.com',
+        storeName: 'Full Assortment Mart',
+        ownerName: 'Rohan Applicant',
+        email: 'rohan.allmart@example.com',
         password: 'ValidPassword123!',
-        phone: '9876543210',
+        phone: '9876543218',
         street: '123 Test St',
         city: 'Bengaluru',
         state: 'Karnataka',
@@ -350,7 +350,8 @@ describe('Phase 02 — Authentication, Accounts, Token Rotation & Role Behavior'
         vegetarianDeclaration: false,
       });
 
-      expect(res.status).toBe(400);
+      expect(res.status).toBe(201);
+      expect(res.body.data.merchant.isVegetarianCertified).toBe(false);
     });
 
     it('Creates merchant application in PENDING state with vegetarian compliance', async () => {

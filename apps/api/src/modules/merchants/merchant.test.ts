@@ -47,25 +47,26 @@ describe('Milestone 3 (M3): Merchant Onboarding, Approval Queue & Tenant Isolati
   });
 
   describe('1. Merchant Application & Registration Flow', () => {
-    it('should reject merchant application if vegetarianDeclaration is false or omitted', async () => {
+    it('should allow merchant application even when vegetarianDeclaration is false (diet is preference)', async () => {
       const res = await request(app)
         .post('/api/v1/merchants/apply')
         .send({
-          storeName: 'Quick Veggies Express',
+          storeName: 'All-Assortment Kirana Express',
           ownerName: 'Sunil Kumar',
-          email: 'sunil@quickveggies.test',
+          email: 'sunil.nonveg@quickveggies.test',
           password: 'P@ssw0rdSecure!2026',
-          phone: '9876543210',
+          phone: '9876543219',
           street: '12 80 Feet Road, Koramangala',
           city: 'Bengaluru',
           state: 'Karnataka',
           postalCode: '560034',
           serviceAreaPincodes: ['560034'],
-          vegetarianDeclaration: false, // Fails compliance check
+          vegetarianDeclaration: false,
         });
 
-      expect(res.status).toBe(400);
-      expect(res.body.success).toBe(false);
+      expect(res.status).toBe(201);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.merchant.isVegetarianCertified).toBe(false);
     });
 
     it('should reject merchant application with weak password', async () => {

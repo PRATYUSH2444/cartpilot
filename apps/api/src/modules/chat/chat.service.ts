@@ -49,7 +49,7 @@ export class ChatService {
       userId: userObjectId,
       sender: 'AGENT',
       content:
-        "I'm CartPilot. Tell me what you're cooking or your budget, and I'll build a vegetarian cart. Nothing is ordered until you approve.",
+        "I'm CartPilot. Tell me what you're cooking or what groceries you need, and I'll build your cart. Nothing is ordered until you approve.",
       cardType: 'rules',
       cardData: {
         autoApproveUpToPaise: mandate ? mandate.autoApproveUpToPaise : 30000,

@@ -80,6 +80,49 @@ function inferIngredientKeys(name: string, aliases: string[] = []): string[] {
   if (combined.includes('capsicum') || combined.includes('shimla')) keys.add('capsicum');
   if (combined.includes('kasuri methi') || combined.includes('fenugreek')) keys.add('kasuri_methi');
 
+  if (combined.includes('soap') || combined.includes('bathing')) keys.add('bathing_soap');
+  if (combined.includes('floor cleaner') || combined.includes('cleaner')) keys.add('floor_cleaner');
+  if (combined.includes('baby cereal') || combined.includes('ragi')) keys.add('baby_cereal');
+  if (combined.includes('dog biscuit') || combined.includes('dog')) keys.add('dog_biscuits');
+  if (combined.includes('lemon') || combined.includes('nimbu')) keys.add('lemon');
+  if (combined.includes('honey') || combined.includes('shahad')) keys.add('honey');
+  if (combined.includes('apple')) keys.add('apple');
+  if (combined.includes('banana')) keys.add('banana');
+  if (combined.includes('grapes')) keys.add('grapes');
+  if (combined.includes('orange juice')) keys.add('orange_juice');
+  else if (combined.includes('orange')) keys.add('orange');
+  if (combined.includes('pomegranate') || combined.includes('anar')) keys.add('pomegranate');
+  if (combined.includes('guava') || combined.includes('amrood')) keys.add('guava');
+  if (combined.includes('papaya')) keys.add('papaya');
+  if (combined.includes('coconut water')) keys.add('coconut_water');
+  if (combined.includes('brown bread') || combined.includes('bread')) keys.add('bread');
+  if (combined.includes('butter pav') || combined.includes('pav')) keys.add('pav');
+  if (combined.includes('sattu')) keys.add('sattu');
+  if (combined.includes('besan')) keys.add('besan');
+  if (combined.includes('maida')) keys.add('maida');
+  if (combined.includes('sooji') || combined.includes('rava')) keys.add('sooji');
+  if (combined.includes('poha')) keys.add('poha');
+  if (combined.includes('oats')) keys.add('oats');
+  if (combined.includes('chana dal')) keys.add('chana_dal');
+  if (combined.includes('kala chana')) keys.add('kala_chana');
+  if (combined.includes('cheese')) keys.add('cheese');
+  if (combined.includes('mushroom')) keys.add('mushroom');
+  if (combined.includes('mint') || combined.includes('pudina')) keys.add('mint_leaves');
+  if (combined.includes('ladyfinger') || combined.includes('bhindi')) keys.add('ladyfinger');
+  if (combined.includes('carrot') || combined.includes('gajar')) keys.add('carrot');
+  if (combined.includes('mustard oil')) keys.add('mustard_oil');
+  if (combined.includes('sunflower oil')) keys.add('sunflower_oil');
+  if (combined.includes('rock salt') || combined.includes('sendha')) keys.add('rock_salt');
+  if (combined.includes('almond') || combined.includes('badam')) keys.add('almond');
+  if (combined.includes('raisin') || combined.includes('kishmish')) keys.add('raisins');
+  if (combined.includes('bhujia')) keys.add('aloo_bhujia');
+  if (combined.includes('makhana')) keys.add('makhana');
+  if (combined.includes('biscuit') || combined.includes('parle')) keys.add('biscuits');
+  if (combined.includes('khakhra')) keys.add('khakhra');
+  if (combined.includes('idli') || combined.includes('dosa')) keys.add('idli_dosa_batter');
+  if (combined.includes('sweet corn') || combined.includes('corn')) keys.add('sweet_corn');
+  if (combined.includes('maggi') || combined.includes('noodles')) keys.add('noodles');
+
   if (keys.size === 0) {
     keys.add(name.toLowerCase().replace(/[^\w]/g, '_'));
   }
@@ -536,7 +579,7 @@ export async function runSeed(dropExisting = false): Promise<void> {
       desiKiranaCount: desiKiranaProductCount,
       total: freshGreensProductCount + desiKiranaProductCount,
     },
-    '✅ Seeded Strictly Vegetarian Catalog Products with Aliases and Canonical IngredientKeys'
+    '✅ Seeded Catalog Products with Diet Tags, Aliases, and Canonical Ingredient Mapping'
   );
 
   // 5.1 Seed Canonical Ingredients + 100+ Authentic Indian Dishes into recipes & canonical_ingredients
@@ -1171,41 +1214,65 @@ export async function ensureAiLibrarySeeded(
     .sort({ availableStock: -1 })
     .lean();
 
+  const productLinkBulkOps: mongoose.AnyBulkWriteOperation[] = [];
+  const productMatchedIds = new Set<string>();
+
   const ingOps = SEED_CANONICAL_INGREDIENTS.map((item) => {
-    const matchedIds = products
-      .filter((p) => {
-        const lowerName = p.name.toLowerCase();
-        const lowerSlug = (p.slug || '').toLowerCase();
-        const pKeys = Array.isArray(p.ingredientKeys)
-          ? p.ingredientKeys.map((k: string) => k.toLowerCase())
-          : [];
-        const pAliases = Array.isArray(p.aliases)
-          ? p.aliases.map((a: string) => a.toLowerCase())
-          : [];
+    const matchedProducts = products.filter((p) => {
+      const lowerName = p.name.toLowerCase();
+      const lowerSlug = (p.slug || '').toLowerCase();
+      const pKeys = Array.isArray(p.ingredientKeys)
+        ? p.ingredientKeys.map((k: string) => k.toLowerCase())
+        : [];
+      const pAliases = Array.isArray(p.aliases)
+        ? p.aliases.map((a: string) => a.toLowerCase())
+        : [];
 
-        if (pKeys.includes(item.ingredientKey)) return true;
-        if (item.aliases.some((al) => pAliases.includes(al) || pKeys.includes(al))) return true;
-        return item.matchTerms.some(
-          (term) => lowerName.includes(term.toLowerCase()) || lowerSlug.includes(term.toLowerCase())
-        );
-      })
-      .map((p) => p._id);
+      if (pKeys.includes(item.ingredientKey)) return true;
+      if (item.aliases.some((al) => pAliases.includes(al) || pKeys.includes(al))) return true;
+      return item.matchTerms.some(
+        (term) => lowerName.includes(term.toLowerCase()) || lowerSlug.includes(term.toLowerCase())
+      );
+    });
 
-    const matchedSlugs = products
-      .filter((p) => matchedIds.some((id) => id.toString() === p._id.toString()))
-      .map((p) => p.slug)
-      .filter(Boolean);
+    const matchedIds = matchedProducts.map((p) => p._id);
+    const matchedSlugs = matchedProducts.map((p) => p.slug).filter(Boolean);
+
+    for (const p of matchedProducts) {
+      const pid = p._id.toString();
+      if (!productMatchedIds.has(pid)) {
+        productMatchedIds.add(pid);
+        productLinkBulkOps.push({
+          updateOne: {
+            filter: { _id: p._id },
+            update: {
+              $set: {
+                ingredientId: item.ingredientId,
+                dietTags: item.dietTags,
+                isVegetarian: !item.dietTags.includes('non_veg'),
+              },
+              $addToSet: { ingredientKeys: item.ingredientKey },
+            },
+          },
+        });
+      }
+    }
 
     return {
       updateOne: {
         filter: { ingredientKey: item.ingredientKey },
         update: {
           $set: {
+            ingredientId: item.ingredientId,
             displayName: item.displayName,
             aliases: item.aliases,
             category: item.category,
+            baseUnit: item.baseUnit,
             defaultUnit: item.defaultUnit,
             isPantryBasic: item.isPantryBasic,
+            dietTags: item.dietTags,
+            unitConversions: item.unitConversions,
+            perPersonRange: item.perPersonRange,
             productIds: matchedIds,
             productSlugs: matchedSlugs,
             substituteKeys: item.substituteKeys,
@@ -1218,6 +1285,9 @@ export async function ensureAiLibrarySeeded(
 
   if (ingOps.length > 0) {
     await CanonicalIngredientModel.bulkWrite(ingOps, { ordered: false });
+  }
+  if (productLinkBulkOps.length > 0) {
+    await ProductModel.bulkWrite(productLinkBulkOps, { ordered: false });
   }
 
   const recipeOps = SEED_RECIPES.map((recipe) => {

@@ -113,7 +113,7 @@ const TAB_META: Record<AdminTab, { title: string; subtitle: string; group: strin
   },
   merchants: {
     title: 'Merchants & Governance',
-    subtitle: 'Verify 100% vegetarian compliance, tenant access & admin provisioning',
+    subtitle: 'Verify merchant compliance, tenant access & admin provisioning',
     group: 'Governance & Risk',
   },
   approvals: {

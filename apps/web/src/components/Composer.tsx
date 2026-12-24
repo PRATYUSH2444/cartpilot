@@ -61,7 +61,7 @@ export const Composer: React.FC<ComposerProps> = ({ onSendMessage, isLoading = f
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask CartPilot to find vegetarian groceries, build a cart, or verify limits..."
+          placeholder="Ask CartPilot to find groceries, build a cart, or verify limits..."
           disabled={isLoading}
           className="w-full pl-4 pr-12 py-3 rounded-xl bg-paper/80 border border-brd focus:border-acc focus:outline-none text-xs sm:text-sm text-ink placeholder:text-mut font-sans transition-all"
         />

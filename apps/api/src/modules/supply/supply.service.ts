@@ -10,6 +10,7 @@ import { SupplyShipmentModel, ISupplyShipment } from './supply-shipment.model.js
 import { GoodsReceiptNoteModel, IGoodsReceiptNote } from './grn.model.js';
 import { SupplierPayoutModel } from './supplier-payout.model.js';
 import { auditService } from '../audit/audit.service.js';
+import { resolveIngredientMappingForProduct } from '../recipe/canonical-ingredients-seed.data.js';
 import { realtimeService } from '../realtime/websocket.service.js';
 import { withMongoTransaction } from '../../common/db/transaction.js';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../../common/errors/app-error.js';
@@ -61,6 +62,9 @@ export class SupplyService {
       packageUnit: PackageUnit;
       shelfLifeDays?: number;
       aliases?: string[];
+      ingredientId?: string;
+      dietTags?: Array<'veg' | 'vegan' | 'jain' | 'non_veg'>;
+      isVegetarian?: boolean;
       imageUrl?: string;
     }
   ) {
@@ -77,6 +81,15 @@ export class SupplyService {
       .replace(/(^-|-$)/g, '');
     const slug = `${baseSlug}-${Date.now().toString(36)}`;
 
+    const normalizedAliases = (input.aliases || [])
+      .map((a) => a.toLowerCase().trim())
+      .filter(Boolean);
+    const mappedIngredient = resolveIngredientMappingForProduct(
+      input.name,
+      normalizedAliases,
+      input.ingredientId
+    );
+
     const product = await ProductModel.create({
       merchantId: new mongoose.Types.ObjectId(supplierId),
       name: input.name.trim(),
@@ -92,9 +105,17 @@ export class SupplyService {
       availableStock: 0, // Sellable stock ONLY enters via Dark Store GRN
       reservedStock: 0,
       approvalStatus: 'PENDING',
-      isVegetarian: true,
+      ingredientId: mappedIngredient.ingredientId,
+      ingredientKeys: mappedIngredient.ingredientKeys,
+      dietTags:
+        input.dietTags && input.dietTags.length > 0
+          ? input.dietTags
+          : input.isVegetarian === false
+            ? ['non_veg']
+            : ['veg'],
+      isVegetarian: input.isVegetarian !== undefined ? Boolean(input.isVegetarian) : true,
       isActive: false, // Not visible to shoppers until Admin approves & sets price
-      aliases: (input.aliases || []).map((a) => a.toLowerCase().trim()).filter(Boolean),
+      aliases: normalizedAliases,
       imageUrl: input.imageUrl || 'https://images.unsplash.com/photo-1542838132-92c53300491e?w=500',
     });
 
@@ -181,6 +202,11 @@ export class SupplyService {
     if (updates.imageUrl !== undefined) product.imageUrl = updates.imageUrl;
     if (updates.aliases !== undefined) {
       product.aliases = updates.aliases.map((a) => a.toLowerCase().trim()).filter(Boolean);
+    }
+    if (!product.ingredientId) {
+      const remapped = resolveIngredientMappingForProduct(product.name, product.aliases || []);
+      product.ingredientId = remapped.ingredientId;
+      product.ingredientKeys = remapped.ingredientKeys;
     }
 
     // Re-queue for review if previously rejected

@@ -25,7 +25,7 @@ CartPilot is a **company-run Dark Store–First Quick Commerce** platform:
 
 ## SUPPLIER (FORMERLY MERCHANT)
 
-- **Application form:** company/supplier name, owner name, email, password, phone, dispatch warehouse address, and certification of 100% vegetarian inventory. Creates user + supplier record in `PENDING` state.
+- **Application form:** company/supplier name, owner name, email, password, phone, dispatch warehouse address, and optional vegetarian certification (`dietTags` declared per SKU). Creates user + supplier record in `PENDING` state.
 - **Pending / Rejected / Suspended:** cannot send shipments or supply live products until approved by Admin. Suspended suppliers become read-only with a banner and pending shipments are halted.
 - **What Suppliers CAN do:**
   - Propose products for Admin approval (name, brand, category, unit, images, supply price, shelf life).

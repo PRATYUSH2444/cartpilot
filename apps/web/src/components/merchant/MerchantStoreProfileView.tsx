@@ -68,7 +68,7 @@ export const MerchantStoreProfileView: React.FC<StoreProfileViewProps> = ({
       setContactPhone(store.phone || '');
       setDescription(
         store.description ||
-          'We offer fresh, organic, and 100% vegetarian produce sourced directly from verified local farmers.'
+          'We offer fresh groceries, dairy, spices, and household essentials sourced directly from verified local suppliers.'
       );
       setIsOnline(store.isActive ?? true);
       if (store.fssaiNumber !== undefined) setFssaiLicense(store.fssaiNumber);

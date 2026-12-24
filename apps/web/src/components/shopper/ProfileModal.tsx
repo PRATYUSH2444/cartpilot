@@ -1114,24 +1114,30 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     <Leaf className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
                     <div className="text-xs">
                       <span className="font-semibold text-emerald-900 dark:text-emerald-200">
-                        Vegetarian Grocery Platform
+                        Optional Diet Filters
                       </span>
                       <p className="text-emerald-700 dark:text-emerald-300 text-[11px] mt-0.5">
-                        CartPilot curates 100% pure vegetarian, fresh grocery essentials across our
-                        verified Dark Store hubs.
+                        Choose optional preferences (Veg, Vegan, Jain, or Any) for personalized
+                        catalog &amp; AI recipe planning.
                       </p>
                     </div>
                   </div>
 
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {['VEGETARIAN', 'VEGAN', 'JAIN', 'ORGANIC_ONLY', 'GLUTEN_FREE'].map((tag) => {
+                    {[
+                      'VEGETARIAN',
+                      'VEGAN',
+                      'JAIN',
+                      'NON_VEGETARIAN',
+                      'ORGANIC_ONLY',
+                      'GLUTEN_FREE',
+                    ].map((tag) => {
                       const active = dietaryPrefs.includes(tag);
                       return (
                         <button
                           key={tag}
                           type="button"
                           onClick={() => {
-                            if (tag === 'VEGETARIAN') return;
                             setDietaryPrefs((prev) =>
                               active ? prev.filter((p) => p !== tag) : [...prev, tag]
                             );
@@ -1143,10 +1149,12 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                           }`}
                         >
                           {tag === 'VEGETARIAN'
-                            ? '🌱 100% Vegetarian (Mandatory)'
-                            : tag
-                              ? tag.replace(/_/g, ' ')
-                              : ''}
+                            ? '🌱 Vegetarian'
+                            : tag === 'NON_VEGETARIAN'
+                              ? '🍖 Non-Vegetarian'
+                              : tag
+                                ? tag.replace(/_/g, ' ')
+                                : ''}
                         </button>
                       );
                     })}

@@ -10,6 +10,7 @@ import { StaffInvitationModel } from './staff-invitation.model.js';
 import { SessionModel } from '../auth/session.model.js';
 import { AuthService, AuthResult, ClientContext } from '../auth/auth.service.js';
 import { auditService } from '../audit/audit.service.js';
+import { resolveIngredientMappingForProduct } from '../recipe/canonical-ingredients-seed.data.js';
 import { emailAdapter } from '../../integrations/email/email-adapter.js';
 import { notificationService } from '../notifications/notification.service.js';
 import { logger } from '../../common/logging/logger.js';
@@ -499,9 +500,7 @@ export class MerchantService {
     input: ApplyMerchantInput,
     context: ClientContext = {}
   ): Promise<AuthResult & { merchant: IMerchant }> {
-    if (!input.vegetarianDeclaration) {
-      throw new BadRequestError('Merchant must certify 100% pure vegetarian compliance');
-    }
+    const isVegCertified = input.vegetarianDeclaration !== false;
 
     const passwordCheck = validatePasswordStrength(input.password);
     if (!passwordCheck.isValid) {
@@ -542,7 +541,7 @@ export class MerchantService {
       isActive: false, // Cannot take customer orders until approved
       status: 'PENDING',
       rating: 5.0,
-      isVegetarianCertified: true,
+      isVegetarianCertified: isVegCertified,
       serviceAreaPincodes: input.serviceAreaPincodes || ['560001', '560034'],
       address: {
         street: input.street.trim(),
@@ -1035,7 +1034,7 @@ export class MerchantService {
 
   /**
    * Add a new product SKU to merchant store inventory.
-   * Strictly enforces 100% vegetarian invariant and positive integer paise.
+   * Validates positive integer paise and auto-maps canonical ingredientId + dietTags.
    */
   static async addProduct(
     merchantId: string,
@@ -1052,6 +1051,9 @@ export class MerchantService {
       shelfLifeDays?: number;
       availableStock?: number;
       aliases?: string[];
+      ingredientId?: string;
+      dietTags?: Array<'veg' | 'vegan' | 'jain' | 'non_veg'>;
+      isVegetarian?: boolean;
       imageUrl?: string;
     }
   ): Promise<IProduct> {
@@ -1084,6 +1086,12 @@ export class MerchantService {
       .map((a) => a.toLowerCase().trim())
       .filter((a) => a.length > 0);
 
+    const mappedIngredient = resolveIngredientMappingForProduct(
+      input.name,
+      normalizedAliases,
+      input.ingredientId
+    );
+
     // Dark Store v2: supplier submissions enter as PENDING proposals with 0 stock until Admin approves & Dark Store GRN receives batches
     const product = await ProductModel.create({
       merchantId: new mongoose.Types.ObjectId(merchantId),
@@ -1101,7 +1109,15 @@ export class MerchantService {
       reservedStock: 0,
       approvalStatus: 'PENDING',
       aliases: normalizedAliases,
-      isVegetarian: true, // Non-negotiable pure vegetarian invariant
+      ingredientId: mappedIngredient.ingredientId,
+      ingredientKeys: mappedIngredient.ingredientKeys,
+      dietTags:
+        input.dietTags && input.dietTags.length > 0
+          ? input.dietTags
+          : input.isVegetarian === false
+            ? ['non_veg']
+            : ['veg'],
+      isVegetarian: input.isVegetarian !== undefined ? Boolean(input.isVegetarian) : true,
       isActive: false,
       imageUrl: input.imageUrl || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=500',
     });
@@ -1138,6 +1154,9 @@ export class MerchantService {
       packageSize?: number;
       packageUnit?: PackageUnit;
       aliases?: string[];
+      ingredientId?: string;
+      dietTags?: Array<'veg' | 'vegan' | 'jain' | 'non_veg'>;
+      isVegetarian?: boolean;
       imageUrl?: string;
       isActive?: boolean;
     }
@@ -1199,7 +1218,21 @@ export class MerchantService {
         .filter((a) => a.length > 0);
     }
 
-    product.isVegetarian = true; // Invariant preserved
+    if (input.ingredientId !== undefined || !product.ingredientId) {
+      const remapped = resolveIngredientMappingForProduct(
+        product.name,
+        product.aliases || [],
+        input.ingredientId
+      );
+      product.ingredientId = remapped.ingredientId;
+      product.ingredientKeys = remapped.ingredientKeys;
+    }
+    if (input.dietTags !== undefined) {
+      product.dietTags = input.dietTags;
+    }
+    if (input.isVegetarian !== undefined) {
+      product.isVegetarian = Boolean(input.isVegetarian);
+    }
     await product.save();
 
     await auditService.recordEvent({
@@ -1366,9 +1399,6 @@ export class MerchantService {
       const product = await ProductModel.findById(line.productId);
       if (!product) {
         throw new NotFoundError(`Product not found: ${line.productId}`);
-      }
-      if (!product.isVegetarian) {
-        throw new BadRequestError(`Product ${product.name} violates pure-vegetarian policy`);
       }
       const qty = Math.max(1, Number(line.quantity) || 1);
       if (product.availableStock < qty) {

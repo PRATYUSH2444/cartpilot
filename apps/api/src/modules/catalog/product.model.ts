@@ -22,6 +22,7 @@ export type ProductCategory =
   | 'PET_CARE';
 
 export type PackageUnit = 'G' | 'KG' | 'ML' | 'L' | 'PIECE';
+export type ProductDietTag = 'veg' | 'vegan' | 'jain' | 'non_veg';
 
 export interface IProduct extends Document {
   _id: mongoose.Types.ObjectId;
@@ -36,8 +37,10 @@ export interface IProduct extends Document {
   availableStock: number;
   reservedStock: number;
   aliases: string[]; // Normalized aliases: ["pyaz", "kanda", "onion"]
+  ingredientId?: string; // Canonical ID e.g. "ing_paneer"
   ingredientKeys: string[]; // Canonical lowercase ingredient keys: ["onion", "paneer"]
-  isVegetarian: boolean; // Strictly vegetarian
+  dietTags: ProductDietTag[];
+  isVegetarian: boolean; // Informational diet indicator (diet filtering is shopper preference)
   isActive: boolean;
   imageUrl?: string;
   brand?: string;
@@ -150,19 +153,27 @@ const ProductSchema = new Schema<IProduct>(
       default: [],
       index: true,
     },
+    ingredientId: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      index: true,
+    },
     ingredientKeys: {
       type: [String],
       default: [],
+      index: true,
+    },
+    dietTags: {
+      type: [String],
+      enum: ['veg', 'vegan', 'jain', 'non_veg'],
+      default: ['veg'],
       index: true,
     },
     isVegetarian: {
       type: Boolean,
       default: true,
       required: true,
-      validate: {
-        validator: (v: boolean) => v === true,
-        message: 'CartPilot catalog accepts only strictly vegetarian products',
-      },
     },
     isActive: {
       type: Boolean,

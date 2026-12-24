@@ -15,9 +15,24 @@ export class CatalogService {
   static async searchCatalog(params: ProductSearchQuery): Promise<CatalogSearchResult> {
     const filter: Record<string, any> = {
       isActive: true,
-      isVegetarian: true, // Non-negotiable vegetarian constraint
       approvalStatus: { $nin: ['PENDING', 'REJECTED'] },
     };
+
+    // Apply diet preference ONLY when shopper selects veg, vegan, or jain
+    if (params.diet && params.diet !== 'any') {
+      if (params.diet === 'veg') {
+        filter.$and = [
+          ...(filter.$and || []),
+          { $or: [{ isVegetarian: true }, { dietTags: 'veg' }] },
+        ];
+      } else {
+        filter.dietTags = params.diet;
+      }
+    }
+
+    if (params.ingredientId) {
+      filter.ingredientId = params.ingredientId.trim().toLowerCase();
+    }
 
     if (params.category) {
       filter.category = params.category;
@@ -99,7 +114,6 @@ export class CatalogService {
       {
         $match: {
           isActive: true,
-          isVegetarian: true,
           approvalStatus: { $nin: ['PENDING', 'REJECTED'] },
         },
       },

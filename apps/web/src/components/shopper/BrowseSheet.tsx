@@ -190,7 +190,7 @@ export const BrowseSheet: React.FC<BrowseSheetProps> = ({
                 >
                   Browse Grocery Catalog
                 </h2>
-                <p className="text-xs text-mut font-mono">100% vegetarian quick-commerce catalog</p>
+                <p className="text-xs text-mut font-mono">Fresh groceries & household essentials</p>
               </div>
               <button
                 onClick={onClose}

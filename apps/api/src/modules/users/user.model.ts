@@ -96,7 +96,7 @@ const UserSchema = new Schema<IUser>(
     },
     dietaryPreferences: {
       type: [String],
-      default: ['VEGETARIAN'],
+      default: [],
     },
     notificationPreferences: {
       email: { type: Boolean, default: true },

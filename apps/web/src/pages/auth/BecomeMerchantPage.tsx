@@ -39,7 +39,7 @@ export const BecomeMerchantPage: React.FC = () => {
   const [state, setState] = useState('Bihar');
   const [postalCode, setPostalCode] = useState('');
   const [pincodesInput, setPincodesInput] = useState('800001, 800013');
-  const [vegetarianDeclaration, setVegetarianDeclaration] = useState(false);
+  const [vegetarianDeclaration, setVegetarianDeclaration] = useState(true);
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -88,11 +88,6 @@ export const BecomeMerchantPage: React.FC = () => {
       return;
     }
 
-    if (!vegetarianDeclaration) {
-      setErrorMessage('Please confirm the 100% vegetarian product declaration to continue.');
-      return;
-    }
-
     const pincodes = pincodesInput
       .split(',')
       .map((p) => p.trim())
@@ -121,7 +116,7 @@ export const BecomeMerchantPage: React.FC = () => {
           state: state.trim(),
           postalCode: postalCode.trim(),
           serviceAreaPincodes: pincodes,
-          vegetarianDeclaration: true,
+          vegetarianDeclaration,
         }),
       });
 
@@ -209,9 +204,9 @@ export const BecomeMerchantPage: React.FC = () => {
             <div className="p-3.5 rounded-[--r-md] bg-[--bg] border border-[--line] space-y-1">
               <div className="flex items-center gap-2 text-xs font-semibold text-[--ink]">
                 <ShieldCheck className="w-4 h-4 text-[--brand]" />
-                <span>100% pure veg</span>
+                <span>Quality & FSSAI verified</span>
               </div>
-              <p className="text-xs text-[--mut]">Verified vegetarian marketplace.</p>
+              <p className="text-xs text-[--mut]">Fresh grocery & kirana marketplace.</p>
             </div>
 
             <div className="p-3.5 rounded-[--r-md] bg-[--bg] border border-[--line] space-y-1">
@@ -487,11 +482,10 @@ export const BecomeMerchantPage: React.FC = () => {
                   checked={vegetarianDeclaration}
                   onChange={(e) => setVegetarianDeclaration(e.target.checked)}
                   className="mt-0.5 w-4 h-4 rounded accent-[--brand] cursor-pointer"
-                  required
                 />
                 <span className="text-xs text-[--ink] leading-snug">
-                  <strong>100% Vegetarian Pledge:</strong> I confirm all products listed by my store
-                  contain no meat, poultry, fish, seafood, or animal byproducts.
+                  <strong>Pure Vegetarian Store (Optional):</strong> Check if your supplier catalog
+                  offers strictly 100% vegetarian products (uncheck for full-assortment kirana).
                 </span>
               </label>
             </div>

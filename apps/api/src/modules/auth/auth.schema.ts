@@ -116,9 +116,7 @@ export const applyMerchantSchema = z.object({
   state: z.string().min(2, 'State is required').trim().default('Bihar'),
   postalCode: z.string().regex(/^[1-9][0-9]{5}$/, 'Valid 6-digit postal code is required'),
   serviceAreaPincodes: z.array(z.string().regex(/^[1-9][0-9]{5}$/)).default(['560001', '560034']),
-  vegetarianDeclaration: z.literal(true, {
-    error: 'You must certify that the store offers strictly 100% vegetarian products',
-  }),
+  vegetarianDeclaration: z.boolean().optional().default(true),
 });
 
 export const inviteStaffSchema = z.object({

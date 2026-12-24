@@ -112,7 +112,7 @@ describe('Phase 05 — Recipe-to-SKU Resolution Engine Integration Tests', () =>
     expect(missing.reason).toContain('No matching product');
   });
 
-  it('POST /api/v1/recipe/resolve — rejects non-vegetarian requests adhering to strictly vegetarian catalog policy', async () => {
+  it('POST /api/v1/recipe/resolve — resolves non-vegetarian dish normally and marks unstocked items missing', async () => {
     const res = await request(app)
       .post('/api/v1/recipe/resolve')
       .set('Authorization', `Bearer ${customerToken}`)
@@ -123,8 +123,11 @@ describe('Phase 05 — Recipe-to-SKU Resolution Engine Integration Tests', () =>
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
-    expect(res.body.data.matchedItems.length).toBe(0);
-    expect(res.body.data.missingItems.length).toBeGreaterThan(0);
-    expect(res.body.data.missingItems[0].isVegetarianViolation).toBe(true);
+    const chickenMissing = res.body.data.missingItems.find((i: any) =>
+      i.ingredientName.toLowerCase().includes('chicken')
+    );
+    expect(chickenMissing).toBeDefined();
+    expect(chickenMissing.isVegetarianViolation).toBeUndefined();
+    expect(res.body.data.matchedItems.length).toBeGreaterThan(0);
   });
 });
