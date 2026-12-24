@@ -14,6 +14,7 @@ const UpdateRecipeSchema = z.object({
   cuisine: z.string().trim().min(2).max(60).optional(),
   servingsBase: z.coerce.number().int().min(1).max(20).optional(),
   aliases: z.array(z.string().trim().min(1).max(80)).max(30).optional(),
+  status: z.enum(['auto', 'approved', 'disabled']).optional(),
   needsReview: z.boolean().optional(),
   ingredients: z
     .array(
@@ -21,8 +22,10 @@ const UpdateRecipeSchema = z.object({
         key: z.string().trim().min(1).max(60),
         name: z.string().trim().min(1).max(80),
         qtyPerServing: z.coerce.number().positive(),
+        qtyBase4: z.coerce.number().positive().optional(),
         unit: z.enum(['g', 'kg', 'ml', 'l', 'tsp', 'tbsp', 'piece']),
         role: z.enum(['core', 'optional', 'pantry']).default('core'),
+        scaling: z.enum(['linear', 'gentle', 'fixed']).optional(),
         scale: z.enum(['linear', 'sub']).default('linear'),
       })
     )
@@ -110,7 +113,14 @@ export class AiAdminController {
     }
 
     const update: Record<string, any> = { ...parsed.data };
-    if (parsed.data.needsReview === false) {
+    if (parsed.data.status === 'approved') {
+      update.needsReview = false;
+      update.reviewedAt = new Date();
+      update.reviewedBy = req.user!.email || req.user!.id;
+    } else if (parsed.data.status === 'auto') {
+      update.needsReview = true;
+    } else if (parsed.data.needsReview === false) {
+      update.status = 'approved';
       update.reviewedAt = new Date();
       update.reviewedBy = req.user!.email || req.user!.id;
     }

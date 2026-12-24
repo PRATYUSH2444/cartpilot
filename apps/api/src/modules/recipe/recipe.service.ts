@@ -536,7 +536,7 @@ export class RecipeService {
    */
   public static async resolveRecipe(
     dishName: string,
-    servings = 4,
+    servings = 2,
     customIngredients?: string[],
     budgetPaise?: number
   ): Promise<RecipeResolutionResult> {

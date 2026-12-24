@@ -1,20 +1,55 @@
 import mongoose, { Schema, Document, Model } from 'mongoose';
 
 export type AiIntentType =
-  'dish' | 'product_list' | 'cart_action' | 'order_help' | 'out_of_scope' | 'unclear';
+  | 'plan'
+  | 'modify'
+  | 'list'
+  | 'clarify'
+  | 'support'
+  | 'dish'
+  | 'product_list'
+  | 'cart_action'
+  | 'order_help'
+  | 'out_of_scope'
+  | 'unclear';
 
 export interface ParsedAiItem {
+  id?: string | null;
+  key?: string | null;
   canonicalName: string;
   quantity: number | null;
   unit: string | null;
+  scaling?: 'linear' | 'gentle' | 'fixed' | null;
+  role?: 'core' | 'optional' | 'pantry' | null;
+  dish?: string | null;
   optional: boolean;
+}
+
+export interface ParsedAiEdit {
+  action: 'add' | 'remove' | 'set_qty' | 'set_servings' | 'replace' | 'exclude';
+  target?: string | null;
+  replacement?: string | null;
+  quantity?: number | null;
+  unit?: string | null;
+  servings?: number | null;
+}
+
+export interface ParsedAiConstraints {
+  diet?: 'any' | 'veg' | 'vegan' | 'jain' | 'non_veg' | null;
+  exclude?: string[];
+  budgetRupees?: number | null;
 }
 
 export interface ParsedAiIntent {
   intent: AiIntentType;
   dish: string | null;
+  dishes?: string[];
   servings: number | null;
   items: ParsedAiItem[];
+  edits?: ParsedAiEdit[];
+  constraints?: ParsedAiConstraints;
+  assumptions?: string[];
+  question?: string | null;
   clarification: 'servings' | 'dish' | null;
 }
 

@@ -414,6 +414,7 @@ export class ChatService {
     const wsRealtime = RealtimeService.getInstance();
     const result = await AiOrchestratorService.processUserMessage({
       userId,
+      sessionId,
       text: content,
       sessionState: baseState,
       lastMessageHash: session.lastMessageHash,

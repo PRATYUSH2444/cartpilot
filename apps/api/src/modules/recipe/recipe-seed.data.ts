@@ -28,15 +28,21 @@ const ing = ([
   role = 'core',
   scale,
   alt,
-]: IngTuple): IRecipeIngredient => ({
-  key,
-  name,
-  qtyPerServing,
-  unit,
-  role,
-  scale: scale || (unit === 'tsp' || unit === 'tbsp' || role === 'pantry' ? 'sub' : 'linear'),
-  ...(alt ? { alt } : {}),
-});
+]: IngTuple): IRecipeIngredient => {
+  const legacyScale =
+    scale || (unit === 'tsp' || unit === 'tbsp' || role === 'pantry' ? 'sub' : 'linear');
+  return {
+    key,
+    name,
+    qtyPerServing,
+    qtyBase4: Math.max(0.25, Number((qtyPerServing * 4).toFixed(2))),
+    unit,
+    role,
+    scaling: legacyScale === 'sub' ? 'gentle' : 'linear',
+    scale: legacyScale,
+    ...(alt ? { alt } : {}),
+  };
+};
 
 const r = (
   dishKey: string,

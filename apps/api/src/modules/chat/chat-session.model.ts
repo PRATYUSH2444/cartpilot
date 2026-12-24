@@ -1,9 +1,18 @@
 import mongoose, { Schema, Document, Model } from 'mongoose';
 
+export interface IChatPreferences {
+  diet?: 'any' | 'veg' | 'vegan' | 'jain' | 'non_veg';
+  exclude?: string[];
+  budgetPaise?: number;
+  servings?: number;
+}
+
 export interface IChatActiveState {
   lastDish?: string;
   lastDishKey?: string;
   servings?: number;
+  activePlanId?: string;
+  activePlanVersion?: number;
   lastItemIds?: string[];
   excludedIngredientKeys?: string[];
   clarificationPending?: 'servings' | 'dish' | null;
@@ -15,6 +24,9 @@ export interface IChatSession extends Document {
   userId: mongoose.Types.ObjectId;
   title: string;
   isArchived: boolean;
+  activePlanId?: string;
+  activePlanVersion?: number;
+  preferences?: IChatPreferences;
   activeState?: IChatActiveState;
   lastMessageHash?: string;
   lastMessageAt?: Date;
@@ -22,11 +34,23 @@ export interface IChatSession extends Document {
   updatedAt: Date;
 }
 
+const ChatPreferencesSchema = new Schema<IChatPreferences>(
+  {
+    diet: { type: String, enum: ['any', 'veg', 'vegan', 'jain', 'non_veg'] },
+    exclude: { type: [String], default: undefined },
+    budgetPaise: { type: Number, min: 0 },
+    servings: { type: Number, min: 1, max: 50 },
+  },
+  { _id: false }
+);
+
 const ChatActiveStateSchema = new Schema<IChatActiveState>(
   {
     lastDish: { type: String, trim: true },
     lastDishKey: { type: String, trim: true, lowercase: true },
     servings: { type: Number, min: 1, max: 50 },
+    activePlanId: { type: String, trim: true },
+    activePlanVersion: { type: Number, min: 1 },
     lastItemIds: { type: [String], default: undefined },
     excludedIngredientKeys: { type: [String], default: undefined },
     clarificationPending: { type: String, enum: ['servings', 'dish', null], default: null },
@@ -53,6 +77,20 @@ const ChatSessionSchema = new Schema<IChatSession>(
       type: Boolean,
       default: false,
       index: true,
+    },
+    activePlanId: {
+      type: String,
+      trim: true,
+      default: undefined,
+    },
+    activePlanVersion: {
+      type: Number,
+      min: 1,
+      default: undefined,
+    },
+    preferences: {
+      type: ChatPreferencesSchema,
+      default: undefined,
     },
     activeState: {
       type: ChatActiveStateSchema,

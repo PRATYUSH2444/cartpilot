@@ -90,10 +90,21 @@ export class ChatRouterService {
       requiresConfirmation?: boolean;
       excludedKeys?: string[];
       includePantry?: boolean;
+      planId?: string;
+      planVersion?: number;
+      allergenNotice?: string;
+      budgetComparison?: {
+        statedBudgetPaise: number;
+        formattedStatedBudget: string;
+        isUnderBudget: boolean;
+        diffPaise: number;
+      };
     }
   ): Record<string, any> {
     return {
       status: extras?.status || 'DYNAMIC_RECIPE_MATCH',
+      ...(extras?.planId ? { planId: extras.planId } : {}),
+      ...(extras?.planVersion ? { planVersion: extras.planVersion } : {}),
       dishName: match.dishName,
       dishKey: match.dishKey,
       servings: match.servings,
@@ -101,6 +112,11 @@ export class ChatRouterService {
       excludedKeys: extras?.excludedKeys || [],
       includePantry: Boolean(extras?.includePantry),
       requiresConfirmation: Boolean(extras?.requiresConfirmation),
+      ...(extras?.allergenNotice ? { allergenNotice: extras.allergenNotice } : {}),
+      ...(match.outlierWarnings && match.outlierWarnings.length > 0
+        ? { outlierWarnings: match.outlierWarnings }
+        : {}),
+      ...(extras?.budgetComparison ? { budgetComparison: extras.budgetComparison } : {}),
       totalIngredientsCount: match.totalIngredientsCount,
       availableCount: match.availableCount,
       missingCount: match.missingCount,
@@ -418,15 +434,28 @@ export class ChatRouterService {
 
     // ── 6. Active Dish Follow-Ups (servings, remove X, add X too) -> 0 tokens ─
     if (activeState.lastDishKey) {
-      // 6a. Servings adjustment: "for 6", "make it 8", "6 logo ke liye"
+      // 6a. Pure servings adjustment only (must not hijack new dish requests like "Dal Makhani and Jeera Rice for 4")
+      const bareServingsPhrase = lower
+        .replace(/^(?:make\s+it|change\s+(?:it\s+)?to|scale\s+(?:it\s+)?to|update\s+to)\s+/i, '')
+        .trim();
       const srvMatch =
-        lower.match(SERVINGS_REGEX) ||
-        lower.match(HINGLISH_SERVINGS_REGEX) ||
-        lower.match(SERVINGS_ONLY_REGEX);
+        bareServingsPhrase.match(
+          /^(?:for|serves?|feeds?)\s*(\d{1,2})(?:\s*(?:people|persons?|members?|guests?|servings?|log|logo|logon|aadmi)(?:\s*ke\s*liye)?)?$/i
+        ) ||
+        bareServingsPhrase.match(
+          /^(\d{1,2})\s*(?:people|persons?|members?|guests?|servings?|log|logo|logon|aadmi)(?:\s*ke\s*liye)?$/i
+        ) ||
+        bareServingsPhrase.match(SERVINGS_ONLY_REGEX);
       if (srvMatch && srvMatch[1]) {
         const newServings = Math.max(1, Math.min(50, parseInt(srvMatch[1], 10)));
         const libDish = await RecipePlannerService.findInLibrary(activeState.lastDishKey);
         if (libDish) {
+          const bandMultipliers = await RecipePlannerService.ensureBandCheckForRecipe(
+            libDish.dishKey,
+            newServings,
+            libDish.ingredients,
+            libDish.bandChecks
+          );
           const matchResult = await CatalogMatcherService.matchRecipeToCatalog(
             libDish.dishKey,
             libDish.dishName,
@@ -435,6 +464,7 @@ export class ChatRouterService {
             {
               servingsBase: libDish.servingsBase,
               excludedKeys: activeState.excludedIngredientKeys,
+              bandMultipliers,
             }
           );
           await AiUsageService.recordEvent('library_hit');
@@ -760,34 +790,94 @@ export class ChatRouterService {
     }
 
     // ── 9. Layer 3: Curated 100+ Dish Library Lookup (0 tokens!) ─────────────
-    let requestedServings = activeState.servings || 4;
+    let requestedServings = activeState.servings || 2;
     const embeddedServings = lower.match(SERVINGS_REGEX) || lower.match(HINGLISH_SERVINGS_REGEX);
     if (embeddedServings && embeddedServings[1]) {
       requestedServings = Math.max(1, Math.min(50, parseInt(embeddedServings[1], 10)));
     }
 
     const strippedQuery = trimmed
-      .replace(SERVINGS_REGEX, '')
-      .replace(HINGLISH_SERVINGS_REGEX, '')
+      .replace(
+        /(?:for|serves?|make\s+it\s+for|feeds?|logo\s+ke\s+liye|logon\s+ke\s+liye|aadmi\s+ke\s+liye)\s*\d{1,2}(?:\s*(?:people|persons?|members?|guests?|servings?|pax|log|logo|logon|aadmi)(?:\s*ke\s*liye)?)?\b/gi,
+        ' '
+      )
+      .replace(HINGLISH_SERVINGS_REGEX, ' ')
+      .replace(/\s+/g, ' ')
       .trim();
 
-    const libraryDish = await RecipePlannerService.findInLibrary(strippedQuery);
+    const parsedConstraints = RecipePlannerService.parseConstraintsFromText(strippedQuery);
+    const hasConstraints =
+      parsedConstraints.exclude.length > 0 ||
+      Boolean(parsedConstraints.diet) ||
+      Boolean(parsedConstraints.budgetPaise);
+
+    let libraryDish = await RecipePlannerService.findInLibrary(strippedQuery);
+
+    if (!libraryDish) {
+      const clauseStripped = strippedQuery
+        .replace(
+          /\b(?:without|no|bina|skip|avoid|exclude)\s+[a-z][a-z\s]{1,28}?(?=\s*(?:,|and|\+|with|for|under|below|pls|please|$))/gi,
+          ' '
+        )
+        .replace(/(?:under|below|within|budget)\s*(?:₹|rs\.?|inr)?\s*\d{2,5}/gi, ' ')
+        .replace(/\b(?:jain|vegan|non[\s-]?veg|pure\s+veg|veg(?:etarian)?)\b/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const parts = clauseStripped
+        .split(/\s*(?:,|\+|&|\band\b|\baur\b|\bwith\b)\s*/i)
+        .map((p) => p.trim())
+        .filter((p) => p.length >= 2);
+
+      if (parts.length === 1 && hasConstraints) {
+        libraryDish = await RecipePlannerService.findInLibrary(parts[0]!);
+      } else if (parts.length >= 2 && parts.length <= 4) {
+        libraryDish = await RecipePlannerService.combineDishesFromLibrary(parts);
+      }
+    }
+
     if (libraryDish) {
       try {
+        const bandMultipliers = await RecipePlannerService.ensureBandCheckForRecipe(
+          libraryDish.dishKey,
+          requestedServings,
+          libraryDish.ingredients,
+          libraryDish.bandChecks
+        );
         const matchResult = await CatalogMatcherService.matchRecipeToCatalog(
           libraryDish.dishKey,
           libraryDish.dishName,
           libraryDish.ingredients,
           requestedServings,
-          { servingsBase: libraryDish.servingsBase }
+          {
+            servingsBase: libraryDish.servingsBase,
+            excludedKeys: parsedConstraints.exclude,
+            diet: parsedConstraints.diet,
+            bandMultipliers,
+          }
         );
+
+        const estTotalPaise =
+          matchResult.defaultSelectedTotalPaise || matchResult.totalAvailablePaise;
+        const budgetComparison = parsedConstraints.budgetPaise
+          ? {
+              statedBudgetPaise: parsedConstraints.budgetPaise,
+              formattedStatedBudget: `₹${(parsedConstraints.budgetPaise / 100).toFixed(0)}`,
+              isUnderBudget: estTotalPaise <= parsedConstraints.budgetPaise,
+              diffPaise: parsedConstraints.budgetPaise - estTotalPaise,
+            }
+          : undefined;
+        const allergenNotice =
+          parsedConstraints.exclude.length > 0
+            ? 'Always check product labels for allergens.'
+            : undefined;
 
         await AiUsageService.recordEvent('library_hit');
         return {
           handled: true,
           source: 'library',
           modelUsed: libraryDish.sourceModel,
-          content: `Here are the ingredients for **${libraryDish.dishName}** (${requestedServings} servings). Pantry staples are optional—review and tap **Add selected to cart**:`,
+          content: `Here are the ingredients for **${libraryDish.dishName}** (${requestedServings} servings).${allergenNotice ? ` ${allergenNotice}` : ''} Pantry staples are optional—review and tap **Add selected to cart**:`,
           toolCalls: [
             {
               toolName: 'resolveRecipe',
@@ -801,19 +891,24 @@ export class ChatRouterService {
             },
           ],
           cardType: 'items',
-          cardData: this.formatMatchCardData(matchResult),
+          cardData: this.formatMatchCardData(matchResult, {
+            excludedKeys: parsedConstraints.exclude,
+            allergenNotice,
+            budgetComparison,
+          }),
           rehydrateSpec: {
             kind: 'dish',
             dishKey: libraryDish.dishKey,
             dishName: libraryDish.dishName,
             servings: requestedServings,
+            excludedKeys: parsedConstraints.exclude,
           },
           sessionStateUpdate: {
             lastDish: libraryDish.dishName,
             lastDishKey: libraryDish.dishKey,
             servings: requestedServings,
             lastItemIds: matchResult.lines.map((l) => l.product?.id).filter(Boolean) as string[],
-            excludedIngredientKeys: [],
+            excludedIngredientKeys: parsedConstraints.exclude,
             clarificationPending: null,
           },
         };

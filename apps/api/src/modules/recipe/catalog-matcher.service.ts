@@ -1,6 +1,11 @@
 import { ProductModel, IProduct } from '../catalog/product.model.js';
 import { CanonicalIngredientModel, ICanonicalIngredient } from './canonical-ingredient.model.js';
-import { IRecipeIngredient } from './recipe-plan.model.js';
+import {
+  IRecipeIngredient,
+  ScalingMode,
+  computeIngredientScaledQty,
+  resolveIngredientScalingMode,
+} from './recipe-plan.model.js';
 
 export type IngredientMatchStatus = 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK' | 'NOT_IN_CATALOG';
 
@@ -19,12 +24,17 @@ export interface CatalogSubstituteOption {
 
 export interface MatchedCatalogLine {
   ingredientKey: string;
+  ingredientId?: string;
   ingredientName: string;
+  dish?: string;
   role: 'core' | 'optional' | 'pantry';
+  scaling?: ScalingMode;
   isPantry: boolean;
   defaultSelected: boolean;
   requiredAmount: number;
   requiredUnit: string;
+  outlierFlag?: 'too_low' | 'too_high';
+  outlierNote?: string;
   status: IngredientMatchStatus;
   statusLabel: string;
   matchMethod: 'canonical_alias' | 'text_fuzzy' | 'category_substitute' | 'unmatched';
@@ -54,6 +64,7 @@ export interface CatalogMatchResult {
   missingCount: number;
   lines: MatchedCatalogLine[];
   unmatchedKeys: string[];
+  outlierWarnings?: string[];
   totalAvailablePaise: number;
   coreTotalPaise: number;
   defaultSelectedTotalPaise: number;
@@ -142,25 +153,34 @@ export class CatalogMatcherService {
     dishKey: string,
     dishName: string,
     ingredients: IRecipeIngredient[],
-    servings: number,
+    servings?: number,
     options?: {
       servingsBase?: number;
       excludedKeys?: string[];
       overrides?: Record<string, string>;
       includePantryByDefault?: boolean;
+      diet?: 'any' | 'veg' | 'vegan' | 'jain' | 'non_veg';
+      bandMultipliers?: Record<string, number>;
     }
   ): Promise<CatalogMatchResult> {
-    const safeServings = Math.max(1, Math.min(50, Math.round(servings || 4)));
+    const safeServings = Math.max(1, Math.min(50, Math.round(servings || 2)));
     const servingsBase = Math.max(1, Math.round(options?.servingsBase || 4));
     const excludedSet = new Set((options?.excludedKeys || []).map((k) => k.toLowerCase()));
     const overrides = options?.overrides || {};
+    const bandMultipliers = options?.bandMultipliers || {};
+    const dietPref = options?.diet;
+
+    const productQuery: Record<string, unknown> = {
+      isActive: true,
+      approvalStatus: 'APPROVED',
+    };
+    if (dietPref === 'veg' || dietPref === 'vegan' || dietPref === 'jain') {
+      productQuery.dietTags = dietPref;
+    }
 
     const [canonicalDocs, products] = await Promise.all([
       CanonicalIngredientModel.find().lean() as unknown as Promise<ICanonicalIngredient[]>,
-      ProductModel.find({
-        isActive: true,
-        approvalStatus: 'APPROVED',
-      })
+      ProductModel.find(productQuery)
         .sort({ availableStock: -1, pricePaise: 1 })
         .lean() as unknown as Promise<IProduct[]>,
     ]);
@@ -186,6 +206,7 @@ export class CatalogMatcherService {
 
     const lines: MatchedCatalogLine[] = [];
     const unmatchedKeys: string[] = [];
+    const outlierWarnings: string[] = [];
 
     let totalAvailablePaise = 0;
     let coreTotalPaise = 0;
@@ -199,16 +220,10 @@ export class CatalogMatcherService {
         continue;
       }
 
-      // 1. Scale required quantity cleanly by servings
-      const isSubLinear = ing.scale === 'sub' && safeServings > 4;
-      const effectiveServings = isSubLinear ? 4 + Math.sqrt(safeServings - 4) * 2 : safeServings;
-      const rawNeeded = ing.qtyPerServing * effectiveServings;
-      const neededAmount = Math.max(1, Math.round(rawNeeded));
-
       const normKey = normalizeTerm(ingKey);
       const normName = normalizeTerm(ing.name);
 
-      // 2. Lookup canonical ingredient dictionary
+      // Lookup canonical ingredient dictionary first for diet filtering, scaling & outlier sanity bounds
       const canonical =
         canonicalByKey.get(ingKey) ||
         (normKey ? canonicalByAlias.get(normKey) : undefined) ||
@@ -219,6 +234,47 @@ export class CatalogMatcherService {
             return normAl.length >= 3 && hasWholePhrase(normName, normAl);
           })
         );
+
+      if (dietPref === 'veg' || dietPref === 'vegan' || dietPref === 'jain') {
+        const cTags = canonical?.dietTags;
+        if (cTags && cTags.length > 0 && !cTags.includes(dietPref)) {
+          continue;
+        }
+      }
+
+      // 1. Scale required quantity cleanly from base-4 servings using linear / gentle / fixed rules
+      const scalingMode = resolveIngredientScalingMode(ing);
+      const bandMult = bandMultipliers[ingKey] ?? 1;
+      const rawNeeded = computeIngredientScaledQty(ing, safeServings, bandMult);
+      const neededAmount =
+        ing.unit === 'tsp' || ing.unit === 'tbsp'
+          ? Math.max(0.25, Number(rawNeeded.toFixed(2)))
+          : Math.max(1, Math.round(rawNeeded));
+
+      // Check per-person sanity range against CanonicalIngredient bounds
+      let outlierFlag: 'too_low' | 'too_high' | undefined;
+      let outlierNote: string | undefined;
+      if (canonical?.perPersonRange && safeServings > 0 && dishKey !== 'custom_grocery_list') {
+        let baseQty = neededAmount;
+        const conv = canonical.unitConversions;
+        const u = ing.unit.toLowerCase();
+        if (u === 'kg' || u === 'l') baseQty = neededAmount * 1000;
+        else if (u === 'tsp') baseQty = neededAmount * (conv?.tspGrams || 4);
+        else if (u === 'tbsp') baseQty = neededAmount * (conv?.tbspGrams || 12);
+        else if (u === 'piece' && canonical.perPersonRange.baseUnit !== 'piece') {
+          baseQty = neededAmount * (conv?.pieceGrams || 80);
+        }
+        const perServingBase = baseQty / safeServings;
+        if (perServingBase > canonical.perPersonRange.maxPerServing * 1.5) {
+          outlierFlag = 'too_high';
+          outlierNote = `${canonical.displayName} (~${Math.round(perServingBase)} ${canonical.perPersonRange.baseUnit}/serving) is unusually high (expected <= ${canonical.perPersonRange.maxPerServing} ${canonical.perPersonRange.baseUnit}).`;
+          outlierWarnings.push(outlierNote);
+        } else if (perServingBase < canonical.perPersonRange.minPerServing * 0.5) {
+          outlierFlag = 'too_low';
+          outlierNote = `${canonical.displayName} (~${Number(perServingBase.toFixed(2))} ${canonical.perPersonRange.baseUnit}/serving) looks very low (expected >= ${canonical.perPersonRange.minPerServing} ${canonical.perPersonRange.baseUnit}).`;
+          outlierWarnings.push(outlierNote);
+        }
+      }
 
       const isPantry = Boolean(canonical?.isPantryBasic ?? ing.role === 'pantry');
       const defaultSelected = options?.includePantryByDefault ? true : !isPantry;
@@ -406,12 +462,16 @@ export class CatalogMatcherService {
         unmatchedKeys.push(ing.name);
         lines.push({
           ingredientKey: ingKey,
+          ingredientId: canonical?.ingredientId,
           ingredientName: canonical?.displayName || ing.name,
+          ...(ing.dish ? { dish: ing.dish } : {}),
           role: ing.role,
+          scaling: scalingMode,
           isPantry,
           defaultSelected: false,
           requiredAmount: neededAmount,
           requiredUnit: ing.unit,
+          ...(outlierFlag ? { outlierFlag, outlierNote } : {}),
           status: 'NOT_IN_CATALOG',
           statusLabel: 'Not in store catalog',
           matchMethod: 'unmatched',
@@ -464,12 +524,16 @@ export class CatalogMatcherService {
 
       lines.push({
         ingredientKey: ingKey,
+        ingredientId: canonical?.ingredientId || primary.ingredientId,
         ingredientName: canonical?.displayName || ing.name,
+        ...(ing.dish ? { dish: ing.dish } : {}),
         role: ing.role,
+        scaling: scalingMode,
         isPantry,
         defaultSelected: status !== 'OUT_OF_STOCK' && defaultSelected,
         requiredAmount: neededAmount,
         requiredUnit: ing.unit,
+        ...(outlierFlag ? { outlierFlag, outlierNote } : {}),
         status,
         statusLabel,
         matchMethod,
@@ -500,6 +564,7 @@ export class CatalogMatcherService {
       missingCount,
       lines,
       unmatchedKeys,
+      ...(outlierWarnings.length > 0 ? { outlierWarnings } : {}),
       totalAvailablePaise,
       coreTotalPaise,
       defaultSelectedTotalPaise,
@@ -515,7 +580,11 @@ export class CatalogMatcherService {
       quantity?: number | null;
       unit?: string | null;
       optional?: boolean;
-    }>
+    }>,
+    options?: {
+      diet?: 'any' | 'veg' | 'vegan' | 'jain' | 'non_veg';
+      excludedKeys?: string[];
+    }
   ): Promise<CatalogMatchResult> {
     const specs: IRecipeIngredient[] = requestedItems.map((item) => {
       const qty = item.quantity && item.quantity > 0 ? item.quantity : 1;
@@ -535,14 +604,18 @@ export class CatalogMatcherService {
         key: normalizeTerm(item.canonicalName).replace(/\s+/g, '_'),
         name: item.canonicalName,
         qtyPerServing: qty,
+        qtyBase4: qty,
         unit,
         role: item.optional ? 'optional' : 'core',
+        scaling: 'fixed',
         scale: 'linear',
       };
     });
 
     return this.matchRecipeToCatalog('custom_grocery_list', 'Grocery items', specs, 1, {
       includePantryByDefault: true,
+      ...(options?.diet ? { diet: options.diet } : {}),
+      ...(options?.excludedKeys ? { excludedKeys: options.excludedKeys } : {}),
     });
   }
 }

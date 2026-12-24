@@ -11,7 +11,13 @@ import { AiCacheService } from './ai-cache.service.js';
 import { GeminiNluService } from './gemini-nlu.service.js';
 import { DegradedSearchService } from './degraded-search.service.js';
 import { ParsedAiIntent } from './ai-cache.model.js';
-import { RecipePlannerService } from '../recipe/recipe-planner.service.js';
+import {
+  RecipePlannerService,
+  EXCLUDE_DERIVATIVES,
+  ResolvedRecipePlan,
+} from '../recipe/recipe-planner.service.js';
+import { IPlanConstraint, IPlanItem } from '../recipe/plan.model.js';
+import { resolveIngredientScalingMode } from '../recipe/recipe-plan.model.js';
 import { CatalogMatcherService } from '../recipe/catalog-matcher.service.js';
 import { CartService } from '../cart/cart.service.js';
 import { OrderModel } from '../orders/order.model.js';
@@ -39,13 +45,22 @@ export class AiOrchestratorService {
 
   public static async processUserMessage(params: {
     userId: string;
+    sessionId?: string;
     text: string;
     sessionState?: IChatActiveState;
     lastMessageHash?: string;
     lastMessageAt?: Date;
     onProgress?: (stage: AiProgressStage, label: string) => void;
   }): Promise<OrchestrationResult> {
-    const { userId, text, sessionState = {}, lastMessageHash, lastMessageAt, onProgress } = params;
+    const {
+      userId,
+      sessionId,
+      text,
+      sessionState = {},
+      lastMessageHash,
+      lastMessageAt,
+      onProgress,
+    } = params;
     const trimmed = text.trim();
     const messageHash = this.hashMessage(trimmed);
 
@@ -111,6 +126,61 @@ export class AiOrchestratorService {
     const routed: RouterResult = await ChatRouterService.route(userId, trimmed, sessionState);
     if (routed.handled) {
       emit('checking_stock', 'Checking stock');
+      let cardData = routed.cardData;
+      let sessionStateUpdate = routed.sessionStateUpdate;
+
+      if (routed.cardType === 'items' && routed.cardData) {
+        const rawLines: Array<Record<string, any>> = Array.isArray(routed.cardData.lines)
+          ? routed.cardData.lines
+          : [];
+        const planMeta = await RecipePlannerService.savePlanVersion({
+          planId:
+            routed.sessionStateUpdate?.lastDishKey &&
+            routed.sessionStateUpdate.lastDishKey === sessionState.lastDishKey
+              ? sessionState.activePlanId
+              : undefined,
+          sessionId,
+          userId,
+          stage: 'PLANNING',
+          intent: routed.rehydrateSpec?.kind === 'dish' ? 'plan' : 'list',
+          dishes: routed.cardData.dishName ? [String(routed.cardData.dishName)] : [],
+          servings: Number(routed.cardData.servings || sessionState.servings || 2),
+          constraints: RecipePlannerService.parseConstraintsFromText(trimmed),
+          items: rawLines.map((l) => ({
+            ingredientId: l.ingredientId,
+            key: String(l.ingredientKey || l.ingredientName || 'item').toLowerCase(),
+            name: String(l.ingredientName || 'Item'),
+            dish: l.dish,
+            scaledQty: Number(l.requiredAmount || 1),
+            unit: String(l.requiredUnit || 'g').toLowerCase(),
+            scaling: l.scaling || 'linear',
+            role: l.role || 'core',
+            section: l.isPantry ? 'check_kitchen' : 'to_buy',
+            checked: Boolean(l.defaultSelected),
+            outlierFlag: l.outlierFlag,
+            outlierNote: l.outlierNote,
+            productId: l.product?.id,
+            packCount: l.packCount,
+            unitPricePaise: l.product?.unitPricePaise,
+          })),
+          outlierWarnings: routed.cardData.outlierWarnings,
+          allergenNotice: routed.cardData.allergenNotice,
+        }).catch(() => undefined);
+
+        if (planMeta) {
+          cardData = {
+            ...routed.cardData,
+            planId: planMeta.planId,
+            planVersion: planMeta.version,
+          };
+          sessionStateUpdate = {
+            ...(routed.sessionStateUpdate || sessionState),
+            activePlanId: planMeta.planId,
+            activePlanVersion: planMeta.version,
+          };
+        }
+      }
+
       emit('ready', 'Ready');
       return {
         content: routed.content,
@@ -118,11 +188,11 @@ export class AiOrchestratorService {
         modelUsed: routed.modelUsed,
         toolCalls: routed.toolCalls || [],
         cardType: routed.cardType,
-        cardData: routed.cardData,
+        cardData,
         rehydrateSpec: routed.rehydrateSpec,
         resourceType: routed.resourceType,
         resourceId: routed.resourceId,
-        sessionStateUpdate: routed.sessionStateUpdate,
+        sessionStateUpdate,
         messageHash,
       };
     }
@@ -138,6 +208,8 @@ export class AiOrchestratorService {
       emit('checking_stock', 'Checking stock');
       const executed = await this.executeParsedIntent({
         userId,
+        sessionId,
+        rawText: trimmed,
         intent: cacheLookup.parsedIntent,
         source: 'cache',
         modelUsed: cacheLookup.modelUsed,
@@ -169,6 +241,8 @@ export class AiOrchestratorService {
       emit('checking_stock', 'Checking stock');
       const executed = await this.executeParsedIntent({
         userId,
+        sessionId,
+        rawText: trimmed,
         intent: geminiResult.intent,
         source: 'gemini',
         modelUsed: geminiResult.modelUsed,
@@ -194,8 +268,48 @@ export class AiOrchestratorService {
     };
   }
 
+  private static buildGuardConstraints(
+    intent: ParsedAiIntent,
+    rawText: string,
+    sessionState: IChatActiveState
+  ): {
+    excludedKeys: string[];
+    diet?: 'any' | 'veg' | 'vegan' | 'jain' | 'non_veg';
+    budgetPaise?: number;
+    allergenNotice?: string;
+  } {
+    const textConstraints = RecipePlannerService.parseConstraintsFromText(rawText);
+    const excludeSet = new Set<string>(sessionState.excludedIngredientKeys || []);
+    for (const k of textConstraints.exclude) excludeSet.add(k);
+    for (const ex of intent.constraints?.exclude || []) {
+      const clean = ex.toLowerCase().trim().replace(/\s+/g, '_');
+      if (clean) {
+        excludeSet.add(clean);
+        for (const deriv of EXCLUDE_DERIVATIVES[clean] || []) excludeSet.add(deriv);
+      }
+    }
+    const diet = intent.constraints?.diet || textConstraints.diet || undefined;
+    const budgetPaise =
+      (intent.constraints?.budgetRupees && intent.constraints.budgetRupees > 0
+        ? Math.round(intent.constraints.budgetRupees * 100)
+        : undefined) || textConstraints.budgetPaise;
+    const hasExclOrAllergen =
+      excludeSet.size > 0 || /\ballerg|intoleran|celiac|lactose/i.test(rawText);
+
+    return {
+      excludedKeys: Array.from(excludeSet),
+      ...(diet ? { diet } : {}),
+      ...(budgetPaise ? { budgetPaise } : {}),
+      ...(hasExclOrAllergen
+        ? { allergenNotice: 'Always check product labels for allergens.' }
+        : {}),
+    };
+  }
+
   private static async executeParsedIntent(params: {
     userId: string;
+    sessionId?: string;
+    rawText?: string;
     intent: ParsedAiIntent;
     source: MessageSource;
     modelUsed: string;
@@ -203,7 +317,17 @@ export class AiOrchestratorService {
     messageHash: string;
     fromCache: boolean;
   }): Promise<OrchestrationResult> {
-    const { userId, intent, source, modelUsed, sessionState, messageHash } = params;
+    const {
+      userId,
+      sessionId,
+      rawText = '',
+      intent,
+      source,
+      modelUsed,
+      sessionState,
+      messageHash,
+    } = params;
+    const guard = this.buildGuardConstraints(intent, rawText, sessionState);
 
     if (intent.intent === 'out_of_scope') {
       return {
@@ -215,13 +339,14 @@ export class AiOrchestratorService {
       };
     }
 
-    if (intent.intent === 'unclear') {
+    if (intent.intent === 'unclear' || intent.intent === 'clarify') {
       const clarType = intent.clarification || 'dish';
       return {
         content:
-          clarType === 'servings' && sessionState.lastDish
+          intent.question ||
+          (clarType === 'servings' && sessionState.lastDish
             ? `How many people are you cooking ${sessionState.lastDish} for?`
-            : 'Which dish or grocery items are you looking for?',
+            : 'Which dish or grocery items are you looking for?'),
         source,
         modelUsed,
         toolCalls: [],
@@ -312,7 +437,7 @@ export class AiOrchestratorService {
       };
     }
 
-    if (intent.intent === 'order_help') {
+    if (intent.intent === 'order_help' || intent.intent === 'support') {
       const latestOrder = await OrderModel.findOne({ userId }).sort({ createdAt: -1 }).lean();
       if (!latestOrder) {
         return {
@@ -345,8 +470,41 @@ export class AiOrchestratorService {
       };
     }
 
-    if (intent.intent === 'product_list' && intent.items.length > 0) {
-      const match = await CatalogMatcherService.matchProductList(intent.items);
+    if ((intent.intent === 'product_list' || intent.intent === 'list') && intent.items.length > 0) {
+      const match = await CatalogMatcherService.matchProductList(intent.items, {
+        diet: guard.diet,
+        excludedKeys: guard.excludedKeys,
+      });
+      const planMeta = await RecipePlannerService.savePlanVersion({
+        planId: sessionState.activePlanId,
+        sessionId,
+        userId,
+        stage: 'PLANNING',
+        intent: intent.intent,
+        dishes: [],
+        servings: 1,
+        constraints: {
+          ...(guard.diet ? { diet: guard.diet } : {}),
+          exclude: guard.excludedKeys,
+          ...(guard.budgetPaise ? { budgetPaise: guard.budgetPaise } : {}),
+        },
+        items: match.lines.map((l) => ({
+          ingredientId: l.ingredientId,
+          key: l.ingredientKey,
+          name: l.ingredientName,
+          scaledQty: l.requiredAmount,
+          unit: l.requiredUnit,
+          scaling: l.scaling || 'fixed',
+          role: l.role,
+          section: l.isPantry ? 'check_kitchen' : 'to_buy',
+          checked: l.defaultSelected,
+          productId: l.product?.id,
+          packCount: l.packCount,
+          unitPricePaise: l.product?.unitPricePaise,
+        })),
+        allergenNotice: guard.allergenNotice,
+      }).catch(() => undefined);
+
       return {
         content:
           match.availableCount > 0
@@ -356,28 +514,65 @@ export class AiOrchestratorService {
         modelUsed,
         toolCalls: [],
         cardType: 'items',
-        cardData: ChatRouterService.formatMatchCardData(match, { status: 'PRODUCT_LIST_MATCH' }),
+        cardData: ChatRouterService.formatMatchCardData(match, {
+          status: 'PRODUCT_LIST_MATCH',
+          excludedKeys: guard.excludedKeys,
+          allergenNotice: guard.allergenNotice,
+          planId: planMeta?.planId,
+          planVersion: planMeta?.version,
+        }),
         rehydrateSpec: {
           kind: 'products',
           dishName: 'Grocery items',
           productIds: match.lines.map((l) => l.product?.id).filter(Boolean) as string[],
         },
+        sessionStateUpdate: {
+          ...sessionState,
+          ...(planMeta
+            ? { activePlanId: planMeta.planId, activePlanVersion: planMeta.version }
+            : {}),
+          excludedIngredientKeys: guard.excludedKeys,
+          clarificationPending: null,
+        },
         messageHash,
       };
     }
 
-    // intent.intent === 'dish'
-    const dishTitle = intent.dish || sessionState.lastDish || 'Requested dish';
-    const servings = Math.max(1, Math.min(50, intent.servings || sessionState.servings || 4));
+    // intent.intent === 'plan' | 'dish' | 'modify'
+    const dishesList =
+      intent.dishes && intent.dishes.length > 0
+        ? intent.dishes
+        : [intent.dish || sessionState.lastDish || 'Requested dish'];
+    const dishTitle = dishesList.join(' + ');
+    let servings = Math.max(1, Math.min(50, intent.servings || sessionState.servings || 2));
+
+    const excludedSet = new Set(guard.excludedKeys);
+    for (const edit of intent.edits || []) {
+      if (edit.action === 'set_servings' && edit.servings) {
+        servings = Math.max(1, Math.min(50, edit.servings));
+      } else if ((edit.action === 'remove' || edit.action === 'exclude') && edit.target) {
+        const cleanTarget = edit.target.toLowerCase().trim().replace(/\s+/g, '_');
+        if (cleanTarget) {
+          excludedSet.add(cleanTarget);
+          for (const d of EXCLUDE_DERIVATIVES[cleanTarget] || []) excludedSet.add(d);
+        }
+      }
+    }
+    const finalExcludedKeys = Array.from(excludedSet);
     const dishKey = RecipePlannerService.normalizeDishQuery(dishTitle);
 
-    // Check library once more in case Gemini normalized a creative spelling into a seeded dish
-    let plan = await RecipePlannerService.findInLibrary(dishKey);
+    let plan: ResolvedRecipePlan | null = null;
+    if (dishesList.length >= 2) {
+      plan = await RecipePlannerService.combineDishesFromLibrary(dishesList);
+    } else {
+      plan = await RecipePlannerService.findInLibrary(dishKey);
+    }
+
     if (!plan && intent.items.length > 0) {
       plan = await RecipePlannerService.saveValidatedDishPlan({
         dishKey,
         dishName: dishTitle,
-        servingsBase: servings,
+        servingsBase: intent.servings || 4,
         items: intent.items,
         modelUsed,
       });
@@ -395,16 +590,87 @@ export class AiOrchestratorService {
       };
     }
 
+    const bandMultipliers = await RecipePlannerService.ensureBandCheckForRecipe(
+      plan.dishKey,
+      servings,
+      plan.ingredients,
+      plan.bandChecks
+    );
     const match = await CatalogMatcherService.matchRecipeToCatalog(
       plan.dishKey,
       plan.dishName,
       plan.ingredients,
       servings,
-      { servingsBase: plan.servingsBase }
+      {
+        servingsBase: plan.servingsBase,
+        excludedKeys: finalExcludedKeys,
+        diet: guard.diet,
+        bandMultipliers,
+      }
     );
 
+    const estTotalPaise = match.defaultSelectedTotalPaise || match.totalAvailablePaise;
+    const budgetComparison = guard.budgetPaise
+      ? {
+          statedBudgetPaise: guard.budgetPaise,
+          formattedStatedBudget: `₹${(guard.budgetPaise / 100).toFixed(0)}`,
+          isUnderBudget: estTotalPaise <= guard.budgetPaise,
+          diffPaise: guard.budgetPaise - estTotalPaise,
+        }
+      : undefined;
+
+    const constraintsPayload: IPlanConstraint = {
+      ...(guard.diet ? { diet: guard.diet } : {}),
+      exclude: finalExcludedKeys,
+      ...(guard.budgetPaise ? { budgetPaise: guard.budgetPaise } : {}),
+    };
+    const planItems: IPlanItem[] = match.lines.map((l) => ({
+      ingredientId: l.ingredientId,
+      key: l.ingredientKey,
+      name: l.ingredientName,
+      dish: l.dish,
+      scaledQty: l.requiredAmount,
+      unit: l.requiredUnit,
+      scaling:
+        l.scaling ||
+        resolveIngredientScalingMode({
+          scaling: l.scaling,
+          unit: l.requiredUnit as any,
+          role: l.role,
+        }),
+      role: l.role,
+      section: l.isPantry ? 'check_kitchen' : 'to_buy',
+      checked: l.defaultSelected,
+      outlierFlag: l.outlierFlag,
+      outlierNote: l.outlierNote,
+      productId: l.product?.id,
+      packCount: l.packCount,
+      unitPricePaise: l.product?.unitPricePaise,
+    }));
+
+    const planMeta = await RecipePlannerService.savePlanVersion({
+      planId: intent.intent === 'modify' ? sessionState.activePlanId : undefined,
+      sessionId,
+      userId,
+      stage: 'PLANNING',
+      intent: intent.intent,
+      dishes: dishesList,
+      servings,
+      constraints: constraintsPayload,
+      items: planItems,
+      assumptions: intent.assumptions || [],
+      outlierWarnings: match.outlierWarnings || [],
+      allergenNotice: guard.allergenNotice,
+    }).catch(() => undefined);
+
+    const budgetNote = budgetComparison
+      ? budgetComparison.isUnderBudget
+        ? ` Estimated total fits within your ${budgetComparison.formattedStatedBudget} budget.`
+        : ` Estimated total exceeds your ${budgetComparison.formattedStatedBudget} budget—untick optional/pantry items if needed.`
+      : '';
+
     return {
-      content: `Matched ingredients for **${plan.dishName}** (${servings} servings) against live stock:`,
+      content: `Matched ingredients for **${plan.dishName}** (${servings} servings) against live stock.${guard.allergenNotice ? ` ${guard.allergenNotice}` : ''}${budgetNote}`,
       source,
       modelUsed,
       toolCalls: [
@@ -420,19 +686,27 @@ export class AiOrchestratorService {
         },
       ],
       cardType: 'items',
-      cardData: ChatRouterService.formatMatchCardData(match),
+      cardData: ChatRouterService.formatMatchCardData(match, {
+        excludedKeys: finalExcludedKeys,
+        allergenNotice: guard.allergenNotice,
+        budgetComparison,
+        planId: planMeta?.planId,
+        planVersion: planMeta?.version,
+      }),
       rehydrateSpec: {
         kind: 'dish',
         dishKey: plan.dishKey,
         dishName: plan.dishName,
         servings,
+        excludedKeys: finalExcludedKeys,
       },
       sessionStateUpdate: {
         lastDish: plan.dishName,
         lastDishKey: plan.dishKey,
         servings,
+        ...(planMeta ? { activePlanId: planMeta.planId, activePlanVersion: planMeta.version } : {}),
         lastItemIds: match.lines.map((l) => l.product?.id).filter(Boolean) as string[],
-        excludedIngredientKeys: [],
+        excludedIngredientKeys: finalExcludedKeys,
         clarificationPending: null,
       },
       messageHash,
