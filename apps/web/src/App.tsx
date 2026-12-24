@@ -176,6 +176,14 @@ export function App() {
                       }
                     />
                     <Route
+                      path="/product/:productId"
+                      element={
+                        <ProtectedRoute allowedRoles={['CUSTOMER']}>
+                          <ShopperWorkspace />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
                       path="/shopper/assistant"
                       element={
                         <ProtectedRoute allowedRoles={['CUSTOMER']}>

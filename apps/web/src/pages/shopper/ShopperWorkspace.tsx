@@ -129,6 +129,17 @@ export const ShopperWorkspace: React.FC = () => {
   useEffect(() => {
     if (catalogQuery.data) {
       setProducts(catalogQuery.data);
+      try {
+        const match = window.location.pathname.match(/^\/product\/([^/?#]+)/);
+        const paramId = match?.[1] || new URLSearchParams(window.location.search).get('product');
+        if (paramId) {
+          const found = catalogQuery.data.find((p) => p._id === paramId || p.slug === paramId);
+          if (found) {
+            setSelectedProduct(found);
+            setIsProductSheetOpen(true);
+          }
+        }
+      } catch {}
     }
   }, [catalogQuery.data]);
 
@@ -233,6 +244,7 @@ export const ShopperWorkspace: React.FC = () => {
   const [isLiveTrackingOpen, setIsLiveTrackingOpen] = useState(false);
   const [trackedOrder, setTrackedOrder] = useState<OrderData | null>(null);
   const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false);
+  const [searchAutoVoice, setSearchAutoVoice] = useState(false);
   // User-scoped persistent storage keys to guarantee isolation across accounts
   const userWelcomeKey = user?.id ? `cartpilot_welcome_${user.id}` : 'cartpilot_welcome_guest';
   const userTourKey = user?.id ? `cartpilot_tour_${user.id}` : 'cartpilot_tour_guest';
@@ -2323,7 +2335,10 @@ export const ShopperWorkspace: React.FC = () => {
         cart={cart}
         selectedAddress={selectedAddress}
         onOpenAddressModal={openAddressModal}
-        onOpenSearchModal={() => setIsGlobalSearchOpen(true)}
+        onOpenSearchModal={() => {
+          setSearchAutoVoice(false);
+          setIsGlobalSearchOpen(true);
+        }}
         onOpenWishlist={() => setIsWishlistOpen(true)}
         onOpenWallet={() => setIsWalletOpen(true)}
         onOpenNotifications={() => setIsNotificationsOpen(true)}
@@ -2414,7 +2429,10 @@ export const ShopperWorkspace: React.FC = () => {
                 selectedAddress={selectedAddress}
                 onSelectTab={handleSelectTab}
                 onOpenAddressModal={openAddressModal}
-                onOpenSearchModal={() => setIsGlobalSearchOpen(true)}
+                onOpenSearchModal={(autoVoice = false) => {
+                  setSearchAutoVoice(Boolean(autoVoice));
+                  setIsGlobalSearchOpen(true);
+                }}
                 onOpenProfile={() => setActiveMobileTab('account')}
                 onOpenWallet={() => setIsWalletOpen(true)}
                 onOpenCoupons={() => handleOpenCoupons('view')}
@@ -2465,6 +2483,10 @@ export const ShopperWorkspace: React.FC = () => {
                 selectedDeliverySlot={selectedDeliverySlot}
                 onOpenWishlist={() => setIsWishlistOpen(true)}
                 onOpenCart={() => handleSelectTab('cart')}
+                onOpenSearchModal={() => {
+                  setSearchAutoVoice(false);
+                  setIsGlobalSearchOpen(true);
+                }}
                 onBack={() => handleSelectTab(previousTab || 'home')}
                 isLoadingProducts={isLoadingProducts}
                 productsError={productsError}
@@ -2797,15 +2819,20 @@ export const ShopperWorkspace: React.FC = () => {
       {/* ── Global Search Modal (Screen 14) ─────────────────────────────────── */}
       <GlobalSearchModal
         isOpen={isGlobalSearchOpen}
-        onClose={() => setIsGlobalSearchOpen(false)}
+        onClose={() => {
+          setIsGlobalSearchOpen(false);
+          setSearchAutoVoice(false);
+        }}
         products={products}
         orders={orders}
+        cart={cart}
         chatSessions={chatSessions}
         onSelectProduct={(p) => {
           setSelectedProduct(p);
           setIsProductSheetOpen(true);
         }}
         onAddToCart={handleAddToCart}
+        onUpdateQuantity={handleUpdateQuantity}
         onSelectOrder={(ord) => {
           setTrackedOrder(ord);
           setIsLiveTrackingOpen(true);
@@ -2814,16 +2841,21 @@ export const ShopperWorkspace: React.FC = () => {
           handleSwitchSession(id);
           setActiveMobileTab('chat');
         }}
+        userId={user?.id}
+        autoStartVoice={searchAutoVoice}
       />
 
       {/* ── Product Details Sheet (Screen 4) ───────────────────────────────── */}
       <ProductSheet
         product={selectedProduct}
+        allProducts={products}
         isOpen={isProductSheetOpen}
         onClose={() => setIsProductSheetOpen(false)}
         cartItems={cart?.items}
         isWishlisted={Boolean(selectedProduct && favorites.includes(selectedProduct._id))}
+        favoriteIds={favorites}
         onToggleFavorite={handleToggleFavorite}
+        onSelectProduct={(p) => setSelectedProduct(p)}
         onAddToCart={handleAddToCart}
         onUpdateQuantity={handleUpdateQuantity}
         onViewInChat={(p) => {
