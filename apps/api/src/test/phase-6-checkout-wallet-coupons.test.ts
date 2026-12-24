@@ -49,24 +49,26 @@ describe('Phase 6 — Checkout, Cart, Coupons, Payments & Wallet Concurrency Har
     secondUserId = u2._id.toString();
     secondUserToken = AuthService.generateTokens(u2).accessToken;
 
-    await MandateModel.findOneAndUpdate(
-      { userId: cust!._id },
-      {
-        $set: {
-          autoApproveUpToPaise: 500000,
-          perOrderCapPaise: 500000,
-          maxOrderAmountPaise: 500000,
-          dailyCapPaise: 1000000,
-          dailyBudgetPaise: 1000000,
-          requireExplicitApproval: false,
-          isActive: true,
-          revoked: false,
-          paused: false,
-          allowedMerchantIds: [],
+    for (const uid of [cust!._id, u2._id]) {
+      await MandateModel.findOneAndUpdate(
+        { userId: uid },
+        {
+          $set: {
+            autoApproveUpToPaise: 500000,
+            perOrderCapPaise: 500000,
+            maxOrderAmountPaise: 500000,
+            dailyCapPaise: 1000000,
+            dailyBudgetPaise: 1000000,
+            requireExplicitApproval: false,
+            isActive: true,
+            revoked: false,
+            paused: false,
+            allowedMerchantIds: [],
+          },
         },
-      },
-      { upsert: true }
-    );
+        { upsert: true }
+      );
+    }
 
     const prods = await ProductModel.find({ isActive: true, approvalStatus: 'APPROVED' })
       .limit(2)

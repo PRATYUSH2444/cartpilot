@@ -62,9 +62,20 @@ export interface CatalogMatchResult {
 function normalizeTerm(raw: string): string {
   return raw
     .toLowerCase()
-    .replace(/[^\w\s]/g, ' ')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function hasWholePhrase(haystack: string, needle: string): boolean {
+  if (!haystack || !needle) return false;
+  if (haystack === needle) return true;
+  const re = new RegExp(`(?:^|\\s)${escapeRegex(needle)}(?:$|\\s)`, 'u');
+  return re.test(haystack);
 }
 
 function levenshtein(a: string, b: string): number {
@@ -163,10 +174,13 @@ export class CatalogMatcherService {
     const canonicalByAlias = new Map<string, ICanonicalIngredient>();
     for (const c of canonicalDocs) {
       canonicalByKey.set(c.ingredientKey.toLowerCase(), c);
-      canonicalByAlias.set(normalizeTerm(c.ingredientKey), c);
-      canonicalByAlias.set(normalizeTerm(c.displayName), c);
+      const nk = normalizeTerm(c.ingredientKey);
+      const nd = normalizeTerm(c.displayName);
+      if (nk) canonicalByAlias.set(nk, c);
+      if (nd) canonicalByAlias.set(nd, c);
       for (const al of c.aliases || []) {
-        canonicalByAlias.set(normalizeTerm(al), c);
+        const na = normalizeTerm(al);
+        if (na) canonicalByAlias.set(na, c);
       }
     }
 
@@ -197,10 +211,13 @@ export class CatalogMatcherService {
       // 2. Lookup canonical ingredient dictionary
       const canonical =
         canonicalByKey.get(ingKey) ||
-        canonicalByAlias.get(normKey) ||
-        canonicalByAlias.get(normName) ||
+        (normKey ? canonicalByAlias.get(normKey) : undefined) ||
+        (normName ? canonicalByAlias.get(normName) : undefined) ||
         canonicalDocs.find((c) =>
-          (c.aliases || []).some((al) => normName.includes(normalizeTerm(al)))
+          (c.aliases || []).some((al) => {
+            const normAl = normalizeTerm(al);
+            return normAl.length >= 3 && hasWholePhrase(normName, normAl);
+          })
         );
 
       const isPantry = Boolean(canonical?.isPantryBasic ?? ing.role === 'pantry');
@@ -219,12 +236,14 @@ export class CatalogMatcherService {
 
       // Step 3a: Exact alias / canonical_ingredients product link
       if (candidates.length === 0) {
-        const keyTerms = new Set<string>([
-          normKey,
-          normName,
-          ...(canonical?.aliases || []).map(normalizeTerm),
-          ...(ing.alt || []).map(normalizeTerm),
-        ]);
+        const keyTerms = new Set<string>(
+          [
+            normKey,
+            normName,
+            ...(canonical?.aliases || []).map(normalizeTerm),
+            ...(ing.alt || []).map(normalizeTerm),
+          ].filter((t) => Boolean(t && t.length >= 2))
+        );
 
         const canonicalProducts: IProduct[] = [];
         if (canonical?.productIds && canonical.productIds.length > 0) {

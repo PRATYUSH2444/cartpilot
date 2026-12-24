@@ -300,16 +300,22 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
             (msg.cardData as any).options.length > 0
           ) && (
             <div className="flex flex-wrap gap-1.5 pt-1">
-              {((msg.cardData as any).options as string[]).map((opt) => (
-                <button
-                  key={opt}
-                  type="button"
-                  onClick={() => onSendMessage(opt)}
-                  className="px-3 py-1.5 rounded-full bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--brand)] text-xs font-semibold text-[var(--ink)] transition-colors cursor-pointer"
-                >
-                  {opt}
-                </button>
-              ))}
+              {(
+                (msg.cardData as any).options as Array<string | { label: string; query: string }>
+              ).map((opt) => {
+                const label = typeof opt === 'string' ? opt : opt.label;
+                const query = typeof opt === 'string' ? opt : opt.query;
+                return (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => onSendMessage(query)}
+                    className="px-3 py-1.5 rounded-full bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--brand)] text-xs font-semibold text-[var(--ink)] transition-colors cursor-pointer"
+                  >
+                    {label}
+                  </button>
+                );
+              })}
             </div>
           )}
 
@@ -575,7 +581,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                 value={composerText}
                 onChange={(e) => setComposerText(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="Tell me a dish to cook or groceries you need…"
+                placeholder="Ask for groceries, dishes, or recipes…"
                 className="w-full resize-none rounded-2xl bg-stone-100/90 dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 px-4 py-2.5 pr-10 text-[14px] text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 dark:focus:ring-emerald-500/30 h-[44px] min-h-[44px] max-h-28 leading-[22px] font-sans box-border transition-all"
               />
               {composerText.length > 240 && (

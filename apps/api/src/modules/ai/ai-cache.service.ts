@@ -42,10 +42,12 @@ export class AiCacheService {
   ): Promise<{ hit: true; parsedIntent: ParsedAiIntent; modelUsed: string } | { hit: false }> {
     if (mongoose.connection.readyState !== 1) return { hit: false };
     const { cacheKey } = this.buildCacheKey(message, stateContext);
+    const { cacheKey: globalCacheKey } = this.buildCacheKey(message);
 
     try {
+      const keysToCheck = cacheKey === globalCacheKey ? [cacheKey] : [cacheKey, globalCacheKey];
       const doc = await AiCacheModel.findOne({
-        cacheKey,
+        cacheKey: { $in: keysToCheck },
         schemaVersion: AI_CACHE_SCHEMA_VERSION,
         expiresAt: { $gt: new Date() },
       });
@@ -76,7 +78,20 @@ export class AiCacheService {
     // Never cache unclear errors or transient clarifications from empty input
     if (!message.trim() || parsedIntent.intent === 'unclear') return;
 
-    const { cacheKey, normalizedMessage } = this.buildCacheKey(message, stateContext);
+    // If query is self-contained (explicit dish or product list or order/out_of_scope), store under context-free key too
+    const isSelfContained =
+      parsedIntent.intent === 'product_list' ||
+      parsedIntent.intent === 'out_of_scope' ||
+      parsedIntent.intent === 'order_help' ||
+      Boolean(
+        parsedIntent.dish &&
+        message.toLowerCase().includes(parsedIntent.dish.toLowerCase().split(' ')[0] || '')
+      );
+
+    const { cacheKey, normalizedMessage } = this.buildCacheKey(
+      message,
+      isSelfContained ? undefined : stateContext
+    );
     const ttlHours = Math.max(1, env.AI_CACHE_TTL_HOURS || 168);
     const expiresAt = new Date(Date.now() + ttlHours * 3600_000);
 
@@ -93,7 +108,7 @@ export class AiCacheService {
           },
           $setOnInsert: { hits: 1 },
         },
-        { upsert: true }
+        { upsert: true, setDefaultsOnInsert: false }
       );
     } catch (err) {
       logger.warn({ err }, 'AiCache write failed');

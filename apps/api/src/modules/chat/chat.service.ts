@@ -385,7 +385,12 @@ export class ChatService {
     }
 
     // 3. Ensure activeState continuity from latest items card if session.activeState lacks it
-    let baseState = session.activeState ? { ...(session.activeState as any) } : {};
+    const rawActiveState = session.activeState
+      ? typeof (session.activeState as any).toObject === 'function'
+        ? (session.activeState as any).toObject()
+        : { ...(session.activeState as any) }
+      : {};
+    let baseState = { ...rawActiveState };
     if (!baseState.lastDish) {
       const lastCardMsg: any = await ChatMessageModel.findOne({
         sessionId: session._id,

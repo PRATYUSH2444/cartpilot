@@ -30,7 +30,7 @@ test.describe('S2 Addendum 5: Browser Persistence & Reload Survival Proof', () =
     await msgPostPromise;
 
     // 4. Verify that the message is displayed in the conversation list
-    await expect(page.getByText(testMessageText)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(testMessageText, { exact: true })).toBeVisible({ timeout: 15000 });
 
     // 5. RELOAD BROWSER (simulates user refreshing or returning to tab)
     await page.reload();
@@ -38,7 +38,7 @@ test.describe('S2 Addendum 5: Browser Persistence & Reload Survival Proof', () =
     // 6. Session & workspace survive reload
     await expect(page).toHaveURL(/\/shopper/);
     await page.locator('[data-testid="header-chat-btn"]').click();
-    await expect(page.getByText(testMessageText)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(testMessageText, { exact: true })).toBeVisible({ timeout: 15000 });
     await expect(page.locator('[data-testid="context-panel"]')).toBeVisible({ timeout: 15000 });
   });
 });
