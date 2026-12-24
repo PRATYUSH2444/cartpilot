@@ -86,7 +86,7 @@ describe('Phase 4 & 5 — AI Agent Routing, History Window, Rehydration & Recipe
     });
 
     const plan = await RecipePlannerService.getOrPlanRecipe(testDish, 4);
-    expect(plan.fromCache).toBe(false);
+    expect(plan).toBeNull();
     // Ensure a second run didn't write another deterministic_fallback cache row
     const fallbackDocs = await RecipePlanModel.find({
       dishKey,

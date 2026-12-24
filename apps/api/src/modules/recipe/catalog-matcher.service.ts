@@ -1,19 +1,33 @@
-import { ProductModel } from '../catalog/product.model.js';
+import { ProductModel, IProduct } from '../catalog/product.model.js';
+import { CanonicalIngredientModel, ICanonicalIngredient } from './canonical-ingredient.model.js';
 import { IRecipeIngredient } from './recipe-plan.model.js';
 
-const escapeRegex = (raw: string): string => raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
 export type IngredientMatchStatus = 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK' | 'NOT_IN_CATALOG';
+
+export interface CatalogSubstituteOption {
+  id: string;
+  name: string;
+  category: string;
+  packageSize: number;
+  packageUnit: string;
+  unitPricePaise: number;
+  availableStock: number;
+  imageUrl?: string;
+  isSubstitute: boolean;
+  substituteLabel: string;
+}
 
 export interface MatchedCatalogLine {
   ingredientKey: string;
   ingredientName: string;
   role: 'core' | 'optional' | 'pantry';
   isPantry: boolean;
+  defaultSelected: boolean;
   requiredAmount: number;
   requiredUnit: string;
   status: IngredientMatchStatus;
   statusLabel: string;
+  matchMethod: 'canonical_alias' | 'text_fuzzy' | 'category_substitute' | 'unmatched';
   packCount: number;
   subtotalPaise: number;
   product?: {
@@ -27,20 +41,14 @@ export interface MatchedCatalogLine {
     availableStock: number;
     imageUrl?: string;
   };
-  alternatives?: Array<{
-    id: string;
-    name: string;
-    packageSize: number;
-    packageUnit: string;
-    unitPricePaise: number;
-    availableStock: number;
-  }>;
+  alternatives?: CatalogSubstituteOption[];
 }
 
 export interface CatalogMatchResult {
   dishKey: string;
   dishName: string;
   servings: number;
+  servingsBase: number;
   totalIngredientsCount: number;
   availableCount: number;
   missingCount: number;
@@ -48,182 +56,474 @@ export interface CatalogMatchResult {
   unmatchedKeys: string[];
   totalAvailablePaise: number;
   coreTotalPaise: number;
+  defaultSelectedTotalPaise: number;
+}
+
+function normalizeTerm(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[^\w\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function levenshtein(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  const dp: number[] = Array.from({ length: n + 1 }, (_, i) => i);
+  for (let i = 1; i <= m; i++) {
+    let prev = dp[0]!;
+    dp[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const temp = dp[j]!;
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[j] = Math.min(dp[j]! + 1, dp[j - 1]! + 1, prev + cost);
+      prev = temp;
+    }
+  }
+  return dp[n]!;
+}
+
+function convertToBaseMetric(
+  amount: number,
+  rawUnit: string
+): { value: number; base: 'g' | 'ml' | 'piece' } {
+  const u = (rawUnit || 'g').trim().toLowerCase();
+  if (u === 'kg' || u === 'kgs' || u === 'kilo' || u === 'kilogram')
+    return { value: amount * 1000, base: 'g' };
+  if (u === 'l' || u === 'litre' || u === 'liter' || u === 'litres')
+    return { value: amount * 1000, base: 'ml' };
+  if (u === 'tbsp' || u === 'tablespoon') return { value: amount * 15, base: 'g' };
+  if (u === 'tsp' || u === 'teaspoon') return { value: amount * 5, base: 'g' };
+  if (u === 'cup' || u === 'cups') return { value: amount * 200, base: 'g' };
+  if (u === 'ml' || u === 'millilitre') return { value: amount, base: 'ml' };
+  if (
+    u === 'piece' ||
+    u === 'pieces' ||
+    u === 'pc' ||
+    u === 'pcs' ||
+    u === 'pack' ||
+    u === 'packet'
+  ) {
+    return { value: amount, base: 'piece' };
+  }
+  return { value: amount, base: 'g' };
+}
+
+function productPackSizeInBase(product: IProduct): { size: number; base: 'g' | 'ml' | 'piece' } {
+  const unit = (product.packageUnit || 'G').toUpperCase();
+  const sz = Math.max(1, Number(product.packageSize) || 1);
+  if (unit === 'KG') return { size: sz * 1000, base: 'g' };
+  if (unit === 'L') return { size: sz * 1000, base: 'ml' };
+  if (unit === 'ML') return { size: sz, base: 'ml' };
+  if (unit === 'PIECE') return { size: sz, base: 'piece' };
+  return { size: sz, base: 'g' };
 }
 
 export class CatalogMatcherService {
   /**
-   * Matches recipe ingredients against the live MongoDB catalog without invoking any LLM.
-   * Scales to tens of thousands of products with indexed queries and executes in < 50ms.
+   * Matches recipe ingredients or arbitrary grocery items against live canonical_ingredients + products.
+   * Zero LLM calls. Single batch DB read, deterministic scaling, pack rounding, and same-category swaps.
    */
   public static async matchRecipeToCatalog(
     dishKey: string,
     dishName: string,
     ingredients: IRecipeIngredient[],
-    servings: number
+    servings: number,
+    options?: {
+      servingsBase?: number;
+      excludedKeys?: string[];
+      overrides?: Record<string, string>;
+      includePantryByDefault?: boolean;
+    }
   ): Promise<CatalogMatchResult> {
+    const safeServings = Math.max(1, Math.min(50, Math.round(servings || 4)));
+    const servingsBase = Math.max(1, Math.round(options?.servingsBase || 4));
+    const excludedSet = new Set((options?.excludedKeys || []).map((k) => k.toLowerCase()));
+    const overrides = options?.overrides || {};
+
+    const [canonicalDocs, products] = await Promise.all([
+      CanonicalIngredientModel.find().lean() as unknown as Promise<ICanonicalIngredient[]>,
+      ProductModel.find({
+        isActive: true,
+        approvalStatus: 'APPROVED',
+      })
+        .sort({ availableStock: -1, pricePaise: 1 })
+        .lean() as unknown as Promise<IProduct[]>,
+    ]);
+
+    const productById = new Map<string, IProduct>();
+    for (const p of products) {
+      productById.set(p._id.toString(), p);
+    }
+
+    const canonicalByKey = new Map<string, ICanonicalIngredient>();
+    const canonicalByAlias = new Map<string, ICanonicalIngredient>();
+    for (const c of canonicalDocs) {
+      canonicalByKey.set(c.ingredientKey.toLowerCase(), c);
+      canonicalByAlias.set(normalizeTerm(c.ingredientKey), c);
+      canonicalByAlias.set(normalizeTerm(c.displayName), c);
+      for (const al of c.aliases || []) {
+        canonicalByAlias.set(normalizeTerm(al), c);
+      }
+    }
+
     const lines: MatchedCatalogLine[] = [];
     const unmatchedKeys: string[] = [];
 
     let totalAvailablePaise = 0;
     let coreTotalPaise = 0;
+    let defaultSelectedTotalPaise = 0;
     let availableCount = 0;
     let missingCount = 0;
 
     for (const ing of ingredients) {
-      // 1. Calculate needed quantity with scaling
-      const isSubLinear = ing.scale === 'sub' && servings > 4;
-      const effectiveServings = isSubLinear ? 4 + Math.sqrt(servings - 4) * 2 : servings;
-      const rawNeeded = ing.qtyPerServing * (effectiveServings / (ing.qtyPerServing > 0 ? 1 : 1));
+      const ingKey = ing.key.toLowerCase();
+      if (excludedSet.has(ingKey)) {
+        continue;
+      }
+
+      // 1. Scale required quantity cleanly by servings
+      const isSubLinear = ing.scale === 'sub' && safeServings > 4;
+      const effectiveServings = isSubLinear ? 4 + Math.sqrt(safeServings - 4) * 2 : safeServings;
+      const rawNeeded = ing.qtyPerServing * effectiveServings;
       const neededAmount = Math.max(1, Math.round(rawNeeded));
 
-      // 2. Query MongoDB catalog for exact ingredientKey match, fallback to alias, fallback to name regex
-      const keyVariants = [ing.key.toLowerCase(), ing.key.replace(/_/g, ' ')];
-      if (ing.alt && ing.alt.length > 0) {
-        keyVariants.push(...ing.alt.map((a) => a.toLowerCase()));
+      const normKey = normalizeTerm(ingKey);
+      const normName = normalizeTerm(ing.name);
+
+      // 2. Lookup canonical ingredient dictionary
+      const canonical =
+        canonicalByKey.get(ingKey) ||
+        canonicalByAlias.get(normKey) ||
+        canonicalByAlias.get(normName) ||
+        canonicalDocs.find((c) =>
+          (c.aliases || []).some((al) => normName.includes(normalizeTerm(al)))
+        );
+
+      const isPantry = Boolean(canonical?.isPantryBasic ?? ing.role === 'pantry');
+      const defaultSelected = options?.includePantryByDefault ? true : !isPantry;
+
+      // 3. Respect explicit user override product swap if valid in DB
+      let candidates: IProduct[] = [];
+      let matchMethod: MatchedCatalogLine['matchMethod'] = 'unmatched';
+
+      const overrideProdId = overrides[ingKey];
+      if (overrideProdId && productById.has(overrideProdId)) {
+        const overrideProd = productById.get(overrideProdId)!;
+        candidates = [overrideProd];
+        matchMethod = 'canonical_alias';
       }
 
-      const products = await ProductModel.find({
-        isActive: true,
-        approvalStatus: 'APPROVED',
-        $or: [
-          { ingredientKeys: { $in: keyVariants } },
-          { aliases: { $in: keyVariants } },
-          { name: { $regex: new RegExp(escapeRegex(ing.key.replace(/_/g, ' ')), 'i') } },
-        ],
-      })
-        .sort({ availableStock: -1, pricePaise: 1 })
-        .limit(5)
-        .lean();
+      // Step 3a: Exact alias / canonical_ingredients product link
+      if (candidates.length === 0) {
+        const keyTerms = new Set<string>([
+          normKey,
+          normName,
+          ...(canonical?.aliases || []).map(normalizeTerm),
+          ...(ing.alt || []).map(normalizeTerm),
+        ]);
 
-      if (!products || products.length === 0) {
-        // Fallback: check by ingredient name words
-        const nameWord = ing.name.split(' ')[0] || ing.key;
-        const safeWordRegex = new RegExp(escapeRegex(nameWord), 'i');
-        const fallbackProducts = await ProductModel.find({
-          isActive: true,
-          approvalStatus: 'APPROVED',
-          $or: [{ name: { $regex: safeWordRegex } }, { aliases: { $regex: safeWordRegex } }],
-        })
-          .sort({ availableStock: -1, pricePaise: 1 })
-          .limit(3)
-          .lean();
-
-        if (!fallbackProducts || fallbackProducts.length === 0) {
-          missingCount++;
-          unmatchedKeys.push(ing.name);
-          lines.push({
-            ingredientKey: ing.key,
-            ingredientName: ing.name,
-            role: ing.role,
-            isPantry: ing.role === 'pantry',
-            requiredAmount: neededAmount,
-            requiredUnit: ing.unit,
-            status: 'NOT_IN_CATALOG',
-            statusLabel: 'Not Available',
-            packCount: 0,
-            subtotalPaise: 0,
-          });
-          continue;
+        const canonicalProducts: IProduct[] = [];
+        if (canonical?.productIds && canonical.productIds.length > 0) {
+          for (const pid of canonical.productIds) {
+            const found = productById.get(pid.toString());
+            if (found) canonicalProducts.push(found);
+          }
         }
-
-        products.push(...fallbackProducts);
+        if (canonicalProducts.length === 0 && canonical?.productSlugs?.length) {
+          for (const slug of canonical.productSlugs) {
+            const found = products.find((p) => p.slug === slug);
+            if (found) canonicalProducts.push(found);
+          }
+        }
+        if (canonicalProducts.length > 0) {
+          candidates = canonicalProducts;
+          matchMethod = 'canonical_alias';
+        } else {
+          const directAliasMatches = products.filter((p) => {
+            const pKeys = (p.ingredientKeys || []).map(normalizeTerm);
+            const pAliases = (p.aliases || []).map(normalizeTerm);
+            for (const term of keyTerms) {
+              if (!term) continue;
+              if (pKeys.includes(term) || pAliases.includes(term)) return true;
+            }
+            return false;
+          });
+          if (directAliasMatches.length > 0) {
+            candidates = directAliasMatches;
+            matchMethod = 'canonical_alias';
+          }
+        }
       }
 
-      // Best product candidate
-      const inStockCandidates = products.filter((p) => p.availableStock > 0);
-      const chosenProduct = inStockCandidates.length > 0 ? inStockCandidates[0]! : products[0]!;
+      // Step 3b: Text / Fuzzy match across product names
+      if (candidates.length === 0) {
+        const tokens = Array.from(
+          new Set(`${normKey} ${normName}`.split(' ').filter((t) => t.length >= 3))
+        );
+        const scored = products
+          .map((p) => {
+            const pNorm = normalizeTerm(p.name);
+            const pWords = pNorm.split(' ');
+            let score = 0;
+            if (pNorm.includes(normKey) || pNorm.includes(normName)) score += 100;
+            for (const t of tokens) {
+              if (pNorm.includes(t)) score += 30;
+              else {
+                for (const pw of pWords) {
+                  if (Math.abs(pw.length - t.length) <= 2 && levenshtein(pw, t) <= 1) {
+                    score += 20;
+                    break;
+                  }
+                }
+              }
+            }
+            return { p, score };
+          })
+          .filter((entry) => entry.score >= 25)
+          .sort((a, b) => b.score - a.score || b.p.availableStock - a.p.availableStock);
 
-      // 3. Pack count optimizer: ceil(needed / packSize)
-      let unitMultiplier = 1;
+        if (scored.length > 0) {
+          candidates = scored.slice(0, 5).map((s) => s.p);
+          matchMethod = 'text_fuzzy';
+        }
+      }
+
+      // Order in-stock first without mutating preference
+      const sortedCandidates = [...candidates].sort((a, b) => {
+        if (a.availableStock > 0 !== b.availableStock > 0) {
+          return b.availableStock - a.availableStock;
+        }
+        return a.pricePaise - b.pricePaise;
+      });
+
+      const primary = sortedCandidates[0];
+
+      // Step 3c: Same-category substitute discovery (explicitly labelled, never silently auto-substituted!)
+      const substituteOptions: CatalogSubstituteOption[] = [];
+      const seenSubIds = new Set<string>(primary ? [primary._id.toString()] : []);
+
+      // Check secondary product options for this ingredient
+      for (const extra of sortedCandidates.slice(1, 3)) {
+        if (extra.availableStock > 0 && !seenSubIds.has(extra._id.toString())) {
+          seenSubIds.add(extra._id.toString());
+          substituteOptions.push({
+            id: extra._id.toString(),
+            name: extra.name,
+            category: extra.category,
+            packageSize: extra.packageSize,
+            packageUnit: extra.packageUnit,
+            unitPricePaise: extra.pricePaise,
+            availableStock: extra.availableStock,
+            imageUrl: extra.imageUrl,
+            isSubstitute: false,
+            substituteLabel: 'Other pack size / brand',
+          });
+        }
+      }
+
+      // Add explicit same-category substitutes from canonical.substituteKeys or same category
+      const subKeysToCheck = [...(canonical?.substituteKeys || []), ...(ing.alt || [])];
+      for (const sk of subKeysToCheck) {
+        const subCanon = canonicalByKey.get(sk.toLowerCase());
+        const subMatches = products.filter(
+          (p) =>
+            p.availableStock > 0 &&
+            !seenSubIds.has(p._id.toString()) &&
+            ((subCanon?.productIds || []).some((id) => id.toString() === p._id.toString()) ||
+              (p.ingredientKeys || []).map((k) => k.toLowerCase()).includes(sk.toLowerCase()))
+        );
+        for (const sm of subMatches.slice(0, 2)) {
+          seenSubIds.add(sm._id.toString());
+          substituteOptions.push({
+            id: sm._id.toString(),
+            name: sm.name,
+            category: sm.category,
+            packageSize: sm.packageSize,
+            packageUnit: sm.packageUnit,
+            unitPricePaise: sm.pricePaise,
+            availableStock: sm.availableStock,
+            imageUrl: sm.imageUrl,
+            isSubstitute: true,
+            substituteLabel: `Substitute (${sm.category.replace(/_/g, ' ').toLowerCase()})`,
+          });
+        }
+      }
+
+      const fallbackCategory = primary?.category || canonical?.category;
       if (
-        (chosenProduct.packageUnit === 'KG' && ing.unit === 'g') ||
-        (chosenProduct.packageUnit === 'L' && ing.unit === 'ml')
+        substituteOptions.length === 0 &&
+        fallbackCategory &&
+        (!primary || primary.availableStock <= 0)
       ) {
-        unitMultiplier = 1000;
+        const sameCategoryInStock = products.filter(
+          (p) =>
+            p.category === fallbackCategory &&
+            p.availableStock > 0 &&
+            !seenSubIds.has(p._id.toString())
+        );
+        for (const sc of sameCategoryInStock.slice(0, 2)) {
+          seenSubIds.add(sc._id.toString());
+          substituteOptions.push({
+            id: sc._id.toString(),
+            name: sc.name,
+            category: sc.category,
+            packageSize: sc.packageSize,
+            packageUnit: sc.packageUnit,
+            unitPricePaise: sc.pricePaise,
+            availableStock: sc.availableStock,
+            imageUrl: sc.imageUrl,
+            isSubstitute: true,
+            substituteLabel: `Same category (${sc.category.replace(/_/g, ' ').toLowerCase()})`,
+          });
+        }
       }
-      const productPackGrams = chosenProduct.packageSize * unitMultiplier;
-      const packCount = Math.max(1, Math.ceil(neededAmount / productPackGrams));
 
-      // 4. Determine status: IN_STOCK, LOW_STOCK, OUT_OF_STOCK
-      let status: IngredientMatchStatus = 'IN_STOCK';
-      let statusLabel = 'In Stock';
-
-      if (chosenProduct.availableStock === 0) {
-        status = 'OUT_OF_STOCK';
-        statusLabel = 'Out of Stock';
+      if (!primary) {
         missingCount++;
-      } else if (chosenProduct.availableStock < packCount || chosenProduct.availableStock <= 5) {
+        unmatchedKeys.push(ing.name);
+        lines.push({
+          ingredientKey: ingKey,
+          ingredientName: canonical?.displayName || ing.name,
+          role: ing.role,
+          isPantry,
+          defaultSelected: false,
+          requiredAmount: neededAmount,
+          requiredUnit: ing.unit,
+          status: 'NOT_IN_CATALOG',
+          statusLabel: 'Not in store catalog',
+          matchMethod: 'unmatched',
+          packCount: 0,
+          subtotalPaise: 0,
+          alternatives: substituteOptions.length > 0 ? substituteOptions : undefined,
+        });
+        continue;
+      }
+
+      // Compute exact pack count rounding up to available SKU size
+      const reqMetric = convertToBaseMetric(neededAmount, ing.unit);
+      const packMetric = productPackSizeInBase(primary);
+      let packCount = 1;
+      if (reqMetric.base === packMetric.base) {
+        packCount = Math.max(1, Math.ceil(reqMetric.value / packMetric.size));
+      } else if (reqMetric.base === 'piece' && packMetric.base === 'g') {
+        // Rough piece-to-grams conversion when recipe asks for pieces (e.g. 2 onions -> 200g)
+        packCount = Math.max(1, Math.ceil((reqMetric.value * 100) / packMetric.size));
+      }
+
+      let status: IngredientMatchStatus = 'IN_STOCK';
+      let statusLabel = 'In stock';
+
+      if (primary.availableStock <= 0) {
+        status = 'OUT_OF_STOCK';
+        statusLabel = 'Out of stock';
+        missingCount++;
+      } else if (primary.availableStock < packCount || primary.availableStock <= 5) {
         status = 'LOW_STOCK';
-        statusLabel = `Only ${chosenProduct.availableStock} left`;
+        statusLabel = `Only ${primary.availableStock} left`;
         availableCount++;
       } else {
-        status = 'IN_STOCK';
-        statusLabel = 'In Stock';
         availableCount++;
       }
 
-      const subtotalPaise = chosenProduct.pricePaise * packCount;
+      const effectivePacks =
+        status === 'OUT_OF_STOCK' ? 0 : Math.min(packCount, primary.availableStock);
+      const subtotalPaise = primary.pricePaise * (effectivePacks || packCount);
 
       if (status !== 'OUT_OF_STOCK') {
         totalAvailablePaise += subtotalPaise;
-        if (ing.role !== 'pantry') {
+        if (!isPantry) {
           coreTotalPaise += subtotalPaise;
+        }
+        if (defaultSelected) {
+          defaultSelectedTotalPaise += subtotalPaise;
         }
       }
 
-      // Alternatives if out of stock
-      const alternatives =
-        status === 'OUT_OF_STOCK' && products.length > 1
-          ? products
-              .slice(1, 3)
-              .filter((p) => p.availableStock > 0)
-              .map((p) => ({
-                id: p._id.toString(),
-                name: p.name,
-                packageSize: p.packageSize,
-                packageUnit: p.packageUnit,
-                unitPricePaise: p.pricePaise,
-                availableStock: p.availableStock,
-              }))
-          : undefined;
-
       lines.push({
-        ingredientKey: ing.key,
-        ingredientName: ing.name,
+        ingredientKey: ingKey,
+        ingredientName: canonical?.displayName || ing.name,
         role: ing.role,
-        isPantry: ing.role === 'pantry',
+        isPantry,
+        defaultSelected: status !== 'OUT_OF_STOCK' && defaultSelected,
         requiredAmount: neededAmount,
         requiredUnit: ing.unit,
         status,
         statusLabel,
-        packCount,
+        matchMethod,
+        packCount: effectivePacks || packCount,
         subtotalPaise,
         product: {
-          id: chosenProduct._id.toString(),
-          name: chosenProduct.name,
-          slug: chosenProduct.slug,
-          category: chosenProduct.category,
-          packageSize: chosenProduct.packageSize,
-          packageUnit: chosenProduct.packageUnit,
-          unitPricePaise: chosenProduct.pricePaise,
-          availableStock: chosenProduct.availableStock,
-          imageUrl: chosenProduct.imageUrl,
+          id: primary._id.toString(),
+          name: primary.name,
+          slug: primary.slug,
+          category: primary.category,
+          packageSize: primary.packageSize,
+          packageUnit: primary.packageUnit,
+          unitPricePaise: primary.pricePaise,
+          availableStock: primary.availableStock,
+          imageUrl: primary.imageUrl,
         },
-        alternatives,
+        alternatives: substituteOptions.length > 0 ? substituteOptions : undefined,
       });
     }
 
     return {
       dishKey,
       dishName,
-      servings,
-      totalIngredientsCount: ingredients.length,
+      servings: safeServings,
+      servingsBase,
+      totalIngredientsCount: lines.length,
       availableCount,
       missingCount,
       lines,
       unmatchedKeys,
       totalAvailablePaise,
       coreTotalPaise,
+      defaultSelectedTotalPaise,
     };
+  }
+
+  /**
+   * Matches explicit search/product-list requests (EN/HI/Hinglish quantities) against real catalog SKUs.
+   */
+  public static async matchProductList(
+    requestedItems: Array<{
+      canonicalName: string;
+      quantity?: number | null;
+      unit?: string | null;
+      optional?: boolean;
+    }>
+  ): Promise<CatalogMatchResult> {
+    const specs: IRecipeIngredient[] = requestedItems.map((item) => {
+      const qty = item.quantity && item.quantity > 0 ? item.quantity : 1;
+      const rawUnit = (item.unit || 'piece').toLowerCase();
+      const unit: IRecipeIngredient['unit'] = [
+        'g',
+        'kg',
+        'ml',
+        'l',
+        'tsp',
+        'tbsp',
+        'piece',
+      ].includes(rawUnit)
+        ? (rawUnit as IRecipeIngredient['unit'])
+        : 'piece';
+      return {
+        key: normalizeTerm(item.canonicalName).replace(/\s+/g, '_'),
+        name: item.canonicalName,
+        qtyPerServing: qty,
+        unit,
+        role: item.optional ? 'optional' : 'core',
+        scale: 'linear',
+      };
+    });
+
+    return this.matchRecipeToCatalog('custom_grocery_list', 'Grocery items', specs, 1, {
+      includePantryByDefault: true,
+    });
   }
 }

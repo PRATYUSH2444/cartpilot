@@ -307,10 +307,14 @@ export class ChatService {
       }
     }
 
-    // 4. Deterministic Router pass (Resolves greetings, thanks, non-veg notice, servings & cached recipes with 0 LLM calls)
+    // 4. Deterministic Router pass (Resolves greetings, thanks, cart/order/search/library with 0 LLM calls)
     const routerResult = await ChatRouterService.route(userId, content, {
-      activeDish,
-      activeServings,
+      ...(session.activeState || {}),
+      lastDish: session.activeState?.lastDish || activeDish,
+      lastDishKey:
+        session.activeState?.lastDishKey ||
+        (activeDish ? activeDish.toLowerCase().replace(/\s+/g, '_') : undefined),
+      servings: session.activeState?.servings || activeServings,
     });
 
     let agentMessage: IChatMessage;

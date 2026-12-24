@@ -1,0 +1,102 @@
+import crypto from 'crypto';
+import mongoose from 'mongoose';
+import { AiCacheModel, ParsedAiIntent } from './ai-cache.model.js';
+import { env } from '../../config/env.config.js';
+import { logger } from '../../common/logging/logger.js';
+
+export const AI_CACHE_SCHEMA_VERSION = 1;
+
+export function normalizeCacheText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^\w\s₹]/g, ' ')
+    .replace(/\b(?:please|pls|plz|bhai|yaar|bro|sir|mam|ji|karo|do|de|batao|banao)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export class AiCacheService {
+  public static buildCacheKey(
+    message: string,
+    stateContext?: { lastDishKey?: string; servings?: number }
+  ): { normalizedMessage: string; cacheKey: string } {
+    const normalizedMessage = normalizeCacheText(message);
+    const stateTag = stateContext?.lastDishKey
+      ? `d:${stateContext.lastDishKey}|s:${stateContext.servings || 4}`
+      : 'd:none';
+    const hash = crypto
+      .createHash('sha256')
+      .update(`v${AI_CACHE_SCHEMA_VERSION}|${stateTag}|${normalizedMessage}`)
+      .digest('hex')
+      .slice(0, 32);
+
+    return {
+      normalizedMessage,
+      cacheKey: `v${AI_CACHE_SCHEMA_VERSION}:${hash}`,
+    };
+  }
+
+  public static async getCachedIntent(
+    message: string,
+    stateContext?: { lastDishKey?: string; servings?: number }
+  ): Promise<{ hit: true; parsedIntent: ParsedAiIntent; modelUsed: string } | { hit: false }> {
+    if (mongoose.connection.readyState !== 1) return { hit: false };
+    const { cacheKey } = this.buildCacheKey(message, stateContext);
+
+    try {
+      const doc = await AiCacheModel.findOne({
+        cacheKey,
+        schemaVersion: AI_CACHE_SCHEMA_VERSION,
+        expiresAt: { $gt: new Date() },
+      });
+
+      if (!doc) return { hit: false };
+
+      doc.hits += 1;
+      await doc.save().catch(() => {});
+
+      return {
+        hit: true,
+        parsedIntent: doc.parsedIntent,
+        modelUsed: doc.modelUsed,
+      };
+    } catch (err) {
+      logger.warn({ err }, 'AiCache lookup failed');
+      return { hit: false };
+    }
+  }
+
+  public static async setCachedIntent(
+    message: string,
+    parsedIntent: ParsedAiIntent,
+    modelUsed: string,
+    stateContext?: { lastDishKey?: string; servings?: number }
+  ): Promise<void> {
+    if (mongoose.connection.readyState !== 1) return;
+    // Never cache unclear errors or transient clarifications from empty input
+    if (!message.trim() || parsedIntent.intent === 'unclear') return;
+
+    const { cacheKey, normalizedMessage } = this.buildCacheKey(message, stateContext);
+    const ttlHours = Math.max(1, env.AI_CACHE_TTL_HOURS || 168);
+    const expiresAt = new Date(Date.now() + ttlHours * 3600_000);
+
+    try {
+      await AiCacheModel.findOneAndUpdate(
+        { cacheKey },
+        {
+          $set: {
+            schemaVersion: AI_CACHE_SCHEMA_VERSION,
+            normalizedMessage,
+            parsedIntent,
+            modelUsed,
+            expiresAt,
+          },
+          $setOnInsert: { hits: 1 },
+        },
+        { upsert: true }
+      );
+    } catch (err) {
+      logger.warn({ err }, 'AiCache write failed');
+    }
+  }
+}

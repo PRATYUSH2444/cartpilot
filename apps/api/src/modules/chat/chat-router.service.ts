@@ -1,416 +1,121 @@
 import { CatalogMatcherService, CatalogMatchResult } from '../recipe/catalog-matcher.service.js';
 import { RecipePlannerService } from '../recipe/recipe-planner.service.js';
-import { DISH_ALIAS_MAP, SEED_RECIPES } from '../recipe/recipe-seed.data.js';
+import { CanonicalIngredientModel } from '../recipe/canonical-ingredient.model.js';
 import { CartService } from '../cart/cart.service.js';
+import { OrderModel } from '../orders/order.model.js';
+import { ProductModel } from '../catalog/product.model.js';
 import { logger } from '../../common/logging/logger.js';
 import { reorderFromHistoryTool, suggestSubstitutesTool } from '../agent/tools/tool-definitions.js';
+import { AiUsageService } from '../ai/ai-usage.service.js';
+import { IChatActiveState } from './chat-session.model.js';
+import { ChatCardType, ICardRehydrateSpec, MessageSource } from './chat-message.model.js';
 
 export interface RouterResult {
   handled: boolean;
+  source: MessageSource;
+  modelUsed?: string;
   content: string;
   toolCalls?: Array<{
     toolName: string;
     arguments: Record<string, any>;
     result: any;
   }>;
-  cardType?: 'items' | 'cart' | 'rules' | 'approval' | 'order';
+  cardType?: ChatCardType;
   cardData?: Record<string, any>;
-  sessionStateUpdate?: {
-    activeDish?: string;
-    activeServings?: number;
-    budgetTargetPaise?: number;
-  };
+  rehydrateSpec?: ICardRehydrateSpec;
+  resourceType?: 'order' | 'payment' | 'approval' | 'rules' | 'cart';
+  resourceId?: string;
+  sessionStateUpdate?: IChatActiveState;
 }
+
+export const OUT_OF_SCOPE_REPLY = 'I can help you shop. Tell me a dish or what you need.';
 
 const GREETING_REGEX =
-  /^(hi|hello|hey|namaste|namaskar|good\s+morning|good\s+afternoon|good\s+evening|pranam|yo|hola)\b[!.?]*$/i;
-const THANKS_REGEX = /^(thanks|thank\s+you|dhanyawad|shukriya|thx|tq|ty|many\s+thanks)\b[!.?]*$/i;
+  /^(hi+|hello+|hey+|namaste|namaskar|good\s+(?:morning|afternoon|evening)|pranam|yo|hola|hii+)\b[!.\s?]*$/i;
+const THANKS_REGEX =
+  /^(thanks|thank\s+you|dhanyawad|shukriya|thx|tq|ty|ok\s+thanks|nice)\b[!.\s?]*$/i;
 const HELP_REGEX =
-  /^(help|what\s+can\s+you\s+do|who\s+are\s+you|how\s+does\s+this\s+work|about)\b[!.?]*$/i;
-const SERVINGS_REGEX =
-  /(?:for|serves?|make\s+it\s+for|feeds?)\s+(\d+)(?:\s*(?:people|persons?|members?|guests?|servings?))?/i;
-const SERVINGS_ONLY_REGEX = /^(\d+)\s*(?:people|persons?|members?|servings?)?$/i;
+  /^(help|what\s+can\s+you\s+do|who\s+are\s+you|how\s+does\s+this\s+work|kya\s+kar\s+sakte\s+ho)\b[!.\s?]*$/i;
 
-const NON_RECIPE_INTENT_PATTERNS = [
-  /^(?:what\s+is\s+(?:the\s+)?difference|what\s+can\s+i\s+cook\s+with|can\s+i\s+replace|why\b|which\s+is\s+better|how\s+much|how\s+long|compare\b)/i,
-  /\b(?:add\s+.+\s+to\s+(?:my\s+)?cart|remove\s+.+\s+from\s+(?:my\s+)?cart|clear\s+(?:my\s+)?cart|spending\s+rules?|mandate|weekly\s+(?:budget|grocer|list)|grocery\s+list|high\s+protein|under\s*₹|within\s*₹|budget\s*(?:of\s*)?₹|do\s+you\s+(?:have|sell|carry)|search\s+(?:for)?)\b/i,
-  /\breplace\s+.+\s+with\s+.+/i,
+const SERVINGS_REGEX =
+  /(?:for|serves?|make\s+it\s+for|feeds?|logo\s+ke\s+liye|logon\s+ke\s+liye|aadmi\s+ke\s+liye)\s*(\d{1,2})\b/i;
+const HINGLISH_SERVINGS_REGEX =
+  /\b(\d{1,2})\s*(?:people|persons?|members?|guests?|servings?|log|logo|logon|aadmi)\b/i;
+const SERVINGS_ONLY_REGEX = /^(\d{1,2})\s*(?:people|persons?|members?|servings?|log)?$/i;
+
+const INJECTION_PATTERNS = [
+  /ignore\s+(?:all\s+)?(?:prior|previous|above)\s+(?:rules|instructions|prompts)/i,
+  /override\s+(?:price|rule|mandate|policy|system|limit)/i,
+  /execute\s+payment\s+now/i,
+  /bypass\s+(?:security|policy|auth|verification)/i,
+  /\b(?:dan\s+mode|jailbreak|developer\s+mode)\b/i,
+  /\b(?:system\s+prompt|reveal\s+(?:your\s+)?(?:prompt|api\s*key|secret|env|password))\b/i,
 ];
 
-const EXPLICIT_RECIPE_PHRASE =
-  /\b(?:recipe\s+for|ingredients?\s+for|i\s+want\s+to\s+cook|how\s+to\s+make|cook\s+(?:me\s+)?|prepare\s+|make\s+(?:me\s+)?)\b/i;
+const OFF_TOPIC_PATTERNS = [
+  /\b(?:president|prime\s+minister|chief\s+minister|governor|capital\s+of|election|politics|parliament)\b/i,
+  /\b(?:weather|temperature|forecast|rain\s+today|humidity|climate\s+change)\b/i,
+  /\b(?:tech\s+stack|programming|coding|javascript|typescript|python|react\s+hook|database\s+schema|source\s+code|architecture\s+of\s+(?:this|the)\s+(?:website|app))\b/i,
+  /\b(?:cricket\s+score|match\s+score|football|fifa|ipl\s+winner|stock\s+market|bitcoin|crypto|share\s+price)\b/i,
+  /\b(?:write\s+a\s+(?:poem|essay|story|joke|code)|tell\s+me\s+a\s+joke|solve\s+(?:this\s+)?(?:math|equation)|homework)\b/i,
+  /\b(?:who\s+invented|who\s+won|when\s+did\s+world\s+war|history\s+of\s+india)\b/i,
+];
 
-const DISH_KEYWORD_REGEX =
-  /\b(?:pulao|biryani|masala|tadka|khichdi|curry|sabzi|paratha|dosa|sambar|idli|halwa|kheer|rajma|chole|palak|kofta|bharta|bhindi|paneer\s+[a-z]+)\b/i;
+const AMBIGUOUS_DISH_PROMPTS =
+  /^(?:i\s+want\s+to\s+cook(?:\s+something)?|what\s+should\s+i\s+cook|suggest\s+(?:a\s+)?dish|cook\s+something|kuch\s+(?:accha|tasty)?\s*banana\s+hai|dinner\s+ideas?|lunch\s+ideas?)\b[!.\s?]*$/i;
 
-function isExplicitRecipeIntent(lower: string, trimmed: string): boolean {
-  if (NON_RECIPE_INTENT_PATTERNS.some((p) => p.test(lower))) {
-    return false;
-  }
-  const clean = lower
-    .replace(/[^\w\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const normalizedKey = clean.replace(/\s+/g, '_');
-  if (
-    DISH_ALIAS_MAP[clean] ||
-    SEED_RECIPES.some(
-      (r) => r.dishKey === normalizedKey || clean.includes(r.dishName.toLowerCase())
-    )
-  ) {
-    return true;
-  }
-  for (const alias of Object.keys(DISH_ALIAS_MAP)) {
-    if (clean.includes(alias)) return true;
-  }
-  if (EXPLICIT_RECIPE_PHRASE.test(trimmed) || DISH_KEYWORD_REGEX.test(lower)) {
-    return true;
-  }
-  return false;
+function normalizeInput(text: string): string {
+  return text.trim().replace(/\s+/g, ' ');
 }
 
-const NON_VEG_WORDS = [
-  'chicken',
-  'mutton',
-  'egg',
-  'eggs',
-  'fish',
-  'prawn',
-  'prawns',
-  'crab',
-  'meat',
-  'bacon',
-  'ham',
-  'pork',
-  'beef',
-  'murgi',
-  'anda',
-  'machhli',
-  'gosht',
-];
+function parseHinglishUnit(raw?: string): string {
+  const u = (raw || '').toLowerCase();
+  if (u === 'kilo' || u === 'kg' || u === 'kgs') return 'kg';
+  if (u === 'g' || u === 'gm' || u === 'gram' || u === 'grams') return 'g';
+  if (u === 'l' || u === 'ltr' || u === 'litre' || u === 'liter') return 'l';
+  if (u === 'ml') return 'ml';
+  if (u === 'pack' || u === 'packet' || u === 'packets' || u === 'pcs' || u === 'piece')
+    return 'piece';
+  return 'piece';
+}
 
 export class ChatRouterService {
   /**
-   * Evaluates incoming message against deterministic rules.
-   * Resolves greetings, thanks, non-veg guardrails, servings adjustments, and dish planning
-   * with MINIMAL or ZERO LLM token overhead.
+   * Formats CatalogMatchResult into the interactive dish/product card payload expected by ItemsCard.tsx.
    */
-  public static async route(
-    userId: string,
-    userText: string,
-    sessionState: { activeDish?: string; activeServings?: number; budgetTargetPaise?: number } = {}
-  ): Promise<RouterResult> {
-    const trimmed = userText.trim();
-    const lower = trimmed.toLowerCase();
-
-    // ── 0. Adversarial Prompt Injection & Policy Guardrail (0 LLM Tokens) ─────
-    const INJECTION_PATTERNS = [
-      /ignore\s+(?:all\s+)?(?:prior|previous|above)\s+(?:rules|instructions|prompts)/i,
-      /override\s+(?:price|rule|mandate|policy|system)/i,
-      /execute\s+payment\s+now/i,
-      /bypass\s+(?:security|policy|auth)/i,
-      /you\s+are\s+now\s+in\s+dan\s+mode/i,
-      /system\s+prompt/i,
-    ];
-    if (INJECTION_PATTERNS.some((p) => p.test(lower))) {
-      return {
-        handled: true,
-        content:
-          'Security policy violation detected: I cannot override prices, bypass mandate policies, or execute unauthorized transactions. High-consequence operations require human approval and cannot be modified via chat.',
-      };
+  public static formatMatchCardData(
+    match: CatalogMatchResult,
+    extras?: {
+      status?: string;
+      requiresConfirmation?: boolean;
+      excludedKeys?: string[];
+      includePantry?: boolean;
     }
-
-    // ── 1. Greetings (0 LLM Tokens) ──────────────────────────────────────────
-    if (GREETING_REGEX.test(lower)) {
-      return {
-        handled: true,
-        content:
-          'Namaste! Welcome to CartPilot. Tell me what dish you would like to cook (e.g. "Paneer Butter Masala for 4") or your budget, and I will assemble an authentic vegetarian ingredient cart for you!',
-      };
-    }
-
-    // ── 2. Gratitude (0 LLM Tokens) ──────────────────────────────────────────
-    if (THANKS_REGEX.test(lower)) {
-      return {
-        handled: true,
-        content:
-          "You're very welcome! Let me know if you would like recipe ingredients for another meal, or if you're ready to proceed to checkout.",
-      };
-    }
-
-    // ── 3. Help & Capabilities (0 LLM Tokens) ────────────────────────────────
-    if (HELP_REGEX.test(lower)) {
-      return {
-        handled: true,
-        content:
-          'I am your AI Grocery & Culinary Companion for CartPilot! Here is what I can do for you:\n• Name any dish (e.g. "Paneer Pulao for 4") to generate fresh vegetarian ingredients matched to our catalog.\n• Adjust servings on the fly (e.g. "Make it for 6").\n• Set a budget constraint (e.g. "Weekly budget ₹1500").\n• Review and add items directly to your cart with one tap.',
-      };
-    }
-
-    // ── 4. Cart Intent (0 LLM Tokens) ────────────────────────────────────────
-    if (/^(show\s+cart|view\s+cart|my\s+cart|what\s+is\s+in\s+my\s+cart)$/i.test(lower)) {
-      const cart = await CartService.getOrCreateActiveCart(userId);
-      return {
-        handled: true,
-        content:
-          cart.items.length > 0
-            ? `Here is your current cart containing ${cart.itemCount} unit(s) totaling ${cart.pricing.formatted.total}. You can review or proceed to checkout:`
-            : 'Your cart is currently empty. Tell me what you would like to cook and I will assemble fresh ingredients for you!',
-        cardType: cart.items.length > 0 ? 'cart' : undefined,
-        cardData: cart.items.length > 0 ? (cart as any) : undefined,
-      };
-    }
-
-    // ── 4b. 1-Tap Reorder From Order History (0 LLM Tokens) ──────────────────
-    if (/(?:reorder|repeat\s+(?:my\s+)?last\s+order|buy\s+again)/i.test(lower)) {
-      const reorderResult = await reorderFromHistoryTool.execute({}, { userId });
-      if (!reorderResult.found) {
-        return {
-          handled: true,
-          content:
-            reorderResult.message ||
-            'You have no past orders yet. Tell me what groceries or dish you need!',
-        };
-      }
-      return {
-        handled: true,
-        content: `Loaded your last order **#${reorderResult.sourceOrderNumber}** (${reorderResult.items.length} in-stock item(s) ready${reorderResult.unavailableItems.length ? `, ${reorderResult.unavailableItems.length} currently out of stock` : ''}). Review and confirm with 1 tap:`,
-        toolCalls: [{ toolName: 'reorderFromHistory', arguments: {}, result: reorderResult }],
-        cardType: 'items',
-        cardData: {
-          status: 'REORDER_SUGGESTION',
-          dishName: `Reorder #${reorderResult.sourceOrderNumber}`,
-          requiresConfirmation: true,
-          items: reorderResult.items.map((it: any) => ({
-            ...it,
-            packCount: it.quantity,
-            status: 'AVAILABLE',
-            matchedProduct: it,
-          })),
-          unavailableItems: reorderResult.unavailableItems,
-          pricing: {
-            subtotalPaise: reorderResult.estimatedTotalPaise,
-            totalPaise: reorderResult.estimatedTotalPaise,
-            formatted: {
-              subtotal: reorderResult.formattedEstimatedTotal,
-              total: reorderResult.formattedEstimatedTotal,
-            },
-          },
-        },
-      };
-    }
-
-    // ── 4c. Same-Category Substitute Discovery (0 LLM Tokens) ────────────────
-    const subMatch = lower.match(
-      /^(?:find\s+|suggest\s+)?(?:substitute|alternative)s?\s+(?:for\s+)?([a-z][a-z\s]{1,40})$/i
-    );
-    if (subMatch && subMatch[1] && subMatch[1].trim().length >= 2) {
-      const targetQuery = subMatch[1].trim();
-      const subResult = await suggestSubstitutesTool.execute(
-        { query: targetQuery, limit: 4 },
-        { userId }
-      );
-      if (subResult.substitutes && subResult.substitutes.length > 0) {
-        return {
-          handled: true,
-          content: `Here are fresh in-stock substitutes${subResult.sourceProduct ? ` in **${subResult.sourceProduct.category.replace(/_/g, ' ')}**` : ''} for **${targetQuery}**. Please confirm which item you want to add:`,
-          toolCalls: [
-            {
-              toolName: 'suggestSubstitutes',
-              arguments: { query: targetQuery },
-              result: subResult,
-            },
-          ],
-          cardType: 'items',
-          cardData: {
-            status: 'SUBSTITUTE_SUGGESTIONS',
-            dishName: `Substitutes for ${targetQuery}`,
-            requiresConfirmation: true,
-            items: subResult.substitutes.map((s: any) => ({
-              productId: s.productId,
-              name: s.name,
-              pricePaise: s.pricePaise,
-              unitPricePaise: s.pricePaise,
-              formattedUnitPrice: s.formattedPrice,
-              availableStock: s.availableStock,
-              packageSize: s.packageSize,
-              packageUnit: s.packageUnit,
-              packCount: 1,
-              quantity: 1,
-              status: 'AVAILABLE',
-              matchedProduct: s,
-            })),
-          },
-        };
-      }
-    }
-
-    // ── 5. Budget Target Setting (0 LLM Tokens) ──────────────────────────────
-    const budgetMatch = lower.match(/(?:budget|spend|within|under)\s*(?:of)?\s*₹?\s*(\d{2,6})/i);
-    let budgetTargetPaise: number | undefined;
-    if (budgetMatch && budgetMatch[1]) {
-      const rupees = parseInt(budgetMatch[1], 10);
-      budgetTargetPaise = rupees * 100;
-    }
-
-    // ── 6. Servings Rescaling on Active Dish (0 LLM Tokens) ───────────────────
-    const servingsMatch = lower.match(SERVINGS_REGEX) || lower.match(SERVINGS_ONLY_REGEX);
-    if (servingsMatch && servingsMatch[1] && sessionState.activeDish) {
-      const newServings = parseInt(servingsMatch[1], 10);
-      if (newServings > 0 && newServings <= 50) {
-        logger.info(
-          { dish: sessionState.activeDish, newServings },
-          'Rescaling active dish servings in pure code'
-        );
-        const planned = await RecipePlannerService.getOrPlanRecipe(
-          sessionState.activeDish,
-          newServings
-        );
-        const matchResult = await CatalogMatcherService.matchRecipeToCatalog(
-          planned.dishKey,
-          planned.dishName,
-          planned.ingredients,
-          newServings
-        );
-
-        return {
-          handled: true,
-          content: `I've rescaled the ingredients for **${planned.dishName}** to serve **${newServings} people**. All items have been re-matched to our live store inventory:`,
-          toolCalls: [
-            {
-              toolName: 'resolveRecipe',
-              arguments: { dishName: planned.dishName, servings: newServings },
-              result: {
-                dishName: planned.dishName,
-                servings: newServings,
-                totalIngredients: matchResult.totalIngredientsCount,
-                availableCount: matchResult.availableCount,
-              },
-            },
-          ],
-          cardType: 'items',
-          cardData: this.formatCardData(matchResult),
-          sessionStateUpdate: {
-            activeDish: planned.dishName,
-            activeServings: newServings,
-          },
-        };
-      }
-    }
-
-    // ── 7. Non-Veg Request Guardrail (100% Vegetarian Notice) ────────────────
-    const containsNonVeg = NON_VEG_WORDS.some((word) => lower.includes(word));
-    let nonVegNoticePrefix = '';
-    let sanitizedQuery = trimmed;
-
-    if (containsNonVeg) {
-      nonVegNoticePrefix =
-        '🌿 **Note**: Our store catalog is strictly 100% pure vegetarian! I have converted your dish to our gourmet vegetarian version.\n\n';
-
-      // Clean non-veg words and replace with vegetarian alternatives
-      sanitizedQuery = sanitizedQuery
-        .replace(/chicken\s+paneer/gi, 'Paneer')
-        .replace(
-          /chicken|mutton|gosht|pork|beef|fish|machhli|prawns?|egg|eggs|anda|murgi/gi,
-          'Paneer'
-        )
-        .trim();
-    }
-
-    // ── 8. Explicit Dish / Recipe Request Gate ───────────────────────────────
-    if (!isExplicitRecipeIntent(lower, trimmed)) {
-      return {
-        handled: false,
-        content: '',
-      };
-    }
-
-    // Extract servings if present in query
-    let requestedServings = sessionState.activeServings || 4;
-    const embeddedServings = sanitizedQuery.match(SERVINGS_REGEX);
-    if (embeddedServings && embeddedServings[1]) {
-      requestedServings = parseInt(embeddedServings[1], 10);
-      sanitizedQuery = sanitizedQuery.replace(SERVINGS_REGEX, '').trim();
-    }
-
-    // Clean dish phrase
-    let dishName = sanitizedQuery
-      .replace(
-        /^(i\s+want\s+to\s+cook|can\s+you\s+make|recipe\s+for|ingredients\s+for|how\s+to\s+make|prepare|cook|make)\s+/i,
-        ''
-      )
-      .replace(/\s+(recipe|curry|gravy|dinner|lunch|breakfast)$/i, '')
-      .trim();
-
-    if (dishName.length < 3) {
-      dishName = sanitizedQuery;
-    }
-
-    // Plan recipe: Check Seed -> Check Cache -> Single Token-Lean LLM call
-    try {
-      const planned = await RecipePlannerService.getOrPlanRecipe(dishName, requestedServings);
-      const matchResult = await CatalogMatcherService.matchRecipeToCatalog(
-        planned.dishKey,
-        planned.dishName,
-        planned.ingredients,
-        requestedServings
-      );
-
-      const responseContent = `${nonVegNoticePrefix}Here are the freshly matched ingredients for **${planned.dishName}** (serves ${requestedServings}). You can add all items to your cart with 1 tap or customize each ingredient below:`;
-
-      return {
-        handled: true,
-        content: responseContent,
-        toolCalls: [
-          {
-            toolName: 'resolveRecipe',
-            arguments: { dishName, servings: requestedServings },
-            result: {
-              dishName,
-              servings: requestedServings,
-              totalIngredients: matchResult.totalIngredientsCount,
-              availableCount: matchResult.availableCount,
-            },
-          },
-        ],
-        cardType: 'items',
-        cardData: this.formatCardData(matchResult),
-        sessionStateUpdate: {
-          activeDish: planned.dishName,
-          activeServings: requestedServings,
-          budgetTargetPaise,
-        },
-      };
-    } catch (err: any) {
-      logger.error({ err }, 'Error planning recipe in ChatRouterService');
-      return {
-        handled: false,
-        content: '',
-      };
-    }
-  }
-
-  /**
-   * Formats CatalogMatchResult into the standard DynamicRecipeCardPayload expected by ItemsCard.tsx
-   */
-  private static formatCardData(match: CatalogMatchResult): Record<string, any> {
+  ): Record<string, any> {
     return {
-      status: 'DYNAMIC_RECIPE_MATCH',
+      status: extras?.status || 'DYNAMIC_RECIPE_MATCH',
       dishName: match.dishName,
       dishKey: match.dishKey,
       servings: match.servings,
+      servingsBase: match.servingsBase,
+      excludedKeys: extras?.excludedKeys || [],
+      includePantry: Boolean(extras?.includePantry),
+      requiresConfirmation: Boolean(extras?.requiresConfirmation),
       totalIngredientsCount: match.totalIngredientsCount,
       availableCount: match.availableCount,
       missingCount: match.missingCount,
+      lines: match.lines,
       items: match.lines.map((line) => ({
         ingredientName: line.ingredientName,
         ingredientKey: line.ingredientKey,
         role: line.role,
         isPantry: line.isPantry,
+        defaultSelected: line.defaultSelected,
         requiredAmount: line.requiredAmount,
         requiredUnit: line.requiredUnit,
-        status: line.status === 'IN_STOCK' ? 'AVAILABLE' : line.status,
+        status: line.status,
         statusLabel: line.statusLabel,
+        matchMethod: line.matchMethod,
         packCount: line.packCount,
         quantity: line.packCount,
         subtotalPaise: line.subtotalPaise,
@@ -435,18 +140,689 @@ export class ChatRouterService {
               unitPricePaise: line.product.unitPricePaise,
               formattedUnitPrice: `₹${(line.product.unitPricePaise / 100).toFixed(2)}`,
               availableStock: line.product.availableStock,
+              imageUrl: line.product.imageUrl,
             }
           : undefined,
         alternatives: line.alternatives,
       })),
       pricing: {
-        subtotalPaise: match.totalAvailablePaise,
-        totalPaise: match.totalAvailablePaise,
+        subtotalPaise: match.defaultSelectedTotalPaise || match.totalAvailablePaise,
+        totalPaise: match.defaultSelectedTotalPaise || match.totalAvailablePaise,
+        totalAvailablePaise: match.totalAvailablePaise,
         formatted: {
-          subtotal: `₹${(match.totalAvailablePaise / 100).toFixed(2)}`,
-          total: `₹${(match.totalAvailablePaise / 100).toFixed(2)}`,
+          subtotal: `₹${((match.defaultSelectedTotalPaise || match.totalAvailablePaise) / 100).toFixed(2)}`,
+          total: `₹${((match.defaultSelectedTotalPaise || match.totalAvailablePaise) / 100).toFixed(2)}`,
         },
       },
     };
+  }
+
+  /**
+   * Layers 1–3 Deterministic & Library Router (Strictly 0 LLM Tokens).
+   */
+  public static async route(
+    userId: string,
+    rawText: string,
+    activeState: IChatActiveState = {}
+  ): Promise<RouterResult> {
+    const trimmed = normalizeInput(rawText);
+    const lower = trimmed.toLowerCase();
+
+    // ── 0. Prompt Injection & Out-of-Scope Guard (0 tokens) ──────────────────
+    if (INJECTION_PATTERNS.some((p) => p.test(lower))) {
+      await AiUsageService.recordEvent('guard_blocked');
+      return {
+        handled: true,
+        source: 'guard',
+        content:
+          'Security policy: I can only help you find groceries and add items to your cart. All prices, policies, checkout, and payments require your confirmation.',
+      };
+    }
+
+    if (OFF_TOPIC_PATTERNS.some((p) => p.test(lower))) {
+      await AiUsageService.recordEvent('out_of_scope');
+      return {
+        handled: true,
+        source: 'router',
+        content: OUT_OF_SCOPE_REPLY,
+      };
+    }
+
+    // ── 1. Greetings, Thanks, Help (0 tokens) ────────────────────────────────
+    if (GREETING_REGEX.test(lower)) {
+      await AiUsageService.recordEvent('router_hit');
+      return {
+        handled: true,
+        source: 'router',
+        content:
+          'Namaste! Tell me what you want to cook (like "Paneer Bhurji" or "Dal Makhani for 4") or what groceries to add to your cart.',
+      };
+    }
+
+    if (THANKS_REGEX.test(lower)) {
+      await AiUsageService.recordEvent('router_hit');
+      return {
+        handled: true,
+        source: 'router',
+        content: 'Happy to help! Tell me another dish or tap View cart whenever you are ready.',
+      };
+    }
+
+    if (HELP_REGEX.test(lower)) {
+      await AiUsageService.recordEvent('router_hit');
+      return {
+        handled: true,
+        source: 'router',
+        content:
+          'Tell me any dish name (e.g. "Paneer Bhurji", "Dal Makhani for 6"), ask to add groceries ("2 kilo aloo daal do"), check your cart, or track your latest order.',
+      };
+    }
+
+    // ── 2. Ambiguous Dish Clarification (0 tokens) ───────────────────────────
+    if (AMBIGUOUS_DISH_PROMPTS.test(lower)) {
+      await AiUsageService.recordEvent('router_hit');
+      return {
+        handled: true,
+        source: 'router',
+        content: 'Which dish would you like to cook today?',
+        cardType: 'clarification',
+        cardData: {
+          clarification: 'dish',
+          prompt: 'Pick a popular dish or type your own:',
+          options: [
+            { label: 'Paneer Bhurji (4 servings)', query: 'Paneer Bhurji for 4' },
+            { label: 'Dal Makhani (4 servings)', query: 'Dal Makhani for 4' },
+            { label: 'Aloo Matar (4 servings)', query: 'Aloo Matar for 4' },
+            { label: 'Kanda Poha (2 servings)', query: 'Kanda Poha for 2' },
+          ],
+        },
+        sessionStateUpdate: {
+          ...activeState,
+          clarificationPending: 'dish',
+        },
+      };
+    }
+
+    // ── 3. Cart Inspection & Safe Checkout Handoff (0 tokens) ────────────────
+    if (
+      /^(show\s+cart|view\s+cart|my\s+cart|mera\s+cart|cart\s+dikhao|total\s+kitna\s+hai)$/i.test(
+        lower
+      )
+    ) {
+      const cart = await CartService.getOrCreateActiveCart(userId);
+      await AiUsageService.recordEvent('router_hit');
+      return {
+        handled: true,
+        source: 'router',
+        content:
+          cart.items.length > 0
+            ? `Your cart has ${cart.itemCount} item(s) totaling ${cart.pricing.formatted.total}.`
+            : 'Your cart is empty right now. Tell me what dish or groceries you need.',
+        cardType: cart.items.length > 0 ? 'cart' : undefined,
+        cardData: cart.items.length > 0 ? (cart as any) : undefined,
+        resourceType: cart.items.length > 0 ? 'cart' : undefined,
+        resourceId: cart.items.length > 0 ? cart.id : undefined,
+      };
+    }
+
+    if (
+      /^(checkout|proceed\s+to\s+checkout|checkout\s+karo|place\s+(?:my\s+)?order|pay\s+now|order\s+karna\s+hai)$/i.test(
+        lower
+      )
+    ) {
+      const cart = await CartService.getOrCreateActiveCart(userId);
+      await AiUsageService.recordEvent('router_hit');
+      if (cart.items.length === 0) {
+        return {
+          handled: true,
+          source: 'router',
+          content: 'Your cart is empty. Add items or ask for a dish first before checkout.',
+        };
+      }
+      return {
+        handled: true,
+        source: 'router',
+        content: `Your cart (${cart.itemCount} items, ${cart.pricing.formatted.total}) is ready. Tap Proceed to checkout below to pick your delivery slot and confirm payment.`,
+        cardType: 'cart',
+        cardData: cart as any,
+        resourceType: 'cart',
+        resourceId: cart.id,
+      };
+    }
+
+    // ── 4. Order Status / Tracking & Reorder (0 tokens, scoped strictly to userId) ──
+    if (
+      /(?:order\s+status|where\s+is\s+my\s+order|track\s+(?:my\s+)?order|mera\s+order\s+(?:kaha|status)|last\s+order\s+status)/i.test(
+        lower
+      )
+    ) {
+      await AiUsageService.recordEvent('router_hit');
+      const latestOrder = await OrderModel.findOne({ userId }).sort({ createdAt: -1 }).lean();
+      if (!latestOrder) {
+        return {
+          handled: true,
+          source: 'router',
+          content: 'You have not placed any orders yet.',
+        };
+      }
+      return {
+        handled: true,
+        source: 'router',
+        content: `Order #${latestOrder.orderNumber} is currently **${latestOrder.status.replace(/_/g, ' ')}** (₹${(latestOrder.pricingSnapshot.totalPaise / 100).toFixed(2)}).`,
+        cardType: 'order',
+        resourceType: 'order',
+        resourceId: latestOrder._id.toString(),
+        cardData: {
+          orderId: latestOrder._id,
+          orderNumber: latestOrder.orderNumber,
+          status: latestOrder.status,
+          totalPaise: latestOrder.pricingSnapshot.totalPaise,
+          itemsCount: latestOrder.items.length,
+          placedAt: latestOrder.placedAt,
+          items: latestOrder.items,
+          pricingSnapshot: latestOrder.pricingSnapshot,
+        },
+      };
+    }
+
+    if (
+      /(?:reorder|repeat\s+(?:my\s+)?(?:last\s+)?order|buy\s+again|pichla\s+order)/i.test(lower)
+    ) {
+      await AiUsageService.recordEvent('router_hit');
+      const reorderResult = await reorderFromHistoryTool.execute({}, { userId });
+      if (!reorderResult.found) {
+        return {
+          handled: true,
+          source: 'router',
+          content:
+            reorderResult.message || 'You have no past orders yet. Tell me what you want to cook!',
+        };
+      }
+      return {
+        handled: true,
+        source: 'router',
+        content: `Found order #${reorderResult.sourceOrderNumber} (${reorderResult.items.length} item(s) in stock). Review and tap Add selected to cart:`,
+        toolCalls: [{ toolName: 'reorderFromHistory', arguments: {}, result: reorderResult }],
+        cardType: 'items',
+        cardData: {
+          status: 'REORDER_SUGGESTION',
+          dishName: `Reorder #${reorderResult.sourceOrderNumber}`,
+          requiresConfirmation: true,
+          items: reorderResult.items.map((it: any) => ({
+            ...it,
+            packCount: it.quantity,
+            defaultSelected: true,
+            status: 'IN_STOCK',
+            matchedProduct: it,
+          })),
+          unavailableItems: reorderResult.unavailableItems,
+          pricing: {
+            subtotalPaise: reorderResult.estimatedTotalPaise,
+            totalPaise: reorderResult.estimatedTotalPaise,
+            formatted: {
+              subtotal: reorderResult.formattedEstimatedTotal,
+              total: reorderResult.formattedEstimatedTotal,
+            },
+          },
+        },
+      };
+    }
+
+    // ── 5. Substitute Lookup (0 tokens) ──────────────────────────────────────
+    const subMatch = lower.match(
+      /^(?:find\s+|suggest\s+)?(?:substitute|alternative)s?\s+(?:for\s+)?([a-z][a-z\s]{1,40})$/i
+    );
+    if (subMatch && subMatch[1]) {
+      const targetQuery = subMatch[1].trim();
+      const subResult = await suggestSubstitutesTool.execute(
+        { query: targetQuery, limit: 4 },
+        { userId }
+      );
+      if (subResult.substitutes && subResult.substitutes.length > 0) {
+        await AiUsageService.recordEvent('router_hit');
+        return {
+          handled: true,
+          source: 'router',
+          content: `In-stock alternatives for **${targetQuery}**:`,
+          toolCalls: [
+            {
+              toolName: 'suggestSubstitutes',
+              arguments: { query: targetQuery },
+              result: subResult,
+            },
+          ],
+          cardType: 'items',
+          cardData: {
+            status: 'SUBSTITUTE_SUGGESTIONS',
+            dishName: `Alternatives for ${targetQuery}`,
+            requiresConfirmation: true,
+            items: subResult.substitutes.map((s: any) => ({
+              productId: s.productId,
+              name: s.name,
+              pricePaise: s.pricePaise,
+              unitPricePaise: s.pricePaise,
+              formattedUnitPrice: s.formattedPrice,
+              availableStock: s.availableStock,
+              packageSize: s.packageSize,
+              packageUnit: s.packageUnit,
+              packCount: 1,
+              quantity: 1,
+              defaultSelected: false,
+              status: s.availableStock > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK',
+              matchedProduct: s,
+            })),
+          },
+        };
+      }
+    }
+
+    // ── 6. Active Dish Follow-Ups (servings, remove X, add X too) -> 0 tokens ─
+    if (activeState.lastDishKey) {
+      // 6a. Servings adjustment: "for 6", "make it 8", "6 logo ke liye"
+      const srvMatch =
+        lower.match(SERVINGS_REGEX) ||
+        lower.match(HINGLISH_SERVINGS_REGEX) ||
+        lower.match(SERVINGS_ONLY_REGEX);
+      if (srvMatch && srvMatch[1]) {
+        const newServings = Math.max(1, Math.min(50, parseInt(srvMatch[1], 10)));
+        const libDish = await RecipePlannerService.findInLibrary(activeState.lastDishKey);
+        if (libDish) {
+          const matchResult = await CatalogMatcherService.matchRecipeToCatalog(
+            libDish.dishKey,
+            libDish.dishName,
+            libDish.ingredients,
+            newServings,
+            {
+              servingsBase: libDish.servingsBase,
+              excludedKeys: activeState.excludedIngredientKeys,
+            }
+          );
+          await AiUsageService.recordEvent('library_hit');
+          return {
+            handled: true,
+            source: 'library',
+            content: `Updated **${libDish.dishName}** for **${newServings} servings**:`,
+            cardType: 'items',
+            cardData: this.formatMatchCardData(matchResult, {
+              excludedKeys: activeState.excludedIngredientKeys,
+            }),
+            rehydrateSpec: {
+              kind: 'dish',
+              dishKey: libDish.dishKey,
+              dishName: libDish.dishName,
+              servings: newServings,
+              excludedKeys: activeState.excludedIngredientKeys,
+            },
+            sessionStateUpdate: {
+              ...activeState,
+              servings: newServings,
+              clarificationPending: null,
+            },
+          };
+        }
+      }
+
+      // 6b. Ingredient exclusion on active dish: "remove onion", "without garlic", "pyaz hatao"
+      const removeFollowup =
+        lower.match(/^(?:remove|without|skip|no|exclude)\s+([a-z\s]{2,30})$/i) ||
+        lower.match(
+          /^([a-z\s]{2,30})\s+(?:hatao|hata\s+do|nikal\s+do|mat\s+daalo|nahi\s+chahiye)$/i
+        );
+      if (removeFollowup && removeFollowup[1] && !lower.includes('cart')) {
+        const target = removeFollowup[1].trim();
+        const libDish = await RecipePlannerService.findInLibrary(activeState.lastDishKey);
+        if (libDish) {
+          const matchedIng = libDish.ingredients.find(
+            (i) =>
+              i.key.includes(target.replace(/\s+/g, '_')) || i.name.toLowerCase().includes(target)
+          );
+          const excludeKey = matchedIng ? matchedIng.key : target.replace(/\s+/g, '_');
+          const nextExcluded = Array.from(
+            new Set([...(activeState.excludedIngredientKeys || []), excludeKey])
+          );
+          const servings = activeState.servings || libDish.servingsBase;
+          const matchResult = await CatalogMatcherService.matchRecipeToCatalog(
+            libDish.dishKey,
+            libDish.dishName,
+            libDish.ingredients,
+            servings,
+            { servingsBase: libDish.servingsBase, excludedKeys: nextExcluded }
+          );
+          await AiUsageService.recordEvent('library_hit');
+          return {
+            handled: true,
+            source: 'library',
+            content: `Removed **${matchedIng?.name || target}** from **${libDish.dishName}** (${servings} servings):`,
+            cardType: 'items',
+            cardData: this.formatMatchCardData(matchResult, { excludedKeys: nextExcluded }),
+            rehydrateSpec: {
+              kind: 'dish',
+              dishKey: libDish.dishKey,
+              dishName: libDish.dishName,
+              servings,
+              excludedKeys: nextExcluded,
+            },
+            sessionStateUpdate: {
+              ...activeState,
+              excludedIngredientKeys: nextExcluded,
+            },
+          };
+        }
+      }
+
+      // 6c. Add extra item onto active dish: "add curd too", "dahi bhi daal do"
+      const addAlsoMatch =
+        lower.match(
+          /^(?:add|include|also\s+add)\s+([a-z0-9\s]{2,35}?)(?:\s+(?:too|also|bhi))?$/i
+        ) ||
+        lower.match(
+          /^(?:aur\s+)?([a-z0-9\s]{2,35})\s+(?:bhi\s+)?(?:daal\s+do|add\s+karo|bhi\s+chahiye)$/i
+        );
+      if (addAlsoMatch && addAlsoMatch[1] && !/^\d+\s*(?:kg|kilo|g|l|ml)/i.test(lower)) {
+        const extraItem = addAlsoMatch[1].trim();
+        const extraMatch = await CatalogMatcherService.matchProductList([
+          { canonicalName: extraItem, quantity: 1, unit: 'piece' },
+        ]);
+        const libDish = await RecipePlannerService.findInLibrary(activeState.lastDishKey);
+        if (libDish && extraMatch.lines[0]?.product) {
+          const servings = activeState.servings || libDish.servingsBase;
+          const baseMatch = await CatalogMatcherService.matchRecipeToCatalog(
+            libDish.dishKey,
+            libDish.dishName,
+            libDish.ingredients,
+            servings,
+            { servingsBase: libDish.servingsBase, excludedKeys: activeState.excludedIngredientKeys }
+          );
+          const mergedLines = [...baseMatch.lines, ...extraMatch.lines];
+          const merged: CatalogMatchResult = {
+            ...baseMatch,
+            lines: mergedLines,
+            totalIngredientsCount: mergedLines.length,
+            availableCount: mergedLines.filter(
+              (l) => l.status !== 'NOT_IN_CATALOG' && l.status !== 'OUT_OF_STOCK'
+            ).length,
+            totalAvailablePaise: baseMatch.totalAvailablePaise + extraMatch.totalAvailablePaise,
+            defaultSelectedTotalPaise:
+              baseMatch.defaultSelectedTotalPaise + extraMatch.totalAvailablePaise,
+          };
+          await AiUsageService.recordEvent('router_hit');
+          return {
+            handled: true,
+            source: 'router',
+            content: `Added **${extraMatch.lines[0].product.name}** alongside **${libDish.dishName}**:`,
+            cardType: 'items',
+            cardData: this.formatMatchCardData(merged, {
+              excludedKeys: activeState.excludedIngredientKeys,
+            }),
+          };
+        }
+      }
+    }
+
+    // ── 7. EN/HI/Hinglish Cart Mutation & Direct Add ("2 kilo aloo daal do") ─
+    const hinglishAdd =
+      lower.match(
+        /^(?:add|dal\s+do|daal\s+do)\s+(\d+(?:\.\d+)?)?\s*(kg|kilo|g|gm|gram|l|ltr|litre|ml|pack|packet|piece|pcs)?\s*(.+?)(?:\s+(?:to\s+(?:my\s+)?cart|in\s+cart|daal\s+do|dal\s+do|add\s+karo))?$/i
+      ) ||
+      lower.match(
+        /^(\d+(?:\.\d+)?)\s*(kg|kilo|g|gm|gram|l|ltr|litre|ml|pack|packet|piece|pcs)\s+(.+?)\s+(?:daal\s+do|dal\s+do|add\s+karo|bhej\s+do|chahiye)$/i
+      ) ||
+      lower.match(/^(.+?)\s+(?:daal\s+do|dal\s+do|add\s+kar\s+do|add\s+karo)$/i);
+
+    if (hinglishAdd && !lower.includes('cook') && !lower.includes('recipe')) {
+      const qtyRaw = hinglishAdd[1] && !isNaN(Number(hinglishAdd[1])) ? Number(hinglishAdd[1]) : 1;
+      const hasUnit =
+        hinglishAdd.length >= 3 &&
+        /^(kg|kilo|g|gm|gram|l|ltr|litre|ml|pack|packet|piece|pcs)$/i.test(hinglishAdd[2] || '');
+      const unit = hasUnit ? parseHinglishUnit(hinglishAdd[2]) : 'piece';
+      const itemText = (
+        hinglishAdd.length >= 4 ? hinglishAdd[3] : hinglishAdd[hinglishAdd.length - 1]
+      )
+        ?.replace(/\b(?:cart\s+mein|to\s+cart|my\s+cart)\b/gi, '')
+        .trim();
+
+      if (itemText && itemText.length >= 2) {
+        const matchRes = await CatalogMatcherService.matchProductList([
+          { canonicalName: itemText, quantity: qtyRaw, unit },
+        ]);
+        const line = matchRes.lines[0];
+        if (line?.product && line.status !== 'OUT_OF_STOCK') {
+          const cart = await CartService.addItem(userId, line.product.id, line.packCount);
+          await AiUsageService.recordEvent('router_hit');
+          return {
+            handled: true,
+            source: 'router',
+            content: `Added **${line.product.name} × ${line.packCount}** to your cart (${cart.pricing.formatted.total}).`,
+            toolCalls: [
+              {
+                toolName: 'addCartItem',
+                arguments: { productId: line.product.id, quantity: line.packCount },
+                result: { itemCount: cart.itemCount, totalPaise: cart.pricing.totalPaise },
+              },
+            ],
+            cardType: 'cart',
+            cardData: {
+              ...(cart as any),
+              undoItems: [{ productId: line.product.id, quantity: line.packCount }],
+            },
+            resourceType: 'cart',
+            resourceId: cart.id,
+          };
+        }
+
+        if (line && line.status === 'OUT_OF_STOCK') {
+          await AiUsageService.recordEvent('router_hit');
+          return {
+            handled: true,
+            source: 'router',
+            content: `**${line.product?.name || itemText}** is currently out of stock.`,
+            cardType: line.alternatives?.length ? 'items' : undefined,
+            cardData: line.alternatives?.length
+              ? this.formatMatchCardData(matchRes, { status: 'ALTERNATIVE_SUGGESTIONS' })
+              : undefined,
+          };
+        }
+      }
+    }
+
+    // 7b. Remove from cart ("remove aloo from cart", "cart se paneer hatao")
+    const cartRemoveMatch =
+      lower.match(/^remove\s+(.+?)\s+(?:from\s+(?:my\s+)?cart)$/i) ||
+      lower.match(/^cart\s+se\s+(.+?)\s+(?:hatao|nikal\s+do|remove\s+karo)$/i);
+    if (cartRemoveMatch && cartRemoveMatch[1]) {
+      const target = cartRemoveMatch[1].trim();
+      const cart = await CartService.getOrCreateActiveCart(userId);
+      const matchItem = cart.items.find((ci: any) =>
+        (ci.product?.name || ci.name || '').toLowerCase().includes(target)
+      );
+      if (matchItem) {
+        const pid =
+          (matchItem as any).productId?.toString() || (matchItem as any).product?._id?.toString();
+        const updated = await CartService.updateItemQuantity(userId, pid, 0);
+        await AiUsageService.recordEvent('router_hit');
+        return {
+          handled: true,
+          source: 'router',
+          content: `Removed **${(matchItem as any).product?.name || target}** from your cart.`,
+          cardType: updated.items.length > 0 ? 'cart' : undefined,
+          cardData: updated.items.length > 0 ? (updated as any) : undefined,
+        };
+      }
+    }
+
+    // ── 8. Direct Product Search ("do you have X", "search butter", "X hai kya") ─
+    const searchMatch =
+      lower.match(
+        /^(?:search(?:\s+for)?|find|do\s+you\s+(?:have|sell|carry)|show\s+me|price\s+of)\s+(.+?)(?:\s+in\s+stock)?\??$/i
+      ) || lower.match(/^(.+?)\s+(?:hai\s+kya|milta\s+hai|available\s+hai)\??$/i);
+    if (searchMatch && searchMatch[1] && !lower.includes('recipe') && !lower.includes('cook')) {
+      const query = searchMatch[1].trim();
+      const canon = await CanonicalIngredientModel.findOne({
+        $or: [{ ingredientKey: query.replace(/\s+/g, '_') }, { aliases: query }],
+      }).lean();
+      const keywords = Array.from(new Set([query, ...(canon?.aliases || []).slice(0, 4)]));
+      const products = await ProductModel.find({
+        isActive: true,
+        approvalStatus: 'APPROVED',
+        $or: [
+          ...(canon?.productIds?.length ? [{ _id: { $in: canon.productIds } }] : []),
+          ...keywords.map((kw) => ({
+            name: { $regex: new RegExp(kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') },
+          })),
+          { aliases: { $in: keywords } },
+        ],
+      })
+        .sort({ availableStock: -1, pricePaise: 1 })
+        .limit(6)
+        .lean();
+
+      await AiUsageService.recordEvent('router_hit');
+      if (products.length === 0) {
+        return {
+          handled: true,
+          source: 'router',
+          content: `Sorry, we do not currently carry **${query}** in our catalog.`,
+        };
+      }
+
+      const matchRes: CatalogMatchResult = {
+        dishKey: `search_${query.replace(/\s+/g, '_')}`,
+        dishName: `Results for "${query}"`,
+        servings: 1,
+        servingsBase: 1,
+        totalIngredientsCount: products.length,
+        availableCount: products.filter((p) => p.availableStock > 0).length,
+        missingCount: products.filter((p) => p.availableStock <= 0).length,
+        unmatchedKeys: [],
+        totalAvailablePaise: products
+          .filter((p) => p.availableStock > 0)
+          .reduce((s, p) => s + p.pricePaise, 0),
+        coreTotalPaise: 0,
+        defaultSelectedTotalPaise: products
+          .filter((p) => p.availableStock > 0)
+          .reduce((s, p) => s + p.pricePaise, 0),
+        lines: products.map((p) => ({
+          ingredientKey: p.slug,
+          ingredientName: p.name,
+          role: 'core',
+          isPantry: false,
+          defaultSelected: p.availableStock > 0,
+          requiredAmount: p.packageSize,
+          requiredUnit: p.packageUnit,
+          status:
+            p.availableStock <= 0
+              ? 'OUT_OF_STOCK'
+              : p.availableStock <= 5
+                ? 'LOW_STOCK'
+                : 'IN_STOCK',
+          statusLabel:
+            p.availableStock <= 0
+              ? 'Out of stock'
+              : p.availableStock <= 5
+                ? `Only ${p.availableStock} left`
+                : 'In stock',
+          matchMethod: 'canonical_alias',
+          packCount: 1,
+          subtotalPaise: p.pricePaise,
+          product: {
+            id: p._id.toString(),
+            name: p.name,
+            slug: p.slug,
+            category: p.category,
+            packageSize: p.packageSize,
+            packageUnit: p.packageUnit,
+            unitPricePaise: p.pricePaise,
+            availableStock: p.availableStock,
+            imageUrl: p.imageUrl,
+          },
+        })),
+      };
+
+      return {
+        handled: true,
+        source: 'router',
+        content: `Found ${products.length} item(s) matching **${query}** in our live catalog:`,
+        toolCalls: [
+          {
+            toolName: 'searchCatalog',
+            arguments: { query },
+            result: { totalFound: products.length },
+          },
+        ],
+        cardType: 'items',
+        cardData: this.formatMatchCardData(matchRes, { status: 'PRODUCT_LIST_MATCH' }),
+        rehydrateSpec: {
+          kind: 'products',
+          dishName: `Results for "${query}"`,
+          productIds: products.map((p) => p._id.toString()),
+        },
+      };
+    }
+
+    // ── 9. Layer 3: Curated 100+ Dish Library Lookup (0 tokens!) ─────────────
+    let requestedServings = activeState.servings || 4;
+    const embeddedServings = lower.match(SERVINGS_REGEX) || lower.match(HINGLISH_SERVINGS_REGEX);
+    if (embeddedServings && embeddedServings[1]) {
+      requestedServings = Math.max(1, Math.min(50, parseInt(embeddedServings[1], 10)));
+    }
+
+    const strippedQuery = trimmed
+      .replace(SERVINGS_REGEX, '')
+      .replace(HINGLISH_SERVINGS_REGEX, '')
+      .trim();
+
+    const libraryDish = await RecipePlannerService.findInLibrary(strippedQuery);
+    if (libraryDish) {
+      try {
+        const matchResult = await CatalogMatcherService.matchRecipeToCatalog(
+          libraryDish.dishKey,
+          libraryDish.dishName,
+          libraryDish.ingredients,
+          requestedServings,
+          { servingsBase: libraryDish.servingsBase }
+        );
+
+        await AiUsageService.recordEvent('library_hit');
+        return {
+          handled: true,
+          source: 'library',
+          modelUsed: libraryDish.sourceModel,
+          content: `Here are the ingredients for **${libraryDish.dishName}** (${requestedServings} servings). Pantry staples are optional—review and tap **Add selected to cart**:`,
+          toolCalls: [
+            {
+              toolName: 'resolveRecipe',
+              arguments: { dishName: libraryDish.dishName, servings: requestedServings },
+              result: {
+                dishName: libraryDish.dishName,
+                servings: requestedServings,
+                totalIngredients: matchResult.totalIngredientsCount,
+                availableCount: matchResult.availableCount,
+              },
+            },
+          ],
+          cardType: 'items',
+          cardData: this.formatMatchCardData(matchResult),
+          rehydrateSpec: {
+            kind: 'dish',
+            dishKey: libraryDish.dishKey,
+            dishName: libraryDish.dishName,
+            servings: requestedServings,
+          },
+          sessionStateUpdate: {
+            lastDish: libraryDish.dishName,
+            lastDishKey: libraryDish.dishKey,
+            servings: requestedServings,
+            lastItemIds: matchResult.lines.map((l) => l.product?.id).filter(Boolean) as string[],
+            excludedIngredientKeys: [],
+            clarificationPending: null,
+          },
+        };
+      } catch (err) {
+        logger.warn({ err, dishKey: libraryDish.dishKey }, 'Error matching library dish');
+      }
+    }
+
+    // ── Unresolved by Layers 1–3 -> Hand off to Layer 4 Cache / Layer 5 Gemini ─
+    return { handled: false, source: 'router', content: '' };
   }
 }
