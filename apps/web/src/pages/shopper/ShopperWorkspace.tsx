@@ -2340,6 +2340,7 @@ export const ShopperWorkspace: React.FC = () => {
         primaryNotificationType={primaryNotificationType}
         isDark={isDark}
         onToggleTheme={toggleTheme}
+        sticky={activeMobileTab !== 'home'}
       />
 
       {/* ── Real-time Celebration Banner when area is activated live ───────── */}
@@ -2422,6 +2423,8 @@ export const ShopperWorkspace: React.FC = () => {
                 unreadNotificationsCount={unreadNotificationsCount}
                 primaryNotificationType={primaryNotificationType}
                 onOpenRules={() => setIsRulesSheetOpen(true)}
+                onApplyCoupon={handleApplyCoupon}
+                appliedCoupon={appliedCoupon}
                 onSelectProduct={(p) => {
                   setSelectedProduct(p);
                   setIsProductSheetOpen(true);

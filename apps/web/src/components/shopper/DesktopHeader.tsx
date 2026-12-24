@@ -43,6 +43,7 @@ interface DesktopHeaderProps {
   favoritesCount?: number;
   isDark?: boolean;
   onToggleTheme?: () => void;
+  sticky?: boolean;
 }
 
 export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
@@ -65,6 +66,7 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
   avatarUrl = '',
   walletBalance = 0,
   favoritesCount = 0,
+  sticky = true,
 }) => {
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
@@ -104,7 +106,11 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
   const formattedWallet = formatRupeesFromPaise(Math.round(walletBalance * 100));
 
   return (
-    <header className="hidden md:block sticky top-0 z-30 w-full bg-[var(--surface)] border-b border-[var(--line)]">
+    <header
+      className={`hidden md:block w-full bg-[var(--surface)] border-b border-[var(--line)] ${
+        sticky ? 'sticky top-0 z-30' : 'relative z-20'
+      }`}
+    >
       <div className="max-w-[1400px] mx-auto px-4 lg:px-6 py-2 lg:py-0 lg:h-16 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5 lg:gap-4">
         {/* Brand + Location */}
         <div className="order-1 flex items-center gap-2 xl:gap-4 min-w-0">
