@@ -54,6 +54,7 @@ import { AdminOrdersView } from '../../components/admin/AdminFulfilmentViews';
 import { AdminServiceAreasView } from '../../components/admin/AdminServiceAreasView';
 import { AdminSupportTicketsView } from '../../components/admin/AdminSupportTicketsView';
 import { AdminDarkStoreOpsView } from '../../components/admin/AdminDarkStoreOpsView';
+import { AdminAiInsightsView } from '../../components/admin/AdminAiInsightsView';
 import { NotificationsModal, NotificationItem } from '../../components/shopper/NotificationsModal';
 
 interface PendingApprovalData {
@@ -2063,6 +2064,7 @@ export const AdminWorkspace: React.FC = () => {
             {/* Central Integrations & Cloud Infrastructure */}
             {activeTab === 'integrations' && (
               <div className="space-y-6">
+                <AdminAiInsightsView authFetch={authFetch} showBanner={showBanner} />
                 <div className="p-6 bg-surface border border-line rounded-2xl shadow-xs space-y-6">
                   <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-line">
                     <div className="flex items-center gap-3">

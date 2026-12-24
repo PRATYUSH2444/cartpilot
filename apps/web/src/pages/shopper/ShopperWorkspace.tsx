@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { useAuth } from '../../context/AuthContext';
 import { useLocation } from '../../context/LocationContext';
 import {
@@ -18,6 +19,7 @@ import { BottomTabBar, TabKey } from '../../components/shopper/BottomTabBar';
 import { HomeScreen } from '../../components/shopper/HomeScreen';
 import { BrowseScreen } from '../../components/shopper/BrowseScreen';
 import { AIShopScreen } from '../../components/shopper/AIShopScreen';
+import { RecalculateParams } from '../../components/cards/ItemsCard';
 import { CartScreen } from '../../components/shopper/CartScreen';
 import { AccountScreen } from '../../components/shopper/AccountScreen';
 import { ConversationDrawer } from '../../components/shopper/ConversationDrawer';
@@ -54,9 +56,13 @@ interface ServerChatMessage {
   sender: string;
   content: string;
   createdAt: string;
+  source?: ChatMessage['source'];
+  modelUsed?: string;
   toolCalls?: ToolCallItem[];
-  cardType?: 'rules' | 'items' | 'cart' | 'approval' | 'payment' | 'order' | 'proof';
+  cardType?: ChatMessage['cardType'];
   cardData?: unknown;
+  rehydrateSpec?: ChatMessage['rehydrateSpec'];
+  feedback?: ChatMessage['feedback'];
 }
 
 export const ShopperWorkspace: React.FC = () => {
@@ -231,9 +237,14 @@ export const ShopperWorkspace: React.FC = () => {
   const [persistedNotifications, setPersistedNotifications] = useState<NotificationItem[]>([]);
   const lastWsEventTsRef = useRef<number>(Date.now());
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [aiProgressLabel, setAiProgressLabel] = useState<string>('');
   const chatAbortControllerRef = useRef<AbortController | null>(null);
   const hasUserMessagedRef = useRef<boolean>(false);
   const [activeChatSessionId, setActiveChatSessionId] = useState<string>('');
+  const activeChatSessionIdRef = useRef<string>('');
+  useEffect(() => {
+    activeChatSessionIdRef.current = activeChatSessionId;
+  }, [activeChatSessionId]);
   const [chatSessions, setChatSessions] = useState<
     { _id: string; title: string; updatedAt?: string }[]
   >([]);
@@ -527,6 +538,17 @@ export const ShopperWorkspace: React.FC = () => {
                 },
                 ...prev.filter((x) => x.id !== msg.data.notification.id),
               ]);
+            } else if (msg.event === 'ai:progress' && msg.data?.label && isMounted) {
+              if (!msg.data.sessionId || msg.data.sessionId === activeChatSessionIdRef.current) {
+                setAiProgressLabel(String(msg.data.label));
+              }
+            } else if (msg.event === 'chat:updated' && msg.data?.sessionId && isMounted) {
+              if (
+                msg.data.sessionId === activeChatSessionIdRef.current &&
+                !chatAbortControllerRef.current
+              ) {
+                void loadSessionMessages(msg.data.sessionId);
+              }
             } else if (msg.event === 'order:updated' && msg.data?.order && isMounted) {
               const incomingOrder: OrderData = msg.data.order;
               setOrders((prev) => {
@@ -1210,9 +1232,13 @@ export const ShopperWorkspace: React.FC = () => {
                   minute: '2-digit',
                 }),
                 createdAt: m.createdAt,
+                source: m.source,
+                modelUsed: m.modelUsed,
                 toolCalls: m.toolCalls,
                 cardType: m.cardType,
                 cardData: m.cardData,
+                rehydrateSpec: m.rehydrateSpec,
+                feedback: m.feedback,
               }));
               setMessages((prev) =>
                 hasUserMessagedRef.current || prev.length > 0 ? prev : mapped
@@ -1246,9 +1272,13 @@ export const ShopperWorkspace: React.FC = () => {
                   minute: '2-digit',
                 }),
                 createdAt: m.createdAt,
+                source: m.source,
+                modelUsed: m.modelUsed,
                 toolCalls: m.toolCalls,
                 cardType: m.cardType,
                 cardData: m.cardData,
+                rehydrateSpec: m.rehydrateSpec,
+                feedback: m.feedback,
               }))
             );
           }
@@ -1633,12 +1663,80 @@ export const ShopperWorkspace: React.FC = () => {
     }
   }, [token, authFetch, evaluatePolicy]);
 
-  const handleAddProposedItems = async (items: Array<{ productId: string; quantity: number }>) => {
-    if (items.length === 0) return;
+  const handleAddProposedItems = async (
+    items: Array<{ productId: string; quantity: number }>,
+    messageId?: string
+  ) => {
+    const validItems = items.filter((i) => Boolean(i.productId) && i.quantity > 0);
+    if (validItems.length === 0) return;
+
     setIsLoading(true);
     try {
-      const validItems = items.filter((i) => Boolean(i.productId));
-      // Sequential addition to prevent concurrent MongoDB race conditions and duplicates
+      const sessionId = activeChatSessionId;
+      if (sessionId && token) {
+        const res = await authFetch(`${API_BASE}/chat/sessions/${sessionId}/add-to-cart`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messageId, items: validItems }),
+        });
+
+        if (res.ok) {
+          const json = await res.json();
+          const {
+            cart: updatedCart,
+            added = [],
+            skipped = [],
+            previousQuantities = {},
+          } = json.data || {};
+
+          if (updatedCart) {
+            lastConfirmedCartRef.current = updatedCart;
+            setCart(updatedCart);
+            await evaluatePolicy();
+          }
+
+          if (skipped.length > 0) {
+            toast.warning(`${added.length} added, ${skipped.length} out of stock / skipped`);
+          } else {
+            toast.success(`Added ${added.length} item${added.length > 1 ? 's' : ''} to cart`, {
+              action: {
+                label: 'Undo',
+                onClick: async () => {
+                  try {
+                    const entries = Object.entries(previousQuantities as Record<string, number>);
+                    for (const [prodId, prevQty] of entries) {
+                      if (prevQty <= 0) {
+                        await authFetch(`${API_BASE}/cart/items/${prodId}`, {
+                          method: 'DELETE',
+                        });
+                      } else {
+                        await authFetch(`${API_BASE}/cart/items/${prodId}`, {
+                          method: 'PATCH',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ quantity: prevQty }),
+                        });
+                      }
+                    }
+                    const cRes = await authFetch(`${API_BASE}/cart`);
+                    if (cRes.ok) {
+                      const cData = await cRes.json();
+                      lastConfirmedCartRef.current = cData.data;
+                      setCart(cData.data);
+                      await evaluatePolicy();
+                    }
+                    toast.info('Cart restored');
+                  } catch {
+                    showBanner('error', 'Failed to undo cart update');
+                  }
+                },
+              },
+            });
+          }
+          return;
+        }
+      }
+
+      // Fallback sequential addition
       for (const item of validItems) {
         await authFetch(`${API_BASE}/cart/items`, {
           method: 'POST',
@@ -1658,6 +1756,63 @@ export const ShopperWorkspace: React.FC = () => {
       showBanner('error', 'Failed to add items to cart');
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleRecalculateCard = async (params: RecalculateParams) => {
+    if (!activeChatSessionId || !token) return;
+    try {
+      const res = await authFetch(`${API_BASE}/chat/sessions/${activeChatSessionId}/recalculate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        const { cardData, rehydrateSpec } = json.data || {};
+        if (cardData && params.messageId) {
+          setMessages((prev) =>
+            prev.map((m) => (m.id === params.messageId ? { ...m, cardData, rehydrateSpec } : m))
+          );
+        }
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showBanner('error', err?.error?.message || 'Unable to update servings');
+      }
+    } catch {
+      showBanner('error', 'Network error updating dish ingredients');
+    }
+  };
+
+  const handleClearChat = async () => {
+    if (!activeChatSessionId || !token) return;
+    try {
+      const res = await authFetch(`${API_BASE}/chat/sessions/${activeChatSessionId}/messages`, {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        setMessages([]);
+        toast.info('Chat history cleared');
+      }
+    } catch {
+      showBanner('error', 'Could not clear chat history');
+    }
+  };
+
+  const handleMessageFeedback = async (messageId: string, rating: 'up' | 'down') => {
+    if (!token || !messageId) return;
+    setMessages((prev) =>
+      prev.map((m) => (m.id === messageId ? { ...m, feedback: { rating } } : m))
+    );
+    try {
+      await authFetch(`${API_BASE}/chat/messages/${messageId}/feedback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rating }),
+      });
+      toast.success(rating === 'up' ? 'Thanks for the feedback!' : 'Feedback noted for review');
+    } catch {
+      // Non-fatal
     }
   };
 
@@ -1700,6 +1855,7 @@ export const ShopperWorkspace: React.FC = () => {
       },
     ]);
     setComposerText('');
+    setAiProgressLabel('Understanding');
     setIsLoading(true);
 
     const timeoutId = setTimeout(() => {
@@ -1729,16 +1885,17 @@ export const ShopperWorkspace: React.FC = () => {
       }
 
       if (sessionId) {
-        const res = await authFetch(`${API_BASE}/chat/sessions/${sessionId}/messages`, {
+        const res = await authFetch(`${API_BASE}/chat/sessions/${sessionId}/messages/stream`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'text/event-stream, application/json',
+          },
           body: JSON.stringify({ content: trimmed }),
           signal: abortController.signal,
         });
 
-        if (res.ok) {
-          const data = await res.json();
-          const { agentMessage } = data.data;
+        const appendAgentMessage = async (agentMessage: ServerChatMessage) => {
           setMessages((prev) => [
             ...prev,
             {
@@ -1746,10 +1903,13 @@ export const ShopperWorkspace: React.FC = () => {
               sender: 'agent',
               content: agentMessage.content,
               timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-              createdAt: Date.now(),
+              createdAt: agentMessage.createdAt || Date.now(),
+              source: agentMessage.source,
+              modelUsed: agentMessage.modelUsed,
               toolCalls: agentMessage.toolCalls,
               cardType: agentMessage.cardType,
               cardData: agentMessage.cardData,
+              rehydrateSpec: agentMessage.rehydrateSpec,
             },
           ]);
 
@@ -1757,11 +1917,14 @@ export const ShopperWorkspace: React.FC = () => {
             const cartRes = await authFetch(`${API_BASE}/cart`);
             if (cartRes.ok) {
               const cData = await cartRes.json();
+              lastConfirmedCartRef.current = cData.data;
               setCart(cData.data);
               await evaluatePolicy();
             }
           }
-        } else {
+        };
+
+        if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
           const errMsg =
             errData.error?.message || 'The AI assistant is momentarily syncing. Please try again.';
@@ -1770,7 +1933,7 @@ export const ShopperWorkspace: React.FC = () => {
             {
               id: `agent-err-${Date.now()}`,
               sender: 'agent',
-              content: `I ran into a temporary delay processing that request. Please try again.`,
+              content: errMsg,
               timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
               createdAt: Date.now(),
               isError: true,
@@ -1778,6 +1941,58 @@ export const ShopperWorkspace: React.FC = () => {
             },
           ]);
           showBanner('error', errMsg);
+        } else if (res.headers.get('content-type')?.includes('text/event-stream') && res.body) {
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          let doneHandled = false;
+
+          for (let readRes = await reader.read(); !readRes.done; readRes = await reader.read()) {
+            buffer += decoder.decode(readRes.value, { stream: true });
+            const blocks = buffer.split('\n\n');
+            buffer = blocks.pop() || '';
+
+            for (const block of blocks) {
+              const eventLine = block.split('\n').find((l) => l.startsWith('event: '));
+              const dataLine = block.split('\n').find((l) => l.startsWith('data: '));
+              const eventName = eventLine ? eventLine.slice(7).trim() : '';
+              if (!dataLine) continue;
+              const payload = JSON.parse(dataLine.slice(6));
+              if (eventName === 'progress' && payload?.label) {
+                setAiProgressLabel(String(payload.label));
+              } else if (eventName === 'done' && payload?.data?.agentMessage) {
+                doneHandled = true;
+                await appendAgentMessage(payload.data.agentMessage);
+              } else if (eventName === 'error') {
+                doneHandled = true;
+                const errMsg = payload?.error?.message || 'Unable to process request';
+                setMessages((prev) => [
+                  ...prev,
+                  {
+                    id: `agent-err-${Date.now()}`,
+                    sender: 'agent',
+                    content: errMsg,
+                    timestamp: new Date().toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    }),
+                    createdAt: Date.now(),
+                    isError: true,
+                    retryText: trimmed,
+                  },
+                ]);
+              }
+            }
+          }
+
+          if (!doneHandled) {
+            await loadSessionMessages(sessionId);
+          }
+        } else {
+          const data = await res.json();
+          if (data?.data?.agentMessage) {
+            await appendAgentMessage(data.data.agentMessage);
+          }
         }
       }
     } catch (err: any) {
@@ -1805,6 +2020,8 @@ export const ShopperWorkspace: React.FC = () => {
       }
     } finally {
       clearTimeout(timeoutId);
+      chatAbortControllerRef.current = null;
+      setAiProgressLabel('');
       setIsLoading(false);
     }
   };
@@ -2498,6 +2715,7 @@ export const ShopperWorkspace: React.FC = () => {
               <AIShopScreen
                 messages={messages}
                 isLoading={isLoading}
+                progressLabel={aiProgressLabel}
                 composerText={composerText}
                 setComposerText={setComposerText}
                 onSendMessage={handleSendMessage}
@@ -2506,6 +2724,7 @@ export const ShopperWorkspace: React.FC = () => {
                     chatAbortControllerRef.current.abort();
                   }
                   setIsLoading(false);
+                  setAiProgressLabel('');
                 }}
                 onOpenDrawer={() => setIsConversationDrawerOpen(true)}
                 onOpenCartDrawer={() => {
@@ -2513,10 +2732,13 @@ export const ShopperWorkspace: React.FC = () => {
                   handleSelectTab('cart');
                 }}
                 onNewChat={handleNewChat}
+                onClearChat={handleClearChat}
                 cart={cart}
                 onAddToCart={handleAddToCart}
                 onUpdateQuantity={handleUpdateQuantity}
                 onAddProposedItems={handleAddProposedItems}
+                onRecalculateCard={handleRecalculateCard}
+                onFeedback={handleMessageFeedback}
                 onClearCart={handleClearCart}
                 onInitiateCheckout={() => {
                   evaluatePolicy().catch(() => {});

@@ -298,9 +298,33 @@ export interface ChatMessage {
   content: string;
   timestamp: string;
   createdAt?: string | number;
+  source?: 'guard' | 'router' | 'library' | 'cache' | 'gemini' | 'degraded' | 'system';
+  modelUsed?: string;
   toolCalls?: ToolCallItem[];
-  cardType?: 'rules' | 'items' | 'cart' | 'approval' | 'payment' | 'order' | 'proof';
+  cardType?:
+    | 'rules'
+    | 'items'
+    | 'cart'
+    | 'approval'
+    | 'payment'
+    | 'order'
+    | 'proof'
+    | 'clarification'
+    | 'degraded';
   cardData?: unknown;
+  rehydrateSpec?: {
+    kind: 'dish' | 'products' | 'cart';
+    dishKey?: string;
+    dishName?: string;
+    servings?: number;
+    excludedKeys?: string[];
+    includePantry?: boolean;
+    overrides?: Record<string, string>;
+  };
+  feedback?: {
+    rating: 'up' | 'down';
+    comment?: string;
+  };
   isError?: boolean;
   retryText?: string;
 }

@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useRef, useEffect, useState, useCallback } from 'react';
 import {
   Menu,
   Plus,
@@ -11,16 +11,23 @@ import {
   ArrowRight,
   AlertCircle,
   RotateCcw,
+  Mic,
+  MicOff,
+  Trash2,
+  ThumbsUp,
+  ThumbsDown,
 } from 'lucide-react';
 import { ChatMessage, LampStatus, CartData } from '../../types';
-import { ItemsCard } from '../cards/ItemsCard';
+import { ItemsCard, RecalculateParams } from '../cards/ItemsCard';
 import { CartCard } from '../cards/CartCard';
 import { ApprovalCard } from '../cards/ApprovalCard';
 import { OrderCard } from '../cards/OrderCard';
+import { useVoiceSearch } from '../../hooks/useVoiceSearch';
 
 interface AIShopScreenProps {
   messages: ChatMessage[];
   isLoading: boolean;
+  progressLabel?: string;
   composerText: string;
   setComposerText: (text: string) => void;
   onSendMessage: (text: string) => void;
@@ -28,10 +35,16 @@ interface AIShopScreenProps {
   onOpenDrawer: () => void;
   onOpenCartDrawer?: () => void;
   onNewChat: () => void;
+  onClearChat?: () => void;
   cart: CartData | null;
   onAddToCart?: (productId: string, quantity: number) => void;
   onUpdateQuantity: (productId: string, quantity: number) => void;
-  onAddProposedItems: (items: Array<{ productId: string; quantity: number }>) => void;
+  onAddProposedItems: (
+    items: Array<{ productId: string; quantity: number }>,
+    messageId?: string
+  ) => void | Promise<void>;
+  onRecalculateCard?: (params: RecalculateParams) => Promise<void> | void;
+  onFeedback?: (messageId: string, rating: 'up' | 'down') => void;
   onClearCart?: () => void;
   onInitiateCheckout?: () => void;
   onTrackOrder?: (order: any) => void;
@@ -45,36 +58,37 @@ interface AIShopScreenProps {
 const EXAMPLE_PROMPTS = [
   {
     emoji: '🍲',
-    label: 'Quick Paneer Pulao for 4',
-    prompt: 'Make Paneer Pulao for 4 people with all ingredients',
+    label: 'Let’s cook Paneer Bhurji',
+    prompt: "Let's cook paneer bhurji for 4",
   },
   {
     emoji: '🍛',
-    label: 'Spicy Dal Tadka, serves 2',
-    prompt: 'Dal Tadka recipe with ingredients for 2 servings',
+    label: 'Dal Makhani for 4',
+    prompt: 'Make dal makhani for 4 servings',
   },
   {
-    emoji: '📖',
-    label: 'Weekly groceries under ₹1,500',
-    prompt: 'Weekly grocery list under ₹1500',
+    emoji: '🥔',
+    label: '2 kilo aloo aur pyaz',
+    prompt: '2 kilo aloo aur 1 kilo pyaz cart mein daal do',
   },
   {
-    emoji: '🧄',
-    label: 'Aloo Matar curry, feeds 6',
-    prompt: 'Aloo Matar curry ingredients for 6 people',
+    emoji: '🥗',
+    label: 'Masala Oats breakfast',
+    prompt: 'Ingredients for masala oats for 2',
   },
 ];
 
 const PROMPT_CHIPS = [
-  'Quick Paneer Pulao',
-  'Dal Tadka for 2',
-  'Weekly budget ₹1500',
-  'High protein items',
+  "Let's cook paneer bhurji",
+  'Dal Makhani for 4',
+  '2 kilo aloo aur pyaz daal do',
+  'Show my cart',
 ];
 
 export const AIShopScreen: React.FC<AIShopScreenProps> = ({
   messages,
   isLoading,
+  progressLabel,
   composerText,
   setComposerText,
   onSendMessage,
@@ -82,10 +96,13 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
   onOpenDrawer,
   onOpenCartDrawer,
   onNewChat,
+  onClearChat,
   cart,
   onAddToCart,
   onUpdateQuantity,
   onAddProposedItems,
+  onRecalculateCard,
+  onFeedback,
   onClearCart,
   onInitiateCheckout,
   onTrackOrder,
@@ -102,6 +119,20 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
   const [usedChips, setUsedChips] = useState<string[]>([]);
   const isNearBottomRef = useRef(true);
+
+  const handleVoiceTranscript = useCallback(
+    (spoken: string) => {
+      setComposerText(spoken.slice(0, 300));
+    },
+    [setComposerText]
+  );
+
+  const {
+    isSupported: isVoiceSupported,
+    isListening,
+    startListening,
+    stopListening,
+  } = useVoiceSearch(handleVoiceTranscript);
 
   const handleScroll = () => {
     const el = messagesContainerRef.current;
@@ -246,18 +277,39 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
           {Boolean(msg.cardType === 'items' && msg.cardData) && (
             <div className="w-full">
               <ItemsCard
+                messageId={msg.id}
                 cardData={msg.cardData as any}
                 onAddToCart={(prodId, qty) => {
                   if (onAddToCart) {
                     onAddToCart(prodId, qty);
                   } else {
-                    onAddProposedItems([{ productId: prodId, quantity: qty }]);
+                    onAddProposedItems([{ productId: prodId, quantity: qty }], msg.id);
                   }
                 }}
                 onAddAllToCart={onAddProposedItems}
+                onRecalculate={onRecalculateCard}
                 cartItems={cart?.items}
                 onUpdateQuantity={onUpdateQuantity}
               />
+            </div>
+          )}
+
+          {Boolean(
+            msg.cardType === 'clarification' &&
+            Array.isArray((msg.cardData as any)?.options) &&
+            (msg.cardData as any).options.length > 0
+          ) && (
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {((msg.cardData as any).options as string[]).map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => onSendMessage(opt)}
+                  className="px-3 py-1.5 rounded-full bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--brand)] text-xs font-semibold text-[var(--ink)] transition-colors cursor-pointer"
+                >
+                  {opt}
+                </button>
+              ))}
             </div>
           )}
 
@@ -308,11 +360,37 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
             </div>
           )}
 
-          {showTimestamp && (
-            <span className="text-[10px] text-[--mut] px-1 select-none font-sans">
-              {msg.timestamp}
-            </span>
-          )}
+          <div className="flex items-center gap-3 px-1">
+            {showTimestamp && (
+              <span className="text-[10px] text-[--mut] select-none font-sans">
+                {msg.timestamp}
+              </span>
+            )}
+            {!isUser && !msg.isError && msg.id && !msg.id.startsWith('agent-') && onFeedback && (
+              <div className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => onFeedback(msg.id, 'up')}
+                  aria-label="Helpful reply"
+                  className={`p-1 rounded hover:bg-[var(--surface-2)] transition-colors cursor-pointer ${
+                    msg.feedback?.rating === 'up' ? 'text-emerald-500' : 'text-[var(--mut)]'
+                  }`}
+                >
+                  <ThumbsUp className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onFeedback(msg.id, 'down')}
+                  aria-label="Unhelpful reply"
+                  className={`p-1 rounded hover:bg-[var(--surface-2)] transition-colors cursor-pointer ${
+                    msg.feedback?.rating === 'down' ? 'text-rose-500' : 'text-[var(--mut)]'
+                  }`}
+                >
+                  <ThumbsDown className="w-3 h-3" />
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     );
@@ -344,14 +422,27 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onNewChat}
-          className="min-h-[44px] px-3 rounded-[var(--r-md)] bg-[var(--surface-2)] hover:bg-[var(--line)] text-[var(--ink)] border border-[var(--line)] font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          <span className="hidden sm:inline">New chat</span>
-        </button>
+        <div className="flex items-center gap-2">
+          {onClearChat && messages.length > 0 && (
+            <button
+              type="button"
+              onClick={onClearChat}
+              className="min-h-[40px] px-2.5 rounded-[var(--r-md)] bg-[var(--surface-2)] hover:bg-[var(--line)] text-[var(--mut)] hover:text-[var(--ink)] border border-[var(--line)] font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+              aria-label="Clear chat"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Clear</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onNewChat}
+            className="min-h-[44px] px-3 rounded-[var(--r-md)] bg-[var(--surface-2)] hover:bg-[var(--line)] text-[var(--ink)] border border-[var(--line)] font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span className="hidden sm:inline">New chat</span>
+          </button>
+        </div>
       </div>
 
       {/* ── Messages Canvas ────────────────────────────────────────────────── */}
@@ -402,8 +493,8 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                 </div>
                 <div className="px-4 py-2.5 bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 rounded-[18px] rounded-bl-xs shadow-2xs">
                   <div className="flex items-center gap-2 text-xs text-stone-500 dark:text-stone-400">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-stone-700 dark:text-stone-300" />
-                    <span>CartPilot is planning your groceries…</span>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600 dark:text-emerald-400" />
+                    <span>{progressLabel ? `${progressLabel}…` : 'Planning your groceries…'}</span>
                   </div>
                 </div>
               </div>
@@ -475,16 +566,38 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
             </div>
           )}
 
-          <div className="flex items-end gap-2.5">
-            <textarea
-              ref={composerRef}
-              rows={1}
-              value={composerText}
-              onChange={(e) => setComposerText(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="Ask for groceries, recipes, or meals…"
-              className="flex-1 resize-none rounded-2xl bg-stone-100/90 dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 px-4 py-2.5 text-[14px] text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 dark:focus:ring-emerald-500/30 h-[44px] min-h-[44px] max-h-28 leading-[22px] font-sans box-border transition-all"
-            />
+          <div className="flex items-end gap-2">
+            <div className="flex-1 relative">
+              <textarea
+                ref={composerRef}
+                rows={1}
+                maxLength={300}
+                value={composerText}
+                onChange={(e) => setComposerText(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder="Tell me a dish to cook or groceries you need…"
+                className="w-full resize-none rounded-2xl bg-stone-100/90 dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 px-4 py-2.5 pr-10 text-[14px] text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 dark:focus:ring-emerald-500/30 h-[44px] min-h-[44px] max-h-28 leading-[22px] font-sans box-border transition-all"
+              />
+              {composerText.length > 240 && (
+                <span className="absolute right-11 bottom-2 text-[10px] text-amber-500 font-medium tabular-nums">
+                  {composerText.length}/300
+                </span>
+              )}
+              {isVoiceSupported && (
+                <button
+                  type="button"
+                  onClick={() => (isListening ? stopListening() : startListening())}
+                  aria-label={isListening ? 'Stop voice input' : 'Voice search'}
+                  className={`absolute right-2 bottom-1.5 w-8 h-8 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                    isListening
+                      ? 'bg-rose-500/15 text-rose-500 animate-pulse'
+                      : 'text-stone-400 hover:text-stone-700 dark:hover:text-zinc-200'
+                  }`}
+                >
+                  {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                </button>
+              )}
+            </div>
 
             {isLoading ? (
               <button
