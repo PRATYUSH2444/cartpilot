@@ -1,19 +1,22 @@
 import { env } from '../../config/env.config.js';
 import { httpRequest } from '../../common/http/http-client.js';
 import { logger } from '../../common/logging/logger.js';
+import { getConfiguredGeminiModels } from '../../modules/ai/gemini-nlu.service.js';
 
 export interface LlmModelVerificationResult {
   verified: boolean;
   provider: string;
   primaryModel: string;
+  verifiedModels?: string[];
+  missingModels?: string[];
   availableModelsCount: number;
   reason?: string;
 }
 
 /**
  * Queries the active LLM provider's model listing API at startup to confirm
- * that the configured primary (and fallback) models exist and credentials work.
- * Fails loudly when `strict` / production mode is enabled.
+ * that the configured primary & fallback models exist and credentials work.
+ * Fails closed when `strict` / production mode is enabled.
  */
 export async function verifyLlmModelsOnBoot(
   strict = env.isProduction
@@ -48,7 +51,7 @@ export async function verifyLlmModelsOnBoot(
         method: 'GET',
         headers: { Authorization: `Bearer ${key}` },
         timeoutMs: 8000,
-        retries: 2,
+        retries: 1,
         serviceName: 'openai-boot-verify',
       });
       if (res.status === 401 || res.status === 403) {
@@ -107,7 +110,7 @@ export async function verifyLlmModelsOnBoot(
       }
       logger.warn(
         { err: err?.message },
-        'OpenAI boot verification encountered transient network error; continuing startup'
+        'OpenAI boot verification transient error; continuing startup'
       );
       return {
         verified: false,
@@ -119,8 +122,11 @@ export async function verifyLlmModelsOnBoot(
     }
   }
 
-  // Gemini provider verification
+  // Gemini provider verification across configured cascade
   const geminiKey = env.GEMINI_API_KEY?.trim();
+  const configuredModels = getConfiguredGeminiModels();
+  const primaryModel = configuredModels[0] || env.GEMINI_MODEL;
+
   if (!geminiKey) {
     const msg = 'GEMINI_API_KEY is not configured';
     if (strict) throw new Error(msg);
@@ -128,7 +134,7 @@ export async function verifyLlmModelsOnBoot(
     return {
       verified: false,
       provider: 'gemini',
-      primaryModel: env.GEMINI_MODEL,
+      primaryModel,
       availableModelsCount: 0,
       reason: msg,
     };
@@ -140,7 +146,7 @@ export async function verifyLlmModelsOnBoot(
       {
         method: 'GET',
         timeoutMs: 8000,
-        retries: 2,
+        retries: 1,
         serviceName: 'gemini-boot-verify',
       }
     );
@@ -151,7 +157,7 @@ export async function verifyLlmModelsOnBoot(
       return {
         verified: false,
         provider: 'gemini',
-        primaryModel: env.GEMINI_MODEL,
+        primaryModel,
         availableModelsCount: 0,
         reason: msg,
       };
@@ -162,34 +168,49 @@ export async function verifyLlmModelsOnBoot(
       return {
         verified: false,
         provider: 'gemini',
-        primaryModel: env.GEMINI_MODEL,
+        primaryModel,
         availableModelsCount: 0,
         reason: msg,
       };
     }
+
     const payload = (await res.json()) as { models?: Array<{ name: string }> };
     const names = (payload.models || []).map((m) => m.name.replace(/^models\//, ''));
-    if (!names.includes(env.GEMINI_MODEL)) {
-      const msg = `Configured GEMINI_MODEL="${env.GEMINI_MODEL}" was not returned by Gemini /v1beta/models`;
+    const verifiedModels = configuredModels.filter((m) => names.includes(m));
+    const missingModels = configuredModels.filter((m) => !names.includes(m));
+
+    if (!names.includes(primaryModel) && verifiedModels.length === 0) {
+      const msg = `Configured GEMINI_MODEL="${primaryModel}" (cascade: ${configuredModels.join(', ')}) was not returned by Gemini /v1beta/models`;
       if (strict) throw new Error(msg);
-      logger.warn({ model: env.GEMINI_MODEL, sampleAvailable: names.slice(0, 8) }, msg);
+      logger.warn({ primaryModel, missingModels, sampleAvailable: names.slice(0, 8) }, msg);
       return {
         verified: false,
         provider: 'gemini',
-        primaryModel: env.GEMINI_MODEL,
+        primaryModel,
+        verifiedModels,
+        missingModels,
         availableModelsCount: names.length,
         reason: msg,
       };
     }
 
+    if (missingModels.length > 0) {
+      logger.warn(
+        { primaryModel, verifiedModels, missingModels },
+        'Some Gemini cascade models were unavailable; keeping verified models active'
+      );
+    }
+
     logger.info(
-      { provider: 'gemini', model: env.GEMINI_MODEL, count: names.length },
+      { provider: 'gemini', primaryModel, verifiedModels, count: names.length },
       '✅ Verified Gemini model on boot'
     );
     return {
       verified: true,
       provider: 'gemini',
-      primaryModel: env.GEMINI_MODEL,
+      primaryModel: verifiedModels[0] || primaryModel,
+      verifiedModels,
+      missingModels,
       availableModelsCount: names.length,
     };
   } catch (err: any) {
@@ -201,12 +222,12 @@ export async function verifyLlmModelsOnBoot(
     }
     logger.warn(
       { err: err?.message },
-      'Gemini boot verification encountered transient network error; continuing startup'
+      'Gemini boot verification transient error; continuing startup'
     );
     return {
       verified: false,
       provider: 'gemini',
-      primaryModel: env.GEMINI_MODEL,
+      primaryModel,
       availableModelsCount: 0,
       reason: err?.message,
     };
