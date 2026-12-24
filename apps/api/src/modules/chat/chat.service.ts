@@ -1,8 +1,14 @@
 import mongoose from 'mongoose';
 import { ChatSessionModel, IChatSession } from './chat-session.model.js';
-import { ChatMessageModel, IChatMessage } from './chat-message.model.js';
-import { AgentService, AgentTurnResult } from '../agent/agent.service.js';
+import { ChatMessageModel, IChatMessage, ICardRehydrateSpec } from './chat-message.model.js';
+import { AiOrchestratorService, AiProgressStage } from '../ai/ai-orchestrator.service.js';
 import { ChatRouterService } from './chat-router.service.js';
+import { RecipePlannerService } from '../recipe/recipe-planner.service.js';
+import { RecipePlanModel } from '../recipe/recipe-plan.model.js';
+import { CatalogMatcherService } from '../recipe/catalog-matcher.service.js';
+import { ProductModel } from '../catalog/product.model.js';
+import { RealtimeService } from '../realtime/websocket.service.js';
+import { RecalculateCardInput, AddCardToCartInput } from './chat.schema.js';
 import { MandateModel } from '../mandates/mandate.model.js';
 import { OrderModel } from '../orders/order.model.js';
 import { PaymentModel } from '../payments/payment.model.js';
@@ -230,6 +236,107 @@ export class ChatService {
         } catch (e) {
           logger.warn({ err: e, msgId: msg._id }, 'Error rehydrating card resource');
         }
+      } else if (msg.cardType === 'items' && msg.rehydrateSpec) {
+        // Rehydrate live catalog prices & stock from MongoDB (never serve stale cached price/stock)
+        try {
+          if (msg.rehydrateSpec.kind === 'dish' && msg.rehydrateSpec.dishKey) {
+            const recipe = await RecipePlannerService.findInLibrary(msg.rehydrateSpec.dishKey);
+            if (recipe) {
+              const match = await CatalogMatcherService.matchRecipeToCatalog(
+                recipe.dishKey,
+                msg.rehydrateSpec.dishName || recipe.dishName,
+                recipe.ingredients,
+                msg.rehydrateSpec.servings || recipe.servingsBase || 4,
+                {
+                  servingsBase: recipe.servingsBase,
+                  excludedKeys: msg.rehydrateSpec.excludedKeys || [],
+                  overrides: msg.rehydrateSpec.overrides || {},
+                  includePantryByDefault: Boolean(msg.rehydrateSpec.includePantry),
+                }
+              );
+              msg.cardData = ChatRouterService.formatMatchCardData(match, {
+                excludedKeys: msg.rehydrateSpec.excludedKeys || [],
+                includePantry: Boolean(msg.rehydrateSpec.includePantry),
+              });
+            }
+          } else if (
+            msg.rehydrateSpec.kind === 'products' &&
+            Array.isArray(msg.rehydrateSpec.productIds) &&
+            msg.rehydrateSpec.productIds.length > 0
+          ) {
+            const liveProducts = await ProductModel.find({
+              _id: { $in: msg.rehydrateSpec.productIds },
+              isActive: true,
+              approvalStatus: 'APPROVED',
+            }).lean();
+            const liveMap = new Map(liveProducts.map((p) => [p._id.toString(), p]));
+            const qtyMap = msg.rehydrateSpec.quantities || {};
+            const refreshedLines = msg.rehydrateSpec.productIds
+              .map((pid) => {
+                const p = liveMap.get(pid);
+                if (!p) return null;
+                const packCount = Math.max(1, Number(qtyMap[pid] || 1));
+                const subtotalPaise = p.pricePaise * (p.availableStock > 0 ? packCount : 0);
+                return {
+                  ingredientKey: pid,
+                  ingredientName: p.name,
+                  role: 'core' as const,
+                  isPantry: false,
+                  defaultSelected: p.availableStock > 0,
+                  requiredAmount: packCount,
+                  requiredUnit: 'piece',
+                  status:
+                    p.availableStock <= 0
+                      ? ('OUT_OF_STOCK' as const)
+                      : p.availableStock <= 5
+                        ? ('LOW_STOCK' as const)
+                        : ('IN_STOCK' as const),
+                  statusLabel:
+                    p.availableStock <= 0
+                      ? 'Out of stock'
+                      : p.availableStock <= 5
+                        ? `Only ${p.availableStock} left`
+                        : 'In stock',
+                  matchMethod: 'canonical_alias' as const,
+                  packCount,
+                  subtotalPaise,
+                  product: {
+                    id: p._id.toString(),
+                    name: p.name,
+                    slug: p.slug,
+                    category: p.category,
+                    packageSize: p.packageSize,
+                    packageUnit: p.packageUnit,
+                    unitPricePaise: p.pricePaise,
+                    availableStock: p.availableStock,
+                    imageUrl: p.imageUrl,
+                  },
+                };
+              })
+              .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+            const totalAvailablePaise = refreshedLines.reduce(
+              (acc, l) => acc + (l.status !== 'OUT_OF_STOCK' ? l.subtotalPaise : 0),
+              0
+            );
+            msg.cardData = ChatRouterService.formatMatchCardData({
+              dishKey: msg.rehydrateSpec.dishKey || 'catalog_items',
+              dishName: msg.rehydrateSpec.dishName || 'Grocery Items',
+              servings: 1,
+              servingsBase: 1,
+              totalIngredientsCount: refreshedLines.length,
+              availableCount: refreshedLines.filter((l) => l.status !== 'OUT_OF_STOCK').length,
+              missingCount: refreshedLines.filter((l) => l.status === 'OUT_OF_STOCK').length,
+              lines: refreshedLines,
+              unmatchedKeys: [],
+              totalAvailablePaise,
+              coreTotalPaise: totalAvailablePaise,
+              defaultSelectedTotalPaise: totalAvailablePaise,
+            });
+          }
+        } catch (e) {
+          logger.warn({ err: e, msgId: msg._id }, 'Error rehydrating AI dish/product card');
+        }
       }
     }
 
@@ -240,12 +347,13 @@ export class ChatService {
   }
 
   /**
-   * Sends a user message, runs the sandboxed AI agent orchestrator, and saves both messages.
+   * Sends a user message through the 6-layer grounded AI pipeline and persists both turns.
    */
   public static async sendMessage(
     sessionId: string,
     userId: string,
-    content: string
+    content: string,
+    onProgress?: (stage: AiProgressStage, label: string) => void
   ): Promise<SendMessageResponse> {
     if (!mongoose.Types.ObjectId.isValid(sessionId)) {
       throw new BadRequestError('Invalid session ID format');
@@ -274,92 +382,313 @@ export class ChatService {
     if (session.title === 'New Grocery Shopping Session') {
       const summaryTitle = content.length > 32 ? content.substring(0, 32) + '...' : content;
       session.title = summaryTitle;
-      await session.save();
-    } else {
-      session.updatedAt = new Date();
-      await session.save();
     }
 
-    // 3. Fetch latest 20 messages in chronological order for conversational context
-    const latestMessages = await ChatMessageModel.find({
-      sessionId: session._id,
-      _id: { $ne: userMessage._id },
-    })
-      .sort({ createdAt: -1, _id: -1 })
-      .limit(20)
-      .lean();
-    const previousMessages = latestMessages.reverse();
-
-    const historyContext = previousMessages.map((m) => ({
-      sender: m.sender,
-      content: m.content,
-    }));
-
-    // Find active dish and active servings from prior messages for context continuity
-    let activeDish: string | undefined;
-    let activeServings: number | undefined;
-    for (let i = previousMessages.length - 1; i >= 0; i--) {
-      const pm: any = previousMessages[i];
-      if (pm.cardType === 'items' && pm.cardData?.dishName) {
-        activeDish = pm.cardData.dishName;
-        activeServings = pm.cardData.servings;
-        break;
+    // 3. Ensure activeState continuity from latest items card if session.activeState lacks it
+    let baseState = session.activeState ? { ...(session.activeState as any) } : {};
+    if (!baseState.lastDish) {
+      const lastCardMsg: any = await ChatMessageModel.findOne({
+        sessionId: session._id,
+        cardType: 'items',
+      })
+        .sort({ createdAt: -1, _id: -1 })
+        .lean();
+      if (lastCardMsg?.cardData?.dishName) {
+        baseState = {
+          ...baseState,
+          lastDish: lastCardMsg.cardData.dishName,
+          lastDishKey:
+            lastCardMsg.cardData.dishKey ||
+            String(lastCardMsg.cardData.dishName).toLowerCase().replace(/\s+/g, '_'),
+          servings: lastCardMsg.cardData.servings,
+        };
       }
     }
 
-    // 4. Deterministic Router pass (Resolves greetings, thanks, cart/order/search/library with 0 LLM calls)
-    const routerResult = await ChatRouterService.route(userId, content, {
-      ...(session.activeState || {}),
-      lastDish: session.activeState?.lastDish || activeDish,
-      lastDishKey:
-        session.activeState?.lastDishKey ||
-        (activeDish ? activeDish.toLowerCase().replace(/\s+/g, '_') : undefined),
-      servings: session.activeState?.servings || activeServings,
+    // 4. Execute 6-layer grounded orchestrator (Guard -> Rule Router -> Dish Library -> ai_cache -> Gemini NLU -> Degraded)
+    const wsRealtime = RealtimeService.getInstance();
+    const result = await AiOrchestratorService.processUserMessage({
+      userId,
+      text: content,
+      sessionState: baseState,
+      lastMessageHash: session.lastMessageHash,
+      lastMessageAt: session.lastMessageAt,
+      onProgress: (stage, label) => {
+        onProgress?.(stage, label);
+        wsRealtime.emitToUser(userId, 'ai:progress', { sessionId, stage, label });
+      },
     });
 
-    let agentMessage: IChatMessage;
-
-    if (routerResult.handled) {
-      logger.info(
-        { sessionId, userId, prompt: content, cardType: routerResult.cardType },
-        '⚡ Turn resolved via Deterministic Router'
-      );
-      agentMessage = await ChatMessageModel.create({
-        sessionId: session._id,
-        userId: userObjectId,
-        sender: 'AGENT',
-        content: routerResult.content,
-        toolCalls:
-          routerResult.toolCalls && routerResult.toolCalls.length > 0
-            ? routerResult.toolCalls
-            : undefined,
-        cardType: routerResult.cardType,
-        cardData: routerResult.cardData,
-      });
-    } else {
-      // 5. Fallback: Run AI Agent multi-turn turn for open-ended queries
-      logger.info({ sessionId, userId, prompt: content }, 'Running AI Agent turn');
-      const agentResult: AgentTurnResult = await AgentService.runTurn(
-        userId,
-        content,
-        historyContext
-      );
-
-      agentMessage = await ChatMessageModel.create({
-        sessionId: session._id,
-        userId: userObjectId,
-        sender: 'AGENT',
-        content: agentResult.content,
-        toolCalls: agentResult.toolCalls.length > 0 ? agentResult.toolCalls : undefined,
-        cardType: agentResult.cardType,
-        cardData: agentResult.cardData,
-      });
+    if (result.sessionStateUpdate) {
+      session.activeState = {
+        ...baseState,
+        ...result.sessionStateUpdate,
+      };
     }
+    if (result.source !== 'guard') {
+      session.lastMessageHash = result.messageHash;
+      session.lastMessageAt = new Date();
+    }
+    session.updatedAt = new Date();
+    await session.save();
+
+    const agentMessage = await ChatMessageModel.create({
+      sessionId: session._id,
+      userId: userObjectId,
+      sender: 'AGENT',
+      content: result.content,
+      source: result.source,
+      modelUsed: result.modelUsed,
+      toolCalls: result.toolCalls && result.toolCalls.length > 0 ? result.toolCalls : undefined,
+      cardType: result.cardType,
+      cardData: result.cardData,
+      rehydrateSpec: result.rehydrateSpec,
+      resourceType: result.resourceType,
+      resourceId: result.resourceId ? new mongoose.Types.ObjectId(result.resourceId) : undefined,
+    });
+
+    wsRealtime.emitToUser(userId, 'chat:updated', {
+      sessionId,
+      messageId: agentMessage._id.toString(),
+    });
 
     return {
       userMessage,
       agentMessage,
     };
+  }
+
+  /**
+   * Authoritatively recalculates a recipe card (servings, pantry toggle, substitute override, exclusions)
+   * directly against MongoDB recipes + catalog stock (0 LLM tokens).
+   */
+  public static async recalculateCard(
+    sessionId: string,
+    userId: string,
+    input: RecalculateCardInput
+  ): Promise<{
+    cardData: Record<string, any>;
+    rehydrateSpec: ICardRehydrateSpec;
+    messageId?: string;
+  }> {
+    if (!mongoose.Types.ObjectId.isValid(sessionId)) {
+      throw new BadRequestError('Invalid session ID format');
+    }
+
+    const session = await ChatSessionModel.findById(sessionId);
+    if (!session) {
+      throw new NotFoundError('Chat session not found');
+    }
+    if (session.userId.toString() !== userId) {
+      throw new ForbiddenError('You do not have access to this chat session');
+    }
+
+    const recipe = await RecipePlannerService.findInLibrary(input.dishKey);
+    if (!recipe) {
+      throw new NotFoundError(`Recipe not found for "${input.dishKey}"`);
+    }
+
+    const match = await CatalogMatcherService.matchRecipeToCatalog(
+      recipe.dishKey,
+      input.dishName || recipe.dishName,
+      recipe.ingredients,
+      input.servings,
+      {
+        servingsBase: recipe.servingsBase,
+        excludedKeys: input.excludedKeys || [],
+        overrides: input.overrides || {},
+        includePantryByDefault: Boolean(input.includePantry),
+      }
+    );
+
+    const cardData = ChatRouterService.formatMatchCardData(match, {
+      excludedKeys: input.excludedKeys || [],
+      includePantry: Boolean(input.includePantry),
+    });
+
+    const rehydrateSpec: ICardRehydrateSpec = {
+      kind: 'dish',
+      dishKey: recipe.dishKey,
+      dishName: recipe.dishName,
+      servings: input.servings,
+      excludedKeys: input.excludedKeys || [],
+      includePantry: Boolean(input.includePantry),
+      overrides: input.overrides || {},
+    };
+
+    session.activeState = {
+      ...(session.activeState ? (session.activeState as any) : {}),
+      lastDish: recipe.dishName,
+      lastDishKey: recipe.dishKey,
+      servings: input.servings,
+      excludedIngredientKeys: input.excludedKeys || [],
+      clarificationPending: null,
+    };
+    session.updatedAt = new Date();
+    await session.save();
+
+    if (input.messageId && mongoose.Types.ObjectId.isValid(input.messageId)) {
+      await ChatMessageModel.findOneAndUpdate(
+        {
+          _id: new mongoose.Types.ObjectId(input.messageId),
+          sessionId: session._id,
+          userId: new mongoose.Types.ObjectId(userId),
+        },
+        {
+          $set: {
+            cardData,
+            rehydrateSpec,
+            content: `${match.dishName} (${input.servings} servings) — ${match.availableCount} of ${match.totalIngredientsCount} items available in store.`,
+          },
+        }
+      );
+    }
+
+    RealtimeService.getInstance().emitToUser(userId, 'chat:updated', { sessionId });
+
+    return {
+      cardData,
+      rehydrateSpec,
+      messageId: input.messageId,
+    };
+  }
+
+  /**
+   * Adds selected card items to the active cart using transactional CartService.
+   * Captures previousQuantities per product so the UI can cleanly Undo the bulk add.
+   */
+  public static async addCardItemsToCart(
+    sessionId: string,
+    userId: string,
+    input: AddCardToCartInput
+  ): Promise<{
+    cart: Awaited<ReturnType<typeof CartService.getOrCreateActiveCart>>;
+    added: Array<{ productId: string; quantity: number; previousQty: number }>;
+    skipped: Array<{ productId: string; reason: string }>;
+    previousQuantities: Record<string, number>;
+  }> {
+    if (!mongoose.Types.ObjectId.isValid(sessionId)) {
+      throw new BadRequestError('Invalid session ID format');
+    }
+
+    const session = await ChatSessionModel.findById(sessionId);
+    if (!session) {
+      throw new NotFoundError('Chat session not found');
+    }
+    if (session.userId.toString() !== userId) {
+      throw new ForbiddenError('You do not have access to this chat session');
+    }
+
+    const initialCart = await CartService.getOrCreateActiveCart(userId);
+    const prevQtyMap = new Map<string, number>(
+      initialCart.items.map((it) => [it.productId.toString(), it.quantity])
+    );
+
+    const added: Array<{ productId: string; quantity: number; previousQty: number }> = [];
+    const skipped: Array<{ productId: string; reason: string }> = [];
+    const previousQuantities: Record<string, number> = {};
+
+    for (const item of input.items) {
+      const prevQty = prevQtyMap.get(item.productId) || 0;
+      previousQuantities[item.productId] = prevQty;
+      try {
+        await CartService.addItem(userId, item.productId, item.quantity);
+        added.push({
+          productId: item.productId,
+          quantity: item.quantity,
+          previousQty: prevQty,
+        });
+      } catch (err: any) {
+        skipped.push({
+          productId: item.productId,
+          reason: err?.message || 'Unable to add item',
+        });
+      }
+    }
+
+    const finalCart = await CartService.getOrCreateActiveCart(userId);
+    RealtimeService.getInstance().emitCartUpdated(userId, finalCart);
+
+    if (added.length > 0) {
+      session.activeState = {
+        ...(session.activeState ? (session.activeState as any) : {}),
+        lastItemIds: added.map((a) => a.productId),
+      };
+      session.updatedAt = new Date();
+      await session.save();
+    }
+
+    return {
+      cart: finalCart,
+      added,
+      skipped,
+      previousQuantities,
+    };
+  }
+
+  /**
+   * Clears all messages and resets active state inside a chat session while keeping the session intact.
+   */
+  public static async clearSessionMessages(sessionId: string, userId: string): Promise<void> {
+    if (!mongoose.Types.ObjectId.isValid(sessionId)) {
+      throw new BadRequestError('Invalid session ID format');
+    }
+
+    const session = await ChatSessionModel.findById(sessionId);
+    if (!session) {
+      throw new NotFoundError('Chat session not found');
+    }
+    if (session.userId.toString() !== userId) {
+      throw new ForbiddenError('You do not have access to this chat session');
+    }
+
+    await ChatMessageModel.deleteMany({ sessionId: session._id });
+    session.activeState = undefined;
+    session.lastMessageHash = undefined;
+    session.lastMessageAt = undefined;
+    session.title = 'New Grocery Shopping Session';
+    session.updatedAt = new Date();
+    await session.save();
+
+    RealtimeService.getInstance().emitToUser(userId, 'chat:updated', { sessionId });
+  }
+
+  /**
+   * Stores thumbs-up / thumbs-down user feedback on an AI response and flags unreviewed Gemini recipes on downvote.
+   */
+  public static async submitMessageFeedback(
+    messageId: string,
+    userId: string,
+    rating: 'up' | 'down',
+    comment?: string
+  ): Promise<IChatMessage> {
+    if (!mongoose.Types.ObjectId.isValid(messageId)) {
+      throw new BadRequestError('Invalid message ID format');
+    }
+
+    const msg = await ChatMessageModel.findById(messageId);
+    if (!msg) {
+      throw new NotFoundError('Chat message not found');
+    }
+    if (msg.userId.toString() !== userId) {
+      throw new ForbiddenError('You do not have access to this message');
+    }
+
+    msg.feedback = {
+      rating,
+      comment: comment?.trim() || undefined,
+      updatedAt: new Date(),
+    };
+    await msg.save();
+
+    if (rating === 'down' && msg.rehydrateSpec?.dishKey) {
+      await RecipePlanModel.updateOne(
+        { dishKey: msg.rehydrateSpec.dishKey },
+        { $set: { needsReview: true } }
+      ).catch(() => {});
+    }
+
+    return msg;
   }
 
   /**

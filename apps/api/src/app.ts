@@ -20,6 +20,7 @@ import { approvalRouter } from './modules/approvals/approval.routes.js';
 import { auditRouter } from './modules/audit/audit.routes.js';
 import { recipeRouter } from './modules/recipe/recipe.routes.js';
 import { chatRouter } from './modules/chat/chat.routes.js';
+import { aiAdminRouter } from './modules/ai/ai-admin.routes.js';
 import { addressRouter } from './modules/users/address.routes.js';
 import { userRouter } from './modules/users/user.routes.js';
 import { locationRouter } from './modules/location/location.routes.js';
@@ -134,6 +135,7 @@ export function createApp(): Express {
   app.use('/api/v1/audit', auditRouter);
   app.use('/api/v1/recipe', recipeRouter);
   app.use('/api/v1/chat', chatRouter);
+  app.use('/api/v1/admin/ai', aiAdminRouter);
   app.use('/api/v1/addresses', addressRouter);
   app.use('/api/v1/users', userRouter);
   app.use('/api/v1/location', locationRouter);

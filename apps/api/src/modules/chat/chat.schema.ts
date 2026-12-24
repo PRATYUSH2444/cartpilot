@@ -6,6 +6,10 @@ export const SessionIdParamSchema = z.object({
   id: z.string().regex(OBJECT_ID_REGEX, 'Invalid chat session ID format'),
 });
 
+export const MessageIdParamSchema = z.object({
+  messageId: z.string().regex(OBJECT_ID_REGEX, 'Invalid message ID format'),
+});
+
 export const CreateSessionSchema = z.object({
   title: z.string().trim().max(100).optional(),
 });
@@ -18,9 +22,37 @@ export const UpdateSessionSchema = z.object({
 export const SendMessageSchema = z.object({
   content: z
     .string()
+    .trim()
     .min(1, 'Message content cannot be empty')
-    .max(4000, 'Message cannot exceed 4000 characters')
-    .trim(),
+    .max(300, 'Please keep requests under 300 characters'),
+});
+
+export const RecalculateCardSchema = z.object({
+  messageId: z.string().regex(OBJECT_ID_REGEX).optional(),
+  dishKey: z.string().trim().min(1).max(100),
+  dishName: z.string().trim().max(100).optional(),
+  servings: z.coerce.number().int().min(1).max(50).default(4),
+  excludedKeys: z.array(z.string().trim().min(1).max(60)).max(25).optional(),
+  includePantry: z.boolean().optional(),
+  overrides: z.record(z.string(), z.string().regex(OBJECT_ID_REGEX)).optional(),
+});
+
+export const AddCardToCartSchema = z.object({
+  messageId: z.string().regex(OBJECT_ID_REGEX).optional(),
+  items: z
+    .array(
+      z.object({
+        productId: z.string().regex(OBJECT_ID_REGEX, 'Invalid productId'),
+        quantity: z.coerce.number().int().min(1).max(50),
+      })
+    )
+    .min(1, 'At least one item is required')
+    .max(30),
+});
+
+export const MessageFeedbackSchema = z.object({
+  rating: z.enum(['up', 'down']),
+  comment: z.string().trim().max(500).optional(),
 });
 
 export const AppendCardSchema = z.object({
@@ -35,4 +67,7 @@ export const AppendCardSchema = z.object({
 export type CreateSessionInput = z.infer<typeof CreateSessionSchema>;
 export type UpdateSessionInput = z.infer<typeof UpdateSessionSchema>;
 export type SendMessageInput = z.infer<typeof SendMessageSchema>;
+export type RecalculateCardInput = z.infer<typeof RecalculateCardSchema>;
+export type AddCardToCartInput = z.infer<typeof AddCardToCartSchema>;
+export type MessageFeedbackInput = z.infer<typeof MessageFeedbackSchema>;
 export type AppendCardInput = z.infer<typeof AppendCardSchema>;

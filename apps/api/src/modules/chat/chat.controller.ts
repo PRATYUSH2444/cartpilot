@@ -1,7 +1,14 @@
 import { Response } from 'express';
 import { AuthenticatedRequest } from '../../common/middleware/auth.js';
 import { ChatService } from './chat.service.js';
-import { CreateSessionInput, UpdateSessionInput, SendMessageInput } from './chat.schema.js';
+import {
+  CreateSessionInput,
+  UpdateSessionInput,
+  SendMessageInput,
+  RecalculateCardInput,
+  AddCardToCartInput,
+  MessageFeedbackInput,
+} from './chat.schema.js';
 
 export class ChatController {
   public async createSession(req: AuthenticatedRequest, res: Response): Promise<void> {
@@ -65,6 +72,102 @@ export class ChatController {
     res.status(200).json({
       success: true,
       data: result,
+    });
+  }
+
+  public async streamMessage(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const sessionId = req.params.id as string;
+    const { content } = req.body as SendMessageInput;
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    let closed = false;
+    req.on('close', () => {
+      closed = true;
+    });
+
+    const writeEvent = (event: string, data: unknown) => {
+      if (closed || res.writableEnded) return;
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+
+    try {
+      const result = await ChatService.sendMessage(
+        sessionId,
+        req.user!.id,
+        content,
+        (stage, label) => {
+          writeEvent('progress', { stage, label });
+        }
+      );
+      writeEvent('done', { success: true, data: result });
+    } catch (err: any) {
+      writeEvent('error', {
+        success: false,
+        error: {
+          code: err?.code || 'AI_STREAM_ERROR',
+          message: err?.message || 'Unable to process message right now',
+        },
+      });
+    } finally {
+      if (!res.writableEnded) {
+        res.end();
+      }
+    }
+  }
+
+  public async recalculateCard(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const sessionId = req.params.id as string;
+    const input = req.body as RecalculateCardInput;
+
+    const result = await ChatService.recalculateCard(sessionId, req.user!.id, input);
+
+    res.status(200).json({
+      success: true,
+      data: result,
+    });
+  }
+
+  public async addCardToCart(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const sessionId = req.params.id as string;
+    const input = req.body as AddCardToCartInput;
+
+    const result = await ChatService.addCardItemsToCart(sessionId, req.user!.id, input);
+
+    res.status(200).json({
+      success: true,
+      data: result,
+    });
+  }
+
+  public async clearMessages(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const sessionId = req.params.id as string;
+    await ChatService.clearSessionMessages(sessionId, req.user!.id);
+
+    res.status(200).json({
+      success: true,
+      message: 'Chat history cleared',
+    });
+  }
+
+  public async submitFeedback(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const messageId = req.params.messageId as string;
+    const { rating, comment } = req.body as MessageFeedbackInput;
+
+    const updated = await ChatService.submitMessageFeedback(
+      messageId,
+      req.user!.id,
+      rating,
+      comment
+    );
+
+    res.status(200).json({
+      success: true,
+      data: updated,
     });
   }
 

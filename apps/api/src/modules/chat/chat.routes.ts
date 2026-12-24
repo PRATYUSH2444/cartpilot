@@ -1,16 +1,29 @@
 import { Router } from 'express';
 import { authenticate, requireRole } from '../../common/middleware/auth.js';
+import { createRateLimiter } from '../../common/middleware/rate-limiter.js';
 import { validateBody, validateParams, validateRequest } from '../../common/middleware/validate.js';
 import { chatController } from './chat.controller.js';
 import {
   SessionIdParamSchema,
+  MessageIdParamSchema,
   CreateSessionSchema,
   UpdateSessionSchema,
   SendMessageSchema,
+  RecalculateCardSchema,
+  AddCardToCartSchema,
+  MessageFeedbackSchema,
   AppendCardSchema,
 } from './chat.schema.js';
 
 export const chatRouter = Router();
+
+const chatTurnRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 30,
+  keyGenerator: (req) => `chat:${(req as any).user?.id || req.ip || 'anon'}`,
+  message: 'Too many assistant requests in a minute. Please wait a moment.',
+  errorCode: 'CHAT_RATE_LIMITED',
+});
 
 chatRouter.post(
   '/sessions',
@@ -53,9 +66,57 @@ chatRouter.post(
   '/sessions/:id/messages',
   authenticate,
   requireRole('CUSTOMER', 'ADMIN'),
+  chatTurnRateLimiter,
   validateParams(SessionIdParamSchema),
   validateRequest(SendMessageSchema),
   (req, res, next) => chatController.sendMessage(req, res).catch(next)
+);
+
+chatRouter.post(
+  '/sessions/:id/messages/stream',
+  authenticate,
+  requireRole('CUSTOMER', 'ADMIN'),
+  chatTurnRateLimiter,
+  validateParams(SessionIdParamSchema),
+  validateRequest(SendMessageSchema),
+  (req, res, next) => chatController.streamMessage(req, res).catch(next)
+);
+
+chatRouter.post(
+  '/sessions/:id/recalculate',
+  authenticate,
+  requireRole('CUSTOMER', 'ADMIN'),
+  chatTurnRateLimiter,
+  validateParams(SessionIdParamSchema),
+  validateBody(RecalculateCardSchema),
+  (req, res, next) => chatController.recalculateCard(req, res).catch(next)
+);
+
+chatRouter.post(
+  '/sessions/:id/add-to-cart',
+  authenticate,
+  requireRole('CUSTOMER', 'ADMIN'),
+  chatTurnRateLimiter,
+  validateParams(SessionIdParamSchema),
+  validateBody(AddCardToCartSchema),
+  (req, res, next) => chatController.addCardToCart(req, res).catch(next)
+);
+
+chatRouter.delete(
+  '/sessions/:id/messages',
+  authenticate,
+  requireRole('CUSTOMER', 'ADMIN'),
+  validateParams(SessionIdParamSchema),
+  (req, res, next) => chatController.clearMessages(req, res).catch(next)
+);
+
+chatRouter.post(
+  '/messages/:messageId/feedback',
+  authenticate,
+  requireRole('CUSTOMER', 'ADMIN'),
+  validateParams(MessageIdParamSchema),
+  validateBody(MessageFeedbackSchema),
+  (req, res, next) => chatController.submitFeedback(req, res).catch(next)
 );
 
 chatRouter.post(

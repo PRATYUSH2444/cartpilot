@@ -181,8 +181,9 @@ export class SystemService {
         service: 'Generative AI Engine',
         category: 'AI',
         status: 'CONNECTED',
-        provider: `Google Gemini (${env.GEMINI_MODEL})`,
-        details: 'Live inference active with native function calling and tool execution',
+        provider: `Google Gemini (${env.GEMINI_MODELS || env.GEMINI_MODEL})`,
+        details:
+          'Grounded @google/genai NLU cascade active (6-layer pipeline: 0-token rule router, 140+ dish library, ai_cache, Gemini lite cascade, degraded catalog search)',
         isLive: true,
         isConfigured: true,
         maskedKey: maskSecret(geminiKey),
