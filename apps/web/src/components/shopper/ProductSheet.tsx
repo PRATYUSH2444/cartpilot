@@ -145,6 +145,7 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
 
           {typeof product.isVegetarian === 'boolean' && (
             <span
+              role="img"
               aria-label={product.isVegetarian ? 'Vegetarian' : 'Non-vegetarian'}
               className={`absolute bottom-2.5 left-2.5 w-5 h-5 rounded-[4px] bg-[var(--surface)] border flex items-center justify-center shadow-xs ${
                 product.isVegetarian ? 'border-emerald-600' : 'border-red-600'

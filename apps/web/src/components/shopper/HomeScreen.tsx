@@ -445,32 +445,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   return (
     <div className="flex-1 w-full bg-[var(--bg)] text-[var(--ink)]">
       {/* 1. Mobile Top Utility Row — scrolls away naturally on scroll */}
-      <div className="block md:hidden bg-[var(--surface)] px-4 pt-3 pb-2 space-y-1.5">
+      <div className="block md:hidden bg-[var(--surface)] px-4 pt-3 pb-1.5 space-y-1">
         <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="w-6 h-6 rounded-[var(--r-sm)] bg-[var(--brand-btn-bg)] text-[var(--brand-btn-ink)] flex items-center justify-center shrink-0">
-                <Leaf className="w-3.5 h-3.5" />
-              </span>
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--brand)]">
-                CartPilot
-              </span>
-              <span className="px-1.5 py-0.5 rounded bg-[var(--info-soft)] text-[var(--info)] text-[10px] font-bold">
-                Delivery tomorrow
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={onOpenAddressModal}
-              className="mt-1 min-h-[32px] flex items-center gap-1 text-left max-w-full cursor-pointer"
-            >
-              <MapPin className="w-3.5 h-3.5 text-[var(--brand)] shrink-0" />
-              <span className="text-xs font-semibold text-[var(--ink)] truncate max-w-[180px]">
-                {areaLabel}
-              </span>
-              <ChevronDown className="w-3.5 h-3.5 text-[var(--mut)] shrink-0" />
-            </button>
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="w-6 h-6 rounded-[var(--r-sm)] bg-[var(--brand-btn-bg)] text-[var(--brand-btn-ink)] flex items-center justify-center shrink-0">
+              <Leaf className="w-3.5 h-3.5" />
+            </span>
+            <span className="text-xs font-bold uppercase tracking-wider text-[var(--brand)] truncate">
+              CartPilot
+            </span>
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
@@ -479,7 +462,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 type="button"
                 onClick={onOpenWallet}
                 aria-label="Wallet"
-                className="min-h-[40px] px-2.5 rounded-full bg-[var(--savings-soft)] text-[var(--savings)] text-xs font-bold tabular-nums flex items-center gap-1 cursor-pointer"
+                className="min-h-[40px] px-2.5 rounded-full bg-[var(--savings-soft)] text-[var(--savings)] text-xs font-bold tabular-nums flex items-center gap-1 cursor-pointer whitespace-nowrap"
               >
                 <Wallet className="w-3.5 h-3.5" />
                 <span>{formatRupeesFromPaise(Math.round(walletBalance * 100))}</span>
@@ -529,35 +512,53 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </button>
           </div>
         </div>
+
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={onOpenAddressModal}
+            className="min-h-[32px] flex items-center gap-1 text-left min-w-0 flex-1 cursor-pointer"
+          >
+            <MapPin className="w-3.5 h-3.5 text-[var(--brand)] shrink-0" />
+            <span className="text-xs font-semibold text-[var(--ink)] truncate">{areaLabel}</span>
+            <ChevronDown className="w-3.5 h-3.5 text-[var(--mut)] shrink-0" />
+          </button>
+          <span className="px-2 py-0.5 rounded bg-[var(--info-soft)] text-[var(--info)] text-[10px] font-bold whitespace-nowrap shrink-0">
+            Delivery tomorrow
+          </span>
+        </div>
       </div>
 
       {/* 2 & 3. Compact Solid Opaque Sticky Search + Category Tabs Bar (Mobile & Desktop) */}
-      <div className="sticky top-0 z-30 w-full bg-[var(--surface)] border-b border-[var(--line)] pt-[env(safe-area-inset-top,0px)] shadow-xs">
-        <div className="max-w-[1400px] mx-auto px-3 sm:px-4 lg:px-6 pt-2.5 pb-0 space-y-2">
-          {/* Search Trigger Row with Rotating Suggestions & Optional Voice Input */}
-          <div className="flex items-center gap-2">
+      <div
+        data-testid="home-sticky-bar"
+        className="sticky top-0 z-30 w-full bg-[var(--surface)] border-b border-[var(--line)] pt-[env(safe-area-inset-top,0px)] shadow-xs"
+      >
+        <div className="max-w-[1400px] mx-auto px-3 sm:px-4 lg:px-6 pt-2 md:pt-1 pb-0 space-y-2 md:space-y-0">
+          {/* Search Trigger Row on Mobile (Desktop uses DesktopHeader search bar above) */}
+          <div className="flex md:hidden items-center gap-2">
             <div className="flex-1 min-w-0 flex items-center min-h-[44px] rounded-[var(--r-md)] bg-[var(--surface-2)] border border-[var(--line)] hover:border-[var(--mut)]/50 transition-colors overflow-hidden">
               <button
                 type="button"
                 onClick={() => onOpenSearchModal(false)}
-                aria-label="Search store"
                 className="flex-1 min-h-[44px] px-3.5 flex items-center gap-2.5 text-sm text-[var(--mut)] cursor-pointer text-left min-w-0"
               >
-                <Search className="w-4 h-4 shrink-0 text-[var(--ink)]" />
+                <Search className="w-4 h-4 shrink-0 text-[var(--ink)]" aria-hidden="true" />
                 <div className="relative h-5 flex-1 overflow-hidden">
                   <AnimatePresence mode="wait">
                     <motion.span
                       key={searchSuggestions[tickerIndex]}
-                      initial={{ y: 10, opacity: 0 }}
-                      animate={{ y: 0, opacity: 1 }}
-                      exit={{ y: -10, opacity: 0 }}
-                      transition={{ duration: 0.2 }}
+                      initial={{ y: 18 }}
+                      animate={{ y: 0 }}
+                      exit={{ y: -18 }}
+                      transition={{ duration: 0.18 }}
                       className="block truncate leading-5"
                     >
                       {searchSuggestions[tickerIndex]}
                     </motion.span>
                   </AnimatePresence>
                 </div>
+                <span className="sr-only">Search store</span>
               </button>
 
               {isVoiceSupported && (

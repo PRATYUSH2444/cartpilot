@@ -66,6 +66,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         {/* FSSAI Veg/Non-Veg product marker (placed neatly bottom-left when available) */}
         {typeof product.isVegetarian === 'boolean' && (
           <span
+            role="img"
             aria-label={product.isVegetarian ? 'Vegetarian' : 'Non-vegetarian'}
             title={product.isVegetarian ? 'Vegetarian' : 'Non-vegetarian'}
             className={`absolute bottom-1.5 left-1.5 w-4 h-4 rounded-[4px] bg-[var(--surface)] border flex items-center justify-center shadow-xs ${

@@ -375,6 +375,13 @@ export const AddressModal: React.FC<AddressModalProps> = ({
         const data = await res.json();
         if (res.ok && data.success) {
           setFormServiceability(data.data);
+          if (data.data?.city || data.data?.state) {
+            setFormData((prev) => ({
+              ...prev,
+              city: prev.city || data.data.city || '',
+              state: prev.state || data.data.state || '',
+            }));
+          }
         } else {
           setPincodeError(data.error?.message || 'Unable to verify pincode');
         }
@@ -1115,22 +1122,36 @@ export const AddressModal: React.FC<AddressModalProps> = ({
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-[--ink-2] mb-1">City</label>
+                    <label
+                      htmlFor="address-city-input"
+                      className="block text-xs font-semibold text-[--ink-2] mb-1"
+                    >
+                      City
+                    </label>
                     <input
+                      id="address-city-input"
                       type="text"
                       required
                       value={formData.city}
                       onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                      placeholder="e.g. Patna"
                       className="w-full min-h-[44px] px-3.5 bg-[--bg] border border-[--line] rounded-[--r-sm] text-sm text-[--ink] focus:outline-none focus:border-[--brand]"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-[--ink-2] mb-1">State</label>
+                    <label
+                      htmlFor="address-state-input"
+                      className="block text-xs font-semibold text-[--ink-2] mb-1"
+                    >
+                      State
+                    </label>
                     <input
+                      id="address-state-input"
                       type="text"
                       required
                       value={formData.state}
                       onChange={(e) => setFormData({ ...formData, state: e.target.value })}
+                      placeholder="e.g. Bihar"
                       className="w-full min-h-[44px] px-3.5 bg-[--bg] border border-[--line] rounded-[--r-sm] text-sm text-[--ink] focus:outline-none focus:border-[--brand]"
                     />
                   </div>

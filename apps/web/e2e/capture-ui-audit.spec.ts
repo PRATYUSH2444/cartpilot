@@ -1,12 +1,15 @@
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import { test, expect } from '@playwright/test';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 const STAGE = process.env.UI_SNAPSHOT_STAGE === 'after' ? 'after' : 'before';
 const SCREENSHOT_DIR =
   process.env.CI && !process.env.UI_SNAPSHOT_STAGE
-    ? path.resolve(process.cwd(), `test-results/ui_upgrade_${STAGE}`)
-    : path.resolve(process.cwd(), `e2e/__screenshots__/ui_upgrade_${STAGE}`);
+    ? path.resolve(__dirname, `../test-results/ui_upgrade_${STAGE}`)
+    : path.resolve(__dirname, `__screenshots__/ui_upgrade_${STAGE}`);
 
 test.describe(`UI Audit Snapshot Capture (${STAGE})`, () => {
   test.beforeAll(() => {

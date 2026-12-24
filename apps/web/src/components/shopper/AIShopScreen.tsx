@@ -323,7 +323,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
   return (
     <div className="flex-1 flex flex-col h-full min-h-0 bg-[var(--bg)] text-[var(--ink)] relative overflow-hidden">
       {/* Top Bar */}
-      <div className="h-14 flex items-center justify-between px-4 border-b border-[var(--line)] bg-[var(--surface)]/95 backdrop-blur-md shrink-0 z-20">
+      <div className="h-14 flex items-center justify-between px-4 border-b border-[var(--line)] bg-[var(--surface)] shrink-0 z-20">
         <div className="flex items-center gap-2.5">
           <button
             type="button"

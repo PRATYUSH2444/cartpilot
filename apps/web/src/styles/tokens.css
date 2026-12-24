@@ -53,7 +53,7 @@
   --brand-soft: #e6f6ee;
 
   /* Multi-Color Role Accents */
-  --offer: #d92d4b; /* Coral: offers, promos, real % discount */
+  --offer: #be123c; /* Coral-Rose: offers, promos, real % discount (WCAG AA >= 6:1 on light & soft) */
   --offer-soft: #fff0f3;
   --offer-ink: #ffffff;
 
@@ -116,8 +116,8 @@
   --on-brand: #ffffff;
 
   --offer: #fb7185;
-  --offer-soft: rgba(244, 63, 94, 0.16);
-  --offer-ink: #ffffff;
+  --offer-soft: rgba(225, 29, 72, 0.16);
+  --offer-ink: #14080d;
 
   --savings: #fbbf24;
   --savings-soft: rgba(245, 158, 11, 0.16);

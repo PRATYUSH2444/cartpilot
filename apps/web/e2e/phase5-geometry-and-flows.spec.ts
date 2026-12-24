@@ -144,8 +144,10 @@ test.describe('Phase 5D — Login & Waitlist Geometry Matrix + Soft Keyboard + R
 
     // Dismiss splash / onboarding if present
     const splash = page.getByRole('status', { name: /Loading CartPilot/i });
-    await splash.waitFor({ state: 'visible', timeout: 1200 }).catch(() => {});
-    await splash.click({ force: true }).catch(() => {});
+    await splash
+      .waitFor({ state: 'visible', timeout: 1200 })
+      .then(() => splash.click({ force: true }))
+      .catch(() => {});
     await splash.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
 
     for (const label of [/Skip introduction/i, /Skip tour/i]) {

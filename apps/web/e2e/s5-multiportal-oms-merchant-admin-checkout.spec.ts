@@ -255,8 +255,10 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
 
     // Dismiss Splash, WelcomeSheet & GuidedTour if visible (waitFor actually waits unlike isVisible)
     const splash = page.getByRole('status', { name: /Loading CartPilot/i });
-    await splash.waitFor({ state: 'visible', timeout: 1500 }).catch(() => {});
-    await splash.click({ force: true }).catch(() => {});
+    await splash
+      .waitFor({ state: 'visible', timeout: 1500 })
+      .then(() => splash.click({ force: true }))
+      .catch(() => {});
     await splash.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
 
     const skipIntroBtn = page.getByRole('button', { name: /Skip introduction/i });

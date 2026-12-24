@@ -357,12 +357,16 @@ export const LoginPage: React.FC = () => {
 
           <div className="grid grid-cols-2 gap-3">
             <Card padding="sm" subtle>
-              <p className="text-sm font-semibold">Morning &amp; evening slots</p>
-              <p className="text-xs text-[var(--mut)] mt-0.5">6–10 AM and 5–9 PM delivery</p>
+              <p className="text-sm font-semibold text-[var(--info)]">
+                Morning &amp; evening slots
+              </p>
+              <p className="text-xs text-[var(--mut)] mt-0.5">6–10 AM and 5–9 PM next-day</p>
             </Card>
             <Card padding="sm" subtle>
-              <p className="text-sm font-semibold">100% vegetarian store</p>
-              <p className="text-xs text-[var(--mut)] mt-0.5">Freshly packed daily essentials</p>
+              <p className="text-sm font-semibold text-[var(--savings)]">
+                Fresh produce &amp; pantry
+              </p>
+              <p className="text-xs text-[var(--mut)] mt-0.5">Curated everyday essentials</p>
             </Card>
           </div>
         </div>

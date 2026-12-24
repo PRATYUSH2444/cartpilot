@@ -242,7 +242,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
               onClick={() => onOpenWallet?.()}
               className="flex items-center gap-3 min-w-0 text-left cursor-pointer flex-1"
             >
-              <span className="w-10 h-10 rounded-[var(--r-md)] bg-[var(--brand-soft)] text-[var(--brand)] flex items-center justify-center shrink-0">
+              <span className="w-10 h-10 rounded-[var(--r-md)] bg-[var(--savings-soft)] text-[var(--savings)] flex items-center justify-center shrink-0">
                 <Wallet className="w-5 h-5" />
               </span>
               <div className="min-w-0">
