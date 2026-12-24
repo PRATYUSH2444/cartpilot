@@ -28,19 +28,6 @@ export async function verifyLlmModelsOnBoot(
     };
   }
 
-  if (env.AI_PROVIDER === 'mock') {
-    if (strict) {
-      throw new Error('AI_PROVIDER="mock" is forbidden in production.');
-    }
-    return {
-      verified: false,
-      provider: 'mock',
-      primaryModel: 'mock',
-      availableModelsCount: 0,
-      reason: 'Mock provider active',
-    };
-  }
-
   if (env.AI_PROVIDER === 'openai') {
     const key = env.OPENAI_API_KEY?.trim();
     if (!key) {

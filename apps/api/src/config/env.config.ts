@@ -48,12 +48,19 @@ export const envSchema = z
     RAZORPAY_KEY_SECRET: z.string().default('rzp_test_secret_placeholder'),
     RAZORPAY_WEBHOOK_SECRET: z.string().default('rzp_test_webhook_placeholder'),
 
-    AI_PROVIDER: z.enum(['gemini', 'openai', 'mock']).default('gemini'),
+    AI_PROVIDER: z.enum(['gemini', 'openai']).default('gemini'),
     GEMINI_API_KEY: z.string().optional(),
-    GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
+    GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
+    GEMINI_MODELS: z
+      .string()
+      .default('gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-2.5-flash-lite'),
     OPENAI_API_KEY: z.string().optional(),
     OPENAI_MODEL: z.string().default('gpt-4o-mini'),
-    AI_TIMEOUT_MS: z.coerce.number().default(20000),
+    AI_TIMEOUT_MS: z.coerce.number().default(8000),
+    AI_MAX_OUTPUT_TOKENS: z.coerce.number().default(450),
+    AI_GLOBAL_DAILY_CALL_BUDGET: z.coerce.number().default(1200),
+    AI_USER_DAILY_CALL_LIMIT: z.coerce.number().default(40),
+    AI_CACHE_TTL_HOURS: z.coerce.number().default(168),
 
     RESEND_API_KEY: z.string().optional(),
     RESEND_FROM_EMAIL: z.string().default('CartPilot <onboarding@resend.dev>'),
@@ -133,14 +140,6 @@ export const envSchema = z
           code: z.ZodIssueCode.custom,
           message: 'RAZORPAY_WEBHOOK_SECRET must be set to a real webhook secret in production',
           path: ['RAZORPAY_WEBHOOK_SECRET'],
-        });
-      }
-      if (data.AI_PROVIDER === 'mock') {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message:
-            'AI_PROVIDER cannot be set to "mock" in production. A real LLM provider must be configured.',
-          path: ['AI_PROVIDER'],
         });
       }
       if (data.AI_PROVIDER === 'gemini' && isPlaceholderSecret(data.GEMINI_API_KEY)) {

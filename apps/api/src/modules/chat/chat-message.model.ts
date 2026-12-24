@@ -2,12 +2,46 @@ import mongoose, { Schema, Document, Model } from 'mongoose';
 
 export type MessageSender = 'USER' | 'AGENT' | 'SYSTEM';
 
+export type MessageSource =
+  'guard' | 'router' | 'library' | 'cache' | 'gemini' | 'degraded' | 'system';
+
+export type ChatCardType =
+  | 'rules'
+  | 'items'
+  | 'cart'
+  | 'approval'
+  | 'payment'
+  | 'order'
+  | 'proof'
+  | 'clarification'
+  | 'degraded';
+
+export interface ICardRehydrateSpec {
+  kind: 'dish' | 'products' | 'cart';
+  dishKey?: string;
+  dishName?: string;
+  servings?: number;
+  excludedKeys?: string[];
+  includePantry?: boolean;
+  overrides?: Record<string, string>;
+  productIds?: string[];
+  quantities?: Record<string, number>;
+}
+
+export interface IMessageFeedback {
+  rating: 'up' | 'down';
+  comment?: string;
+  updatedAt: Date;
+}
+
 export interface IChatMessage extends Document {
   _id: mongoose.Types.ObjectId;
   sessionId: mongoose.Types.ObjectId;
   userId: mongoose.Types.ObjectId;
   sender: MessageSender;
   content: string;
+  source?: MessageSource;
+  modelUsed?: string;
   toolCalls?: Array<{
     toolName: string;
     arguments: Record<string, any>;
@@ -15,11 +49,13 @@ export interface IChatMessage extends Document {
     error?: string;
     durationMs?: number;
   }>;
-  cardType?: 'rules' | 'items' | 'cart' | 'approval' | 'payment' | 'order' | 'proof';
+  cardType?: ChatCardType;
   resourceType?: 'order' | 'payment' | 'approval' | 'rules' | 'cart';
   resourceId?: mongoose.Types.ObjectId;
   resourceVersion?: number;
+  rehydrateSpec?: ICardRehydrateSpec;
   cardData?: Record<string, any>;
+  feedback?: IMessageFeedback;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -48,13 +84,32 @@ const ChatMessageSchema = new Schema<IChatMessage>(
       required: true,
       trim: true,
     },
+    source: {
+      type: String,
+      enum: ['guard', 'router', 'library', 'cache', 'gemini', 'degraded', 'system'],
+      default: undefined,
+    },
+    modelUsed: {
+      type: String,
+      default: undefined,
+    },
     toolCalls: {
       type: [Schema.Types.Mixed],
       default: undefined,
     },
     cardType: {
       type: String,
-      enum: ['rules', 'items', 'cart', 'approval', 'payment', 'order', 'proof'],
+      enum: [
+        'rules',
+        'items',
+        'cart',
+        'approval',
+        'payment',
+        'order',
+        'proof',
+        'clarification',
+        'degraded',
+      ],
       default: undefined,
     },
     resourceType: {
@@ -63,7 +118,7 @@ const ChatMessageSchema = new Schema<IChatMessage>(
       default: undefined,
     },
     resourceId: {
-      type: Schema.Types.ObjectId,
+      type: mongoose.Types.ObjectId,
       default: undefined,
       index: true,
     },
@@ -71,14 +126,24 @@ const ChatMessageSchema = new Schema<IChatMessage>(
       type: Number,
       default: undefined,
     },
+    rehydrateSpec: {
+      type: Schema.Types.Mixed,
+      default: undefined,
+    },
     cardData: {
       type: Schema.Types.Mixed,
       default: undefined,
+    },
+    feedback: {
+      rating: { type: String, enum: ['up', 'down'] },
+      comment: { type: String, trim: true, maxLength: 500 },
+      updatedAt: { type: Date },
     },
   },
   {
     timestamps: true,
     versionKey: false,
+    collection: 'chat_messages',
   }
 );
 

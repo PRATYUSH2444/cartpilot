@@ -7,6 +7,8 @@ import { MerchantUserModel } from '../modules/merchants/merchant-user.model.js';
 import { ProductModel } from '../modules/catalog/product.model.js';
 import { OrderModel } from '../modules/orders/order.model.js';
 import { RecipePlanModel } from '../modules/recipe/recipe-plan.model.js';
+import { CanonicalIngredientModel } from '../modules/recipe/canonical-ingredient.model.js';
+import { SEED_CANONICAL_INGREDIENTS } from '../modules/recipe/canonical-ingredients-seed.data.js';
 import {
   ServiceAreaModel,
   StoreModel,
@@ -537,28 +539,11 @@ export async function runSeed(dropExisting = false): Promise<void> {
     '✅ Seeded Strictly Vegetarian Catalog Products with Aliases and Canonical IngredientKeys'
   );
 
-  // 5.1 Seed Authentic Indian Vegetarian Recipes into recipe_plans Cache
-  let recipeSeedCount = 0;
-  for (const recipe of SEED_RECIPES) {
-    await RecipePlanModel.findOneAndUpdate(
-      { dishKey: recipe.dishKey },
-      {
-        dishKey: recipe.dishKey,
-        dishName: recipe.dishName,
-        cuisine: recipe.cuisine,
-        diet: 'VEGETARIAN',
-        servingsBase: recipe.servingsBase,
-        ingredients: recipe.ingredients,
-        sourceModel: 'seed',
-        hits: 10,
-      },
-      { upsert: true, returnDocument: 'after' }
-    );
-    recipeSeedCount++;
-  }
+  // 5.1 Seed Canonical Ingredients + 100+ Authentic Indian Dishes into recipes & canonical_ingredients
+  const { recipeSeedCount } = await ensureAiLibrarySeeded(true);
   logger.info(
     { recipeSeedCount },
-    '✅ Seeded Authentic Indian Recipes into recipe_plans Cache (0-token cache hits ready)'
+    '✅ Seeded Canonical Ingredients & 100+ Indian Recipes into MongoDB (0-token lookup ready)'
   );
 
   // 6. Seed Realistic Operational Orders for Fresh Greens Organics
@@ -1169,6 +1154,104 @@ export async function ensureOperationalBootstrap(): Promise<void> {
 
   // 5. Idempotently repair stale/broken Unsplash product URLs on canonical catalog items
   await syncCatalogProductImages();
+
+  // 6. Idempotently ensure canonical_ingredients and 100+ seeded recipes exist (without overwriting admin edits)
+  await ensureAiLibrarySeeded(false);
+}
+
+/**
+ * Populates canonical_ingredients (linked to real Product ObjectIds) and the 100+ seeded recipes
+ * idempotently. Preserves admin-reviewed recipes when overwriteSeeds=false.
+ */
+export async function ensureAiLibrarySeeded(
+  overwriteSeeds = false
+): Promise<{ canonicalCount: number; recipeSeedCount: number }> {
+  const products = await ProductModel.find({ isActive: true, approvalStatus: 'APPROVED' })
+    .select('_id name slug category aliases ingredientKeys availableStock')
+    .sort({ availableStock: -1 })
+    .lean();
+
+  const ingOps = SEED_CANONICAL_INGREDIENTS.map((item) => {
+    const matchedIds = products
+      .filter((p) => {
+        const lowerName = p.name.toLowerCase();
+        const lowerSlug = (p.slug || '').toLowerCase();
+        const pKeys = Array.isArray(p.ingredientKeys)
+          ? p.ingredientKeys.map((k: string) => k.toLowerCase())
+          : [];
+        const pAliases = Array.isArray(p.aliases)
+          ? p.aliases.map((a: string) => a.toLowerCase())
+          : [];
+
+        if (pKeys.includes(item.ingredientKey)) return true;
+        if (item.aliases.some((al) => pAliases.includes(al) || pKeys.includes(al))) return true;
+        return item.matchTerms.some(
+          (term) => lowerName.includes(term.toLowerCase()) || lowerSlug.includes(term.toLowerCase())
+        );
+      })
+      .map((p) => p._id);
+
+    const matchedSlugs = products
+      .filter((p) => matchedIds.some((id) => id.toString() === p._id.toString()))
+      .map((p) => p.slug)
+      .filter(Boolean);
+
+    return {
+      updateOne: {
+        filter: { ingredientKey: item.ingredientKey },
+        update: {
+          $set: {
+            displayName: item.displayName,
+            aliases: item.aliases,
+            category: item.category,
+            defaultUnit: item.defaultUnit,
+            isPantryBasic: item.isPantryBasic,
+            productIds: matchedIds,
+            productSlugs: matchedSlugs,
+            substituteKeys: item.substituteKeys,
+          },
+        },
+        upsert: true,
+      },
+    };
+  });
+
+  if (ingOps.length > 0) {
+    await CanonicalIngredientModel.bulkWrite(ingOps, { ordered: false });
+  }
+
+  const recipeOps = SEED_RECIPES.map((recipe) => {
+    const docData = {
+      dishKey: recipe.dishKey,
+      dishName: recipe.dishName,
+      aliases: recipe.aliases,
+      cuisine: recipe.cuisine,
+      diet: 'VEGETARIAN' as const,
+      servingsBase: recipe.servingsBase,
+      ingredients: recipe.ingredients,
+      sourceModel: 'seed',
+      needsReview: recipe.needsReview ?? true,
+    };
+
+    return {
+      updateOne: {
+        filter: { dishKey: recipe.dishKey },
+        update: overwriteSeeds
+          ? { $set: docData, $setOnInsert: { hits: 10 } }
+          : { $setOnInsert: { ...docData, hits: 10 } },
+        upsert: true,
+      },
+    };
+  });
+
+  if (recipeOps.length > 0) {
+    await RecipePlanModel.bulkWrite(recipeOps, { ordered: false });
+  }
+
+  return {
+    canonicalCount: SEED_CANONICAL_INGREDIENTS.length,
+    recipeSeedCount: SEED_RECIPES.length,
+  };
 }
 
 /**
