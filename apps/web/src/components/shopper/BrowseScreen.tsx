@@ -2,7 +2,7 @@ import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react'
 import { Search, Heart, ArrowLeft, RotateCcw, MapPin, ArrowUpDown } from 'lucide-react';
 import { Product, CartData, UserAddress } from '../../types';
 import { ProductCard } from './ProductCard';
-import { EmptyState, ProductGridSkeleton } from '../ui';
+import { EmptyState, ErrorState, ProductGridSkeleton } from '../ui';
 
 interface BrowseScreenProps {
   products: Product[];
@@ -21,6 +21,8 @@ interface BrowseScreenProps {
   onOpenSearchModal?: () => void;
   onBack?: () => void;
   isLoadingProducts?: boolean;
+  productsError?: string | null;
+  onRetryProducts?: () => void;
 }
 
 export interface CategoryDef {
@@ -211,6 +213,8 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
   onOpenSearchModal,
   onBack,
   isLoadingProducts = false,
+  productsError = null,
+  onRetryProducts,
 }) => {
   const [activeCategory, setActiveCategory] = useState(initialCategory || 'ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -517,10 +521,17 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
           onScroll={handleCatalogScroll}
           role="region"
           aria-label="Products"
-          className="flex-1 min-w-0 h-full overflow-y-auto overscroll-contain p-3 sm:p-4 lg:p-6 space-y-6 pb-24"
+          className="flex-1 min-w-0 h-full overflow-y-auto overscroll-contain p-3 sm:p-4 lg:p-6 space-y-6 pb-36 md:pb-24"
         >
           {isLoadingProducts ? (
             <ProductGridSkeleton count={8} />
+          ) : productsError ? (
+            <ErrorState
+              title="Unable to load catalog"
+              message={productsError}
+              onRetry={onRetryProducts}
+              retryLabel="Retry"
+            />
           ) : categorySections.length === 0 ? (
             <EmptyState
               title="No matching items"

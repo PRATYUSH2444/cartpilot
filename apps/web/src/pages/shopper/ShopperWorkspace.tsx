@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../context/AuthContext';
 import { useLocation } from '../../context/LocationContext';
 import {
@@ -60,6 +61,7 @@ interface ServerChatMessage {
 
 export const ShopperWorkspace: React.FC = () => {
   const { token, user, logout, authFetch, setUserProfile } = useAuth();
+  const queryClient = useQueryClient();
 
   const [isDark, setIsDark] = useState<boolean>(() => {
     try {
@@ -106,6 +108,40 @@ export const ShopperWorkspace: React.FC = () => {
   const [orders, setOrders] = useState<OrderData[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [mandate, setMandate] = useState<MandateData | null>(null);
+
+  const catalogQuery = useQuery<Product[]>({
+    queryKey: ['catalog'],
+    enabled: Boolean(token),
+    retry: 3,
+    retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 6000),
+    staleTime: 30_000,
+    queryFn: async () => {
+      const res = await authFetch(`${API_BASE}/catalog?limit=100`);
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => null);
+        throw new Error(errJson?.error?.message || `Catalog unavailable (${res.status})`);
+      }
+      const d = await res.json();
+      return Array.isArray(d?.data) ? d.data : [];
+    },
+  });
+
+  useEffect(() => {
+    if (catalogQuery.data) {
+      setProducts(catalogQuery.data);
+    }
+  }, [catalogQuery.data]);
+
+  const isLoadingProducts = Boolean(token) && catalogQuery.isPending && products.length === 0;
+  const productsError =
+    products.length === 0 && catalogQuery.isError
+      ? catalogQuery.error instanceof Error
+        ? catalogQuery.error.message
+        : 'Could not reach the store catalog. Please retry.'
+      : null;
+  const handleRetryProducts = useCallback(() => {
+    void catalogQuery.refetch();
+  }, [catalogQuery]);
   const [policyEval, setPolicyEval] = useState<PolicyEvaluation | null>(null);
   const {
     selectedAddress,
@@ -423,6 +459,15 @@ export const ShopperWorkspace: React.FC = () => {
                     : p
                 )
               );
+              queryClient.setQueryData<Product[]>(['catalog'], (prev) =>
+                prev
+                  ? prev.map((p) =>
+                      p._id === msg.data.productId
+                        ? { ...p, availableStock: msg.data.availableStock }
+                        : p
+                    )
+                  : prev
+              );
             } else if (msg.event === 'price:changed' && msg.data?.productId && isMounted) {
               setProducts((prev) =>
                 prev.map((p) =>
@@ -435,6 +480,21 @@ export const ShopperWorkspace: React.FC = () => {
                     : p
                 )
               );
+              queryClient.setQueryData<Product[]>(['catalog'], (prev) =>
+                prev
+                  ? prev.map((p) =>
+                      p._id === msg.data.productId
+                        ? {
+                            ...p,
+                            pricePaise: msg.data.pricePaise,
+                            mrpPaise: msg.data.mrpPaise ?? p.mrpPaise,
+                          }
+                        : p
+                    )
+                  : prev
+              );
+            } else if (msg.event === 'catalog:updated' && isMounted) {
+              void queryClient.invalidateQueries({ queryKey: ['catalog'] });
             } else if (msg.event === 'substitution:requested' && msg.data && isMounted) {
               setPendingSubstitutions((prev) => {
                 const filtered = prev.filter((s) => s._id !== msg.data._id);
@@ -1004,11 +1064,10 @@ export const ShopperWorkspace: React.FC = () => {
     const init = async () => {
       if (!token) return;
       try {
-        const [cartRes, mandateRes, orderRes, catalogRes] = await Promise.all([
+        const [cartRes, mandateRes, orderRes] = await Promise.all([
           authFetch(`${API_BASE}/cart`),
           authFetch(`${API_BASE}/mandate`),
           authFetch(`${API_BASE}/orders`),
-          authFetch(`${API_BASE}/catalog?limit=100`),
         ]);
 
         if (cartRes.ok) {
@@ -1027,10 +1086,6 @@ export const ShopperWorkspace: React.FC = () => {
           if (ords.length > 0) {
             setTrackedOrder(ords[0]);
           }
-        }
-        if (catalogRes.ok) {
-          const d = await catalogRes.json();
-          setProducts(d.data || []);
         }
 
         await evaluatePolicy();
@@ -1818,19 +1873,17 @@ export const ShopperWorkspace: React.FC = () => {
   };
 
   const handleToggleFavorite = async (productId: string) => {
-    setFavorites((prev) => {
-      const next = prev.includes(productId)
-        ? prev.filter((id) => id !== productId)
-        : [...prev, productId];
-      try {
-        localStorage.setItem(userFavoritesKey, JSON.stringify(next));
-      } catch {}
-      showBanner(
-        'success',
-        next.includes(productId) ? 'Saved to Wishlist' : 'Removed from Wishlist'
-      );
-      return next;
-    });
+    const previousFavorites = favorites;
+    const isAdding = !previousFavorites.includes(productId);
+    const optimisticNext = isAdding
+      ? [...previousFavorites, productId]
+      : previousFavorites.filter((id) => id !== productId);
+
+    setFavorites(optimisticNext);
+    try {
+      localStorage.setItem(userFavoritesKey, JSON.stringify(optimisticNext));
+    } catch {}
+    showBanner('success', isAdding ? 'Saved to Wishlist' : 'Removed from Wishlist');
 
     if (token) {
       try {
@@ -1839,16 +1892,23 @@ export const ShopperWorkspace: React.FC = () => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ productId }),
         });
-        if (res.ok) {
-          const json = await res.json();
-          if (Array.isArray(json?.data?.wishlistProductIds)) {
-            setFavorites(json.data.wishlistProductIds);
-            try {
-              localStorage.setItem(userFavoritesKey, JSON.stringify(json.data.wishlistProductIds));
-            } catch {}
-          }
+        if (!res.ok) {
+          throw new Error(`Wishlist update failed (${res.status})`);
         }
-      } catch {}
+        const json = await res.json();
+        if (Array.isArray(json?.data?.wishlistProductIds)) {
+          setFavorites(json.data.wishlistProductIds);
+          try {
+            localStorage.setItem(userFavoritesKey, JSON.stringify(json.data.wishlistProductIds));
+          } catch {}
+        }
+      } catch {
+        setFavorites(previousFavorites);
+        try {
+          localStorage.setItem(userFavoritesKey, JSON.stringify(previousFavorites));
+        } catch {}
+        showBanner('error', 'Could not update wishlist. Please try again.');
+      }
     }
   };
 
@@ -2141,15 +2201,7 @@ export const ShopperWorkspace: React.FC = () => {
 
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
-        // Refetch quietly in background with no banners, toasts, or indicators
-        authFetch(`${API_BASE}/catalog?limit=50`)
-          .then(async (res) => {
-            if (res.ok) {
-              const d = await res.json();
-              setProducts(d.data || []);
-            }
-          })
-          .catch(() => {});
+        void queryClient.invalidateQueries({ queryKey: ['catalog'] });
 
         authFetch(`${API_BASE}/cart`)
           .then(async (res) => {
@@ -2347,8 +2399,10 @@ export const ShopperWorkspace: React.FC = () => {
                   : activeMobileTab === 'cart'
                     ? 'min-h-0 overflow-y-auto md:overflow-hidden pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+20px)] md:pb-0'
                     : activeMobileTab === 'account'
-                      ? 'pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+20px)] md:pb-8'
-                      : 'pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+76px)] md:pb-20'
+                      ? 'pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+28px)] md:pb-10'
+                      : (cart?.itemCount ?? 0) > 0
+                        ? 'pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+92px)] md:pb-28'
+                        : 'pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+28px)] md:pb-10'
             }`}
           >
             {activeMobileTab === 'home' && (
@@ -2384,6 +2438,9 @@ export const ShopperWorkspace: React.FC = () => {
                 favorites={favorites}
                 onToggleFavorite={handleToggleFavorite}
                 onTriggerAIPrompt={handleTriggerCookingPrompt}
+                isLoadingProducts={isLoadingProducts}
+                productsError={productsError}
+                onRetryProducts={handleRetryProducts}
               />
             )}
 
@@ -2406,6 +2463,9 @@ export const ShopperWorkspace: React.FC = () => {
                 onOpenWishlist={() => setIsWishlistOpen(true)}
                 onOpenCart={() => handleSelectTab('cart')}
                 onBack={() => handleSelectTab(previousTab || 'home')}
+                isLoadingProducts={isLoadingProducts}
+                productsError={productsError}
+                onRetryProducts={handleRetryProducts}
               />
             )}
 

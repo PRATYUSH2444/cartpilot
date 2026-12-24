@@ -20,7 +20,7 @@ import {
 import { Product, CartData, OrderData, UserAddress } from '../../types';
 import { TabKey } from './BottomTabBar';
 import { ProductCard } from './ProductCard';
-import { Button, Card, EmptyState, ProductGridSkeleton } from '../ui';
+import { Button, Card, EmptyState, ErrorState, ProductGridSkeleton } from '../ui';
 import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
 
 interface HomeScreenProps {
@@ -50,6 +50,8 @@ interface HomeScreenProps {
   primaryNotificationType?: 'order' | 'wallet' | 'mandate' | 'catalog' | 'general';
   onOpenRules?: () => void;
   isLoadingProducts?: boolean;
+  productsError?: string | null;
+  onRetryProducts?: () => void;
 }
 
 const CATEGORIES = [
@@ -86,6 +88,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenNotifications,
   unreadNotificationsCount = 0,
   isLoadingProducts = false,
+  productsError = null,
+  onRetryProducts,
 }) => {
   const getQtyInCart = (productId: string) =>
     cart?.items.find((item) => item.productId === productId)?.quantity || 0;
@@ -107,9 +111,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   return (
     <div className="flex-1 w-full bg-[var(--bg)] text-[var(--ink)]">
-      {/* Mobile Header (< 768px; Tablet & Desktop use DesktopHeader) */}
-      <header className="block md:hidden sticky top-0 z-30 bg-[var(--surface)]/95 backdrop-blur-md border-b border-[var(--line)]">
-        <div className="px-4 pt-3 pb-3 space-y-2">
+      {/* Top Bar scrolls away cleanly on mobile (< 768px) */}
+      <div className="block md:hidden bg-[var(--surface)] border-b border-[var(--line)]">
+        <div className="px-4 pt-3 pb-2.5 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <span className="w-8 h-8 rounded-[var(--r-sm)] bg-[var(--brand-btn-bg)] text-[var(--brand-btn-ink)] flex items-center justify-center shrink-0">
@@ -139,7 +143,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   className="relative min-w-[44px] min-h-[44px] rounded-[var(--r-md)] flex items-center justify-center text-[var(--mut)] hover:bg-[var(--surface-2)] cursor-pointer"
                 >
                   <Heart
-                    className={`w-4 h-4 ${favorites.length > 0 ? 'fill-[var(--danger)] text-[var(--danger)]' : ''}`}
+                    className={`w-4 h-4 ${favorites.length > 0 ? 'fill-[#EF4444] text-[#EF4444]' : ''}`}
                   />
                 </button>
               )}
@@ -184,17 +188,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <span className="truncate font-medium text-[var(--ink)]">{areaLabel}</span>
             <ChevronDown className="w-3.5 h-3.5 shrink-0" />
           </button>
-
-          <button
-            type="button"
-            onClick={onOpenSearchModal}
-            className="w-full min-h-[44px] px-3.5 rounded-[var(--r-md)] bg-[var(--surface-2)] border border-[var(--line)] flex items-center gap-2.5 text-sm text-[var(--mut)] cursor-pointer"
-          >
-            <Search className="w-4 h-4 shrink-0" />
-            <span className="truncate">Search vegetables, fruits, dairy...</span>
-          </button>
         </div>
-      </header>
+      </div>
+
+      {/* Compact solid opaque sticky Search Bar (no translucency/bleed-through) */}
+      <div className="block md:hidden sticky top-0 z-30 bg-[var(--surface)] border-b border-[var(--line)] px-4 py-2.5 pt-[max(10px,env(safe-area-inset-top,0px))]">
+        <button
+          type="button"
+          onClick={onOpenSearchModal}
+          className="w-full min-h-[44px] px-3.5 rounded-[var(--r-md)] bg-[var(--surface-2)] border border-[var(--line)] flex items-center gap-2.5 text-sm text-[var(--mut)] cursor-pointer"
+        >
+          <Search className="w-4 h-4 shrink-0" />
+          <span className="truncate">Search atta, milk, vegetables, snacks...</span>
+        </button>
+      </div>
 
       <div className="max-w-[1400px] mx-auto px-4 lg:px-6 pt-4 pb-8 space-y-6">
         {/* Next-day delivery window banner */}
@@ -294,10 +301,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
           {isLoadingProducts ? (
             <ProductGridSkeleton count={8} />
+          ) : productsError ? (
+            <ErrorState
+              title="Unable to load store catalog"
+              message={productsError}
+              onRetry={onRetryProducts}
+              retryLabel="Retry"
+            />
           ) : catalogItems.length === 0 ? (
             <EmptyState
-              title="Catalog loading or unavailable"
-              description="Open Browse to view categories or check your delivery location."
+              title="No products in this store yet"
+              description="Open Browse to explore other aisles or check your delivery location."
               actionLabel="Browse store"
               onAction={() => onSelectTab('browse', 'ALL')}
             />

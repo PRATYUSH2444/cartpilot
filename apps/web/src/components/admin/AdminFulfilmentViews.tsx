@@ -117,7 +117,7 @@ export const AdminTodayBoardView: React.FC<
             {board?.totalOrders ?? 0}
           </div>
           <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
-            100% Pure-Veg
+            Next-Day Delivery
           </span>
         </div>
 

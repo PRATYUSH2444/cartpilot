@@ -18,6 +18,7 @@ import { InventoryBatchModel } from '../modules/inventory/inventory-batch.model.
 import { InventoryLedgerModel } from '../modules/inventory/inventory-ledger.model.js';
 import { SEED_RECIPES } from '../modules/recipe/recipe-seed.data.js';
 import {
+  CANONICAL_PRODUCT_IMAGES,
   SEED_MERCHANTS,
   SEED_PRODUCTS_FRESH_GREENS,
   SEED_PRODUCTS_DESI_KIRANA,
@@ -1165,6 +1166,43 @@ export async function ensureOperationalBootstrap(): Promise<void> {
       '🏷️ Backfilled TKN-XXX queue tokens on existing orders'
     );
   }
+
+  // 5. Idempotently repair stale/broken Unsplash product URLs on canonical catalog items
+  await syncCatalogProductImages();
+}
+
+/**
+ * Safely repairs canonical product imageUrl fields when empty or pointing to legacy Unsplash URLs
+ * without overwriting custom merchant-uploaded images.
+ */
+export async function syncCatalogProductImages(): Promise<number> {
+  const ops = CANONICAL_PRODUCT_IMAGES.map((entry) => ({
+    updateMany: {
+      filter: {
+        $or: [{ slug: { $in: entry.slugs } }, { name: { $in: entry.names } }],
+        $and: [
+          {
+            $or: [
+              { imageUrl: { $exists: false } },
+              { imageUrl: null },
+              { imageUrl: '' },
+              { imageUrl: /^https:\/\/images\.unsplash\.com\// },
+            ],
+          },
+          { imageUrl: { $ne: entry.imageUrl } },
+        ],
+      },
+      update: { $set: { imageUrl: entry.imageUrl } },
+    },
+  }));
+
+  if (ops.length === 0) return 0;
+  const result = await ProductModel.bulkWrite(ops, { ordered: false });
+  const modified = result.modifiedCount || 0;
+  if (modified > 0) {
+    logger.info({ modified }, '🖼️ Synchronized canonical product image URLs');
+  }
+  return modified;
 }
 
 // If executed directly from CLI: tsx src/database/seed.ts

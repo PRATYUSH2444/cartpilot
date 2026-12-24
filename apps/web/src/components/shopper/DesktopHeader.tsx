@@ -104,7 +104,7 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
   const formattedWallet = formatRupeesFromPaise(Math.round(walletBalance * 100));
 
   return (
-    <header className="hidden md:block sticky top-0 z-40 w-full bg-[var(--surface)]/95 backdrop-blur-md border-b border-[var(--line)]">
+    <header className="hidden md:block sticky top-0 z-30 w-full bg-[var(--surface)] border-b border-[var(--line)]">
       <div className="max-w-[1400px] mx-auto px-4 lg:px-6 py-2 lg:py-0 lg:h-16 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5 lg:gap-4">
         {/* Brand + Location */}
         <div className="order-1 flex items-center gap-2 xl:gap-4 min-w-0">

@@ -2,6 +2,7 @@ import React from 'react';
 import { Plus, Minus, Heart } from 'lucide-react';
 import { Product } from '../../types';
 import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
+import { ProductImage } from '../ui';
 
 export interface ProductCardProps {
   product: Product;
@@ -39,21 +40,31 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           className="w-full h-full block cursor-pointer focus-visible:outline-none"
           aria-label={`View ${product.name}`}
         >
-          {product.imageUrl ? (
-            <img
-              src={product.imageUrl}
-              alt={product.name}
-              loading="lazy"
-              className={`w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.03] ${
-                isOutOfStock ? 'opacity-50 grayscale' : ''
+          <ProductImage
+            src={product.imageUrl}
+            alt={product.name}
+            category={product.category}
+            className={`transition-transform duration-200 group-hover:scale-[1.03] ${
+              isOutOfStock ? 'opacity-50 grayscale' : ''
+            }`}
+          />
+        </button>
+
+        {typeof product.isVegetarian === 'boolean' && (
+          <span
+            aria-label={product.isVegetarian ? 'Vegetarian' : 'Non-vegetarian'}
+            title={product.isVegetarian ? 'Vegetarian' : 'Non-vegetarian'}
+            className={`absolute top-2 left-2 w-4 h-4 rounded-[4px] bg-[var(--surface)] border flex items-center justify-center shadow-xs ${
+              product.isVegetarian ? 'border-emerald-600' : 'border-red-600'
+            }`}
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                product.isVegetarian ? 'bg-emerald-600' : 'bg-red-600'
               }`}
             />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center text-sm font-medium text-[var(--mut)] px-2 text-center">
-              {product.name}
-            </div>
-          )}
-        </button>
+          </span>
+        )}
 
         {onToggleFavorite && (
           <button
@@ -67,10 +78,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 ? `Remove ${product.name} from wishlist`
                 : `Save ${product.name} to wishlist`
             }
-            className="absolute top-1 right-1 min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-[var(--surface)]/90 border border-[var(--line)] flex items-center justify-center text-[var(--mut)] hover:text-[var(--danger)] cursor-pointer transition-colors"
+            aria-pressed={isFavorite}
+            className="absolute top-1.5 right-1.5 min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-[var(--surface)] border border-[var(--line)] shadow-sm flex items-center justify-center text-[var(--ink)] hover:border-[var(--danger)] cursor-pointer transition-transform active:scale-95"
           >
             <Heart
-              className={`w-4 h-4 ${isFavorite ? 'fill-[var(--danger)] text-[var(--danger)]' : ''}`}
+              className={`w-4 h-4 transition-colors ${
+                isFavorite ? 'fill-[#EF4444] text-[#EF4444]' : 'text-[var(--ink)]'
+              }`}
             />
           </button>
         )}

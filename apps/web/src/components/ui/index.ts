@@ -10,3 +10,4 @@ export { EmptyState, type EmptyStateProps } from './EmptyState';
 export { ErrorState, type ErrorStateProps } from './ErrorState';
 export { AppBar, type AppBarProps } from './AppBar';
 export { BottomNav, type BottomNavProps, type BottomNavItem } from './BottomNav';
+export { ProductImage, type ProductImageProps } from './ProductImage';

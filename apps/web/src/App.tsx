@@ -1,5 +1,7 @@
 import React, { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Toaster } from 'sonner';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { getRoleHomePath, isChunkLoadError, triggerSafeChunkReload } from './config/api';
 import { LocationProvider } from './context/LocationContext';
@@ -62,6 +64,17 @@ const RootRedirect: React.FC = () => {
   return <Navigate to={getRoleHomePath(user.role)} replace />;
 };
 
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 2,
+      retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 8000),
+      staleTime: 30_000,
+      refetchOnWindowFocus: true,
+    },
+  },
+});
+
 export function App() {
   React.useEffect(() => {
     const handlePreloadError = (event: Event) => {
@@ -74,183 +87,186 @@ export function App() {
 
   return (
     <ErrorBoundary fallbackTitle="Application Workspace Encountered an Error">
-      <AuthProvider>
-        <LocationProvider>
-          <BrowserRouter>
-            {/* Session expiry re-auth dialog */}
-            <SessionEndedModal />
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <LocationProvider>
+            <Toaster position="top-center" richColors closeButton />
+            <BrowserRouter>
+              {/* Session expiry re-auth dialog */}
+              <SessionEndedModal />
 
-            <Suspense
-              fallback={
-                <div className="min-h-dvh flex items-center justify-center bg-[var(--bg)] text-sm text-[var(--mut)]">
-                  Loading CartPilot...
-                </div>
-              }
-            >
-              <Routes>
-                {/* Public Legal Pages */}
-                <Route path="/privacy" element={<LegalPage doc="privacy" />} />
-                <Route path="/terms" element={<LegalPage doc="terms" />} />
+              <Suspense
+                fallback={
+                  <div className="min-h-dvh flex items-center justify-center bg-[var(--bg)] text-sm text-[var(--mut)]">
+                    Loading CartPilot...
+                  </div>
+                }
+              >
+                <Routes>
+                  {/* Public Legal Pages */}
+                  <Route path="/privacy" element={<LegalPage doc="privacy" />} />
+                  <Route path="/terms" element={<LegalPage doc="terms" />} />
 
-                {/* Public Authentication Routes (Guarded: authenticated users cannot navigate back into them) */}
-                <Route
-                  path="/login"
-                  element={
-                    <PublicRoute>
-                      <LoginPage />
-                    </PublicRoute>
-                  }
-                />
-                <Route
-                  path="/admin/login"
-                  element={
-                    <PublicRoute>
-                      <AdminLoginPage />
-                    </PublicRoute>
-                  }
-                />
-                <Route
-                  path="/oms/login"
-                  element={
-                    <PublicRoute>
-                      <OmsLoginPage />
-                    </PublicRoute>
-                  }
-                />
-                <Route path="/register" element={<Navigate to="/login" replace />} />
-                <Route
-                  path="/forgot-password"
-                  element={
-                    <PublicRoute>
-                      <ForgotPasswordPage />
-                    </PublicRoute>
-                  }
-                />
-                <Route
-                  path="/reset-password"
-                  element={
-                    <PublicRoute>
-                      <ResetPasswordPage />
-                    </PublicRoute>
-                  }
-                />
-                <Route path="/become-merchant" element={<BecomeMerchantPage />} />
-                <Route path="/accept-invite" element={<AcceptStaffInvitePage />} />
-                <Route path="/field/run/:token" element={<FieldRunnerPage />} />
+                  {/* Public Authentication Routes (Guarded: authenticated users cannot navigate back into them) */}
+                  <Route
+                    path="/login"
+                    element={
+                      <PublicRoute>
+                        <LoginPage />
+                      </PublicRoute>
+                    }
+                  />
+                  <Route
+                    path="/admin/login"
+                    element={
+                      <PublicRoute>
+                        <AdminLoginPage />
+                      </PublicRoute>
+                    }
+                  />
+                  <Route
+                    path="/oms/login"
+                    element={
+                      <PublicRoute>
+                        <OmsLoginPage />
+                      </PublicRoute>
+                    }
+                  />
+                  <Route path="/register" element={<Navigate to="/login" replace />} />
+                  <Route
+                    path="/forgot-password"
+                    element={
+                      <PublicRoute>
+                        <ForgotPasswordPage />
+                      </PublicRoute>
+                    }
+                  />
+                  <Route
+                    path="/reset-password"
+                    element={
+                      <PublicRoute>
+                        <ResetPasswordPage />
+                      </PublicRoute>
+                    }
+                  />
+                  <Route path="/become-merchant" element={<BecomeMerchantPage />} />
+                  <Route path="/accept-invite" element={<AcceptStaffInvitePage />} />
+                  <Route path="/field/run/:token" element={<FieldRunnerPage />} />
 
-                {/* Account Security (All authenticated roles) */}
-                <Route
-                  path="/account-security"
-                  element={
-                    <ProtectedRoute>
-                      <AccountSecurityPage />
-                    </ProtectedRoute>
-                  }
-                />
+                  {/* Account Security (All authenticated roles) */}
+                  <Route
+                    path="/account-security"
+                    element={
+                      <ProtectedRoute>
+                        <AccountSecurityPage />
+                      </ProtectedRoute>
+                    }
+                  />
 
-                {/* Role-Specific Workspaces */}
-                <Route path="/shop" element={<Navigate to="/shopper" replace />} />
-                <Route
-                  path="/shopper"
-                  element={
-                    <ProtectedRoute allowedRoles={['CUSTOMER']}>
-                      <ShopperWorkspace />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/shopper/assistant"
-                  element={
-                    <ProtectedRoute allowedRoles={['CUSTOMER']}>
-                      <ShopperWorkspace />
-                    </ProtectedRoute>
-                  }
-                />
+                  {/* Role-Specific Workspaces */}
+                  <Route path="/shop" element={<Navigate to="/shopper" replace />} />
+                  <Route
+                    path="/shopper"
+                    element={
+                      <ProtectedRoute allowedRoles={['CUSTOMER']}>
+                        <ShopperWorkspace />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/shopper/assistant"
+                    element={
+                      <ProtectedRoute allowedRoles={['CUSTOMER']}>
+                        <ShopperWorkspace />
+                      </ProtectedRoute>
+                    }
+                  />
 
-                <Route
-                  path="/supplier"
-                  element={
-                    <ProtectedRoute allowedRoles={['MERCHANT']}>
-                      <MerchantWorkspace />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/supplier/*"
-                  element={
-                    <ProtectedRoute allowedRoles={['MERCHANT']}>
-                      <MerchantWorkspace />
-                    </ProtectedRoute>
-                  }
-                />
+                  <Route
+                    path="/supplier"
+                    element={
+                      <ProtectedRoute allowedRoles={['MERCHANT']}>
+                        <MerchantWorkspace />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/supplier/*"
+                    element={
+                      <ProtectedRoute allowedRoles={['MERCHANT']}>
+                        <MerchantWorkspace />
+                      </ProtectedRoute>
+                    }
+                  />
 
-                <Route
-                  path="/merchant"
-                  element={
-                    <ProtectedRoute allowedRoles={['MERCHANT']}>
-                      <MerchantWorkspace />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/merchant/*"
-                  element={
-                    <ProtectedRoute allowedRoles={['MERCHANT']}>
-                      <MerchantWorkspace />
-                    </ProtectedRoute>
-                  }
-                />
+                  <Route
+                    path="/merchant"
+                    element={
+                      <ProtectedRoute allowedRoles={['MERCHANT']}>
+                        <MerchantWorkspace />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/merchant/*"
+                    element={
+                      <ProtectedRoute allowedRoles={['MERCHANT']}>
+                        <MerchantWorkspace />
+                      </ProtectedRoute>
+                    }
+                  />
 
-                <Route
-                  path="/oms"
-                  element={
-                    <ProtectedRoute allowedRoles={['ADMIN', 'OMS_OPERATOR']}>
-                      <OmsWorkspace />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/oms/*"
-                  element={
-                    <ProtectedRoute allowedRoles={['ADMIN', 'OMS_OPERATOR']}>
-                      <OmsWorkspace />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/orders-hub"
-                  element={
-                    <ProtectedRoute allowedRoles={['ADMIN', 'OMS_OPERATOR']}>
-                      <OmsWorkspace />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/orders-hub/*"
-                  element={
-                    <ProtectedRoute allowedRoles={['ADMIN', 'OMS_OPERATOR']}>
-                      <OmsWorkspace />
-                    </ProtectedRoute>
-                  }
-                />
+                  <Route
+                    path="/oms"
+                    element={
+                      <ProtectedRoute allowedRoles={['ADMIN', 'OMS_OPERATOR']}>
+                        <OmsWorkspace />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/oms/*"
+                    element={
+                      <ProtectedRoute allowedRoles={['ADMIN', 'OMS_OPERATOR']}>
+                        <OmsWorkspace />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/orders-hub"
+                    element={
+                      <ProtectedRoute allowedRoles={['ADMIN', 'OMS_OPERATOR']}>
+                        <OmsWorkspace />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/orders-hub/*"
+                    element={
+                      <ProtectedRoute allowedRoles={['ADMIN', 'OMS_OPERATOR']}>
+                        <OmsWorkspace />
+                      </ProtectedRoute>
+                    }
+                  />
 
-                <Route
-                  path="/admin"
-                  element={
-                    <ProtectedRoute allowedRoles={['ADMIN']}>
-                      <AdminWorkspace />
-                    </ProtectedRoute>
-                  }
-                />
+                  <Route
+                    path="/admin"
+                    element={
+                      <ProtectedRoute allowedRoles={['ADMIN']}>
+                        <AdminWorkspace />
+                      </ProtectedRoute>
+                    }
+                  />
 
-                {/* Root & 404 Not Found */}
-                <Route path="/" element={<RootRedirect />} />
-                <Route path="*" element={<NotFoundPage />} />
-              </Routes>
-            </Suspense>
-          </BrowserRouter>
-        </LocationProvider>
-      </AuthProvider>
+                  {/* Root & 404 Not Found */}
+                  <Route path="/" element={<RootRedirect />} />
+                  <Route path="*" element={<NotFoundPage />} />
+                </Routes>
+              </Suspense>
+            </BrowserRouter>
+          </LocationProvider>
+        </AuthProvider>
+      </QueryClientProvider>
     </ErrorBoundary>
   );
 }

@@ -18,6 +18,378 @@ export interface SeedProductInput {
   reviewCount?: number;
 }
 
+export const CANONICAL_PRODUCT_IMAGES: Array<{
+  slugs: string[];
+  names: string[];
+  imageUrl: string;
+}> = [
+  {
+    slugs: ['fresh-malai-paneer-200g'],
+    names: ['Fresh Malai Paneer'],
+    imageUrl: '/products/fresh-malai-paneer-200g.jpg',
+  },
+  {
+    slugs: ['fresh-malai-paneer-500g'],
+    names: ['Fresh Malai Paneer (Family Pack)'],
+    imageUrl: '/products/fresh-malai-paneer-500g.jpg',
+  },
+  {
+    slugs: ['farm-fresh-cow-milk-1l'],
+    names: ['Farm Fresh Cow Milk'],
+    imageUrl: '/products/farm-fresh-cow-milk-1l.jpg',
+  },
+  {
+    slugs: ['amul-gold-milk-1l'],
+    names: ['Amul Gold Full Cream Milk'],
+    imageUrl: '/products/amul-gold-milk-1l.jpg',
+  },
+  {
+    slugs: ['set-dahi-curd-400g'],
+    names: ['Set Dahi / Curd (Pouch)'],
+    imageUrl: '/products/set-dahi-curd-400g.jpg',
+  },
+  {
+    slugs: ['amul-salted-butter-100g'],
+    names: ['Amul Salted Table Butter'],
+    imageUrl: '/products/amul-salted-butter-100g.jpg',
+  },
+  {
+    slugs: ['amul-salted-butter-500g'],
+    names: ['Amul Butter (Family Pack)'],
+    imageUrl: '/products/amul-salted-butter-500g.jpg',
+  },
+  {
+    slugs: ['amul-cheese-slices-200g'],
+    names: ['Amul Processed Cheese Slices'],
+    imageUrl: '/products/amul-cheese-slices-200g.jpg',
+  },
+  {
+    slugs: ['fresh-button-mushrooms-200g'],
+    names: ['Fresh Button Mushrooms'],
+    imageUrl: '/products/fresh-button-mushrooms-200g.jpg',
+  },
+  {
+    slugs: ['fresh-ginger-root-250g'],
+    names: ['Fresh Ginger Root (Adrak)', 'Fresh Ginger Root'],
+    imageUrl: '/products/fresh-ginger-root-250g.jpg',
+  },
+  {
+    slugs: ['farm-fresh-green-peas-500g'],
+    names: ['Farm Fresh Green Peas'],
+    imageUrl: '/products/farm-fresh-green-peas-500g.jpg',
+  },
+  {
+    slugs: ['red-onions-nashik-1kg'],
+    names: ['Red Onions (Nashik Fresh)'],
+    imageUrl: '/products/red-onions-nashik-1kg.jpg',
+  },
+  {
+    slugs: ['fresh-potatoes-1kg'],
+    names: ['Fresh Potatoes (Pahari)'],
+    imageUrl: '/products/fresh-potatoes-1kg.jpg',
+  },
+  {
+    slugs: ['country-tomatoes-1kg'],
+    names: ['Country Tomatoes (Nati)'],
+    imageUrl: '/products/country-tomatoes-1kg.jpg',
+  },
+  {
+    slugs: ['organic-garlic-bulbs-250g'],
+    names: ['Organic Garlic Bulbs'],
+    imageUrl: '/products/organic-garlic-bulbs-250g.jpg',
+  },
+  {
+    slugs: ['fresh-mint-leaves-100g'],
+    names: ['Fresh Mint Leaves (Pudina)', 'Fresh Mint Leaves'],
+    imageUrl: '/products/fresh-mint-leaves-100g.jpg',
+  },
+  {
+    slugs: ['fresh-coriander-leaves-100g'],
+    names: ['Fresh Coriander Leaves (Dhaniya)', 'Fresh Coriander Leaves'],
+    imageUrl: '/products/fresh-coriander-leaves-100g.jpg',
+  },
+  {
+    slugs: ['green-chillies-200g'],
+    names: ['Green Chillies (Teja)'],
+    imageUrl: '/products/green-chillies-200g.jpg',
+  },
+  {
+    slugs: ['baby-spinach-palak-250g'],
+    names: ['Baby Spinach (Palak Fresh)'],
+    imageUrl: '/products/baby-spinach-palak-250g.jpg',
+  },
+  {
+    slugs: ['fresh-ladyfinger-bhindi-500g'],
+    names: ['Fresh Ladyfinger (Bhindi)'],
+    imageUrl: '/products/fresh-ladyfinger-bhindi-500g.jpg',
+  },
+  {
+    slugs: ['red-sweet-carrots-500g'],
+    names: ['Red Sweet Carrots (Gajar)'],
+    imageUrl: '/products/red-sweet-carrots-500g.jpg',
+  },
+  {
+    slugs: ['fresh-cauliflower-1pc'],
+    names: ['Fresh Cauliflower (Phool Gobi)'],
+    imageUrl: '/products/fresh-cauliflower-1pc.jpg',
+  },
+  {
+    slugs: ['fresh-green-capsicum-500g'],
+    names: ['Fresh Green Capsicum (Shimla Mirch)'],
+    imageUrl: '/products/fresh-green-capsicum-500g.jpg',
+  },
+  {
+    slugs: ['fresh-juicy-lemons-4pcs'],
+    names: ['Fresh Juicy Lemons (Pack of 4)'],
+    imageUrl: '/products/fresh-juicy-lemons-4pcs.jpg',
+  },
+  {
+    slugs: ['shimla-fresh-royal-apples-1kg'],
+    names: ['Shimla Fresh Royal Apples'],
+    imageUrl: '/products/shimla-fresh-royal-apples-1kg.jpg',
+  },
+  {
+    slugs: ['cavendish-bananas-1kg'],
+    names: ['Cavendish Bananas (Robusta)'],
+    imageUrl: '/products/cavendish-bananas-1kg.jpg',
+  },
+  {
+    slugs: ['fresh-green-grapes-500g'],
+    names: ['Fresh Green Seedless Grapes'],
+    imageUrl: '/products/fresh-green-grapes-500g.jpg',
+  },
+  {
+    slugs: ['sweet-nagpur-oranges-1kg'],
+    names: ['Sweet Nagpur Oranges'],
+    imageUrl: '/products/sweet-nagpur-oranges-1kg.jpg',
+  },
+  {
+    slugs: ['fresh-ruby-pomegranate-1kg'],
+    names: ['Fresh Ruby Pomegranate (Anar)'],
+    imageUrl: '/products/fresh-ruby-pomegranate-1kg.jpg',
+  },
+  {
+    slugs: ['thai-guava-amrood-500g'],
+    names: ['Thai Guava (Amrood)'],
+    imageUrl: '/products/thai-guava-amrood-500g.jpg',
+  },
+  {
+    slugs: ['ripe-honey-papaya-1pc'],
+    names: ['Ripe Honey Papaya'],
+    imageUrl: '/products/ripe-honey-papaya-1pc.jpg',
+  },
+  {
+    slugs: ['valencia-orange-juice-300ml'],
+    names: ['Cold Pressed Valencia Orange Juice'],
+    imageUrl: '/products/valencia-orange-juice-300ml.jpg',
+  },
+  {
+    slugs: ['tender-coconut-water-200ml'],
+    names: ['Natural Tender Coconut Water'],
+    imageUrl: '/products/tender-coconut-water-200ml.jpg',
+  },
+  {
+    slugs: ['whole-wheat-brown-bread-400g'],
+    names: ['Whole Wheat Brown Bread'],
+    imageUrl: '/products/whole-wheat-brown-bread-400g.jpg',
+  },
+  {
+    slugs: ['eggless-butter-pav-6pcs'],
+    names: ['Eggless Butter Pav (Pack of 6)'],
+    imageUrl: '/products/eggless-butter-pav-6pcs.jpg',
+  },
+  {
+    slugs: ['chakki-whole-wheat-atta-5kg'],
+    names: ['Chakki Whole Wheat Atta'],
+    imageUrl: '/products/chakki-whole-wheat-atta-5kg.jpg',
+  },
+  {
+    slugs: ['pure-chana-sattu-500g'],
+    names: ['Pure Chana Sattu (Bihari Style)'],
+    imageUrl: '/products/pure-chana-sattu-500g.jpg',
+  },
+  {
+    slugs: ['pure-chana-besan-500g'],
+    names: ['Pure Chana Besan (Super Fine)'],
+    imageUrl: '/products/pure-chana-besan-500g.jpg',
+  },
+  {
+    slugs: ['premium-maida-flour-1kg'],
+    names: ['Premium Maida (All-Purpose Flour)'],
+    imageUrl: '/products/premium-maida-flour-1kg.jpg',
+  },
+  {
+    slugs: ['roasted-sooji-rava-500g'],
+    names: ['Roasted Sooji / Rava (Semolina)'],
+    imageUrl: '/products/roasted-sooji-rava-500g.jpg',
+  },
+  {
+    slugs: ['royal-aged-basmati-rice-1kg'],
+    names: ['Royal Aged Basmati Rice'],
+    imageUrl: '/products/royal-aged-basmati-rice-1kg.jpg',
+  },
+  {
+    slugs: ['thick-poha-flattened-rice-1kg'],
+    names: ['Thick Poha (Flattened Rice)'],
+    imageUrl: '/products/thick-poha-flattened-rice-1kg.jpg',
+  },
+  {
+    slugs: ['unpolished-toor-dal-1kg'],
+    names: ['Unpolished Toor Dal'],
+    imageUrl: '/products/unpolished-toor-dal-1kg.jpg',
+  },
+  {
+    slugs: ['dhuli-moong-dal-1kg'],
+    names: ['Dhuli Moong Dal'],
+    imageUrl: '/products/dhuli-moong-dal-1kg.jpg',
+  },
+  {
+    slugs: ['desi-chana-dal-1kg'],
+    names: ['Desi Chana Dal'],
+    imageUrl: '/products/desi-chana-dal-1kg.jpg',
+  },
+  {
+    slugs: ['dhuli-urad-dal-1kg'],
+    names: ['Dhuli Urad Dal (White Split)'],
+    imageUrl: '/products/dhuli-urad-dal-1kg.jpg',
+  },
+  {
+    slugs: ['desi-kala-chana-1kg'],
+    names: ['Desi Kala Chana (Brown Chickpeas)'],
+    imageUrl: '/products/desi-kala-chana-1kg.jpg',
+  },
+  {
+    slugs: ['chitra-rajma-1kg'],
+    names: ['Chitra Rajma (Himalayan Red Beans)'],
+    imageUrl: '/products/chitra-rajma-1kg.jpg',
+  },
+  {
+    slugs: ['pure-desi-cow-ghee-500ml'],
+    names: ['Pure Desi Cow Ghee'],
+    imageUrl: '/products/pure-desi-cow-ghee-500ml.jpg',
+  },
+  {
+    slugs: ['cold-pressed-mustard-oil-1l'],
+    names: ['Cold Pressed Kachi Ghani Mustard Oil'],
+    imageUrl: '/products/cold-pressed-mustard-oil-1l.jpg',
+  },
+  {
+    slugs: ['fortune-sunflower-oil-1l'],
+    names: ['Fortune Sunlite Refined Sunflower Oil'],
+    imageUrl: '/products/fortune-sunflower-oil-1l.jpg',
+  },
+  {
+    slugs: ['whole-cumin-seeds-100g'],
+    names: ['Whole Cumin Seeds (Jeera)'],
+    imageUrl: '/products/whole-cumin-seeds-100g.jpg',
+  },
+  {
+    slugs: ['salem-turmeric-powder-200g'],
+    names: ['Pure Salem Turmeric Powder'],
+    imageUrl: '/products/salem-turmeric-powder-200g.jpg',
+  },
+  {
+    slugs: ['kashmiri-red-chilli-powder-100g'],
+    names: ['Kashmiri Red Chilli Powder'],
+    imageUrl: '/products/kashmiri-red-chilli-powder-100g.jpg',
+  },
+  {
+    slugs: ['royal-shahi-garam-masala-100g'],
+    names: ['Royal Shahi Garam Masala'],
+    imageUrl: '/products/royal-shahi-garam-masala-100g.jpg',
+  },
+  {
+    slugs: ['tata-salt-iodized-1kg'],
+    names: ['Tata Salt Vacuum Evaporated Iodized Salt'],
+    imageUrl: '/products/tata-salt-iodized-1kg.jpg',
+  },
+  {
+    slugs: ['pink-himalayan-rock-salt-1kg'],
+    names: ['Pink Himalayan Rock Salt (Sendha Namak)'],
+    imageUrl: '/products/pink-himalayan-rock-salt-1kg.jpg',
+  },
+  {
+    slugs: ['pure-raw-forest-honey-250g'],
+    names: ['Pure Raw Forest Honey'],
+    imageUrl: '/products/pure-raw-forest-honey-250g.jpg',
+  },
+  {
+    slugs: ['roasted-peri-peri-makhana-100g'],
+    names: ['Roasted Peri Peri Makhana'],
+    imageUrl: '/products/roasted-peri-peri-makhana-100g.jpg',
+  },
+  {
+    slugs: ['gujarati-methi-khakhra-200g'],
+    names: ['Gujarati Methi Khakhra (Crispy)'],
+    imageUrl: '/products/gujarati-methi-khakhra-200g.jpg',
+  },
+  {
+    slugs: ['california-almonds-badam-250g'],
+    names: ['California Almonds (Badam Giri)'],
+    imageUrl: '/products/california-almonds-badam-250g.jpg',
+  },
+  {
+    slugs: ['whole-jumbo-cashews-250g', 'whole-jumbo-cashews-kaju-250g'],
+    names: ['Whole Jumbo Cashews (Kaju)'],
+    imageUrl: '/products/whole-jumbo-cashews-250g.jpg',
+  },
+  {
+    slugs: ['golden-afghani-kishmish-250g'],
+    names: ['Golden Afghani Kishmish (Raisins)'],
+    imageUrl: '/products/golden-afghani-kishmish-250g.jpg',
+  },
+  {
+    slugs: ['haldiram-aloo-bhujia-200g'],
+    names: ['Haldiram Aloo Bhujia'],
+    imageUrl: '/products/haldiram-aloo-bhujia-200g.jpg',
+  },
+  {
+    slugs: ['parle-g-gold-biscuits-250g'],
+    names: ['Parle-G Gold Biscuits'],
+    imageUrl: '/products/parle-g-gold-biscuits-250g.jpg',
+  },
+  {
+    slugs: ['fresh-idli-dosa-batter-1kg'],
+    names: ['Fresh Idli & Dosa Batter (Stone Ground)'],
+    imageUrl: '/products/fresh-idli-dosa-batter-1kg.jpg',
+  },
+  {
+    slugs: ['organic-sweet-corn-frozen-500g'],
+    names: ['Organic Sweet Corn (Frozen)'],
+    imageUrl: '/products/organic-sweet-corn-frozen-500g.jpg',
+  },
+  {
+    slugs: ['maggi-masala-noodles-4pack'],
+    names: ['Maggi 2-Minute Masala Noodles (Pack of 4)'],
+    imageUrl: '/products/maggi-masala-noodles-4pack.jpg',
+  },
+  {
+    slugs: ['rolled-oats-gluten-free-1kg'],
+    names: ['Rolled Oats (Gluten Free)'],
+    imageUrl: '/products/rolled-oats-gluten-free-1kg.jpg',
+  },
+  {
+    slugs: ['organic-ragi-baby-cereal-300g', 'organic-ragi-baby-cereal-stage-1'],
+    names: ['Organic Ragi Baby Cereal (Stage 1)'],
+    imageUrl: '/products/organic-ragi-baby-cereal-300g.jpg',
+  },
+  {
+    slugs: ['peanut-butter-dog-biscuits-300g', 'peanut-butter-oats-dog-biscuits'],
+    names: ['Peanut Butter & Oats Dog Biscuits'],
+    imageUrl: '/products/peanut-butter-dog-biscuits-300g.jpg',
+  },
+  {
+    slugs: ['natural-citrus-floor-cleaner-1l', 'natural-citrus-floor-cleaner-liquid'],
+    names: ['Natural Citrus Floor Cleaner Liquid'],
+    imageUrl: '/products/natural-citrus-floor-cleaner-1l.jpg',
+  },
+  {
+    slugs: ['pure-neem-aloe-soap-125g', 'pure-neem-aloe-herbal-bathing-soap'],
+    names: ['Pure Neem & Aloe Herbal Bathing Soap'],
+    imageUrl: '/products/pure-neem-aloe-soap-125g.jpg',
+  },
+];
+
 export const SEED_MERCHANTS = [
   {
     businessName: 'Fresh Greens Organics',
@@ -56,7 +428,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
   {
     name: 'Fresh Malai Paneer',
     slug: 'fresh-malai-paneer-200g',
-    description: 'Rich, soft, and vacuum-sealed cow milk cottage cheese block. 100% vegetarian.',
+    description: 'Rich, soft, and vacuum-sealed cow milk cottage cheese block.',
     category: 'DAIRY',
     brand: 'Amul',
     subCategory: 'Paneer & Tofu',
@@ -68,12 +440,12 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 1420,
     aliases: ['chenna', 'cottage cheese', 'fresh paneer', 'paneer block', 'malai paneer'],
-    imageUrl: 'https://images.unsplash.com/photo-1589647363585-f4a7d3877b10?w=500',
+    imageUrl: '/products/fresh-malai-paneer-200g.jpg',
   },
   {
     name: 'Fresh Malai Paneer (Family Pack)',
     slug: 'fresh-malai-paneer-500g',
-    description: 'Extra value family pack of fresh creamy paneer for royal gravies and pulao.',
+    description: 'Extra value family pack of fresh creamy paneer for gravies and pulao.',
     category: 'DAIRY',
     brand: 'Amul',
     subCategory: 'Paneer & Tofu',
@@ -85,7 +457,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.9,
     reviewCount: 890,
     aliases: ['paneer 500g', 'cottage cheese bulk', 'chenna 500g', 'big paneer'],
-    imageUrl: 'https://images.unsplash.com/photo-1631452180519-c014fe946bc7?w=500',
+    imageUrl: '/products/fresh-malai-paneer-500g.jpg',
   },
   {
     name: 'Farm Fresh Cow Milk',
@@ -102,7 +474,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.9,
     reviewCount: 3200,
     aliases: ['milk', 'cow milk', 'doodh', 'fresh milk', 'taaza doodh'],
-    imageUrl: 'https://images.unsplash.com/photo-1550583724-b2692b85b150?w=500',
+    imageUrl: '/products/farm-fresh-cow-milk-1l.jpg',
   },
   {
     name: 'Amul Gold Full Cream Milk',
@@ -120,7 +492,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.9,
     reviewCount: 2450,
     aliases: ['amul gold', 'full cream milk', 'creamy milk', 'doodh amul'],
-    imageUrl: 'https://images.unsplash.com/photo-1563636619-e9143da7973b?w=500',
+    imageUrl: '/products/amul-gold-milk-1l.jpg',
   },
   {
     name: 'Set Dahi / Curd (Pouch)',
@@ -137,12 +509,12 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.7,
     reviewCount: 650,
     aliases: ['dahi', 'curd', 'yogurt', 'fresh curd', 'plain yogurt'],
-    imageUrl: 'https://images.unsplash.com/photo-1488477181946-6428a0291777?w=500',
+    imageUrl: '/products/set-dahi-curd-400g.jpg',
   },
   {
     name: 'Amul Salted Table Butter',
     slug: 'amul-salted-butter-100g',
-    description: 'Utterly butterly delicious creamy pasteurized salted butter.',
+    description: 'Creamy pasteurized salted table butter for toast and cooking.',
     category: 'DAIRY',
     brand: 'Amul',
     subCategory: 'Butter & Cheese',
@@ -154,12 +526,12 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.9,
     reviewCount: 2100,
     aliases: ['butter', 'makhan', 'amul butter', 'salted butter'],
-    imageUrl: 'https://images.unsplash.com/photo-1589985270826-4b7bb135bc9d?w=500',
+    imageUrl: '/products/amul-salted-butter-100g.jpg',
   },
   {
     name: 'Amul Butter (Family Pack)',
     slug: 'amul-salted-butter-500g',
-    description: '500g economy family tub of iconic Indian salted butter.',
+    description: '500g economy family pack of pasteurized salted butter.',
     category: 'DAIRY',
     brand: 'Amul',
     subCategory: 'Butter & Cheese',
@@ -171,7 +543,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.9,
     reviewCount: 1600,
     aliases: ['amul butter 500g', 'makhan 500g', 'big butter'],
-    imageUrl: 'https://images.unsplash.com/photo-1589985270826-4b7bb135bc9d?w=500',
+    imageUrl: '/products/amul-salted-butter-500g.jpg',
   },
   {
     name: 'Amul Processed Cheese Slices',
@@ -188,15 +560,31 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 980,
     aliases: ['cheese', 'cheese slices', 'amul cheese', 'sandwich cheese'],
-    imageUrl: 'https://images.unsplash.com/photo-1618160702438-9b02ab6515c9?w=500',
+    imageUrl: '/products/amul-cheese-slices-200g.jpg',
+  },
+  {
+    name: 'Rolled Oats (Gluten Free)',
+    slug: 'rolled-oats-gluten-free-1kg',
+    description: '100% wholegrain rolled oats for high-fiber breakfast porridge and smoothies.',
+    category: 'DAIRY_BREAKFAST',
+    brand: 'Quaker',
+    subCategory: 'Breakfast Cereals',
+    pricePaise: 19500,
+    mrpPaise: 23000,
+    packageSize: 1,
+    packageUnit: 'KG',
+    availableStock: 45,
+    rating: 4.8,
+    reviewCount: 740,
+    aliases: ['oats', 'rolled oats', 'breakfast oats', 'porridge'],
+    imageUrl: '/products/rolled-oats-gluten-free-1kg.jpg',
   },
 
   // ── FRESH VEGETABLES ─────────────────────────────────────────────
   {
     name: 'Fresh Button Mushrooms',
     slug: 'fresh-button-mushrooms-200g',
-    description:
-      'Firm, clean, whole white button mushrooms packed with umami flavor. 100% vegetarian.',
+    description: 'Firm, clean, whole white button mushrooms packed fresh daily.',
     category: 'VEGETABLES',
     brand: 'Fresho',
     subCategory: 'Exotics & Veg',
@@ -208,8 +596,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 590,
     aliases: ['mushroom', 'mushrooms', 'khumbi', 'button mushroom', 'white mushroom'],
-    // 100% verified white button mushrooms photo (NOT steak!)
-    imageUrl: 'https://images.unsplash.com/photo-1506806732259-39c2d0268443?w=500',
+    imageUrl: '/products/fresh-button-mushrooms-200g.jpg',
   },
   {
     name: 'Fresh Ginger Root (Adrak)',
@@ -227,8 +614,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.7,
     reviewCount: 820,
     aliases: ['adrak', 'ginger', 'fresh ginger', 'ginger root', 'saunth'],
-    // 100% verified real ginger root photo (NOT broccoli!)
-    imageUrl: 'https://images.unsplash.com/photo-1597362925123-77861d3fbac7?w=500',
+    imageUrl: '/products/fresh-ginger-root-250g.jpg',
   },
   {
     name: 'Farm Fresh Green Peas',
@@ -245,7 +631,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.7,
     reviewCount: 520,
     aliases: ['matar', 'mutter', 'fresh peas', 'green peas', 'hari matar'],
-    imageUrl: 'https://images.unsplash.com/photo-1515942400420-2b98fed1f515?w=500',
+    imageUrl: '/products/farm-fresh-green-peas-500g.jpg',
   },
   {
     name: 'Red Onions (Nashik Fresh)',
@@ -262,7 +648,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 3800,
     aliases: ['pyaz', 'kanda', 'dungri', 'onion', 'onions', 'red onion', 'lal pyaz'],
-    imageUrl: 'https://images.unsplash.com/photo-1618512496248-a07fe83aa8cb?w=500',
+    imageUrl: '/products/red-onions-nashik-1kg.jpg',
   },
   {
     name: 'Fresh Potatoes (Pahari)',
@@ -279,7 +665,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.7,
     reviewCount: 2900,
     aliases: ['aloo', 'batata', 'potato', 'potatoes', 'pahari aloo'],
-    imageUrl: 'https://images.unsplash.com/photo-1518977676601-b53f82aba655?w=500',
+    imageUrl: '/products/fresh-potatoes-1kg.jpg',
   },
   {
     name: 'Country Tomatoes (Nati)',
@@ -296,7 +682,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 3100,
     aliases: ['tamatar', 'tomato', 'tomatoes', 'nati tamatar'],
-    imageUrl: 'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=500',
+    imageUrl: '/products/country-tomatoes-1kg.jpg',
   },
   {
     name: 'Organic Garlic Bulbs',
@@ -313,7 +699,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.7,
     reviewCount: 810,
     aliases: ['lehsun', 'lasun', 'garlic', 'garlic bulbs', 'desi lehsun'],
-    imageUrl: 'https://images.unsplash.com/photo-1615477039956-65e94bcf9326?w=500',
+    imageUrl: '/products/organic-garlic-bulbs-250g.jpg',
   },
   {
     name: 'Fresh Mint Leaves (Pudina)',
@@ -330,7 +716,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 390,
     aliases: ['pudina', 'mint', 'mint leaves', 'fresh pudina'],
-    imageUrl: 'https://images.unsplash.com/photo-1608686207856-001b95cf60ca?w=500',
+    imageUrl: '/products/fresh-mint-leaves-100g.jpg',
   },
   {
     name: 'Fresh Coriander Leaves (Dhaniya)',
@@ -347,7 +733,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.9,
     reviewCount: 1600,
     aliases: ['dhaniya', 'dhaniya patta', 'coriander', 'cilantro', 'kothmir'],
-    imageUrl: 'https://images.unsplash.com/photo-1596040033229-a9821ebd058d?w=500',
+    imageUrl: '/products/fresh-coriander-leaves-100g.jpg',
   },
   {
     name: 'Green Chillies (Teja)',
@@ -364,7 +750,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.7,
     reviewCount: 540,
     aliases: ['hari mirch', 'green chillies', 'mirchi', 'spicy chilli'],
-    imageUrl: 'https://images.unsplash.com/photo-1568584711075-3d021a7c3ca3?w=500',
+    imageUrl: '/products/green-chillies-200g.jpg',
   },
   {
     name: 'Baby Spinach (Palak Fresh)',
@@ -381,7 +767,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 890,
     aliases: ['palak', 'spinach', 'hari palak', 'green spinach', 'palak saag'],
-    imageUrl: 'https://images.unsplash.com/photo-1576045057995-568f588f82fb?w=500',
+    imageUrl: '/products/baby-spinach-palak-250g.jpg',
   },
   {
     name: 'Fresh Ladyfinger (Bhindi)',
@@ -398,7 +784,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.7,
     reviewCount: 710,
     aliases: ['bhindi', 'okra', 'ladyfinger', 'lady finger', 'dhendras'],
-    imageUrl: 'https://images.unsplash.com/photo-1625944525533-473f1a3d54e7?w=500',
+    imageUrl: '/products/fresh-ladyfinger-bhindi-500g.jpg',
   },
   {
     name: 'Red Sweet Carrots (Gajar)',
@@ -415,7 +801,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 620,
     aliases: ['gajar', 'carrot', 'carrots', 'red carrot', 'gajar halwa'],
-    imageUrl: 'https://images.unsplash.com/photo-1598170845058-32b9d6a5da37?w=500',
+    imageUrl: '/products/red-sweet-carrots-500g.jpg',
   },
   {
     name: 'Fresh Cauliflower (Phool Gobi)',
@@ -432,7 +818,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.7,
     reviewCount: 430,
     aliases: ['cauliflower', 'gobi', 'phool gobi', 'gobhi'],
-    imageUrl: 'https://images.unsplash.com/photo-1568584711075-3d021a7c3ca3?w=500',
+    imageUrl: '/products/fresh-cauliflower-1pc.jpg',
   },
   {
     name: 'Fresh Green Capsicum (Shimla Mirch)',
@@ -449,7 +835,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 510,
     aliases: ['capsicum', 'shimla mirch', 'green pepper', 'bell pepper'],
-    imageUrl: 'https://images.unsplash.com/photo-1563565375-f3fdfdbefa83?w=500',
+    imageUrl: '/products/fresh-green-capsicum-500g.jpg',
   },
   {
     name: 'Fresh Juicy Lemons (Pack of 4)',
@@ -466,7 +852,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 880,
     aliases: ['nimbu', 'lemon', 'lemons', 'citrus nimbu'],
-    imageUrl: 'https://images.unsplash.com/photo-1533089860892-a7c6f0a88666?w=500',
+    imageUrl: '/products/fresh-juicy-lemons-4pcs.jpg',
   },
 
   // ── FRESH FRUITS ─────────────────────────────────────────────────
@@ -485,7 +871,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 1540,
     aliases: ['apple', 'apples', 'seb', 'shimla seb', 'red apples', 'fresh apples'],
-    imageUrl: 'https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?w=500',
+    imageUrl: '/products/shimla-fresh-royal-apples-1kg.jpg',
   },
   {
     name: 'Cavendish Bananas (Robusta)',
@@ -502,7 +888,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.7,
     reviewCount: 2200,
     aliases: ['banana', 'bananas', 'kela', 'ripe bananas', 'paka kela', 'robusta'],
-    imageUrl: 'https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e?w=500',
+    imageUrl: '/products/cavendish-bananas-1kg.jpg',
   },
   {
     name: 'Fresh Green Seedless Grapes',
@@ -519,7 +905,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 630,
     aliases: ['grapes', 'green grapes', 'angoor', 'seedless grapes'],
-    imageUrl: 'https://images.unsplash.com/photo-1596363505729-4190a9506133?w=500',
+    imageUrl: '/products/fresh-green-grapes-500g.jpg',
   },
   {
     name: 'Sweet Nagpur Oranges',
@@ -536,7 +922,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.6,
     reviewCount: 480,
     aliases: ['orange', 'oranges', 'santara', 'nagpur santra', 'citrus'],
-    imageUrl: 'https://images.unsplash.com/photo-1547514701-42782101795e?w=500',
+    imageUrl: '/products/sweet-nagpur-oranges-1kg.jpg',
   },
   {
     name: 'Fresh Ruby Pomegranate (Anar)',
@@ -553,7 +939,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.9,
     reviewCount: 790,
     aliases: ['pomegranate', 'anar', 'ruby anar', 'pom'],
-    imageUrl: 'https://images.unsplash.com/photo-1541344999736-83eca872f241?w=500',
+    imageUrl: '/products/fresh-ruby-pomegranate-1kg.jpg',
   },
   {
     name: 'Thai Guava (Amrood)',
@@ -570,7 +956,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.7,
     reviewCount: 310,
     aliases: ['guava', 'amrood', 'thai guava', 'peru'],
-    imageUrl: 'https://images.unsplash.com/photo-1536511135899-70530737ee9c?w=500',
+    imageUrl: '/products/thai-guava-amrood-500g.jpg',
   },
   {
     name: 'Ripe Honey Papaya',
@@ -587,7 +973,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.7,
     reviewCount: 290,
     aliases: ['papaya', 'papita', 'papeeta', 'honey papaya'],
-    imageUrl: 'https://images.unsplash.com/photo-1517282009859-f000ec3b26fe?w=500',
+    imageUrl: '/products/ripe-honey-papaya-1pc.jpg',
   },
 
   // ── BEVERAGES ────────────────────────────────────────────────────
@@ -606,7 +992,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 610,
     aliases: ['orange juice', 'fresh juice', 'juice', 'santre ka juice', 'cold pressed juice'],
-    imageUrl: 'https://images.unsplash.com/photo-1613478223719-2ab802602423?w=500',
+    imageUrl: '/products/valencia-orange-juice-300ml.jpg',
   },
   {
     name: 'Natural Tender Coconut Water',
@@ -623,14 +1009,14 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.9,
     reviewCount: 1450,
     aliases: ['nariyal pani', 'coconut water', 'tender coconut', 'elaneer'],
-    imageUrl: 'https://images.unsplash.com/photo-1525385133512-2f3bdd039054?w=500',
+    imageUrl: '/products/tender-coconut-water-200ml.jpg',
   },
 
   // ── BAKERY ───────────────────────────────────────────────────────
   {
     name: 'Whole Wheat Brown Bread',
     slug: 'whole-wheat-brown-bread-400g',
-    description: 'Soft, stone-ground 100% whole wheat bakery sliced loaf. 100% eggless.',
+    description: 'Soft, stone-ground 100% whole wheat bakery sliced loaf.',
     category: 'BAKERY',
     brand: 'The Health Factory',
     subCategory: 'Brown Bread',
@@ -642,7 +1028,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 1100,
     aliases: ['bread', 'brown bread', 'wheat bread', 'sliced bread', 'eggless bread'],
-    imageUrl: 'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=500',
+    imageUrl: '/products/whole-wheat-brown-bread-400g.jpg',
   },
   {
     name: 'Eggless Butter Pav (Pack of 6)',
@@ -659,7 +1045,7 @@ export const SEED_PRODUCTS_FRESH_GREENS: SeedProductInput[] = [
     rating: 4.7,
     reviewCount: 780,
     aliases: ['pav', 'buns', 'bread pav', 'pav bhaji buns', 'eggless pav'],
-    imageUrl: 'https://images.unsplash.com/photo-1586190848861-99aa4a171e90?w=500',
+    imageUrl: '/products/eggless-butter-pav-6pcs.jpg',
   },
 ];
 
@@ -680,7 +1066,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.9,
     reviewCount: 4200,
     aliases: ['atta', 'gehun atta', 'wheat flour', 'chakki atta', 'roti flour', 'aashirvaad atta'],
-    imageUrl: 'https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?w=500',
+    imageUrl: '/products/chakki-whole-wheat-atta-5kg.jpg',
   },
   {
     name: 'Pure Chana Sattu (Bihari Style)',
@@ -698,7 +1084,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.9,
     reviewCount: 1850,
     aliases: ['sattu', 'chana sattu', 'roasted gram flour', 'sattu powder', 'bihari sattu'],
-    imageUrl: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=500',
+    imageUrl: '/products/pure-chana-sattu-500g.jpg',
   },
   {
     name: 'Pure Chana Besan (Super Fine)',
@@ -715,7 +1101,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 1400,
     aliases: ['besan', 'chana besan', 'gram flour', 'chickpea flour'],
-    imageUrl: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=500',
+    imageUrl: '/products/pure-chana-besan-500g.jpg',
   },
   {
     name: 'Premium Maida (All-Purpose Flour)',
@@ -732,7 +1118,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.7,
     reviewCount: 890,
     aliases: ['maida', 'refined flour', 'all purpose flour', 'maida flour'],
-    imageUrl: 'https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?w=500',
+    imageUrl: '/products/premium-maida-flour-1kg.jpg',
   },
   {
     name: 'Roasted Sooji / Rava (Semolina)',
@@ -749,7 +1135,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 740,
     aliases: ['sooji', 'suji', 'rava', 'semolina'],
-    imageUrl: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=500',
+    imageUrl: '/products/roasted-sooji-rava-500g.jpg',
   },
   {
     name: 'Royal Aged Basmati Rice',
@@ -766,7 +1152,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.9,
     reviewCount: 3100,
     aliases: ['chawal', 'biryani rice', 'basmati', 'pulao rice', 'rice', 'long grain rice'],
-    imageUrl: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=500',
+    imageUrl: '/products/royal-aged-basmati-rice-1kg.jpg',
   },
   {
     name: 'Thick Poha (Flattened Rice)',
@@ -783,7 +1169,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 930,
     aliases: ['poha', 'flattened rice', 'chivda', 'kanda poha flakes'],
-    imageUrl: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=500',
+    imageUrl: '/products/thick-poha-flattened-rice-1kg.jpg',
   },
 
   // ── DALS & PULSES ────────────────────────────────────────────────
@@ -803,7 +1189,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.9,
     reviewCount: 2400,
     aliases: ['toor dal', 'arhar dal', 'tuvar dal', 'yellow pigeon peas', 'dal'],
-    imageUrl: 'https://images.unsplash.com/photo-1585994192701-f1a505c817ea?w=500',
+    imageUrl: '/products/unpolished-toor-dal-1kg.jpg',
   },
   {
     name: 'Dhuli Moong Dal',
@@ -820,7 +1206,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 1650,
     aliases: ['moong dal', 'yellow moong', 'moong dhuli', 'split mung'],
-    imageUrl: 'https://images.unsplash.com/photo-1599940824399-b87987ceb72a?w=500',
+    imageUrl: '/products/dhuli-moong-dal-1kg.jpg',
   },
   {
     name: 'Desi Chana Dal',
@@ -837,7 +1223,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.7,
     reviewCount: 810,
     aliases: ['chana dal', 'bengal gram', 'split chickpeas', 'dal chana'],
-    imageUrl: 'https://images.unsplash.com/photo-1514733670139-4d87a1941d55?w=500',
+    imageUrl: '/products/desi-chana-dal-1kg.jpg',
   },
   {
     name: 'Dhuli Urad Dal (White Split)',
@@ -854,7 +1240,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 920,
     aliases: ['urad dal', 'white urad', 'urad dhuli', 'split black gram'],
-    imageUrl: 'https://images.unsplash.com/photo-1585994192701-f1a505c817ea?w=500',
+    imageUrl: '/products/dhuli-urad-dal-1kg.jpg',
   },
   {
     name: 'Desi Kala Chana (Brown Chickpeas)',
@@ -871,7 +1257,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 1100,
     aliases: ['kala chana', 'black chana', 'brown chickpeas', 'chana'],
-    imageUrl: 'https://images.unsplash.com/photo-1514733670139-4d87a1941d55?w=500',
+    imageUrl: '/products/desi-kala-chana-1kg.jpg',
   },
   {
     name: 'Chitra Rajma (Himalayan Red Beans)',
@@ -888,7 +1274,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.9,
     reviewCount: 1950,
     aliases: ['rajma', 'red kidney beans', 'chitra rajma', 'rajma beans'],
-    imageUrl: 'https://images.unsplash.com/photo-1514733670139-4d87a1941d55?w=500',
+    imageUrl: '/products/chitra-rajma-1kg.jpg',
   },
 
   // ── OILS & GHEE ──────────────────────────────────────────────────
@@ -907,7 +1293,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.9,
     reviewCount: 3800,
     aliases: ['ghee', 'cow ghee', 'shuddha ghee', 'deshi ghee', 'clarified butter'],
-    imageUrl: 'https://images.unsplash.com/photo-1628088062854-d1870b4553da?w=500',
+    imageUrl: '/products/pure-desi-cow-ghee-500ml.jpg',
   },
   {
     name: 'Cold Pressed Kachi Ghani Mustard Oil',
@@ -924,7 +1310,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 2200,
     aliases: ['sarson tel', 'mustard oil', 'kachi ghani', 'cooking oil'],
-    imageUrl: 'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=500',
+    imageUrl: '/products/cold-pressed-mustard-oil-1l.jpg',
   },
   {
     name: 'Fortune Sunlite Refined Sunflower Oil',
@@ -942,7 +1328,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.7,
     reviewCount: 1600,
     aliases: ['sunflower oil', 'refined oil', 'cooking oil', 'tel'],
-    imageUrl: 'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=500',
+    imageUrl: '/products/fortune-sunflower-oil-1l.jpg',
   },
 
   // ── SPICES & SALTS ───────────────────────────────────────────────
@@ -961,7 +1347,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 1400,
     aliases: ['jeera', 'zeera', 'cumin', 'cumin seeds', 'whole cumin'],
-    imageUrl: 'https://images.unsplash.com/photo-1607672632458-9eb56696346b?w=500',
+    imageUrl: '/products/whole-cumin-seeds-100g.jpg',
   },
   {
     name: 'Pure Salem Turmeric Powder',
@@ -978,7 +1364,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.9,
     reviewCount: 1900,
     aliases: ['haldi', 'haldi powder', 'turmeric', 'turmeric powder'],
-    imageUrl: 'https://images.unsplash.com/photo-1615485290382-441e4d049cb5?w=500',
+    imageUrl: '/products/salem-turmeric-powder-200g.jpg',
   },
   {
     name: 'Kashmiri Red Chilli Powder',
@@ -995,7 +1381,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.9,
     reviewCount: 2700,
     aliases: ['lal mirch', 'mirchi powder', 'kashmiri mirch', 'red chilli powder'],
-    imageUrl: 'https://images.unsplash.com/photo-1596040033229-a9821ebd058d?w=500',
+    imageUrl: '/products/kashmiri-red-chilli-powder-100g.jpg',
   },
   {
     name: 'Royal Shahi Garam Masala',
@@ -1012,7 +1398,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 1560,
     aliases: ['garam masala', 'khada masala', 'pulao masala', 'biryani masala', 'all spice blend'],
-    imageUrl: 'https://images.unsplash.com/photo-1532336414038-cf19250c5757?w=500',
+    imageUrl: '/products/royal-shahi-garam-masala-100g.jpg',
   },
   {
     name: 'Tata Salt Vacuum Evaporated Iodized Salt',
@@ -1029,7 +1415,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.9,
     reviewCount: 6500,
     aliases: ['namak', 'salt', 'tata namak', 'iodized salt'],
-    imageUrl: 'https://images.unsplash.com/photo-1518110925495-5fe2fda0442c?w=500',
+    imageUrl: '/products/tata-salt-iodized-1kg.jpg',
   },
   {
     name: 'Pink Himalayan Rock Salt (Sendha Namak)',
@@ -1046,7 +1432,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 1800,
     aliases: ['salt', 'sendha namak', 'rock salt', 'pink salt', 'namak'],
-    imageUrl: 'https://images.unsplash.com/photo-1518110925495-5fe2fda0442c?w=500',
+    imageUrl: '/products/pink-himalayan-rock-salt-1kg.jpg',
   },
   {
     name: 'Pure Raw Forest Honey',
@@ -1063,7 +1449,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.9,
     reviewCount: 1200,
     aliases: ['honey', 'shahad', 'madhu', 'raw honey', 'forest honey'],
-    imageUrl: 'https://images.unsplash.com/photo-1587049352846-4a222e784d38?w=500',
+    imageUrl: '/products/pure-raw-forest-honey-250g.jpg',
   },
 
   // ── SNACKS & DRY FRUITS ───────────────────────────────────────────
@@ -1083,7 +1469,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.7,
     reviewCount: 880,
     aliases: ['makhana', 'foxnuts', 'roasted makhana', 'healthy snacks', 'phool makhana'],
-    imageUrl: 'https://images.unsplash.com/photo-1599490659213-e2b9527bd087?w=500',
+    imageUrl: '/products/roasted-peri-peri-makhana-100g.jpg',
   },
   {
     name: 'Gujarati Methi Khakhra (Crispy)',
@@ -1100,7 +1486,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 650,
     aliases: ['khakhra', 'methi khakhra', 'roasted snack', 'gujarati snacks', 'dry roti'],
-    imageUrl: 'https://images.unsplash.com/photo-1565557623262-b51c2513a641?w=500',
+    imageUrl: '/products/gujarati-methi-khakhra-200g.jpg',
   },
   {
     name: 'California Almonds (Badam Giri)',
@@ -1117,7 +1503,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.9,
     reviewCount: 3100,
     aliases: ['badam', 'almonds', 'almond', 'badam giri', 'dry fruits'],
-    imageUrl: 'https://images.unsplash.com/photo-1508061252445-564b882c3c5a?w=500',
+    imageUrl: '/products/california-almonds-badam-250g.jpg',
   },
   {
     name: 'Whole Jumbo Cashews (Kaju)',
@@ -1134,7 +1520,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 2200,
     aliases: ['kaju', 'cashew', 'cashews', 'whole kaju', 'dry fruits', 'dryfruit'],
-    imageUrl: 'https://images.unsplash.com/photo-1536591375315-1b83896504e3?w=500',
+    imageUrl: '/products/whole-jumbo-cashews-250g.jpg',
   },
   {
     name: 'Golden Afghani Kishmish (Raisins)',
@@ -1151,7 +1537,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.7,
     reviewCount: 940,
     aliases: ['kishmish', 'kismis', 'raisins', 'dry grapes', 'sultanas'],
-    imageUrl: 'https://images.unsplash.com/photo-1595415927878-5a4cbcf288cb?w=500',
+    imageUrl: '/products/golden-afghani-kishmish-250g.jpg',
   },
   {
     name: 'Haldiram Aloo Bhujia',
@@ -1168,7 +1554,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.9,
     reviewCount: 4500,
     aliases: ['bhujia', 'aloo bhujia', 'haldiram bhujia', 'sev', 'namkeen'],
-    imageUrl: 'https://images.unsplash.com/photo-1601050690597-df0568f70950?w=500',
+    imageUrl: '/products/haldiram-aloo-bhujia-200g.jpg',
   },
   {
     name: 'Parle-G Gold Biscuits',
@@ -1185,15 +1571,14 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.9,
     reviewCount: 5200,
     aliases: ['parle-g', 'parle g', 'biscuits', 'glucose biscuit', 'chai biscuits'],
-    imageUrl: 'https://images.unsplash.com/photo-1558961363-fa8fdf82db35?w=500',
+    imageUrl: '/products/parle-g-gold-biscuits-250g.jpg',
   },
 
   // ── INSTANT & READY FOOD ─────────────────────────────────────────
   {
     name: 'Fresh Idli & Dosa Batter (Stone Ground)',
     slug: 'fresh-idli-dosa-batter-1kg',
-    description:
-      'Naturally fermented rice and urad dal batter. No soda, no preservatives. 100% veg.',
+    description: 'Naturally fermented rice and urad dal batter with no soda or preservatives.',
     category: 'INSTANT_FROZEN_FOOD',
     brand: 'iD Fresh Food',
     subCategory: 'Idli & Dosa Batter',
@@ -1205,7 +1590,7 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.8,
     reviewCount: 3100,
     aliases: ['dosa batter', 'idli batter', 'batter', 'idli dosa batter', 'fresh batter'],
-    imageUrl: 'https://images.unsplash.com/photo-1589301760014-d929f3979dbc?w=500',
+    imageUrl: '/products/fresh-idli-dosa-batter-1kg.jpg',
   },
   {
     name: 'Organic Sweet Corn (Frozen)',
@@ -1222,13 +1607,12 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.7,
     reviewCount: 1100,
     aliases: ['sweet corn', 'corn', 'frozen corn', 'bhutta', 'makai dana'],
-    imageUrl: 'https://images.unsplash.com/photo-1551754655-cd27e38d2076?w=500',
+    imageUrl: '/products/organic-sweet-corn-frozen-500g.jpg',
   },
   {
     name: 'Maggi 2-Minute Masala Noodles (Pack of 4)',
     slug: 'maggi-masala-noodles-4pack',
-    description:
-      'Classic Indian spice blend noodles made with quality roasted spices. 100% vegetarian.',
+    description: 'Classic Indian spice blend noodles made with quality roasted spices.',
     category: 'INSTANT_FROZEN_FOOD',
     brand: 'Nestle Maggi',
     subCategory: 'Frozen Veg',
@@ -1240,6 +1624,76 @@ export const SEED_PRODUCTS_DESI_KIRANA: SeedProductInput[] = [
     rating: 4.9,
     reviewCount: 6800,
     aliases: ['maggi', 'noodles', 'instant noodles', 'maggi masala', '2 minute noodles'],
-    imageUrl: 'https://images.unsplash.com/photo-1612927601601-6638404737ce?w=500',
+    imageUrl: '/products/maggi-masala-noodles-4pack.jpg',
+  },
+
+  // ── PERSONAL, HOUSEHOLD, BABY & PET CARE ─────────────────────────
+  {
+    name: 'Pure Neem & Aloe Herbal Bathing Soap',
+    slug: 'pure-neem-aloe-herbal-bathing-soap',
+    description: 'Gentle cold-processed herbal bath bar enriched with neem and aloe vera.',
+    category: 'PERSONAL_CARE',
+    brand: 'Medimix',
+    subCategory: 'Bath & Body',
+    pricePaise: 4200,
+    mrpPaise: 5000,
+    packageSize: 125,
+    packageUnit: 'G',
+    availableStock: 75,
+    rating: 4.7,
+    reviewCount: 920,
+    aliases: ['soap', 'bathing soap', 'neem soap', 'herbal soap'],
+    imageUrl: '/products/pure-neem-aloe-soap-125g.jpg',
+  },
+  {
+    name: 'Natural Citrus Floor Cleaner Liquid',
+    slug: 'natural-citrus-floor-cleaner-liquid',
+    description: 'Fresh lemongrass and citrus surface floor cleaner for spotless home hygiene.',
+    category: 'HOUSEHOLD_ESSENTIALS',
+    brand: 'Lizol',
+    subCategory: 'Cleaners',
+    pricePaise: 17500,
+    mrpPaise: 21000,
+    packageSize: 1,
+    packageUnit: 'L',
+    availableStock: 45,
+    rating: 4.8,
+    reviewCount: 640,
+    aliases: ['floor cleaner', 'cleaner', 'disinfectant', 'lizol'],
+    imageUrl: '/products/natural-citrus-floor-cleaner-1l.jpg',
+  },
+  {
+    name: 'Organic Ragi Baby Cereal (Stage 1)',
+    slug: 'organic-ragi-baby-cereal-stage-1',
+    description: 'Sprouted organic ragi cereal gentle on digestion for growing babies.',
+    category: 'BABY_CARE',
+    brand: 'Slurrp Farm',
+    subCategory: 'Baby Food',
+    pricePaise: 24500,
+    mrpPaise: 28000,
+    packageSize: 300,
+    packageUnit: 'G',
+    availableStock: 35,
+    rating: 4.9,
+    reviewCount: 410,
+    aliases: ['baby cereal', 'ragi cereal', 'baby food'],
+    imageUrl: '/products/organic-ragi-baby-cereal-300g.jpg',
+  },
+  {
+    name: 'Peanut Butter & Oats Dog Biscuits',
+    slug: 'peanut-butter-oats-dog-biscuits',
+    description: 'Wholesome crunchy peanut butter and rolled oats dog treats.',
+    category: 'PET_CARE',
+    brand: 'Drools',
+    subCategory: 'Dog Treats',
+    pricePaise: 16500,
+    mrpPaise: 19500,
+    packageSize: 300,
+    packageUnit: 'G',
+    availableStock: 40,
+    rating: 4.8,
+    reviewCount: 530,
+    aliases: ['dog treats', 'dog biscuits', 'pet food', 'biscuits'],
+    imageUrl: '/products/peanut-butter-dog-biscuits-300g.jpg',
   },
 ];

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Plus, Minus, Heart, Sparkles } from 'lucide-react';
 import { Product, PopulatedCartItem } from '../../types';
-import { BottomSheet, Button } from '../ui';
+import { BottomSheet, Button, ProductImage } from '../ui';
 import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
 
 interface ProductSheetProps {
@@ -106,15 +106,13 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
     >
       <div className="space-y-4">
         <div className="relative w-full aspect-square max-h-64 rounded-[var(--r-lg)] bg-[var(--surface-2)] border border-[var(--line)] overflow-hidden flex items-center justify-center">
-          {product.imageUrl ? (
-            <img
-              src={product.imageUrl}
-              alt={product.name}
-              className={`w-full h-full object-cover ${isOutOfStock ? 'opacity-50 grayscale' : ''}`}
-            />
-          ) : (
-            <span className="text-sm font-medium text-[var(--mut)]">{product.name}</span>
-          )}
+          <ProductImage
+            src={product.imageUrl}
+            alt={product.name}
+            category={product.category}
+            priority
+            className={isOutOfStock ? 'opacity-50 grayscale' : ''}
+          />
 
           <button
             type="button"
@@ -126,10 +124,11 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
               }
             }}
             aria-label={isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
-            className="absolute top-2.5 right-2.5 min-w-[44px] min-h-[44px] rounded-full bg-[var(--surface)]/95 border border-[var(--line)] flex items-center justify-center cursor-pointer"
+            aria-pressed={isWishlisted}
+            className="absolute top-2.5 right-2.5 min-w-[44px] min-h-[44px] rounded-full bg-[var(--surface)] border border-[var(--line)] shadow-sm flex items-center justify-center cursor-pointer transition-transform active:scale-95"
           >
             <Heart
-              className={`w-5 h-5 ${isWishlisted ? 'fill-[var(--danger)] text-[var(--danger)]' : 'text-[var(--mut)]'}`}
+              className={`w-5 h-5 ${isWishlisted ? 'fill-[#EF4444] text-[#EF4444]' : 'text-[var(--ink)]'}`}
             />
           </button>
         </div>
