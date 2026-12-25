@@ -686,10 +686,27 @@ export class AiOrchestratorService {
         plan.bandChecks
       ),
       UserModel.findById(userId)
-        .select('pantryStaples')
+        .select('pantryStaples dietaryPreferences')
         .lean()
         .catch(() => null),
     ]);
+    const legacyCategoryTokens = new Set([
+      'vegetarian',
+      'vegan',
+      'jain',
+      'non_vegetarian',
+      'organic_only',
+      'gluten_free',
+    ]);
+    const profileExclusions = new Set(finalExcludedKeys);
+    for (const pref of userDoc?.dietaryPreferences || []) {
+      const clean = String(pref).toLowerCase().trim().replace(/\s+/g, '_');
+      if (clean && !legacyCategoryTokens.has(clean)) {
+        profileExclusions.add(clean);
+        for (const deriv of EXCLUDE_DERIVATIVES[clean] || []) profileExclusions.add(deriv);
+      }
+    }
+    const mergedExcludedKeys = Array.from(profileExclusions);
     const match = await CatalogMatcherService.matchRecipeToCatalog(
       plan.dishKey,
       plan.dishName,
@@ -697,7 +714,7 @@ export class AiOrchestratorService {
       servings,
       {
         servingsBase: plan.servingsBase,
-        excludedKeys: finalExcludedKeys,
+        excludedKeys: mergedExcludedKeys,
         bandMultipliers,
         userPantryKeys: userDoc?.pantryStaples || [],
         userId,
@@ -716,7 +733,7 @@ export class AiOrchestratorService {
 
     const constraintsPayload: IPlanConstraint = {
       ...(guard.diet ? { diet: guard.diet } : {}),
-      exclude: finalExcludedKeys,
+      exclude: mergedExcludedKeys,
       ...(guard.budgetPaise ? { budgetPaise: guard.budgetPaise } : {}),
     };
     const planItems: IPlanItem[] = match.lines.map((l) => ({
@@ -782,7 +799,7 @@ export class AiOrchestratorService {
       ],
       cardType: 'items',
       cardData: ChatRouterService.formatMatchCardData(match, {
-        excludedKeys: finalExcludedKeys,
+        excludedKeys: mergedExcludedKeys,
         allergenNotice: guard.allergenNotice,
         budgetComparison,
         planId: planMeta?.planId,
@@ -793,7 +810,7 @@ export class AiOrchestratorService {
         dishKey: plan.dishKey,
         dishName: plan.dishName,
         servings,
-        excludedKeys: finalExcludedKeys,
+        excludedKeys: mergedExcludedKeys,
       },
       sessionStateUpdate: {
         lastDish: plan.dishName,

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Check, Leaf, Image as ImageIcon } from 'lucide-react';
+import { Check, Image as ImageIcon } from 'lucide-react';
 import { Product } from './types';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
@@ -32,7 +32,6 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
   const [brand, setBrand] = useState('Fresh Greens');
   const [sku, setSku] = useState('');
   const [barcode, setBarcode] = useState('');
-  const [isVegetarian] = useState(true);
   const [isOrganic, setIsOrganic] = useState(true);
   const [isFeatured, setIsFeatured] = useState(false);
   const [imageUrl, setImageUrl] = useState('');
@@ -98,7 +97,6 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
       shelfLifeDays: shelfLife,
       imageUrl,
       aliases: aliasesList,
-      isVegetarian: true, // Always enforce certified vegetarian
     });
   };
 
@@ -266,21 +264,8 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Dietary toggles */}
+                  {/* Product Attributes */}
                   <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-6">
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={isVegetarian}
-                        disabled
-                        className="rounded text-emerald-600 focus:ring-emerald-500 cursor-not-allowed"
-                      />
-                      <span className="font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1">
-                        <Leaf className="w-3.5 h-3.5 text-emerald-600" />
-                        100% Pure Vegetarian (Strict Mandate)
-                      </span>
-                    </label>
-
                     <label className="flex items-center gap-2 cursor-pointer">
                       <input
                         type="checkbox"

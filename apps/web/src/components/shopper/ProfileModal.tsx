@@ -13,7 +13,6 @@ import {
   Mail,
   Phone,
   Calendar,
-  Leaf,
   Bell,
   Lock,
   Camera,
@@ -80,7 +79,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const [phone, setPhone] = useState('');
   const [gender, setGender] = useState<UserGender>('PREFER_NOT_TO_SAY');
   const [dateOfBirth, setDateOfBirth] = useState('');
-  const [dietaryPrefs, setDietaryPrefs] = useState<string[]>(['VEGETARIAN']);
+  const [dietaryPrefs, setDietaryPrefs] = useState<string[]>([]);
+  const [avoidInput, setAvoidInput] = useState('');
   const [notifications, setNotifications] = useState<INotificationPreferences>({
     email: true,
     sms: true,
@@ -195,7 +195,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           setIsPhoneVerified(Boolean(u.isPhoneVerified && u.phone));
           setGender(u.gender || 'PREFER_NOT_TO_SAY');
           setDateOfBirth(u.dateOfBirth ? u.dateOfBirth.split('T')[0] : '');
-          setDietaryPrefs(u.dietaryPreferences || ['VEGETARIAN']);
+          setDietaryPrefs(u.dietaryPreferences || []);
           if (u.notificationPreferences) {
             setNotifications(u.notificationPreferences);
           }
@@ -626,7 +626,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   : 'border-transparent text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-white'
               }`}
             >
-              Preferences & Diet
+              Preferences &amp; Alerts
             </button>
             <button
               type="button"
@@ -1105,60 +1105,71 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               </form>
             ) : activeTab === 'PREFERENCES' ? (
               <form onSubmit={handleSaveProfile} className="space-y-6">
-                {/* Dietary Invariant Display */}
+                {/* Ingredients to Avoid / Allergies */}
                 <div>
                   <label className="block text-xs font-semibold text-stone-900 dark:text-white mb-1">
-                    Dietary Preference
+                    Ingredients to Avoid / Allergies
                   </label>
-                  <div className="p-3 bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-500/30 rounded-xl flex items-start gap-2.5">
-                    <Leaf className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
-                    <div className="text-xs">
-                      <span className="font-semibold text-emerald-900 dark:text-emerald-200">
-                        Optional Diet Filters
-                      </span>
-                      <p className="text-emerald-700 dark:text-emerald-300 text-[11px] mt-0.5">
-                        Choose optional preferences (Veg, Vegan, Jain, or Any) for personalized
-                        catalog &amp; AI recipe planning.
-                      </p>
-                    </div>
+                  <p className="text-[11px] text-stone-500 dark:text-zinc-400 mb-3">
+                    Optional free-text exclusions (e.g. mushroom, peanut, onion). You can also say
+                    &quot;without onion&quot; directly in any chat request.
+                  </p>
+
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={avoidInput}
+                      onChange={(e) => setAvoidInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          const val = avoidInput.trim().toLowerCase();
+                          if (val && !dietaryPrefs.includes(val)) {
+                            setDietaryPrefs((prev) => [...prev, val]);
+                          }
+                          setAvoidInput('');
+                        }
+                      }}
+                      placeholder="Add ingredient or allergen (e.g. peanut, mushroom)"
+                      className="flex-1 min-h-[40px] px-3 py-2 rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs text-stone-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const val = avoidInput.trim().toLowerCase();
+                        if (val && !dietaryPrefs.includes(val)) {
+                          setDietaryPrefs((prev) => [...prev, val]);
+                        }
+                        setAvoidInput('');
+                      }}
+                      className="min-h-[40px] px-3.5 rounded-xl bg-stone-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold hover:opacity-90 cursor-pointer"
+                    >
+                      Add
+                    </button>
                   </div>
 
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {[
-                      'VEGETARIAN',
-                      'VEGAN',
-                      'JAIN',
-                      'NON_VEGETARIAN',
-                      'ORGANIC_ONLY',
-                      'GLUTEN_FREE',
-                    ].map((tag) => {
-                      const active = dietaryPrefs.includes(tag);
-                      return (
-                        <button
+                  {dietaryPrefs.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {dietaryPrefs.map((tag) => (
+                        <span
                           key={tag}
-                          type="button"
-                          onClick={() => {
-                            setDietaryPrefs((prev) =>
-                              active ? prev.filter((p) => p !== tag) : [...prev, tag]
-                            );
-                          }}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all cursor-pointer ${
-                            active
-                              ? 'bg-emerald-500/10 border-emerald-500 text-emerald-700 dark:text-emerald-300 font-bold'
-                              : 'bg-stone-50 dark:bg-zinc-900 border-stone-200 dark:border-zinc-800 text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-white'
-                          }`}
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-stone-100 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-stone-800 dark:text-zinc-200"
                         >
-                          {tag === 'VEGETARIAN'
-                            ? '🌱 Vegetarian'
-                            : tag === 'NON_VEGETARIAN'
-                              ? '🍖 Non-Vegetarian'
-                              : tag
-                                ? tag.replace(/_/g, ' ')
-                                : ''}
-                        </button>
-                      );
-                    })}
-                  </div>
+                          <span>{tag.toLowerCase().replace(/_/g, ' ')}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDietaryPrefs((prev) => prev.filter((item) => item !== tag))
+                            }
+                            aria-label={`Remove ${tag}`}
+                            className="text-stone-400 hover:text-rose-500 cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Notification Preferences */}

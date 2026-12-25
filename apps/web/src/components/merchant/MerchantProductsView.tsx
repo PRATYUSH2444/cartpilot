@@ -146,7 +146,6 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
         packageSize: 1,
         packageUnit: quickUnit || 'KG',
         shelfLifeDays,
-        isVegetarian: true,
       };
 
       if (onQuickAddProduct) {
@@ -742,7 +741,7 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
                       for (const it of bulkParsedItems) {
                         await onQuickAddProduct({
                           name: it.name,
-                          description: `Fresh ${it.name} pure vegetarian`,
+                          description: `Fresh ${it.name}`,
                           category: it.category || 'FRUITS_VEGETABLES',
                           supplyPricePaise: Math.round(
                             parseFloat(it.supplyPriceRupees || '0') * 100
@@ -750,7 +749,6 @@ export const MerchantProductsView: React.FC<ProductsViewProps> = ({
                           packageSize: 1,
                           packageUnit: 'PIECE',
                           shelfLifeDays: parseInt(it.shelfLifeDays || '7', 10),
-                          isVegetarian: true,
                         });
                       }
                     }

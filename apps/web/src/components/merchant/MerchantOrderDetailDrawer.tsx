@@ -175,9 +175,7 @@ export const MerchantOrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
                     Paid
                   </span>
                 </div>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Placed on {placedTimestamp} • Verified Vegetarian
-                </p>
+                <p className="text-xs text-slate-400 mt-0.5">Placed on {placedTimestamp}</p>
               </div>
             </div>
 

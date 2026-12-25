@@ -26,7 +26,7 @@ export interface ToolDefinition<TInput = any, TOutput = any> {
 const MatchIngredientsInputSchema = z.object({
   dishName: z.string().min(1).default('Custom Recipe'),
   servings: z.coerce.number().int().positive().max(50).default(4),
-  cuisine: z.string().optional().default('Vegetarian'),
+  cuisine: z.string().optional().default('Indian'),
   instructions: z.array(z.string()).optional(),
   ingredients: z
     .array(
@@ -519,7 +519,7 @@ const SuggestSubstitutesInputSchema = z.object({
 export const suggestSubstitutesTool: ToolDefinition = {
   name: 'suggestSubstitutes',
   description:
-    'Find in-stock Dark Store vegetarian substitutes in the same category when an item is out of stock or shopper requests an alternative. Always asks shopper confirmation before adding.',
+    'Find in-stock Dark Store substitutes in the same category when an item is out of stock or shopper requests an alternative. Always asks shopper confirmation before adding.',
   schema: SuggestSubstitutesInputSchema,
   parametersJsonSchema: {
     type: 'object',

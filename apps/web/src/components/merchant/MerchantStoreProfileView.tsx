@@ -528,11 +528,11 @@ export const MerchantStoreProfileView: React.FC<StoreProfileViewProps> = ({
               <div className="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800 space-y-2">
                 <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300 font-bold">
                   <ShieldCheck className="w-5 h-5 text-emerald-600" />
-                  <span>100% Pure Vegetarian Assurance Certified</span>
+                  <span>Dark Store Consignment Governance Active</span>
                 </div>
                 <p className="text-xs text-emerald-700 dark:text-emerald-400">
-                  Your store has completed the compliance audit. Non-vegetarian SKUs are strictly
-                  blocked by system governance policy.
+                  Your store onboarding is verified. Submitted SKUs become live for shoppers once
+                  approved by Admin and received at Dark Store GRN.
                 </p>
               </div>
             </div>

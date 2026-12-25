@@ -2,12 +2,13 @@ import { CatalogService } from '../catalog/catalog.service.js';
 import { PricingService } from '../pricing/pricing.service.js';
 import { IProduct } from '../catalog/product.model.js';
 import { logger } from '../../common/logging/logger.js';
+import { RecipePlannerService } from './recipe-planner.service.js';
 
 export interface CulinaryIngredientSpec {
   name: string;
   searchTerm: string;
   category?: string;
-  baseAmountPerServing: number; // in unit (grams or ml or pieces)
+  baseAmountPerServing: number;
   unit: 'G' | 'KG' | 'ML' | 'L' | 'PIECE';
   isMandatory: boolean;
 }
@@ -88,452 +89,43 @@ export interface RecipeResolutionResult {
   };
 }
 
-const KNOWN_RECIPES: KnownRecipe[] = [
-  {
-    id: 'paneer-pulao',
-    title: 'Paneer Pulao',
-    aliases: ['paneer pulao', 'pulao', 'paneer pulav', 'veg paneer pulao', 'shahi pulao'],
-    description:
-      'Fragrant aromatic basmati rice cooked with malai paneer, fresh peas, and whole spices in pure cow ghee.',
-    defaultServings: 4,
-    ingredients: [
-      {
-        name: 'Royal Aged Basmati Rice',
-        searchTerm: 'basmati rice',
-        category: 'GRAINS',
-        baseAmountPerServing: 100,
-        unit: 'G',
-        isMandatory: true,
-      },
-      {
-        name: 'Fresh Malai Paneer',
-        searchTerm: 'malai paneer',
-        category: 'DAIRY',
-        baseAmountPerServing: 75,
-        unit: 'G',
-        isMandatory: true,
-      },
-      {
-        name: 'Farm Fresh Green Peas',
-        searchTerm: 'green peas',
-        category: 'VEGETABLES',
-        baseAmountPerServing: 50,
-        unit: 'G',
-        isMandatory: true,
-      },
-      {
-        name: 'Pure Desi Cow Ghee',
-        searchTerm: 'cow ghee',
-        category: 'OILS',
-        baseAmountPerServing: 15,
-        unit: 'ML',
-        isMandatory: false,
-      },
-      {
-        name: 'Whole Cumin Seeds (Jeera)',
-        searchTerm: 'cumin seeds',
-        category: 'SPICES',
-        baseAmountPerServing: 3,
-        unit: 'G',
-        isMandatory: false,
-      },
-      {
-        name: 'Royal Shahi Garam Masala',
-        searchTerm: 'garam masala',
-        category: 'SPICES',
-        baseAmountPerServing: 3,
-        unit: 'G',
-        isMandatory: false,
-      },
-      {
-        name: 'Red Onions (Nashik Fresh)',
-        searchTerm: 'red onions',
-        category: 'VEGETABLES',
-        baseAmountPerServing: 50,
-        unit: 'G',
-        isMandatory: false,
-      },
-    ],
-  },
-  {
-    id: 'paneer-butter-masala',
-    title: 'Paneer Butter Masala',
-    aliases: ['paneer butter masala', 'paneer makhani', 'shahi paneer', 'butter paneer'],
-    description:
-      'Rich and creamy tomato-cashew based gravy cooked with soft cubes of fresh cottage cheese.',
-    defaultServings: 4,
-    ingredients: [
-      {
-        name: 'Fresh Malai Paneer',
-        searchTerm: 'malai paneer',
-        category: 'DAIRY',
-        baseAmountPerServing: 100,
-        unit: 'G',
-        isMandatory: true,
-      },
-      {
-        name: 'Country Tomatoes (Nati)',
-        searchTerm: 'tomatoes',
-        category: 'VEGETABLES',
-        baseAmountPerServing: 150,
-        unit: 'G',
-        isMandatory: true,
-      },
-      {
-        name: 'Red Onions (Nashik Fresh)',
-        searchTerm: 'red onions',
-        category: 'VEGETABLES',
-        baseAmountPerServing: 100,
-        unit: 'G',
-        isMandatory: true,
-      },
-      {
-        name: 'Pure Desi Cow Ghee',
-        searchTerm: 'cow ghee',
-        category: 'OILS',
-        baseAmountPerServing: 20,
-        unit: 'ML',
-        isMandatory: false,
-      },
-      {
-        name: 'Fresh Ginger Root',
-        searchTerm: 'ginger',
-        category: 'VEGETABLES',
-        baseAmountPerServing: 5,
-        unit: 'G',
-        isMandatory: false,
-      },
-      {
-        name: 'Organic Garlic Bulbs',
-        searchTerm: 'garlic',
-        category: 'VEGETABLES',
-        baseAmountPerServing: 5,
-        unit: 'G',
-        isMandatory: false,
-      },
-      {
-        name: 'Pure Salem Turmeric Powder',
-        searchTerm: 'turmeric',
-        category: 'SPICES',
-        baseAmountPerServing: 3,
-        unit: 'G',
-        isMandatory: false,
-      },
-      {
-        name: 'Kashmiri Red Chilli Powder',
-        searchTerm: 'kashmiri chilli',
-        category: 'SPICES',
-        baseAmountPerServing: 4,
-        unit: 'G',
-        isMandatory: false,
-      },
-      {
-        name: 'Royal Shahi Garam Masala',
-        searchTerm: 'garam masala',
-        category: 'SPICES',
-        baseAmountPerServing: 3,
-        unit: 'G',
-        isMandatory: false,
-      },
-    ],
-  },
-  {
-    id: 'dal-tadka',
-    title: 'Dal Tadka',
-    aliases: ['dal tadka', 'dal fry', 'yellow dal', 'toor dal tadka', 'arhar dal'],
-    description:
-      'Comforting home-style yellow toor dal tempered with cumin, garlic, and desi ghee.',
-    defaultServings: 4,
-    ingredients: [
-      {
-        name: 'Unpolished Toor Dal',
-        searchTerm: 'toor dal',
-        category: 'PULSES',
-        baseAmountPerServing: 75,
-        unit: 'G',
-        isMandatory: true,
-      },
-      {
-        name: 'Country Tomatoes (Nati)',
-        searchTerm: 'tomatoes',
-        category: 'VEGETABLES',
-        baseAmountPerServing: 50,
-        unit: 'G',
-        isMandatory: false,
-      },
-      {
-        name: 'Red Onions (Nashik Fresh)',
-        searchTerm: 'red onions',
-        category: 'VEGETABLES',
-        baseAmountPerServing: 50,
-        unit: 'G',
-        isMandatory: false,
-      },
-      {
-        name: 'Whole Cumin Seeds (Jeera)',
-        searchTerm: 'cumin seeds',
-        category: 'SPICES',
-        baseAmountPerServing: 4,
-        unit: 'G',
-        isMandatory: false,
-      },
-      {
-        name: 'Organic Garlic Bulbs',
-        searchTerm: 'garlic',
-        category: 'VEGETABLES',
-        baseAmountPerServing: 5,
-        unit: 'G',
-        isMandatory: false,
-      },
-      {
-        name: 'Pure Desi Cow Ghee',
-        searchTerm: 'cow ghee',
-        category: 'OILS',
-        baseAmountPerServing: 15,
-        unit: 'ML',
-        isMandatory: false,
-      },
-      {
-        name: 'Pure Salem Turmeric Powder',
-        searchTerm: 'turmeric',
-        category: 'SPICES',
-        baseAmountPerServing: 3,
-        unit: 'G',
-        isMandatory: false,
-      },
-    ],
-  },
-  {
-    id: 'jeera-rice',
-    title: 'Jeera Rice',
-    aliases: ['jeera rice', 'zeera rice', 'cumin rice'],
-    description:
-      'Aromatic aged long grain basmati rice lightly tossed with toasted whole cumin seeds and ghee.',
-    defaultServings: 4,
-    ingredients: [
-      {
-        name: 'Royal Aged Basmati Rice',
-        searchTerm: 'basmati rice',
-        category: 'GRAINS',
-        baseAmountPerServing: 100,
-        unit: 'G',
-        isMandatory: true,
-      },
-      {
-        name: 'Pure Desi Cow Ghee',
-        searchTerm: 'cow ghee',
-        category: 'OILS',
-        baseAmountPerServing: 15,
-        unit: 'ML',
-        isMandatory: false,
-      },
-      {
-        name: 'Whole Cumin Seeds (Jeera)',
-        searchTerm: 'cumin seeds',
-        category: 'SPICES',
-        baseAmountPerServing: 5,
-        unit: 'G',
-        isMandatory: true,
-      },
-    ],
-  },
-  {
-    id: 'aloo-matar',
-    title: 'Aloo Matar',
-    aliases: ['aloo matar', 'aloo mutter', 'potato and peas curry'],
-    description:
-      'Classic North Indian homestyle curry of tender hill potatoes and sweet green peas in spiced tomato gravy.',
-    defaultServings: 4,
-    ingredients: [
-      {
-        name: 'Fresh Potatoes (Pahari)',
-        searchTerm: 'potatoes',
-        category: 'VEGETABLES',
-        baseAmountPerServing: 100,
-        unit: 'G',
-        isMandatory: true,
-      },
-      {
-        name: 'Farm Fresh Green Peas',
-        searchTerm: 'green peas',
-        category: 'VEGETABLES',
-        baseAmountPerServing: 75,
-        unit: 'G',
-        isMandatory: true,
-      },
-      {
-        name: 'Country Tomatoes (Nati)',
-        searchTerm: 'tomatoes',
-        category: 'VEGETABLES',
-        baseAmountPerServing: 50,
-        unit: 'G',
-        isMandatory: false,
-      },
-      {
-        name: 'Red Onions (Nashik Fresh)',
-        searchTerm: 'red onions',
-        category: 'VEGETABLES',
-        baseAmountPerServing: 50,
-        unit: 'G',
-        isMandatory: false,
-      },
-      {
-        name: 'Whole Cumin Seeds (Jeera)',
-        searchTerm: 'cumin seeds',
-        category: 'SPICES',
-        baseAmountPerServing: 4,
-        unit: 'G',
-        isMandatory: false,
-      },
-      {
-        name: 'Pure Salem Turmeric Powder',
-        searchTerm: 'turmeric',
-        category: 'SPICES',
-        baseAmountPerServing: 3,
-        unit: 'G',
-        isMandatory: false,
-      },
-    ],
-  },
-  {
-    id: 'moong-dal-khichdi',
-    title: 'Moong Dal Khichdi',
-    aliases: ['moong dal khichdi', 'khichdi', 'dal khichdi'],
-    description:
-      'Nourishing, light, and soothing one-pot rice and yellow split moong dal cooked with ghee and cumin.',
-    defaultServings: 4,
-    ingredients: [
-      {
-        name: 'Dhuli Moong Dal',
-        searchTerm: 'moong dal',
-        category: 'PULSES',
-        baseAmountPerServing: 50,
-        unit: 'G',
-        isMandatory: true,
-      },
-      {
-        name: 'Royal Aged Basmati Rice',
-        searchTerm: 'basmati rice',
-        category: 'GRAINS',
-        baseAmountPerServing: 75,
-        unit: 'G',
-        isMandatory: true,
-      },
-      {
-        name: 'Pure Desi Cow Ghee',
-        searchTerm: 'cow ghee',
-        category: 'OILS',
-        baseAmountPerServing: 15,
-        unit: 'ML',
-        isMandatory: false,
-      },
-      {
-        name: 'Whole Cumin Seeds (Jeera)',
-        searchTerm: 'cumin seeds',
-        category: 'SPICES',
-        baseAmountPerServing: 5,
-        unit: 'G',
-        isMandatory: false,
-      },
-      {
-        name: 'Pure Salem Turmeric Powder',
-        searchTerm: 'turmeric',
-        category: 'SPICES',
-        baseAmountPerServing: 3,
-        unit: 'G',
-        isMandatory: false,
-      },
-    ],
-  },
-  {
-    id: 'veg-biryani',
-    title: 'Vegetable Biryani',
-    aliases: ['veg biryani', 'vegetable biryani', 'dum biryani veg', 'shahi veg biryani'],
-    description:
-      'Layered royal dum cooked basmati rice with paneer cubes, fresh vegetables, fragrant mint, and whole spices.',
-    defaultServings: 4,
-    ingredients: [
-      {
-        name: 'Royal Aged Basmati Rice',
-        searchTerm: 'basmati rice',
-        category: 'GRAINS',
-        baseAmountPerServing: 100,
-        unit: 'G',
-        isMandatory: true,
-      },
-      {
-        name: 'Fresh Malai Paneer',
-        searchTerm: 'malai paneer',
-        category: 'DAIRY',
-        baseAmountPerServing: 50,
-        unit: 'G',
-        isMandatory: false,
-      },
-      {
-        name: 'Farm Fresh Green Peas',
-        searchTerm: 'green peas',
-        category: 'VEGETABLES',
-        baseAmountPerServing: 50,
-        unit: 'G',
-        isMandatory: false,
-      },
-      {
-        name: 'Fresh Potatoes (Pahari)',
-        searchTerm: 'potatoes',
-        category: 'VEGETABLES',
-        baseAmountPerServing: 50,
-        unit: 'G',
-        isMandatory: false,
-      },
-      {
-        name: 'Red Onions (Nashik Fresh)',
-        searchTerm: 'red onions',
-        category: 'VEGETABLES',
-        baseAmountPerServing: 75,
-        unit: 'G',
-        isMandatory: false,
-      },
-      {
-        name: 'Pure Desi Cow Ghee',
-        searchTerm: 'cow ghee',
-        category: 'OILS',
-        baseAmountPerServing: 20,
-        unit: 'ML',
-        isMandatory: false,
-      },
-      {
-        name: 'Royal Shahi Garam Masala',
-        searchTerm: 'garam masala',
-        category: 'SPICES',
-        baseAmountPerServing: 5,
-        unit: 'G',
-        isMandatory: false,
-      },
-      {
-        name: 'Fresh Mint Leaves',
-        searchTerm: 'mint leaves',
-        category: 'VEGETABLES',
-        baseAmountPerServing: 10,
-        unit: 'G',
-        isMandatory: false,
-      },
-      {
-        name: 'Fresh Coriander Leaves',
-        searchTerm: 'coriander leaves',
-        category: 'VEGETABLES',
-        baseAmountPerServing: 10,
-        unit: 'G',
-        isMandatory: false,
-      },
-    ],
-  },
-];
+function mapIngredientSpec(
+  name: string,
+  searchTerm: string,
+  perServingQty: number,
+  rawUnit: string,
+  isMandatory: boolean
+): CulinaryIngredientSpec {
+  const u = (rawUnit || 'g').toLowerCase();
+  if (u === 'kg') {
+    return { name, searchTerm, baseAmountPerServing: perServingQty, unit: 'KG', isMandatory };
+  }
+  if (u === 'ml') {
+    return { name, searchTerm, baseAmountPerServing: perServingQty, unit: 'ML', isMandatory };
+  }
+  if (u === 'l') {
+    return { name, searchTerm, baseAmountPerServing: perServingQty, unit: 'L', isMandatory };
+  }
+  if (u === 'tsp') {
+    return { name, searchTerm, baseAmountPerServing: perServingQty * 4, unit: 'G', isMandatory };
+  }
+  if (u === 'tbsp') {
+    return { name, searchTerm, baseAmountPerServing: perServingQty * 14, unit: 'G', isMandatory };
+  }
+  if (u === 'cup') {
+    return { name, searchTerm, baseAmountPerServing: perServingQty * 200, unit: 'ML', isMandatory };
+  }
+  if (u === 'g') {
+    return { name, searchTerm, baseAmountPerServing: perServingQty, unit: 'G', isMandatory };
+  }
+  return { name, searchTerm, baseAmountPerServing: perServingQty, unit: 'PIECE', isMandatory };
+}
 
+/**
+ * Resolves a culinary query or dish name into catalog SKUs backed by the unified MongoDB
+ * RecipePlannerService library rather than a duplicate static list.
+ */
 export class RecipeService {
-  /**
-   * Resolves a culinary query or dish name into catalog SKUs, calculating pack sizes
-   * to satisfy the required ingredient quantities without partial packages.
-   */
   public static async resolveRecipe(
     dishName: string,
     servings = 2,
@@ -552,28 +144,33 @@ export class RecipeService {
 
     const cleanDish = dishName.trim().toLowerCase();
     const cleanDishTokens = cleanDish.split(/\s+/);
+    const libraryRecipe =
+      customIngredients && customIngredients.length > 0
+        ? null
+        : await RecipePlannerService.findInLibrary(cleanDish);
 
-    // 2. Locate known recipe template
-    const matchedRecipe = KNOWN_RECIPES.find((r) =>
-      r.aliases.some((alias) => cleanDish.includes(alias) || alias.includes(cleanDish))
-    );
-
-    // 3. Assemble ingredient specifications
     let ingredientSpecs: CulinaryIngredientSpec[] = [];
 
     if (customIngredients && customIngredients.length > 0) {
-      // Build specs from custom ingredients
       ingredientSpecs = customIngredients.map((item) => ({
         name: item,
         searchTerm: item,
-        baseAmountPerServing: 50, // standard default
+        baseAmountPerServing: 50,
         unit: 'G' as const,
         isMandatory: true,
       }));
-    } else if (matchedRecipe) {
-      ingredientSpecs = matchedRecipe.ingredients;
+    } else if (libraryRecipe) {
+      const baseServings = libraryRecipe.servingsBase || 4;
+      ingredientSpecs = libraryRecipe.ingredients.map((ing) =>
+        mapIngredientSpec(
+          ing.name,
+          ing.key.replace(/_/g, ' '),
+          ing.qtyBase4 !== undefined ? ing.qtyBase4 / baseServings : ing.qtyPerServing,
+          ing.unit,
+          ing.role === 'core'
+        )
+      );
     } else {
-      // Extract culinary candidate keywords from query
       const candidateTerms = cleanDishTokens.filter(
         (t) =>
           ![
@@ -608,11 +205,8 @@ export class RecipeService {
     const ambiguousItems: AmbiguousRecipeItem[] = [];
     const missingItems: MissingRecipeItem[] = [];
 
-    // 4. Resolve each ingredient against active catalog
     for (const spec of ingredientSpecs) {
-      const totalRequiredAmount = spec.baseAmountPerServing * servings;
-
-      // Query active catalog
+      const totalRequiredAmount = Math.max(1, spec.baseAmountPerServing * servings);
       const searchRes = await CatalogService.searchCatalog({
         page: 1,
         query: spec.searchTerm,
@@ -621,9 +215,7 @@ export class RecipeService {
       });
 
       const products = searchRes.products;
-
       if (products.length === 0) {
-        // Missing item (AC-A.3)
         missingItems.push({
           ingredientName: spec.name,
           reason: `No matching product currently stocked in catalog for "${spec.name}".`,
@@ -631,9 +223,7 @@ export class RecipeService {
         continue;
       }
 
-      // Check for multiple close matches / package size alternatives (AC-A.3, SC-02)
       if (products.length > 1) {
-        // Are there multiple distinct products with distinct package sizes or names?
         const distinctSizes = new Set(products.map((p) => `${p.packageSize}${p.packageUnit}`));
         if (distinctSizes.size > 1) {
           ambiguousItems.push({
@@ -652,9 +242,7 @@ export class RecipeService {
         }
       }
 
-      // Pick the best match (minimum pack count that covers the required quantity)
       const selectedProduct = this.selectBestProductMatch(products, totalRequiredAmount, spec.unit);
-
       if (!selectedProduct) {
         missingItems.push({
           ingredientName: spec.name,
@@ -663,17 +251,13 @@ export class RecipeService {
         continue;
       }
 
-      // Pack size calculation: ceil(requiredAmount / packageSize)
-      // Normalize units if needed (KG -> G, L -> ML)
       const normalizedPackageSize = this.normalizeUnit(
         selectedProduct.packageSize,
         selectedProduct.packageUnit
       );
       const normalizedRequiredAmount = this.normalizeUnit(totalRequiredAmount, spec.unit);
-
       const packCount = Math.max(1, Math.ceil(normalizedRequiredAmount / normalizedPackageSize));
       const subtotalPaise = packCount * selectedProduct.pricePaise;
-
       const totalProvidedAmount = packCount * normalizedPackageSize;
       const leftoverAmount = Math.max(0, totalProvidedAmount - normalizedRequiredAmount);
       const isExactAlias = selectedProduct.aliases?.some(
@@ -730,10 +314,10 @@ export class RecipeService {
     }
 
     return {
-      dishName: matchedRecipe ? matchedRecipe.title : dishName,
+      dishName: libraryRecipe ? libraryRecipe.dishName : dishName,
       servings,
-      description: matchedRecipe
-        ? matchedRecipe.description
+      description: libraryRecipe
+        ? `Live catalog plan for ${servings} servings of ${libraryRecipe.dishName}.`
         : `Recipe resolution for ${servings} servings of ${dishName}.`,
       matchedItems,
       ambiguousItems,
@@ -744,9 +328,6 @@ export class RecipeService {
     };
   }
 
-  /**
-   * Selects best product from candidates to fulfill required amount.
-   */
   private static selectBestProductMatch(
     products: IProduct[],
     requiredAmount: number,
@@ -755,39 +336,20 @@ export class RecipeService {
     if (products.length === 0) return undefined;
     if (products.length === 1) return products[0];
 
-    // Score products by how closely 1 or 2 packs cover the required quantity without massive excess
     const normalizedReq = this.normalizeUnit(requiredAmount, requiredUnit);
-
     return products.slice().sort((a, b) => {
       const aPackSize = this.normalizeUnit(a.packageSize, a.packageUnit);
       const bPackSize = this.normalizeUnit(b.packageSize, b.packageUnit);
-
-      const aPacks = Math.ceil(normalizedReq / aPackSize);
-      const bPacks = Math.ceil(normalizedReq / bPackSize);
-
-      const aTotal = aPacks * aPackSize;
-      const bTotal = bPacks * bPackSize;
-
-      const aExcess = aTotal - normalizedReq;
-      const bExcess = bTotal - normalizedReq;
-
-      // Prefer product with smaller total excess
-      if (aExcess !== bExcess) {
-        return aExcess - bExcess;
-      }
-
-      // Tie-breaker: lower unit price
+      const aExcess = Math.ceil(normalizedReq / aPackSize) * aPackSize - normalizedReq;
+      const bExcess = Math.ceil(normalizedReq / bPackSize) * bPackSize - normalizedReq;
+      if (aExcess !== bExcess) return aExcess - bExcess;
       return a.pricePaise - b.pricePaise;
     })[0];
   }
 
-  /**
-   * Normalize package quantities to base units (G or ML).
-   */
   private static normalizeUnit(amount: number, unit: string): number {
     const u = unit.toUpperCase();
-    if (u === 'KG') return amount * 1000;
-    if (u === 'L') return amount * 1000;
+    if (u === 'KG' || u === 'L') return amount * 1000;
     return amount;
   }
 }

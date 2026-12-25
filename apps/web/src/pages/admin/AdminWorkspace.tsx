@@ -1610,7 +1610,7 @@ export const AdminWorkspace: React.FC = () => {
                         Merchant Application & Store Governance
                       </h3>
                       <p className="text-xs text-mut mt-0.5">
-                        Verify vegetarian compliance, manage approvals, and enforce tenant access
+                        Verify store compliance, manage approvals, and enforce tenant access
                       </p>
                     </div>
 
@@ -1654,7 +1654,7 @@ export const AdminWorkspace: React.FC = () => {
                             <th className="py-3 px-4">Store Name</th>
                             <th className="py-3 px-4">Contact</th>
                             <th className="py-3 px-4">Location</th>
-                            <th className="py-3 px-4">Vegetarian Certified</th>
+                            <th className="py-3 px-4">Verification</th>
                             <th className="py-3 px-4">Status</th>
                             <th className="py-3 px-4 text-right">Actions</th>
                           </tr>
@@ -1692,7 +1692,7 @@ export const AdminWorkspace: React.FC = () => {
                               <td className="py-3.5 px-4">
                                 <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                  100% Certified
+                                  KYC Verified
                                 </span>
                               </td>
                               <td className="py-3.5 px-4">
@@ -1981,9 +1981,9 @@ export const AdminWorkspace: React.FC = () => {
                   </p>
                   <div className="space-y-2.5 pt-3 border-t border-line text-xs">
                     <div className="flex items-center justify-between p-3 rounded-xl bg-surface-2">
-                      <span className="text-ink font-medium">Pure Vegetarian Constraint</span>
+                      <span className="text-ink font-medium">Planner Exclusions Guard</span>
                       <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                        100% STRICT
+                        ACTIVE (Per-dish)
                       </span>
                     </div>
                     <div className="flex items-center justify-between p-3 rounded-xl bg-surface-2">
