@@ -1,18 +1,20 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Plus,
   Minus,
   Check,
   ShoppingCart,
-  CheckCircle2,
-  XCircle,
-  Info,
+  ChevronDown,
+  ChevronUp,
+  Store,
   RefreshCw,
   ArrowLeftRight,
   Loader2,
+  ChefHat,
+  PackageCheck,
 } from 'lucide-react';
 import { PopulatedCartItem } from '../../types';
-import { Button, ProductImage } from '../ui';
+import { Button } from '../ui';
 import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
 
 export interface IngredientLineItem {
@@ -154,6 +156,36 @@ export interface RecalculateParams {
   overrides?: Record<string, string>;
 }
 
+interface NormalizedIngredient {
+  rowKey: string;
+  id: string;
+  ingredientKey: string;
+  productId: string;
+  name: string;
+  productName: string;
+  packageSize?: number;
+  packageUnit?: string;
+  unitPricePaise: number;
+  stock: number;
+  defaultPackCount: number;
+  requiredAmount?: number;
+  requiredUnit: string;
+  kitchenDisplay?: string;
+  packDisplay?: string;
+  extraLabel?: string;
+  cheaperPackTip?: string;
+  selectedPacks?: IngredientLineItem['selectedPacks'];
+  outlierNote?: string;
+  isPantry: boolean;
+  alreadyInKitchen: boolean;
+  section: 'to_buy' | 'check_kitchen';
+  defaultSelected: boolean;
+  status: 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK' | 'NOT_IN_CATALOG';
+  subtotalPaise: number;
+  alternatives: NonNullable<IngredientLineItem['alternatives']>;
+  altSuggestion?: IngredientLineItem['alternativeSuggestion'];
+}
+
 interface ItemsCardProps {
   messageId?: string;
   cardData: DynamicRecipeCardPayload | any;
@@ -174,6 +206,273 @@ interface ItemsCardProps {
   title?: string;
 }
 
+/* ── Per-Ingredient Quantity Stepper ─────────────────────────────────────── */
+const IngredientQuantityControl: React.FC<{
+  label: string;
+  quantity: number;
+  maxStock: number;
+  disabled?: boolean;
+  onChange: (nextQty: number) => void;
+}> = ({ label, quantity, maxStock, disabled = false, onChange }) => {
+  const canDecrease = !disabled && quantity > 0;
+  const canIncrease = !disabled && quantity < maxStock;
+
+  return (
+    <div
+      className="inline-flex items-center rounded-full border border-[--line] bg-[--bg] h-8 shrink-0"
+      role="group"
+      aria-label={`Purchase quantity for ${label}`}
+    >
+      <button
+        type="button"
+        onClick={() => canDecrease && onChange(quantity - 1)}
+        disabled={!canDecrease}
+        aria-label={`Decrease ${label} quantity`}
+        className="w-8 h-8 rounded-l-full flex items-center justify-center text-[--ink-2] hover:text-[--ink] hover:bg-[--surface-2] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+      >
+        <Minus className="w-3.5 h-3.5" />
+      </button>
+
+      <span className="min-w-[24px] px-1 text-center text-xs font-bold text-[--ink] tabular-nums select-none">
+        {quantity}
+      </span>
+
+      <button
+        type="button"
+        onClick={() => canIncrease && onChange(quantity + 1)}
+        disabled={!canIncrease}
+        aria-label={`Increase ${label} quantity`}
+        className="w-8 h-8 rounded-r-full flex items-center justify-center text-[--ink-2] hover:text-[--ink] hover:bg-[--surface-2] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+      >
+        <Plus className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  );
+};
+
+/* ── Clean Text-First Ingredient Row (Zero Images) ───────────────────────── */
+const IngredientRow: React.FC<{
+  item: NormalizedIngredient;
+  quantity: number;
+  inCartQty: number;
+  canServerRecalc: boolean;
+  isRecalculating: boolean;
+  swapOpen: boolean;
+  onToggleSwap: () => void;
+  onSwapProduct: (ingredientKey: string, altProductId: string) => void;
+  onToggleCheck: () => void;
+  onChangeQty: (nextQty: number) => void;
+  onMarkAlreadyHave?: (
+    ingredientKey: string,
+    haveIt: boolean,
+    messageId?: string
+  ) => Promise<void> | void;
+  dishKey: string;
+  messageId?: string;
+}> = ({
+  item,
+  quantity,
+  inCartQty,
+  canServerRecalc,
+  isRecalculating,
+  swapOpen,
+  onToggleSwap,
+  onSwapProduct,
+  onToggleCheck,
+  onChangeQty,
+  onMarkAlreadyHave,
+  dishKey,
+  messageId,
+}) => {
+  const isOOS = item.status === 'OUT_OF_STOCK';
+  const isLow = item.status === 'LOW_STOCK';
+  const isSelected = !isOOS && quantity > 0;
+  const hasAlternatives = item.alternatives.length > 0;
+
+  const packUnitLabel =
+    item.packageSize && item.packageUnit ? `${item.packageSize} ${item.packageUnit} pack` : 'pack';
+  const reqText = item.kitchenDisplay
+    ? `${item.kitchenDisplay} required`
+    : item.requiredAmount
+      ? `${item.requiredAmount} ${item.requiredUnit} required`
+      : '';
+
+  const rowTotalPaise =
+    quantity <= 0
+      ? item.unitPricePaise
+      : quantity === item.defaultPackCount && item.selectedPacks && item.selectedPacks.length > 1
+        ? item.subtotalPaise
+        : item.unitPricePaise * quantity;
+
+  return (
+    <div className={`py-3 transition-opacity ${isOOS ? 'opacity-65' : ''}`}>
+      <div className="flex items-start gap-2.5 sm:gap-3">
+        {/* Selection Checkbox */}
+        <button
+          type="button"
+          onClick={onToggleCheck}
+          disabled={isOOS}
+          role="checkbox"
+          aria-checked={isSelected}
+          aria-label={`Select ${item.name}`}
+          className={`mt-0.5 w-5 h-5 rounded-[6px] flex items-center justify-center transition-colors shrink-0 ${
+            isOOS
+              ? 'border border-[--line] bg-[--surface-2] cursor-not-allowed opacity-50'
+              : isSelected
+                ? 'bg-[--brand] text-[--on-brand] cursor-pointer'
+                : 'border-2 border-[--mut] bg-transparent hover:border-[--ink] cursor-pointer'
+          }`}
+        >
+          {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+        </button>
+
+        {/* Ingredient Text + Actions + Mobile/Desktop Alignment */}
+        <div className="flex-1 min-w-0">
+          {/* Line 1: Ingredient name + Price (always visible on mobile & desktop) */}
+          <div className="flex items-baseline justify-between gap-2">
+            <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
+              <span
+                className={`text-sm font-semibold leading-snug break-words ${
+                  isSelected ? 'text-[--ink]' : 'text-[--ink-2]'
+                }`}
+              >
+                {item.name}
+              </span>
+              {item.productName && item.productName.toLowerCase() !== item.name.toLowerCase() && (
+                <span className="text-xs text-[--mut] break-words">({item.productName})</span>
+              )}
+              {item.alreadyInKitchen && (
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[--brand-soft] text-[--brand] font-semibold">
+                  In kitchen
+                </span>
+              )}
+              {isLow && (
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/10 text-[--danger] font-semibold tabular-nums">
+                  Only {item.stock} left
+                </span>
+              )}
+              {isOOS && (
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[--surface-2] text-[--mut] font-semibold">
+                  Out of stock
+                </span>
+              )}
+            </div>
+
+            <span
+              className={`text-sm font-bold tabular-nums shrink-0 ${
+                isSelected ? 'text-[--ink]' : 'text-[--mut]'
+              }`}
+            >
+              {formatRupeesFromPaise(rowTotalPaise, 2)}
+            </span>
+          </div>
+
+          {/* Line 2: Recipe requirement vs Store pack + Stepper */}
+          <div className="mt-1.5 flex items-center justify-between gap-2 flex-wrap">
+            <div className="text-xs text-[--mut] tabular-nums leading-relaxed min-w-0">
+              <span>
+                {[reqText, `${packUnitLabel} · ${formatRupeesFromPaise(item.unitPricePaise, 2)}`]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+
+              {(hasAlternatives && canServerRecalc) ||
+              (onMarkAlreadyHave && dishKey !== 'custom_grocery_list') ||
+              inCartQty > 0 ? (
+                <div className="mt-1 flex items-center gap-2.5 flex-wrap">
+                  {hasAlternatives && canServerRecalc && (
+                    <button
+                      type="button"
+                      onClick={onToggleSwap}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[--brand] hover:underline cursor-pointer"
+                    >
+                      <ArrowLeftRight className="w-3 h-3" />
+                      <span>{swapOpen ? 'Hide options' : 'Swap pack'}</span>
+                    </button>
+                  )}
+
+                  {onMarkAlreadyHave && dishKey !== 'custom_grocery_list' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onMarkAlreadyHave(item.ingredientKey, !item.alreadyInKitchen, messageId)
+                      }
+                      className="text-[11px] font-medium text-[--mut] hover:text-[--ink] underline-offset-2 hover:underline cursor-pointer"
+                    >
+                      {item.alreadyInKitchen ? 'Need to buy' : 'Already have'}
+                    </button>
+                  )}
+
+                  {inCartQty > 0 && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[--brand] tabular-nums">
+                      <PackageCheck className="w-3 h-3" />
+                      <span>{inCartQty} in cart</span>
+                    </span>
+                  )}
+                </div>
+              ) : null}
+
+              {(item.cheaperPackTip || item.outlierNote) && (
+                <div className="mt-0.5 space-y-0.5 text-[11px]">
+                  {item.cheaperPackTip && (
+                    <p className="text-[--brand] font-medium">Tip: {item.cheaperPackTip}</p>
+                  )}
+                  {item.outlierNote && <p className="text-[--warn]">{item.outlierNote}</p>}
+                </div>
+              )}
+            </div>
+
+            {!isOOS && (
+              <IngredientQuantityControl
+                label={item.name}
+                quantity={quantity}
+                maxStock={item.stock}
+                disabled={isRecalculating}
+                onChange={onChangeQty}
+              />
+            )}
+          </div>
+
+          {/* Inline Substitute / Pack Switcher */}
+          {(swapOpen || (isOOS && hasAlternatives)) && (
+            <div className="mt-2 pt-2 border-t border-[--line] space-y-1.5">
+              <span className="block text-[11px] font-semibold text-[--mut]">
+                {isOOS ? 'In-stock alternatives (tap to swap):' : 'Available pack or brand swaps:'}
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {item.alternatives.map((alt) => (
+                  <button
+                    key={alt.id}
+                    type="button"
+                    onClick={() => onSwapProduct(item.ingredientKey, alt.id)}
+                    disabled={isRecalculating}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[--r-sm] bg-[--bg] border border-[--line] hover:border-[--brand] text-xs text-[--ink] cursor-pointer transition-colors"
+                  >
+                    <RefreshCw className="w-3 h-3 text-[--brand]" />
+                    <span className="font-medium">{alt.name}</span>
+                    <span className="text-[--mut] tabular-nums">
+                      ({alt.packageSize} {alt.packageUnit} ·{' '}
+                      {formatRupeesFromPaise(alt.unitPricePaise, 2)})
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {isOOS && !hasAlternatives && item.altSuggestion && (
+            <p className="mt-1.5 text-xs text-[--mut]">
+              <span className="font-semibold text-[--brand]">Alternative: </span>
+              {item.altSuggestion.name}
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* ── Main Recipe / Grocery List Card ─────────────────────────────────────── */
 export const ItemsCard: React.FC<ItemsCardProps> = ({
   messageId,
   cardData,
@@ -183,22 +482,20 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
   onMarkAlreadyHave,
   cartItems,
 }) => {
-  const [addingId, setAddingId] = useState<string | null>(null);
   const [isAddingAll, setIsAddingAll] = useState(false);
   const [isRecalculating, setIsRecalculating] = useState(false);
   const [openSwapKey, setOpenSwapKey] = useState<string | null>(null);
-  const [showKitchenSection, setShowKitchenSection] = useState(true);
+  const [showPantrySection, setShowPantrySection] = useState(false);
+  const [showUnavailableSection, setShowUnavailableSection] = useState(false);
   const [overrides, setOverrides] = useState<Record<string, string>>({});
 
   const payload: DynamicRecipeCardPayload = cardData || {};
-  const initialServings = Number(payload.servings) || 2;
-  const [servings, setServings] = useState<number>(initialServings);
+  const servingsCount = Number(payload.servings) || 2;
   const [includePantry, setIncludePantry] = useState<boolean>(Boolean(payload.includePantry));
 
   useEffect(() => {
-    setServings(Number(payload.servings) || 2);
     setIncludePantry(Boolean(payload.includePantry));
-  }, [payload.servings, payload.includePantry]);
+  }, [payload.includePantry]);
 
   const rawLines: IngredientLineItem[] = useMemo(() => {
     if (Array.isArray(payload.lines) && payload.lines.length > 0) return payload.lines;
@@ -207,14 +504,14 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
     return [];
   }, [payload.lines, payload.items, cardData]);
 
-  const dishName = payload.dishName || payload.dish || 'Recipe ingredients';
+  const dishName = payload.dishName || payload.dish || 'Grocery items';
   const dishKey = payload.dishKey || '';
-  const canServerRecalc = Boolean(
-    onRecalculate && dishKey && dishKey !== 'custom_grocery_list' && dishKey !== 'catalog_items'
+  const isRecipeCard = Boolean(
+    dishKey && dishKey !== 'custom_grocery_list' && dishKey !== 'catalog_items'
   );
-  const scaleRatio = !canServerRecalc && initialServings > 0 ? servings / initialServings : 1;
+  const canServerRecalc = Boolean(onRecalculate && isRecipeCard);
 
-  const normalizedItems = useMemo(() => {
+  const normalizedItems: NormalizedIngredient[] = useMemo(() => {
     return rawLines.map((item, idx) => {
       const name = item.ingredientName || item.name || `Ingredient #${idx + 1}`;
       const ingKey = item.ingredientKey || name.toLowerCase().replace(/\s+/g, '_');
@@ -222,15 +519,10 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
       const prodId = prod?.id || item.productId || '';
       const unitPricePaise = prod?.unitPricePaise || item.unitPricePaise || item.pricePaise || 0;
       const stock = prod?.availableStock ?? item.availableStock ?? 10;
-      const rawPackCount = item.packCount || item.quantity || 1;
-      const scaledPackCount = Math.max(1, Math.round(rawPackCount * scaleRatio));
-      const requiredAmount = item.requiredAmount
-        ? Math.round(item.requiredAmount * scaleRatio)
-        : undefined;
-      const requiredUnit = item.requiredUnit || '';
+      const defaultPackCount = Math.max(1, item.packCount || item.quantity || 1);
       const isPantry = Boolean(item.isPantry || item.role === 'pantry');
 
-      let status: 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK' | 'NOT_IN_CATALOG' = 'IN_STOCK';
+      let status: NormalizedIngredient['status'] = 'IN_STOCK';
       const rawStatus = (item.status || '').toUpperCase();
 
       if (rawStatus === 'NOT_IN_CATALOG' || rawStatus === 'NOT_LISTED' || !prodId) {
@@ -242,20 +534,19 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
       }
 
       return {
+        rowKey: `${ingKey}__${idx}`,
         id: prodId || `unmatched-${idx}`,
         ingredientKey: ingKey,
         productId: prodId,
         name,
         productName: prod?.name || name,
-        category: prod?.category,
-        imageUrl: prod?.imageUrl,
         packageSize: prod?.packageSize,
         packageUnit: prod?.packageUnit,
         unitPricePaise,
         stock,
-        packCount: scaledPackCount,
-        requiredAmount,
-        requiredUnit,
+        defaultPackCount,
+        requiredAmount: item.requiredAmount,
+        requiredUnit: item.requiredUnit || '',
         kitchenDisplay: item.kitchenDisplay,
         packDisplay: item.packDisplay,
         extraLabel: item.extraLabel,
@@ -269,48 +560,84 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
           (isPantry || item.alreadyInKitchen ? ('check_kitchen' as const) : ('to_buy' as const)),
         defaultSelected:
           typeof item.defaultSelected === 'boolean' ? item.defaultSelected : !isPantry,
-        role: item.role || (isPantry ? 'pantry' : 'core'),
         status,
-        subtotalPaise:
-          item.subtotalPaise && scaleRatio === 1
-            ? item.subtotalPaise
-            : unitPricePaise * scaledPackCount,
+        subtotalPaise: item.subtotalPaise || unitPricePaise * defaultPackCount,
         alternatives: item.alternatives || [],
         altSuggestion: item.alternativeSuggestion,
       };
     });
-  }, [rawLines, scaleRatio]);
+  }, [rawLines]);
 
-  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>(() => {
-    const initialMap: Record<string, boolean> = {};
-    for (const item of rawLines) {
-      const prod = item.product || item.matchedProduct;
-      const prodId = prod?.id || item.productId;
-      if (prodId) {
-        const isPantry = item.isPantry || item.role === 'pantry';
-        const defSel = typeof item.defaultSelected === 'boolean' ? item.defaultSelected : !isPantry;
-        initialMap[prodId] = defSel;
+  // Per-row purchase quantities (0 = unchecked, >= 1 = selected pack count)
+  const lastNonZeroQtyRef = useRef<Record<string, number>>({});
+  const [quantities, setQuantities] = useState<Record<string, number>>(() => {
+    const init: Record<string, number> = {};
+    for (const it of normalizedItems) {
+      if (it.status === 'NOT_IN_CATALOG' || it.status === 'OUT_OF_STOCK' || !it.productId) {
+        init[it.rowKey] = 0;
+      } else if (it.defaultSelected) {
+        const clamped = Math.min(it.defaultPackCount, Math.max(1, it.stock));
+        init[it.rowKey] = clamped;
+        lastNonZeroQtyRef.current[it.rowKey] = clamped;
+      } else {
+        init[it.rowKey] = 0;
+        lastNonZeroQtyRef.current[it.rowKey] = Math.min(it.defaultPackCount, Math.max(1, it.stock));
       }
     }
-    return initialMap;
+    return init;
   });
 
-  // Sync newly swapped or recalculated items into selection cleanly
+  // Sync any newly recalculated/swapped rows cleanly while preserving existing user adjustments
   useEffect(() => {
-    setSelectedIds((prev) => {
-      const next: Record<string, boolean> = { ...prev };
+    setQuantities((prev) => {
+      const next: Record<string, number> = {};
       for (const it of normalizedItems) {
-        if (!it.productId) continue;
-        if (next[it.productId] === undefined) {
-          next[it.productId] = it.defaultSelected;
+        const prevVal = prev[it.rowKey];
+        if (it.status === 'NOT_IN_CATALOG' || it.status === 'OUT_OF_STOCK' || !it.productId) {
+          next[it.rowKey] = 0;
+        } else if (prevVal !== undefined) {
+          next[it.rowKey] = Math.min(prevVal, it.stock);
+        } else if (it.defaultSelected) {
+          const def = Math.min(it.defaultPackCount, Math.max(1, it.stock));
+          next[it.rowKey] = def;
+          lastNonZeroQtyRef.current[it.rowKey] = def;
+        } else {
+          next[it.rowKey] = 0;
+          lastNonZeroQtyRef.current[it.rowKey] = Math.min(
+            it.defaultPackCount,
+            Math.max(1, it.stock)
+          );
         }
       }
       return next;
     });
   }, [normalizedItems]);
 
+  const setRowQty = (item: NormalizedIngredient, nextQty: number) => {
+    if (item.status === 'OUT_OF_STOCK' || item.status === 'NOT_IN_CATALOG') return;
+    const clamped = Math.max(0, Math.min(item.stock, Math.round(nextQty)));
+    if (clamped > 0) {
+      lastNonZeroQtyRef.current[item.rowKey] = clamped;
+    }
+    setQuantities((prev) => ({ ...prev, [item.rowKey]: clamped }));
+  };
+
+  const toggleRowCheck = (item: NormalizedIngredient) => {
+    if (item.status === 'OUT_OF_STOCK' || item.status === 'NOT_IN_CATALOG') return;
+    const current = quantities[item.rowKey] ?? 0;
+    if (current > 0) {
+      lastNonZeroQtyRef.current[item.rowKey] = current;
+      setQuantities((prev) => ({ ...prev, [item.rowKey]: 0 }));
+    } else {
+      const restored = Math.min(
+        Math.max(1, lastNonZeroQtyRef.current[item.rowKey] || item.defaultPackCount),
+        Math.max(1, item.stock)
+      );
+      setQuantities((prev) => ({ ...prev, [item.rowKey]: restored }));
+    }
+  };
+
   const triggerServerRecalc = async (nextState: {
-    servings?: number;
     includePantry?: boolean;
     overrides?: Record<string, string>;
   }) => {
@@ -321,7 +648,7 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
         messageId,
         dishKey,
         dishName,
-        servings: nextState.servings ?? servings,
+        servings: servingsCount,
         excludedKeys: payload.excludedKeys || [],
         includePantry: nextState.includePantry ?? includePantry,
         overrides: nextState.overrides ?? overrides,
@@ -331,23 +658,27 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
     }
   };
 
-  const handleServingsStep = async (delta: number) => {
-    const nextServings = Math.max(1, Math.min(20, servings + delta));
-    if (nextServings === servings) return;
-    setServings(nextServings);
-    if (canServerRecalc) {
-      await triggerServerRecalc({ servings: nextServings });
-    }
-  };
-
   const handleTogglePantryBasics = async () => {
     const nextPantry = !includePantry;
     setIncludePantry(nextPantry);
-    setSelectedIds((prev) => {
+    if (nextPantry) {
+      setShowPantrySection(true);
+    }
+    setQuantities((prev) => {
       const next = { ...prev };
       for (const it of normalizedItems) {
-        if (it.isPantry && it.productId && it.status !== 'OUT_OF_STOCK') {
-          next[it.productId] = nextPantry;
+        if (
+          (it.isPantry || it.section === 'check_kitchen') &&
+          it.productId &&
+          it.status !== 'OUT_OF_STOCK' &&
+          it.status !== 'NOT_IN_CATALOG'
+        ) {
+          next[it.rowKey] = nextPantry
+            ? Math.min(
+                Math.max(1, lastNonZeroQtyRef.current[it.rowKey] || it.defaultPackCount),
+                it.stock
+              )
+            : 0;
         }
       }
       return next;
@@ -360,106 +691,68 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
   const handleSwapProduct = async (ingredientKey: string, altProductId: string) => {
     const nextOverrides = { ...overrides, [ingredientKey]: altProductId };
     setOverrides(nextOverrides);
-    setSelectedIds((prev) => ({ ...prev, [altProductId]: true }));
     setOpenSwapKey(null);
     if (canServerRecalc) {
       await triggerServerRecalc({ overrides: nextOverrides });
     }
   };
 
-  const toggleSelect = (productId: string) => {
-    setSelectedIds((prev) => ({
-      ...prev,
-      [productId]: !prev[productId],
-    }));
-  };
+  const { toBuyItems, pantryItems, unavailableItems } = useMemo(() => {
+    const toBuy: NormalizedIngredient[] = [];
+    const pantry: NormalizedIngredient[] = [];
+    const unavail: NormalizedIngredient[] = [];
 
-  const { availableItems, toBuyItems, kitchenCheckItems, unavailableItems, hasPantryItems } =
-    useMemo(() => {
-      const avail: typeof normalizedItems = [];
-      const toBuy: typeof normalizedItems = [];
-      const kitchen: typeof normalizedItems = [];
-      const unavail: typeof normalizedItems = [];
-      let pantryFound = false;
-      for (const it of normalizedItems) {
-        if (
-          (it.isPantry || it.section === 'check_kitchen') &&
-          it.productId &&
-          it.status !== 'OUT_OF_STOCK'
-        ) {
-          pantryFound = true;
-        }
-        if (it.status === 'NOT_IN_CATALOG') {
-          unavail.push(it);
-        } else {
-          avail.push(it);
-          if (it.section === 'check_kitchen') kitchen.push(it);
-          else toBuy.push(it);
-        }
+    for (const it of normalizedItems) {
+      if (it.status === 'NOT_IN_CATALOG' || !it.productId) {
+        unavail.push(it);
+      } else if (it.section === 'check_kitchen' || it.isPantry) {
+        pantry.push(it);
+      } else {
+        toBuy.push(it);
       }
-      return {
-        availableItems: avail,
-        toBuyItems: toBuy,
-        kitchenCheckItems: kitchen,
-        unavailableItems: unavail,
-        hasPantryItems: pantryFound,
-      };
-    }, [normalizedItems]);
+    }
+    return { toBuyItems: toBuy, pantryItems: pantry, unavailableItems: unavail };
+  }, [normalizedItems]);
 
-  const { selectedCount, totalSelectedPaise, itemsToBulkAdd } = useMemo(() => {
+  const { selectedCount, totalSelectedPaise, itemsToBulkAdd, selectedPantryCount } = useMemo(() => {
     let count = 0;
+    let pantrySel = 0;
     let totalPaise = 0;
     const packTotals = new Map<string, number>();
 
-    for (const it of availableItems) {
-      if (it.status !== 'OUT_OF_STOCK' && it.productId && selectedIds[it.productId]) {
+    for (const it of [...toBuyItems, ...pantryItems]) {
+      const qty = quantities[it.rowKey] ?? 0;
+      if (it.status !== 'OUT_OF_STOCK' && it.productId && qty > 0) {
         count++;
-        totalPaise += it.subtotalPaise;
-        if (it.selectedPacks && it.selectedPacks.length > 0 && scaleRatio === 1) {
+        if (it.section === 'check_kitchen' || it.isPantry) pantrySel++;
+        if (qty === it.defaultPackCount && it.selectedPacks && it.selectedPacks.length > 1) {
+          totalPaise += it.subtotalPaise;
           for (const pk of it.selectedPacks) {
             packTotals.set(pk.productId, (packTotals.get(pk.productId) || 0) + pk.packCount);
           }
         } else {
-          packTotals.set(it.productId, (packTotals.get(it.productId) || 0) + it.packCount);
+          totalPaise += it.unitPricePaise * qty;
+          packTotals.set(it.productId, (packTotals.get(it.productId) || 0) + qty);
         }
       }
     }
-    const toAdd = Array.from(packTotals.entries()).map(([productId, quantity]) => ({
-      productId,
-      quantity,
-    }));
-    return { selectedCount: count, totalSelectedPaise: totalPaise, itemsToBulkAdd: toAdd };
-  }, [availableItems, selectedIds, scaleRatio]);
+    return {
+      selectedCount: count,
+      selectedPantryCount: pantrySel,
+      totalSelectedPaise: totalPaise,
+      itemsToBulkAdd: Array.from(packTotals.entries()).map(([productId, quantity]) => ({
+        productId,
+        quantity,
+      })),
+    };
+  }, [toBuyItems, pantryItems, quantities]);
 
   const getCartQuantity = (productId: string): number => {
     if (!cartItems || !productId) return 0;
     const match = cartItems.find(
-      (ci) =>
-        (ci as any).product?._id === productId ||
-        (ci as any).productId === productId ||
-        ci.productId === productId
+      (ci) => (ci as any).product?._id === productId || ci.productId === productId
     );
     return match ? match.quantity : 0;
-  };
-
-  const handleSingleAdd = async (
-    productId: string,
-    qty: number,
-    selectedPacks?: Array<{ productId: string; packCount: number }>
-  ) => {
-    if (!productId || addingId) return;
-    setAddingId(productId);
-    try {
-      if (selectedPacks && selectedPacks.length > 1 && scaleRatio === 1) {
-        for (const pk of selectedPacks) {
-          await onAddToCart(pk.productId, pk.packCount);
-        }
-      } else {
-        await onAddToCart(productId, qty);
-      }
-    } finally {
-      setAddingId(null);
-    }
   };
 
   const handleBulkAdd = async () => {
@@ -481,259 +774,43 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
     }
   };
 
-  const renderIngredientRow = (item: (typeof normalizedItems)[number]) => {
-    const inCartQty = getCartQuantity(item.productId);
-    const isSelected = Boolean(selectedIds[item.productId]);
-    const isOOS = item.status === 'OUT_OF_STOCK';
-    const isLow = item.status === 'LOW_STOCK';
-    const hasAlternatives = Array.isArray(item.alternatives) && item.alternatives.length > 0;
-    const swapOpen = openSwapKey === item.ingredientKey;
-
-    return (
-      <div
-        key={`${item.ingredientKey}-${item.id}`}
-        className={`p-2.5 sm:p-3 rounded-[--r-md] border transition-colors ${
-          isOOS
-            ? 'bg-[--bg] border-[--line] opacity-75'
-            : isSelected
-              ? 'bg-[--bg] border-[--brand]'
-              : 'bg-[--bg] border-[--line]'
-        }`}
-      >
-        <div className="flex items-center gap-2.5 sm:gap-3">
-          {!isOOS ? (
-            <button
-              type="button"
-              onClick={() => toggleSelect(item.productId)}
-              aria-label={`Select ${item.productName}`}
-              className={`w-5 h-5 rounded flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
-                isSelected
-                  ? 'bg-[--brand] text-[--on-brand]'
-                  : 'border-2 border-[--mut] bg-transparent'
-              }`}
-            >
-              {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-            </button>
-          ) : (
-            <div className="w-5 h-5 flex items-center justify-center text-[--mut] shrink-0">
-              <XCircle className="w-4 h-4" />
-            </div>
-          )}
-
-          <ProductImage
-            src={item.imageUrl}
-            alt={item.productName}
-            category={item.category}
-            className="w-11 h-11 rounded-[--r-sm] shrink-0 object-cover border border-[--line]"
-          />
-
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="font-semibold text-xs sm:text-sm text-[--ink] truncate">
-                {item.productName}
-              </span>
-
-              {item.alreadyInKitchen && (
-                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[--brand-soft] text-[--brand] font-medium">
-                  In your kitchen
-                </span>
-              )}
-
-              {isLow && (
-                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-rose-500/10 text-[--danger] font-semibold tabular-nums">
-                  Only {item.stock} left
-                </span>
-              )}
-              {isOOS && (
-                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[--surface-2] text-[--mut] font-medium">
-                  Out of stock
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-center gap-1.5 mt-0.5 text-xs text-[--mut] tabular-nums flex-wrap">
-              <span>
-                {item.kitchenDisplay ||
-                  (item.requiredAmount ? `Need ${item.requiredAmount} ${item.requiredUnit}` : '')}
-              </span>
-              <span>
-                ·{' '}
-                {item.packDisplay ||
-                  `${item.packageSize ?? ''} ${item.packageUnit ?? ''} × ${item.packCount}`}
-              </span>
-
-              {hasAlternatives && canServerRecalc && (
-                <button
-                  type="button"
-                  onClick={() => setOpenSwapKey(swapOpen ? null : item.ingredientKey)}
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[--surface-2] text-[--brand] text-[11px] font-semibold hover:underline cursor-pointer"
-                >
-                  <ArrowLeftRight className="w-3 h-3" />
-                  <span>{swapOpen ? 'Hide' : 'Swap'}</span>
-                </button>
-              )}
-
-              {onMarkAlreadyHave && dishKey !== 'custom_grocery_list' && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onMarkAlreadyHave(item.ingredientKey, !item.alreadyInKitchen, messageId)
-                  }
-                  className="inline-flex items-center px-1.5 py-0.5 rounded bg-[--surface-2] text-[--ink-2] text-[11px] font-medium hover:text-[--brand] cursor-pointer"
-                >
-                  {item.alreadyInKitchen ? 'Need to buy' : 'Have this'}
-                </button>
-              )}
-            </div>
-
-            {(item.extraLabel || item.cheaperPackTip || item.outlierNote) && (
-              <div className="mt-1 space-y-0.5 text-[11px]">
-                {item.extraLabel && <p className="text-[--mut] tabular-nums">{item.extraLabel}</p>}
-                {item.cheaperPackTip && (
-                  <p className="text-[--brand] font-medium tabular-nums">
-                    Tip: {item.cheaperPackTip}
-                  </p>
-                )}
-                {item.outlierNote && <p className="text-[--warn]">{item.outlierNote}</p>}
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-col items-end gap-1.5 shrink-0">
-            <span className="font-bold text-xs sm:text-sm text-[--ink] tabular-nums">
-              {formatRupeesFromPaise(item.subtotalPaise, 2)}
-            </span>
-
-            {!isOOS &&
-              (inCartQty > 0 ? (
-                <div className="inline-flex items-center gap-1 px-2 py-1 rounded-[--r-sm] bg-[--brand-soft] text-[--brand] text-xs font-semibold tabular-nums">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>{inCartQty} in cart</span>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleSingleAdd(item.productId, item.packCount, item.selectedPacks)
-                  }
-                  disabled={addingId === item.productId}
-                  className="min-h-[34px] px-2.5 rounded-[--r-sm] bg-[--surface] border border-[--line] hover:border-[--brand] text-[--ink] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40"
-                >
-                  {addingId === item.productId ? 'Adding...' : 'Add'}
-                </button>
-              ))}
-          </div>
-        </div>
-
-        {/* Explicit Substitute / Swap Picker */}
-        {(swapOpen || (isOOS && hasAlternatives)) && (
-          <div className="mt-2 pt-2 border-t border-[--line] space-y-1.5">
-            <span className="block text-[11px] font-semibold text-[--mut]">
-              {isOOS ? 'In-stock alternatives (tap to swap):' : 'Switch brand or pack:'}
-            </span>
-            <div className="flex flex-wrap gap-1.5">
-              {item.alternatives.map((alt) => (
-                <button
-                  key={alt.id}
-                  type="button"
-                  onClick={() => handleSwapProduct(item.ingredientKey, alt.id)}
-                  disabled={isRecalculating}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-[--r-sm] bg-[--surface] border border-[--line] hover:border-[--brand] text-xs text-[--ink] cursor-pointer transition-colors"
-                >
-                  <RefreshCw className="w-3 h-3 text-[--brand]" />
-                  <span className="font-medium">{alt.name}</span>
-                  <span className="text-[--mut] tabular-nums">
-                    ({alt.packageSize}
-                    {alt.packageUnit} · {formatRupeesFromPaise(alt.unitPricePaise, 0)})
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {isOOS && !hasAlternatives && item.altSuggestion && (
-          <div className="mt-2 p-2 rounded-[--r-sm] bg-[--surface] text-xs text-[--ink-2]">
-            <span className="font-semibold text-[--brand]">Alternative: </span>
-            {item.altSuggestion?.name}
-          </div>
-        )}
-      </div>
-    );
-  };
+  const totalIngredientCount = normalizedItems.length;
 
   return (
-    <div className="w-full max-w-xl mx-auto rounded-[--r-lg] bg-[--surface] border border-[--line] overflow-hidden my-2">
-      {/* Header */}
-      <div className="p-3.5 sm:p-4 bg-[--bg] border-b border-[--line] flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <h3 className="text-sm sm:text-base font-bold text-[--ink] truncate">{dishName}</h3>
-            {payload.planVersion && (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-[--surface-2] text-[--mut] font-semibold tabular-nums">
-                v{payload.planVersion}
-              </span>
-            )}
-            {isRecalculating && (
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[--brand] shrink-0" />
-            )}
+    <div className="w-full rounded-[--r-lg] bg-[--surface] border border-[--line] overflow-hidden my-1.5">
+      {/* 1. Recipe Header (Informational only — NO servings stepper, NO title truncation) */}
+      <div className="px-4 py-3.5 border-b border-[--line] flex items-start justify-between gap-3">
+        <div className="flex items-start gap-2.5 min-w-0 flex-1">
+          <div className="w-9 h-9 rounded-[--r-md] bg-[--brand-soft] text-[--brand] flex items-center justify-center shrink-0 mt-0.5">
+            <ChefHat className="w-4 h-4" />
           </div>
-          <p className="text-xs text-[--mut] tabular-nums mt-0.5">
-            {toBuyItems.length} to buy
-            {kitchenCheckItems.length > 0 ? ` · ${kitchenCheckItems.length} check kitchen` : ''}
-            {unavailableItems.length > 0 ? ` · ${unavailableItems.length} local shop` : ''}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5 shrink-0">
-          {hasPantryItems && (
-            <button
-              type="button"
-              onClick={handleTogglePantryBasics}
-              disabled={isRecalculating}
-              className={`min-h-[32px] px-2.5 rounded-[--r-sm] border text-[11px] font-semibold transition-colors cursor-pointer ${
-                includePantry
-                  ? 'bg-[--brand-soft] border-[--brand] text-[--brand]'
-                  : 'bg-[--surface] border-[--line] text-[--mut] hover:text-[--ink]'
-              }`}
-            >
-              {includePantry ? 'Pantry included' : '+ Include pantry'}
-            </button>
-          )}
-
-          {dishKey !== 'custom_grocery_list' && dishKey !== 'catalog_items' && (
-            <div className="flex flex-col items-end">
-              <span className="text-[11px] text-[--mut] mb-0.5">Servings</span>
-              <div className="inline-flex items-center rounded-[--r-sm] bg-[--surface] border border-[--line] p-0.5">
-                <button
-                  type="button"
-                  onClick={() => handleServingsStep(-1)}
-                  disabled={servings <= 1 || isRecalculating}
-                  className="min-w-[30px] min-h-[30px] rounded-[--r-sm] flex items-center justify-center text-[--ink] hover:bg-[--surface-2] disabled:opacity-30 cursor-pointer"
-                  aria-label="Decrease servings"
-                >
-                  <Minus className="w-3.5 h-3.5" />
-                </button>
-                <span className="w-7 text-center text-xs font-bold text-[--ink] tabular-nums">
-                  {servings}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleServingsStep(1)}
-                  disabled={servings >= 20 || isRecalculating}
-                  className="min-w-[30px] min-h-[30px] rounded-[--r-sm] flex items-center justify-center text-[--ink] hover:bg-[--surface-2] disabled:opacity-30 cursor-pointer"
-                  aria-label="Increase servings"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
-              </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-base font-bold text-[--ink] leading-snug break-words">
+                {dishName}
+              </h3>
+              {isRecalculating && (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[--brand] shrink-0" />
+              )}
             </div>
-          )}
+            <p className="text-xs text-[--mut] tabular-nums mt-0.5">
+              {isRecipeCard
+                ? `${servingsCount} ${servingsCount === 1 ? 'serving' : 'servings'} · `
+                : ''}
+              {totalIngredientCount} {totalIngredientCount === 1 ? 'ingredient' : 'ingredients'} ·{' '}
+              {selectedCount} selected
+            </p>
+          </div>
         </div>
+
+        <span className="px-2.5 py-0.5 rounded-full bg-[--brand-soft] text-[--brand] text-[11px] font-semibold shrink-0">
+          {isRecipeCard ? 'Recipe' : 'Grocery list'}
+        </span>
       </div>
 
+      {/* Optional Policy / Allergen / Budget Notice */}
       {(payload.allergenNotice || payload.budgetComparison) && (
-        <div className="px-3.5 py-2 bg-[--surface-2] border-b border-[--line] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div className="px-4 py-2 bg-[--surface-2] border-b border-[--line] flex flex-wrap items-center justify-between gap-2 text-xs">
           {payload.allergenNotice && (
             <span className="text-[--warn] font-medium">{payload.allergenNotice}</span>
           )}
@@ -744,84 +821,212 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
               }`}
             >
               {payload.budgetComparison.isUnderBudget
-                ? `Fits ${payload.budgetComparison.formattedStatedBudget} budget`
+                ? `Within ${payload.budgetComparison.formattedStatedBudget} budget`
                 : `Above ${payload.budgetComparison.formattedStatedBudget} budget`}
             </span>
           )}
         </div>
       )}
 
-      {/* Ingredients Split: To Buy -> Check your kitchen -> Buy from local shop */}
-      <div className="p-3 sm:p-4 space-y-3 max-h-[460px] overflow-y-auto overscroll-contain">
-        {toBuyItems.length > 0 && (
-          <div className="space-y-2">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[--mut]">To buy</p>
-            {toBuyItems.map(renderIngredientRow)}
-          </div>
-        )}
-
-        {kitchenCheckItems.length > 0 && (
-          <div className="space-y-2 pt-1">
-            <button
-              type="button"
-              onClick={() => setShowKitchenSection((prev) => !prev)}
-              className="w-full flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[--mut] hover:text-[--ink] cursor-pointer"
-            >
-              <span>Check your kitchen ({kitchenCheckItems.length})</span>
-              <span>{showKitchenSection ? 'Hide' : 'Show'}</span>
-            </button>
-            {showKitchenSection && (
-              <div className="space-y-2">{kitchenCheckItems.map(renderIngredientRow)}</div>
-            )}
-          </div>
-        )}
-
-        {unavailableItems.length > 0 && (
-          <div className="mt-2 p-3 rounded-[--r-md] bg-[--bg] border border-dashed border-[--line]">
-            <div className="flex items-center gap-1.5 text-[--mut] text-xs font-semibold mb-2">
-              <Info className="w-3.5 h-3.5" />
-              <span>Not available in store — buy from a local shop:</span>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {unavailableItems.map((u, i) => (
-                <span
-                  key={i}
-                  className="px-2.5 py-1 rounded-[--r-sm] bg-[--surface-2] text-xs font-medium text-[--ink-2] tabular-nums"
-                >
-                  {u.name}{' '}
-                  {u.kitchenDisplay
-                    ? `(${u.kitchenDisplay})`
-                    : u.requiredAmount
-                      ? `(${u.requiredAmount} ${u.requiredUnit})`
-                      : ''}
-                </span>
-              ))}
-            </div>
+      {/* 2. Ingredients List (Natural flow, NO nested scrollbar) */}
+      <div className="px-4 py-1 divide-y divide-[--line]">
+        {toBuyItems.length > 0 ? (
+          toBuyItems.map((item) => (
+            <IngredientRow
+              key={item.rowKey}
+              item={item}
+              quantity={quantities[item.rowKey] ?? 0}
+              inCartQty={getCartQuantity(item.productId)}
+              canServerRecalc={canServerRecalc}
+              isRecalculating={isRecalculating}
+              swapOpen={openSwapKey === item.ingredientKey}
+              onToggleSwap={() =>
+                setOpenSwapKey((curr) => (curr === item.ingredientKey ? null : item.ingredientKey))
+              }
+              onSwapProduct={handleSwapProduct}
+              onToggleCheck={() => toggleRowCheck(item)}
+              onChangeQty={(nextQty) => setRowQty(item, nextQty)}
+              onMarkAlreadyHave={onMarkAlreadyHave}
+              dishKey={dishKey}
+              messageId={messageId}
+            />
+          ))
+        ) : (
+          <div className="py-3 text-xs text-[--mut]">
+            No main ingredients need purchasing — review optional pantry staples or local items
+            below.
           </div>
         )}
       </div>
 
-      {/* Footer */}
-      <div className="p-3.5 sm:p-4 bg-[--bg] border-t border-[--line] space-y-2">
+      {/* 3. Pantry Staples (Compact Collapsible Section + Quick Include Toggle) */}
+      {pantryItems.length > 0 && (
+        <div className="border-t border-[--line] bg-[--bg]/40">
+          <div className="px-4 py-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <button
+                type="button"
+                onClick={handleTogglePantryBasics}
+                disabled={isRecalculating}
+                role="checkbox"
+                aria-checked={selectedPantryCount > 0}
+                aria-label="Include pantry staples"
+                className={`w-5 h-5 rounded-[6px] flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
+                  selectedPantryCount > 0
+                    ? 'bg-[--brand] text-[--on-brand]'
+                    : 'border-2 border-[--mut] bg-transparent hover:border-[--ink]'
+                }`}
+              >
+                {selectedPantryCount > 0 && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowPantrySection((v) => !v)}
+                className="min-w-0 flex-1 text-left cursor-pointer"
+              >
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-semibold text-[--ink]">
+                    Pantry Staples ({pantryItems.length})
+                  </span>
+                  <span className="text-[11px] text-[--mut]">· Optional</span>
+                </div>
+                <p className="text-[11px] text-[--mut] truncate">
+                  {pantryItems.map((p) => p.name).join(', ')}
+                </p>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowPantrySection((v) => !v)}
+              aria-expanded={showPantrySection}
+              aria-label={showPantrySection ? 'Collapse pantry staples' : 'Expand pantry staples'}
+              className="w-8 h-8 rounded-[--r-sm] flex items-center justify-center text-[--mut] hover:text-[--ink] hover:bg-[--surface-2] cursor-pointer shrink-0"
+            >
+              {showPantrySection ? (
+                <ChevronUp className="w-4 h-4" />
+              ) : (
+                <ChevronDown className="w-4 h-4" />
+              )}
+            </button>
+          </div>
+
+          {showPantrySection && (
+            <div className="px-4 pb-2 divide-y divide-[--line] border-t border-[--line]">
+              {pantryItems.map((item) => (
+                <IngredientRow
+                  key={item.rowKey}
+                  item={item}
+                  quantity={quantities[item.rowKey] ?? 0}
+                  inCartQty={getCartQuantity(item.productId)}
+                  canServerRecalc={canServerRecalc}
+                  isRecalculating={isRecalculating}
+                  swapOpen={openSwapKey === item.ingredientKey}
+                  onToggleSwap={() =>
+                    setOpenSwapKey((curr) =>
+                      curr === item.ingredientKey ? null : item.ingredientKey
+                    )
+                  }
+                  onSwapProduct={handleSwapProduct}
+                  onToggleCheck={() => toggleRowCheck(item)}
+                  onChangeQty={(nextQty) => setRowQty(item, nextQty)}
+                  onMarkAlreadyHave={onMarkAlreadyHave}
+                  dishKey={dishKey}
+                  messageId={messageId}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 4. Not in Store (Compact Collapsible Status Row — Excluded from Cart & Totals) */}
+      {unavailableItems.length > 0 && (
+        <div className="border-t border-[--line] bg-[--bg]/40">
+          <button
+            type="button"
+            onClick={() => setShowUnavailableSection((v) => !v)}
+            aria-expanded={showUnavailableSection}
+            className="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-[--surface-2]/50 transition-colors"
+          >
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <div className="w-5 h-5 rounded-[6px] bg-[--surface-2] text-[--mut] flex items-center justify-center shrink-0">
+                <Store className="w-3.5 h-3.5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold text-[--ink-2]">
+                  Not in Store ({unavailableItems.length})
+                </p>
+                <p className="text-[11px] text-[--mut] truncate">
+                  {unavailableItems.map((u) => u.name).join(', ')} — buy from a local shop
+                </p>
+              </div>
+            </div>
+            {showUnavailableSection ? (
+              <ChevronUp className="w-4 h-4 text-[--mut] shrink-0" />
+            ) : (
+              <ChevronDown className="w-4 h-4 text-[--mut] shrink-0" />
+            )}
+          </button>
+
+          {showUnavailableSection && (
+            <div className="px-4 pb-3 pt-1 space-y-1.5 border-t border-[--line]">
+              {unavailableItems.map((u) => (
+                <div
+                  key={u.rowKey}
+                  className="flex items-baseline justify-between gap-2 text-xs text-[--mut]"
+                >
+                  <span className="font-medium text-[--ink-2]">
+                    {u.name}
+                    {u.kitchenDisplay
+                      ? ` (${u.kitchenDisplay})`
+                      : u.requiredAmount
+                        ? ` (${u.requiredAmount} ${u.requiredUnit})`
+                        : ''}
+                  </span>
+                  <span className="text-[11px] shrink-0">Buy locally</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 5. Purchase Summary & Add Selected Items Action */}
+      <div className="px-4 py-3.5 bg-[--bg]/70 border-t border-[--line] space-y-2.5">
+        <div className="flex items-baseline justify-between gap-2 text-sm">
+          <span className="text-xs sm:text-sm text-[--mut] font-medium tabular-nums">
+            {selectedCount === 0
+              ? 'No items selected'
+              : `${selectedCount} ${selectedCount === 1 ? 'item' : 'items'} selected`}
+          </span>
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-xs text-[--mut]">Total</span>
+            <span className="text-base font-bold text-[--brand] tabular-nums">
+              {formatRupeesFromPaise(totalSelectedPaise, 2)}
+            </span>
+          </div>
+        </div>
+
         <Button
           fullWidth
           onClick={handleBulkAdd}
           disabled={isAddingAll || isRecalculating || selectedCount === 0}
-          className="w-full justify-between"
+          className="w-full"
         >
-          <span className="flex items-center gap-2">
-            <ShoppingCart className="w-4 h-4" />
-            <span>
-              {isAddingAll ? 'Adding items...' : `Add selected to cart (${selectedCount})`}
-            </span>
-          </span>
-          <span className="font-bold tabular-nums">
-            {formatRupeesFromPaise(totalSelectedPaise, 2)}
+          <ShoppingCart className="w-4 h-4" />
+          <span>
+            {isAddingAll
+              ? 'Adding items...'
+              : selectedCount === 0
+                ? 'Select items to add'
+                : 'Add Selected Items to Cart'}
           </span>
         </Button>
 
         <p className="text-center text-[11px] text-[--mut]">
-          Kitchen staples stay unticked unless needed · Live store pack prices &amp; stock
+          Live store pack prices &amp; stock · Pantry staples stay optional
         </p>
       </div>
     </div>

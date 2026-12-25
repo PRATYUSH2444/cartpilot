@@ -96,6 +96,7 @@ interface AIShopScreenProps {
   lampStatus: LampStatus;
   lampReasonCode: string;
   lampReasonText: string;
+  isKeyboardOpen?: boolean;
 }
 
 const EXAMPLE_PROMPTS = [
@@ -167,6 +168,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
   lampStatus,
   lampReasonCode,
   lampReasonText,
+  isKeyboardOpen = false,
 }) => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -337,7 +339,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
 
           {/* Cards attached to Agent Message */}
           {Boolean(msg.cardType === 'items' && msg.cardData) && (
-            <div className="w-full">
+            <div className="w-full min-w-0 max-w-full">
               <ItemsCard
                 messageId={msg.id}
                 cardData={msg.cardData as any}
@@ -685,7 +687,13 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
       )}
 
       {/* Composer Bar */}
-      <div className="bg-[var(--surface)] border-t border-[var(--line)] px-3 sm:px-4 pt-2.5 pb-[calc(72px+env(safe-area-inset-bottom,0px))] md:pb-3 shrink-0 z-20">
+      <div
+        className={`bg-[var(--surface)] border-t border-[var(--line)] px-3 sm:px-4 pt-2.5 ${
+          isKeyboardOpen
+            ? 'pb-2.5'
+            : 'pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+8px)]'
+        } md:pb-3 shrink-0 z-20`}
+      >
         <div className="max-w-[760px] mx-auto space-y-2">
           {/* Quick suggestion prompt chips (hide on click) */}
           {visiblePromptChips.length > 0 && (

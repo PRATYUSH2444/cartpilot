@@ -3509,6 +3509,7 @@ export const ShopperWorkspace: React.FC = () => {
                 lampStatus={currentLamp.status}
                 lampReasonCode={currentLamp.reasonCode}
                 lampReasonText={currentLamp.reasonText}
+                isKeyboardOpen={isKeyboardOpen}
               />
             )}
 
