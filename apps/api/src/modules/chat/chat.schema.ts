@@ -128,6 +128,40 @@ export const GuestAddCardToCartSchema = AddCardToCartSchema.extend({
   sessionId: z.string().regex(OBJECT_ID_REGEX).optional(),
 });
 
+export const ProceedReviewSchema = z.object({
+  addressId: z.string().regex(OBJECT_ID_REGEX, 'Invalid addressId format').optional(),
+  deliverySlot: z.string().trim().max(80).optional(),
+  couponCode: z.string().trim().max(40).optional(),
+  messageId: z.string().regex(OBJECT_ID_REGEX).optional(),
+  expectedTotalPaise: z.coerce.number().int().min(0).optional(),
+  expectedItemPrices: z.record(z.string(), z.coerce.number().int().min(0)).optional(),
+});
+
+export const ChatCheckoutSchema = z.object({
+  addressId: z.string().regex(OBJECT_ID_REGEX, 'Invalid addressId format').optional(),
+  deliverySlot: z.string().trim().max(80).optional(),
+  paymentMethod: z.enum(['RAZORPAY', 'WALLET', 'COD']).default('RAZORPAY'),
+  couponCode: z.string().trim().max(40).optional(),
+  deliveryNote: z.string().trim().max(500).optional(),
+  expectedTotalPaise: z.coerce.number().int().min(0).optional(),
+  confirmMandateOverride: z.boolean().optional(),
+  idempotencyKey: z.string().trim().max(120).optional(),
+  messageId: z.string().regex(OBJECT_ID_REGEX).optional(),
+});
+
+export const ChatVerifyPaymentSchema = z.object({
+  orderId: z.string().regex(OBJECT_ID_REGEX, 'Invalid orderId format'),
+  razorpayOrderId: z.string().trim().min(1, 'Payment reference is required'),
+  razorpayPaymentId: z.string().trim().min(1, 'Payment ID is required'),
+  razorpaySignature: z.string().trim().min(1, 'Payment signature is required'),
+  messageId: z.string().regex(OBJECT_ID_REGEX).optional(),
+});
+
+export const ChatOrderStatusParamSchema = z.object({
+  id: z.string().regex(OBJECT_ID_REGEX, 'Invalid chat session ID format'),
+  orderId: z.string().regex(OBJECT_ID_REGEX, 'Invalid orderId format'),
+});
+
 export type CreateSessionInput = z.infer<typeof CreateSessionSchema>;
 export type UpdateSessionInput = z.infer<typeof UpdateSessionSchema>;
 export type SendMessageInput = z.infer<typeof SendMessageSchema>;
@@ -138,6 +172,9 @@ export type AppendCardInput = z.infer<typeof AppendCardSchema>;
 export type PantryHaveInput = z.infer<typeof PantryHaveSchema>;
 export type ReportRecipeInput = z.infer<typeof ReportRecipeSchema>;
 export type SelectChatAddressInput = z.infer<typeof SelectChatAddressSchema>;
+export type ProceedReviewInput = z.infer<typeof ProceedReviewSchema>;
+export type ChatCheckoutInput = z.infer<typeof ChatCheckoutSchema>;
+export type ChatVerifyPaymentInput = z.infer<typeof ChatVerifyPaymentSchema>;
 export type ProceedAddressInput = z.infer<typeof ProceedAddressSchema>;
 export type GuestRecalculateCardInput = z.infer<typeof GuestRecalculateCardSchema>;
 export type GuestAddCardToCartInput = z.infer<typeof GuestAddCardToCartSchema>;

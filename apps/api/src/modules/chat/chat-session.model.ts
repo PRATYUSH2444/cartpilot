@@ -17,6 +17,8 @@ export interface IChatActiveState {
   stage?: PlanStage;
   selectedAddressId?: string;
   selectedDeliverySlot?: string;
+  activeOrderId?: string;
+  activePaymentOrderId?: string;
   lastItemIds?: string[];
   excludedIngredientKeys?: string[];
   clarificationPending?: 'servings' | 'dish' | null;
@@ -62,6 +64,8 @@ const ChatActiveStateSchema = new Schema<IChatActiveState>(
     },
     selectedAddressId: { type: String, trim: true },
     selectedDeliverySlot: { type: String, trim: true },
+    activeOrderId: { type: String, trim: true },
+    activePaymentOrderId: { type: String, trim: true },
     lastItemIds: { type: [String], default: undefined },
     excludedIngredientKeys: { type: [String], default: undefined },
     clarificationPending: { type: String, enum: ['servings', 'dish', null], default: null },

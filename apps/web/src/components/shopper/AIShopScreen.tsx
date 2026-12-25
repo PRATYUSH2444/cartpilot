@@ -23,6 +23,8 @@ import { CartCard } from '../cards/CartCard';
 import { ApprovalCard } from '../cards/ApprovalCard';
 import { OrderCard } from '../cards/OrderCard';
 import { AddressCard } from '../cards/AddressCard';
+import { ReviewCard, ReviewCardData, ReviewStockIssue } from '../cards/ReviewCard';
+import { PaymentCard } from '../cards/PaymentCard';
 import { useVoiceSearch } from '../../hooks/useVoiceSearch';
 
 interface AIShopScreenProps {
@@ -75,6 +77,20 @@ interface AIShopScreenProps {
     messageId?: string;
   }) => Promise<void>;
   onDetectLiveLocation?: () => Promise<any>;
+  onOpenReviewInChat?: (opts?: { couponCode?: string; messageId?: string }) => Promise<void>;
+  onAdjustReviewStock?: (stockIssues: ReviewStockIssue[], messageId?: string) => Promise<void>;
+  onConfirmChatReviewPay?: (payload: {
+    paymentMethod: 'RAZORPAY' | 'WALLET' | 'COD';
+    couponCode?: string;
+    deliveryNote?: string;
+    expectedTotalPaise: number;
+    confirmMandateOverride?: boolean;
+    messageId?: string;
+  }) => Promise<void>;
+  onPayChatOrder?: (cardData: Record<string, any>) => Promise<void>;
+  onCheckChatPaymentStatus?: (orderId: string) => Promise<void>;
+  onCancelChatPayment?: (orderId: string) => Promise<void>;
+  onOpenRules?: () => void;
   isAuthenticated?: boolean;
   onRequireLogin?: () => void;
   onTrackOrder?: (order: any) => void;
@@ -139,6 +155,13 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
   onProceedToAddress,
   onConfirmChatAddress,
   onDetectLiveLocation,
+  onOpenReviewInChat,
+  onAdjustReviewStock,
+  onConfirmChatReviewPay,
+  onPayChatOrder,
+  onCheckChatPaymentStatus,
+  onCancelChatPayment,
+  onOpenRules,
   isAuthenticated = true,
   onRequireLogin,
   onTrackOrder,
@@ -384,7 +407,54 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                 onRequireLogin={onRequireLogin ?? (() => {})}
                 onConfirmAddress={onConfirmChatAddress ?? (async () => {})}
                 onDetectLiveLocation={onDetectLiveLocation}
-                onContinueToCheckout={onInitiateCheckout}
+                onContinueToCheckout={
+                  onOpenReviewInChat ? () => void onOpenReviewInChat() : onInitiateCheckout
+                }
+                isLoading={isLoading}
+              />
+            </div>
+          )}
+
+          {Boolean(msg.cardType === 'review' && msg.cardData) && (
+            <div className="w-full">
+              <ReviewCard
+                messageId={msg.id}
+                cardData={msg.cardData as ReviewCardData}
+                onChangeAddress={onProceedToAddress}
+                onRefreshReview={onOpenReviewInChat}
+                onAdjustStock={onAdjustReviewStock}
+                onOpenRules={onOpenRules}
+                onConfirmAndPay={onConfirmChatReviewPay ?? (async () => {})}
+                isLoading={isLoading}
+              />
+            </div>
+          )}
+
+          {Boolean(msg.cardType === 'payment' && msg.cardData) && (
+            <div className="w-full">
+              <PaymentCard
+                orderId={String((msg.cardData as any)?.orderId || '')}
+                orderNumber={String((msg.cardData as any)?.orderNumber || '')}
+                razorpayOrderId={String((msg.cardData as any)?.razorpayOrderId || '')}
+                amountPaise={Number((msg.cardData as any)?.amountPaise || 0)}
+                status={(msg.cardData as any)?.status}
+                paymentMethod={(msg.cardData as any)?.paymentMethod}
+                items={(msg.cardData as any)?.items}
+                pricing={(msg.cardData as any)?.pricing}
+                deliveryNote={(msg.cardData as any)?.deliveryNote}
+                onVerifySuccess={() => {
+                  if (onPayChatOrder) void onPayChatOrder(msg.cardData as Record<string, any>);
+                }}
+                onCheckStatus={
+                  onCheckChatPaymentStatus && (msg.cardData as any)?.orderId
+                    ? () => void onCheckChatPaymentStatus(String((msg.cardData as any).orderId))
+                    : undefined
+                }
+                onVerifyFail={
+                  onCancelChatPayment && (msg.cardData as any)?.orderId
+                    ? () => void onCancelChatPayment(String((msg.cardData as any).orderId))
+                    : undefined
+                }
                 isLoading={isLoading}
               />
             </div>

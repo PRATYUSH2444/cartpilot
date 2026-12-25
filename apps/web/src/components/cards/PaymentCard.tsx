@@ -1,5 +1,13 @@
 import React from 'react';
-import { CreditCard, ShieldCheck, ShieldAlert, Lock, ShoppingBag, FileText } from 'lucide-react';
+import {
+  CreditCard,
+  ShieldCheck,
+  CheckCircle2,
+  Lock,
+  ShoppingBag,
+  FileText,
+  RefreshCw,
+} from 'lucide-react';
 import { OrderLine } from '../../types';
 import { Button } from '../ui';
 import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
@@ -9,6 +17,8 @@ interface PaymentCardProps {
   orderNumber: string;
   razorpayOrderId: string;
   amountPaise: number;
+  status?: string;
+  paymentMethod?: string;
   items?: OrderLine[];
   pricing?: {
     subtotalPaise: number;
@@ -20,7 +30,8 @@ interface PaymentCardProps {
   };
   deliveryNote?: string;
   onVerifySuccess: () => void;
-  onVerifyFail: () => void;
+  onVerifyFail?: () => void;
+  onCheckStatus?: () => void;
   isLoading?: boolean;
 }
 
@@ -29,14 +40,19 @@ export const PaymentCard: React.FC<PaymentCardProps> = ({
   orderNumber,
   razorpayOrderId,
   amountPaise,
+  status = 'PENDING_PAYMENT',
+  paymentMethod = 'RAZORPAY',
   items,
   pricing,
   deliveryNote,
   onVerifySuccess,
   onVerifyFail,
+  onCheckStatus,
   isLoading = false,
 }) => {
   const rupees = formatRupeesFromPaise(amountPaise, 2);
+  const isPaid = status === 'PAID' || status === 'CONFIRMED';
+  const isFailed = status === 'FAILED';
 
   return (
     <div className="w-full rounded-[--r-lg] border border-[--line] bg-[--surface] p-4 sm:p-5 space-y-4">
@@ -150,24 +166,58 @@ export const PaymentCard: React.FC<PaymentCardProps> = ({
         </div>
       </div>
 
-      <div className="space-y-2">
-        <Button fullWidth onClick={onVerifySuccess} disabled={isLoading} className="w-full">
-          <Lock className="w-4 h-4" />
-          <span>Pay {rupees}</span>
-        </Button>
+      {isPaid ? (
+        <div className="p-3 rounded-[--r-md] bg-[--brand-soft] text-[--brand] text-xs font-semibold flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>Payment confirmed ({paymentMethod}) — see order tracking below.</span>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {isFailed && (
+            <p className="text-xs text-[--warn] font-medium">
+              The previous payment attempt did not finish. You can try again or check status if
+              money was debited.
+            </p>
+          )}
+          <Button
+            fullWidth
+            onClick={onVerifySuccess}
+            disabled={isLoading}
+            loading={isLoading}
+            className="w-full"
+            data-testid="chat-payment-pay-btn"
+          >
+            <Lock className="w-4 h-4" />
+            <span>{isFailed ? `Retry ${rupees}` : `Pay ${rupees}`}</span>
+          </Button>
 
-        <Button
-          fullWidth
-          variant="ghost"
-          size="sm"
-          onClick={onVerifyFail}
-          disabled={isLoading}
-          className="w-full text-[--danger]"
-        >
-          <ShieldAlert className="w-3.5 h-3.5" />
-          <span>Cancel / Test failed verification</span>
-        </Button>
-      </div>
+          {onCheckStatus && (
+            <Button
+              fullWidth
+              variant="secondary"
+              size="sm"
+              onClick={onCheckStatus}
+              disabled={isLoading}
+              leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+            >
+              Already paid? Check status
+            </Button>
+          )}
+
+          {onVerifyFail && (
+            <Button
+              fullWidth
+              variant="ghost"
+              size="sm"
+              onClick={onVerifyFail}
+              disabled={isLoading}
+              className="w-full text-[--mut]"
+            >
+              Cancel payment
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 };

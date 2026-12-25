@@ -56,6 +56,7 @@ import { useScrollLock } from '../../hooks/useScrollLock';
 import { updateCartOptimistically, calculateOptimisticPricing } from '../../utils/optimisticCart';
 import { getShopperDisplayName } from '../../utils/shopperDisplay';
 import { toFriendlyError } from '../../utils/friendlyError';
+import type { ReviewStockIssue } from '../../components/cards/ReviewCard';
 
 interface ServerChatMessage {
   _id: string;
@@ -602,6 +603,16 @@ export const ShopperWorkspace: React.FC = () => {
               });
               setTrackedOrder((prev) =>
                 prev && prev._id === incomingOrder._id ? incomingOrder : prev
+              );
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.cardType === 'order' &&
+                  m.cardData &&
+                  ((m.cardData as any)._id === incomingOrder._id ||
+                    (m.cardData as any).orderId === incomingOrder._id)
+                    ? { ...m, cardData: { ...(m.cardData as any), ...incomingOrder } }
+                    : m
+                )
               );
             }
           } catch {}
@@ -2124,6 +2135,315 @@ export const ShopperWorkspace: React.FC = () => {
     toast.success('Delivery address & slot confirmed');
   };
 
+  const loadRazorpayCheckoutSdk = async (): Promise<boolean> => {
+    if (typeof window === 'undefined') return false;
+    if ((window as any).Razorpay) return true;
+    return new Promise((resolve) => {
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.async = true;
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+  };
+
+  const refreshPostOrderClientState = async () => {
+    setAppliedCoupon(null);
+    const [cartRes, ordersRes, walletRes] = await Promise.allSettled([
+      authFetch(`${API_BASE}/cart`),
+      authFetch(`${API_BASE}/orders`),
+      authFetch(`${API_BASE}/wallet`),
+    ]);
+    if (cartRes.status === 'fulfilled' && cartRes.value.ok) {
+      const c = await cartRes.value.json();
+      lastConfirmedCartRef.current = c.data;
+      setCart(c.data);
+    }
+    if (ordersRes.status === 'fulfilled' && ordersRes.value.ok) {
+      const o = await ordersRes.value.json();
+      const ords = o.data || [];
+      setOrders(ords);
+      if (ords.length > 0) setTrackedOrder(ords[0]);
+    }
+    if (walletRes.status === 'fulfilled' && walletRes.value.ok) {
+      const w = await walletRes.value.json();
+      const bal =
+        w.data?.wallet?.balancePaise !== undefined
+          ? w.data.wallet.balancePaise / 100
+          : w.data?.balanceRupees;
+      if (bal !== undefined) {
+        setWalletBalance(bal);
+        if (userWalletKey) {
+          try {
+            localStorage.setItem(userWalletKey, bal.toString());
+          } catch {}
+        }
+      }
+    }
+  };
+
+  const handleOpenReviewInChat = async (opts?: { couponCode?: string; messageId?: string }) => {
+    if (!token) {
+      pendingPostLoginRef.current = 'ADDRESS_IN_CHAT';
+      setIsPhoneLoginOpen(true);
+      return;
+    }
+    if (!activeChatSessionId) {
+      setIsCheckoutModalOpen(true);
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const expectedItemPrices: Record<string, number> = {};
+      for (const item of cart?.items || []) {
+        expectedItemPrices[item.productId] = item.pricePaise;
+      }
+      const deliverySlotLabel =
+        selectedDeliverySlot === 'evening'
+          ? 'Evening 5:00 PM - 9:00 PM'
+          : 'Morning 6:00 AM - 10:00 AM';
+
+      const res = await authFetch(`${API_BASE}/chat/sessions/${activeChatSessionId}/review`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          addressId: selectedAddress?._id,
+          deliverySlot: deliverySlotLabel,
+          couponCode: opts?.couponCode !== undefined ? opts.couponCode : appliedCoupon?.code,
+          messageId: opts?.messageId,
+          expectedTotalPaise: cart?.pricing?.totalPaise,
+          expectedItemPrices,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.info(toFriendlyError(json, 'Please verify your delivery address before checkout.'));
+        return;
+      }
+      if (opts?.couponCode !== undefined) {
+        if (json?.data?.cardData?.couponValid && json?.data?.cardData?.pricing?.discountPaise > 0) {
+          setAppliedCoupon({
+            code: json.data.cardData.couponCode,
+            discountPaise: json.data.cardData.pricing.discountPaise,
+          });
+        } else if (!opts.couponCode) {
+          setAppliedCoupon(null);
+        }
+      }
+      await loadSessionMessages(activeChatSessionId);
+    } catch {
+      toast.info("Couldn't refresh order review right now. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleAdjustReviewStock = async (stockIssues: ReviewStockIssue[], messageId?: string) => {
+    if (!token || !activeChatSessionId) return;
+    setIsLoading(true);
+    try {
+      for (const issue of stockIssues) {
+        const nextQty = issue.availableStock > 0 ? issue.availableStock : 0;
+        await handleUpdateQuantity(issue.productId, nextQty);
+      }
+      await handleOpenReviewInChat({ messageId });
+      toast.success('Cart adjusted to available store stock.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleVerifyChatPayment = async (params: {
+    orderId: string;
+    razorpayOrderId: string;
+    razorpayPaymentId: string;
+    razorpaySignature: string;
+  }) => {
+    if (!token || !activeChatSessionId) return;
+    setIsLoading(true);
+    try {
+      const res = await authFetch(
+        `${API_BASE}/chat/sessions/${activeChatSessionId}/payment/verify`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(params),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.info(toFriendlyError(data, "Payment couldn't be confirmed just yet."));
+        return;
+      }
+      await loadSessionMessages(activeChatSessionId);
+      await refreshPostOrderClientState();
+      toast.success('Order confirmed!');
+    } catch {
+      toast.info("Couldn't verify payment right now. Tap Check status if debited.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handlePayChatOrder = async (cardData: Record<string, any>) => {
+    const orderId = String(cardData.orderId || '');
+    const razorpayOrderId = String(cardData.razorpayOrderId || '');
+    const method = String(cardData.paymentMethod || 'RAZORPAY').toUpperCase();
+    const keyId = String(cardData.keyId || '');
+    if (!orderId || !razorpayOrderId) return;
+
+    if (method === 'RAZORPAY' && keyId.startsWith('rzp_live_')) {
+      const loaded = await loadRazorpayCheckoutSdk();
+      if (loaded) {
+        const rzp = new (window as any).Razorpay({
+          key: keyId,
+          amount: Number(cardData.amountPaise || 0),
+          currency: 'INR',
+          name: 'CartPilot',
+          description: `Order #${cardData.orderNumber || orderId.slice(-6).toUpperCase()}`,
+          order_id: razorpayOrderId,
+          prefill: {
+            name: user?.name || '',
+            email: user?.email && !user.email.endsWith('.local') ? user.email : '',
+            contact: user?.phone || '',
+          },
+          theme: { color: '#0B7A4B' },
+          handler: async (resp: any) => {
+            await handleVerifyChatPayment({
+              orderId,
+              razorpayOrderId: resp.razorpay_order_id || razorpayOrderId,
+              razorpayPaymentId: resp.razorpay_payment_id,
+              razorpaySignature: resp.razorpay_signature,
+            });
+          },
+          modal: {
+            ondismiss: () => {
+              toast.info("Checkout closed. If you paid, tap 'Already paid? Check status'.");
+            },
+          },
+        });
+        rzp.open();
+        return;
+      }
+    }
+
+    await handleVerifyChatPayment({
+      orderId,
+      razorpayOrderId,
+      razorpayPaymentId:
+        method === 'WALLET'
+          ? `wallet_${Date.now()}`
+          : method === 'COD'
+            ? `cod_${Date.now()}`
+            : `pay_test_${Date.now()}`,
+      razorpaySignature: 'simulated_test_signature',
+    });
+  };
+
+  const handleConfirmChatReviewPay = async (payload: {
+    paymentMethod: 'RAZORPAY' | 'WALLET' | 'COD';
+    couponCode?: string;
+    deliveryNote?: string;
+    expectedTotalPaise: number;
+    confirmMandateOverride?: boolean;
+    messageId?: string;
+  }) => {
+    if (!token || !activeChatSessionId) return;
+    setIsLoading(true);
+    try {
+      const deliverySlotLabel =
+        selectedDeliverySlot === 'evening'
+          ? 'Evening 5:00 PM - 9:00 PM'
+          : 'Morning 6:00 AM - 10:00 AM';
+
+      const res = await authFetch(`${API_BASE}/chat/sessions/${activeChatSessionId}/checkout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          addressId: selectedAddress?._id,
+          deliverySlot: deliverySlotLabel,
+          paymentMethod: payload.paymentMethod,
+          couponCode: payload.couponCode,
+          deliveryNote: payload.deliveryNote,
+          expectedTotalPaise: payload.expectedTotalPaise,
+          confirmMandateOverride: payload.confirmMandateOverride,
+          messageId: payload.messageId,
+          idempotencyKey: `chat_${activeChatSessionId}_${Date.now()}`,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (json?.error?.details?.reviewCardData && payload.messageId) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === payload.messageId ? { ...m, cardData: json.error.details.reviewCardData } : m
+            )
+          );
+        }
+        toast.info(toFriendlyError(json, "Couldn't start payment right now. Please try again."));
+        return;
+      }
+
+      await loadSessionMessages(activeChatSessionId);
+      const createdOrder = json?.data?.order;
+      const rzpData = json?.data?.razorpay;
+
+      if (createdOrder?._id && rzpData?.orderId) {
+        if (payload.paymentMethod === 'WALLET' || payload.paymentMethod === 'COD') {
+          await handleVerifyChatPayment({
+            orderId: String(createdOrder._id),
+            razorpayOrderId: String(rzpData.orderId),
+            razorpayPaymentId:
+              payload.paymentMethod === 'WALLET' ? `wallet_${Date.now()}` : `cod_${Date.now()}`,
+            razorpaySignature: 'simulated_test_signature',
+          });
+        } else if (String(rzpData.keyId || '').startsWith('rzp_live_')) {
+          await handlePayChatOrder({
+            orderId: String(createdOrder._id),
+            orderNumber: createdOrder.orderNumber,
+            razorpayOrderId: rzpData.orderId,
+            amountPaise: rzpData.amountPaise,
+            keyId: rzpData.keyId,
+            paymentMethod: payload.paymentMethod,
+          });
+        }
+      }
+    } catch {
+      toast.info("Couldn't connect right now. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleCheckChatPaymentStatus = async (orderId: string) => {
+    if (!token || !activeChatSessionId || !orderId) return;
+    setIsLoading(true);
+    try {
+      const res = await authFetch(
+        `${API_BASE}/chat/sessions/${activeChatSessionId}/orders/${orderId}/status`
+      );
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.data?.recovered) {
+        await loadSessionMessages(activeChatSessionId);
+        await refreshPostOrderClientState();
+        toast.success('Payment verified and order confirmed!');
+      } else {
+        toast.info('Payment is still pending. You can finish paying above or retry.');
+      }
+    } catch {
+      toast.info("Couldn't check status right now. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleCancelChatPayment = async (orderId: string) => {
+    if (!token || !activeChatSessionId || !orderId) return;
+    await handleCheckChatPaymentStatus(orderId);
+  };
+
   const handleDetectLiveLocationForChat = async () => {
     const resolved = await detectCurrentLocation();
     if (!resolved) return null;
@@ -3160,6 +3480,13 @@ export const ShopperWorkspace: React.FC = () => {
                 onProceedToAddress={() => void handleProceedToAddressInChat()}
                 onConfirmChatAddress={handleConfirmChatAddress}
                 onDetectLiveLocation={handleDetectLiveLocationForChat}
+                onOpenReviewInChat={handleOpenReviewInChat}
+                onAdjustReviewStock={handleAdjustReviewStock}
+                onConfirmChatReviewPay={handleConfirmChatReviewPay}
+                onPayChatOrder={handlePayChatOrder}
+                onCheckChatPaymentStatus={handleCheckChatPaymentStatus}
+                onCancelChatPayment={handleCancelChatPayment}
+                onOpenRules={() => (token ? setIsRulesSheetOpen(true) : setIsPhoneLoginOpen(true))}
                 isAuthenticated={Boolean(token)}
                 onRequireLogin={() => {
                   pendingPostLoginRef.current = 'ADDRESS_IN_CHAT';

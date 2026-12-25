@@ -17,6 +17,10 @@ import {
   ReportRecipeSchema,
   SelectChatAddressSchema,
   ProceedAddressSchema,
+  ProceedReviewSchema,
+  ChatCheckoutSchema,
+  ChatVerifyPaymentSchema,
+  ChatOrderStatusParamSchema,
   GuestRecalculateCardSchema,
   GuestAddCardToCartSchema,
 } from './chat.schema.js';
@@ -174,6 +178,42 @@ chatRouter.post(
   validateParams(SessionIdParamSchema),
   validateBody(SelectChatAddressSchema),
   (req, res, next) => chatController.selectChatAddress(req, res).catch(next)
+);
+
+chatRouter.post(
+  '/sessions/:id/review',
+  authenticate,
+  requireRole('CUSTOMER', 'ADMIN'),
+  validateParams(SessionIdParamSchema),
+  validateBody(ProceedReviewSchema),
+  (req, res, next) => chatController.openReviewStep(req, res).catch(next)
+);
+
+chatRouter.post(
+  '/sessions/:id/checkout',
+  authenticate,
+  requireRole('CUSTOMER', 'ADMIN'),
+  chatTurnRateLimiter,
+  validateParams(SessionIdParamSchema),
+  validateBody(ChatCheckoutSchema),
+  (req, res, next) => chatController.initiateChatCheckout(req, res).catch(next)
+);
+
+chatRouter.post(
+  '/sessions/:id/payment/verify',
+  authenticate,
+  requireRole('CUSTOMER', 'ADMIN'),
+  validateParams(SessionIdParamSchema),
+  validateBody(ChatVerifyPaymentSchema),
+  (req, res, next) => chatController.verifyChatPayment(req, res).catch(next)
+);
+
+chatRouter.get(
+  '/sessions/:id/orders/:orderId/status',
+  authenticate,
+  requireRole('CUSTOMER', 'ADMIN'),
+  validateParams(ChatOrderStatusParamSchema),
+  (req, res, next) => chatController.getChatOrderStatus(req, res).catch(next)
 );
 
 chatRouter.delete(

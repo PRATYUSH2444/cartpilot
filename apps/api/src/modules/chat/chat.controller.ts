@@ -14,6 +14,9 @@ import {
   ReportRecipeInput,
   SelectChatAddressInput,
   ProceedAddressInput,
+  ProceedReviewInput,
+  ChatCheckoutInput,
+  ChatVerifyPaymentInput,
   GuestRecalculateCardInput,
   GuestAddCardToCartInput,
 } from './chat.schema.js';
@@ -187,6 +190,34 @@ export class ChatController {
     const sessionId = req.params.id as string;
     const input = req.body as SelectChatAddressInput;
     const result = await ChatService.selectChatAddress(sessionId, req.user!.id, input);
+    res.status(200).json({ success: true, data: result });
+  }
+
+  public async openReviewStep(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const sessionId = req.params.id as string;
+    const input = (req.body || {}) as ProceedReviewInput;
+    const result = await ChatService.openReviewStep(sessionId, req.user!.id, input);
+    res.status(200).json({ success: true, data: result });
+  }
+
+  public async initiateChatCheckout(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const sessionId = req.params.id as string;
+    const input = req.body as ChatCheckoutInput;
+    const result = await ChatService.initiateChatCheckout(sessionId, req.user!.id, input);
+    res.status(200).json({ success: true, data: result });
+  }
+
+  public async verifyChatPayment(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const sessionId = req.params.id as string;
+    const input = req.body as ChatVerifyPaymentInput;
+    const result = await ChatService.verifyChatPayment(sessionId, req.user!.id, input);
+    res.status(200).json({ success: true, data: result });
+  }
+
+  public async getChatOrderStatus(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const sessionId = req.params.id as string;
+    const orderId = req.params.orderId as string;
+    const result = await ChatService.reconcileChatOrderStatus(sessionId, orderId, req.user!.id);
     res.status(200).json({ success: true, data: result });
   }
 

@@ -437,14 +437,24 @@ export class CheckoutService {
 
       const istHour = istNow.getUTCHours();
       const isSameDayEligible = istHour < eveningCutoffHour;
-      const targetDeliveryDate = new Date(
+      let targetDeliveryDate = new Date(
         istTodayStart.getTime() + (isSameDayEligible ? 0 : 24 * 60 * 60 * 1000)
       );
       let deliverySlot: 'MORNING' | 'EVENING' = 'MORNING';
       let deliverySlotLabel =
         storeSlotsObj?.morningLabel || morningSlotCfg?.label || 'Morning Slot';
 
-      if (isSameDayEligible) {
+      if (input?.deliverySlot && input.deliverySlot.trim()) {
+        const cleanSlot = input.deliverySlot.trim();
+        targetDeliveryDate = new Date(istTodayStart.getTime() + 24 * 60 * 60 * 1000);
+        if (/evening|5:00|5\s*[-–]\s*9/i.test(cleanSlot)) {
+          deliverySlot = 'EVENING';
+          deliverySlotLabel = cleanSlot;
+        } else {
+          deliverySlot = 'MORNING';
+          deliverySlotLabel = cleanSlot;
+        }
+      } else if (isSameDayEligible) {
         deliverySlot = 'EVENING';
         deliverySlotLabel = storeSlotsObj?.eveningLabel || eveningSlotCfg?.label || 'Evening Slot';
       } else {

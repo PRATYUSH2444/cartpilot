@@ -17,19 +17,37 @@ import {
   ReportRecipeInput,
   SelectChatAddressInput,
   ProceedAddressInput,
+  ProceedReviewInput,
+  ChatCheckoutInput,
+  ChatVerifyPaymentInput,
   GuestRecalculateCardInput,
   GuestAddCardToCartInput,
 } from './chat.schema.js';
 import { AddressService } from '../users/address.service.js';
+import { AddressModel } from '../users/address.model.js';
 import { MapsService } from '../location/maps.service.js';
+import { LocationService } from '../location/location.service.js';
+import { StoreModel } from '../location/models.js';
+import { PricingService } from '../pricing/pricing.service.js';
+import { InventoryService } from '../inventory/inventory.service.js';
+import { InventoryItemModel } from '../inventory/inventory-item.model.js';
+import { CouponService } from '../coupons/coupon.service.js';
+import { WalletService } from '../wallet/wallet.service.js';
+import { policyService } from '../policy/policy.service.js';
+import { mandateService } from '../mandates/mandate.service.js';
+import { approvalService } from '../approvals/approval.service.js';
+import { auditService } from '../audit/audit.service.js';
+import { CheckoutService } from '../checkout/checkout.service.js';
+import { PaymentService } from '../payments/payment.service.js';
 import { MandateModel } from '../mandates/mandate.model.js';
-import { OrderModel } from '../orders/order.model.js';
+import { OrderModel, IOrder } from '../orders/order.model.js';
 import { PaymentModel } from '../payments/payment.model.js';
 import { ApprovalModel } from '../approvals/approval.model.js';
 import { CartModel } from '../cart/cart.model.js';
 import { CartService } from '../cart/cart.service.js';
 import {
   AppError,
+  ConflictError,
   NotFoundError,
   BadRequestError,
   ForbiddenError,
@@ -1077,6 +1095,861 @@ export class ChatService {
       cardData: finalCardData,
       stage: 'ADDRESS',
     };
+  }
+
+  private static formatOrderCardPayload(order: IOrder | Record<string, any>): Record<string, any> {
+    return {
+      orderId: order._id,
+      orderNumber: order.orderNumber,
+      tokenNumber: order.tokenNumber,
+      status: order.status,
+      paymentMethod: order.paymentMethod,
+      totalPaise: order.pricingSnapshot?.totalPaise ?? 0,
+      itemsCount: Array.isArray(order.items) ? order.items.length : 0,
+      placedAt: order.placedAt,
+      items: order.items || [],
+      pricingSnapshot: order.pricingSnapshot,
+      deliveryNote: order.deliveryNote,
+      deliverySlotLabel: order.deliverySlotLabel,
+      targetDeliveryDate: order.targetDeliveryDate,
+      shippingAddressSnapshot: order.shippingAddressSnapshot,
+      _id: order._id,
+    };
+  }
+
+  private static async buildReviewSnapshot(
+    session: IChatSession,
+    userId: string,
+    input?: {
+      addressId?: string;
+      deliverySlot?: string;
+      couponCode?: string;
+      expectedTotalPaise?: number;
+      expectedItemPrices?: Record<string, number>;
+    }
+  ): Promise<{
+    reviewCardData: Record<string, any>;
+    chosenAddress: any;
+    resolvedStoreId: string;
+    policyResult: Awaited<ReturnType<typeof policyService.evaluateCart>>;
+    deliverySlot: string;
+  }> {
+    const cart = await CartService.getOrCreateActiveCart(userId);
+    if (!cart || cart.items.length === 0) {
+      throw new BadRequestError('Your cart is empty. Add items before reviewing your order.');
+    }
+
+    const addressIdToUse = input?.addressId || session.activeState?.selectedAddressId;
+    let chosenAddress: any = null;
+    if (addressIdToUse && mongoose.Types.ObjectId.isValid(addressIdToUse)) {
+      chosenAddress = await AddressModel.findOne({
+        _id: new mongoose.Types.ObjectId(addressIdToUse),
+        userId: new mongoose.Types.ObjectId(userId),
+      }).lean();
+    }
+    if (!chosenAddress) {
+      chosenAddress =
+        (await AddressModel.findOne({
+          userId: new mongoose.Types.ObjectId(userId),
+          isDefault: true,
+        }).lean()) ||
+        (await AddressModel.findOne({ userId: new mongoose.Types.ObjectId(userId) }).lean());
+    }
+
+    if (!chosenAddress) {
+      throw new BadRequestError(
+        'Please select a delivery address before reviewing your order.',
+        'ADDRESS_REQUIRED'
+      );
+    }
+
+    const servCheck = await LocationService.resolveLocation({
+      lat: chosenAddress.latitude,
+      lng: chosenAddress.longitude,
+      pincode: chosenAddress.pincode,
+      source: 'saved',
+      userId,
+    });
+    const isServiceable =
+      servCheck.serviceability.isServiceable || servCheck.serviceability.enforcement !== 'on';
+    const resolvedStoreId =
+      servCheck.serviceability.storeId ||
+      (await InventoryService.getOrResolveDefaultStoreId(chosenAddress.pincode));
+    const darkStore = await StoreModel.findOne({ storeId: resolvedStoreId }).lean();
+    const isDarkStoreClosed = Boolean(darkStore && darkStore.status === 'closed');
+
+    const productIds = cart.items.map((i) => new mongoose.Types.ObjectId(i.productId));
+    const [liveProducts, storeInvRows] = await Promise.all([
+      ProductModel.find({ _id: { $in: productIds } }).lean(),
+      InventoryItemModel.find({ storeId: resolvedStoreId, productId: { $in: productIds } }).lean(),
+    ]);
+
+    const productMap = new Map(liveProducts.map((p) => [p._id.toString(), p]));
+    const invMap = new Map(storeInvRows.map((inv) => [inv.productId.toString(), inv]));
+
+    const priceChanges: Array<{
+      productId: string;
+      name: string;
+      previousPricePaise: number;
+      currentPricePaise: number;
+      deltaPaise: number;
+    }> = [];
+    const stockIssues: Array<{
+      productId: string;
+      name: string;
+      requestedQty: number;
+      availableStock: number;
+      status: 'UNAVAILABLE' | 'OUT_OF_STOCK' | 'LOW_STOCK';
+    }> = [];
+
+    const pricingItems: Array<{ productId: string; pricePaise: number; quantity: number }> = [];
+    const merchantIdsSet = new Set<string>();
+    const reviewItems: Array<Record<string, any>> = [];
+
+    for (const item of cart.items) {
+      const pid = String(item.productId);
+      const prod = productMap.get(pid);
+      const inv = invMap.get(pid);
+
+      const storeAvailable = inv
+        ? Math.max(0, (inv.onHand || 0) - (inv.reserved || 0))
+        : (prod?.availableStock ?? item.availableStock ?? 0);
+
+      const livePricePaise = prod?.pricePaise ?? item.pricePaise;
+      const expectedUnit = input?.expectedItemPrices?.[pid];
+      if (typeof expectedUnit === 'number' && expectedUnit !== livePricePaise) {
+        priceChanges.push({
+          productId: pid,
+          name: prod?.name || item.name,
+          previousPricePaise: expectedUnit,
+          currentPricePaise: livePricePaise,
+          deltaPaise: livePricePaise - expectedUnit,
+        });
+      }
+
+      if (!prod || !prod.isActive) {
+        stockIssues.push({
+          productId: pid,
+          name: item.name,
+          requestedQty: item.quantity,
+          availableStock: 0,
+          status: 'UNAVAILABLE',
+        });
+      } else if (storeAvailable <= 0) {
+        stockIssues.push({
+          productId: pid,
+          name: prod.name,
+          requestedQty: item.quantity,
+          availableStock: 0,
+          status: 'OUT_OF_STOCK',
+        });
+      } else if (item.quantity > storeAvailable) {
+        stockIssues.push({
+          productId: pid,
+          name: prod.name,
+          requestedQty: item.quantity,
+          availableStock: storeAvailable,
+          status: 'LOW_STOCK',
+        });
+      }
+
+      if (prod?.merchantId) {
+        merchantIdsSet.add(prod.merchantId.toString());
+      }
+
+      pricingItems.push({
+        productId: pid,
+        pricePaise: livePricePaise,
+        quantity: item.quantity,
+      });
+
+      reviewItems.push({
+        productId: pid,
+        name: prod?.name || item.name,
+        imageUrl: prod?.imageUrl || item.imageUrl,
+        packageSize: prod?.packageSize ?? item.packageSize,
+        packageUnit: prod?.packageUnit ?? item.packageUnit,
+        quantity: item.quantity,
+        unitPricePaise: livePricePaise,
+        subtotalPaise: livePricePaise * item.quantity,
+        availableStock: storeAvailable,
+        stockOk: Boolean(prod?.isActive) && storeAvailable >= item.quantity,
+      });
+    }
+
+    const cleanCoupon = input?.couponCode?.trim().toUpperCase();
+    let discountPaise = 0;
+    let couponValid: boolean | undefined;
+    let couponReason: string | undefined;
+    let appliedCouponCode: string | undefined;
+
+    if (cleanCoupon) {
+      const subtotalPaise = pricingItems.reduce((acc, i) => acc + i.pricePaise * i.quantity, 0);
+      const validation = await CouponService.validateCoupon({
+        code: cleanCoupon,
+        userId,
+        itemsTotalPaise: subtotalPaise,
+        merchantIds: Array.from(merchantIdsSet),
+      });
+      couponValid = validation.isValid;
+      couponReason = validation.reason;
+      if (validation.isValid) {
+        discountPaise = validation.discountPaise;
+        appliedCouponCode = validation.coupon?.code || cleanCoupon;
+      }
+    }
+
+    const livePricing = PricingService.calculate(
+      pricingItems,
+      discountPaise,
+      0,
+      darkStore
+        ? {
+            deliveryFeePaise: darkStore.deliveryFeePaise,
+            freeDeliveryThresholdPaise: darkStore.freeDeliveryThresholdPaise,
+          }
+        : undefined
+    );
+
+    const [walletData, policyResult, mandate] = await Promise.all([
+      WalletService.getOrCreateWallet(userId),
+      policyService.evaluateCart(userId),
+      mandateService.getOrCreateMandate(userId),
+    ]);
+
+    const walletBalancePaise = walletData.wallet.balancePaise || 0;
+    const requiresApproval =
+      policyResult.outcome !== 'DENY' &&
+      (policyResult.requiresApproval ||
+        mandate.requireExplicitApproval ||
+        livePricing.totalPaise > (mandate.autoApproveUpToPaise ?? 30000));
+
+    const deliverySlot =
+      input?.deliverySlot?.trim() ||
+      session.activeState?.selectedDeliverySlot ||
+      'Morning 6:00 AM - 10:00 AM';
+
+    const totalDeltaPaise =
+      typeof input?.expectedTotalPaise === 'number'
+        ? livePricing.totalPaise - input.expectedTotalPaise
+        : 0;
+
+    const minOrderNotMet =
+      Boolean(darkStore?.minOrderPaise && darkStore.minOrderPaise > 0) &&
+      livePricing.subtotalPaise < (darkStore?.minOrderPaise || 0);
+
+    const blockingReasons: string[] = [];
+    if (!isServiceable) {
+      blockingReasons.push(
+        `Delivery is not available yet at PIN ${chosenAddress.pincode}. Please pick another address.`
+      );
+    }
+    if (isDarkStoreClosed) {
+      blockingReasons.push(
+        `Assigned hub (${darkStore?.name || 'Dark Store'}) is temporarily closed.`
+      );
+    }
+    if (stockIssues.length > 0) {
+      blockingReasons.push(
+        stockIssues
+          .map((s) =>
+            s.status === 'LOW_STOCK'
+              ? `${s.name}: only ${s.availableStock} left (requested ${s.requestedQty})`
+              : `${s.name} is currently out of stock`
+          )
+          .join(' · ')
+      );
+    }
+    if (minOrderNotMet) {
+      blockingReasons.push(
+        `Minimum order subtotal is ₹${Math.round((darkStore?.minOrderPaise || 0) / 100)}`
+      );
+    }
+    if (policyResult.outcome === 'DENY') {
+      blockingReasons.push(policyResult.explanation);
+    }
+
+    const reviewCardData: Record<string, any> = {
+      stage: 'REVIEW',
+      cartVersion: cart.version,
+      items: reviewItems,
+      pricing: livePricing,
+      address: {
+        _id: chosenAddress._id?.toString(),
+        fullName: chosenAddress.fullName,
+        phone: chosenAddress.phone,
+        houseFlat: chosenAddress.houseFlat,
+        apartmentStreet: chosenAddress.apartmentStreet,
+        areaLocality: chosenAddress.areaLocality,
+        city: chosenAddress.city,
+        state: chosenAddress.state,
+        pincode: chosenAddress.pincode,
+        addressType: chosenAddress.addressType || 'HOME',
+        isServiceable,
+      },
+      deliverySlot,
+      deliveryNote: cart.deliveryNote || '',
+      darkStoreId: resolvedStoreId,
+      darkStoreName: darkStore?.name || 'CartPilot Fulfillment Hub',
+      couponCode: appliedCouponCode || cleanCoupon || undefined,
+      couponValid,
+      couponReason,
+      walletBalancePaise,
+      walletSufficient: walletBalancePaise >= livePricing.totalPaise,
+      priceChanges,
+      stockIssues,
+      totalDeltaPaise,
+      hasPriceDiff: priceChanges.length > 0 || totalDeltaPaise !== 0,
+      hasStockIssue: stockIssues.length > 0,
+      blockingReasons,
+      policy: {
+        outcome: policyResult.outcome,
+        reasonCode: policyResult.reasonCode,
+        explanation: policyResult.explanation,
+        requiresApproval,
+        autoApproveUpToPaise: mandate.autoApproveUpToPaise ?? policyResult.autoApproveUpToPaise,
+      },
+      canPlaceOrder:
+        stockIssues.length === 0 &&
+        isServiceable &&
+        !isDarkStoreClosed &&
+        !minOrderNotMet &&
+        policyResult.outcome !== 'DENY',
+    };
+
+    return { reviewCardData, chosenAddress, resolvedStoreId, policyResult, deliverySlot };
+  }
+
+  /**
+   * Transitions the active chat session to the REVIEW stage with a live price & stock diff check.
+   */
+  public static async openReviewStep(
+    sessionId: string,
+    userId: string,
+    input?: ProceedReviewInput
+  ): Promise<{ message: IChatMessage; cardData: Record<string, any>; stage: 'REVIEW' }> {
+    if (!mongoose.Types.ObjectId.isValid(sessionId)) {
+      throw new BadRequestError('Invalid session ID format');
+    }
+    const session = await ChatSessionModel.findById(sessionId);
+    if (!session) throw new NotFoundError('Chat session not found');
+    this.assertOwner(session, userId);
+
+    const { reviewCardData, chosenAddress, deliverySlot } = await this.buildReviewSnapshot(
+      session,
+      userId,
+      input
+    );
+
+    session.activeState = {
+      ...(session.activeState ? (session.activeState as any) : {}),
+      stage: 'REVIEW',
+      selectedAddressId: chosenAddress._id?.toString(),
+      selectedDeliverySlot: deliverySlot,
+    };
+    session.updatedAt = new Date();
+    await session.save();
+
+    if (session.activePlanId && session.activePlanVersion) {
+      await PlanModel.updateOne(
+        { planId: session.activePlanId, version: session.activePlanVersion },
+        { $set: { stage: 'REVIEW' } }
+      ).catch(() => {});
+    }
+
+    let message: IChatMessage | null = null;
+    if (input?.messageId && mongoose.Types.ObjectId.isValid(input.messageId)) {
+      message = await ChatMessageModel.findOneAndUpdate(
+        {
+          _id: new mongoose.Types.ObjectId(input.messageId),
+          sessionId: session._id,
+          userId: new mongoose.Types.ObjectId(userId),
+          cardType: 'review',
+        },
+        {
+          $set: {
+            cardData: reviewCardData,
+            content: `Order review ready (${reviewCardData.items.length} items, ${reviewCardData.pricing.formatted.total}).`,
+          },
+        },
+        { returnDocument: 'after' }
+      );
+    }
+
+    if (!message) {
+      message = await ChatMessageModel.create({
+        sessionId: session._id,
+        userId: new mongoose.Types.ObjectId(userId),
+        sender: 'AGENT',
+        content: reviewCardData.hasStockIssue
+          ? `Some items need adjustment before payment (${reviewCardData.stockIssues.length} stock notice).`
+          : reviewCardData.hasPriceDiff
+            ? `Updated total after live price check: ${reviewCardData.pricing.formatted.total}.`
+            : `Review your order (${reviewCardData.items.length} items · ${reviewCardData.pricing.formatted.total}) and choose how to pay:`,
+        source: 'router',
+        cardType: 'review',
+        cardData: reviewCardData,
+      });
+    }
+
+    RealtimeService.getInstance().emitToUser(userId, 'chat:updated', {
+      sessionId,
+      messageId: message._id.toString(),
+    });
+
+    return { message, cardData: reviewCardData, stage: 'REVIEW' };
+  }
+
+  /**
+   * Re-verifies live prices/stock, reserves stock via CheckoutService, creates Razorpay/Wallet/COD
+   * order, and appends a server-owned PaymentCard to the chat.
+   */
+  public static async initiateChatCheckout(
+    sessionId: string,
+    userId: string,
+    input: ChatCheckoutInput
+  ): Promise<{
+    order: IOrder;
+    razorpay: { orderId: string; amountPaise: number; currency: string; keyId: string };
+    paymentMessage: IChatMessage;
+    stage: 'PAYMENT';
+  }> {
+    if (!mongoose.Types.ObjectId.isValid(sessionId)) {
+      throw new BadRequestError('Invalid session ID format');
+    }
+    const session = await ChatSessionModel.findById(sessionId);
+    if (!session) throw new NotFoundError('Chat session not found');
+    this.assertOwner(session, userId);
+
+    const { reviewCardData, chosenAddress, deliverySlot, policyResult } =
+      await this.buildReviewSnapshot(session, userId, {
+        addressId: input.addressId,
+        deliverySlot: input.deliverySlot,
+        couponCode: input.couponCode,
+      });
+
+    const syncReviewCardIfPresent = async () => {
+      if (input.messageId && mongoose.Types.ObjectId.isValid(input.messageId)) {
+        await ChatMessageModel.findOneAndUpdate(
+          {
+            _id: new mongoose.Types.ObjectId(input.messageId),
+            sessionId: session._id,
+            userId: new mongoose.Types.ObjectId(userId),
+            cardType: 'review',
+          },
+          { $set: { cardData: reviewCardData } }
+        ).catch(() => {});
+      }
+    };
+
+    if (!reviewCardData.canPlaceOrder) {
+      await syncReviewCardIfPresent();
+      throw new ConflictError(
+        reviewCardData.blockingReasons?.[0] ||
+          'Please resolve stock or delivery notices before paying.',
+        reviewCardData.hasStockIssue ? 'OUT_OF_STOCK' : 'CHECKOUT_BLOCKED',
+        { reviewCardData }
+      );
+    }
+
+    if (
+      typeof input.expectedTotalPaise === 'number' &&
+      input.expectedTotalPaise !== reviewCardData.pricing.totalPaise
+    ) {
+      await syncReviewCardIfPresent();
+      throw new ConflictError(
+        'Item prices or delivery fees updated since your review. Please confirm the updated total.',
+        'PRICE_CHANGED',
+        { reviewCardData }
+      );
+    }
+
+    if (input.paymentMethod === 'WALLET' && !reviewCardData.walletSufficient) {
+      throw new BadRequestError(
+        `Insufficient wallet balance (₹${(reviewCardData.walletBalancePaise / 100).toFixed(2)}). Please add money or pick Razorpay / Cash on Delivery.`
+      );
+    }
+
+    // Handle spending mandate explicit sign-off atomically when customer tapped "Approve & Pay"
+    if (reviewCardData.policy.requiresApproval) {
+      if (!input.confirmMandateOverride) {
+        throw new AppError('APPROVAL_REQUIRED', policyResult.explanation, 400, {
+          approvalRequired: true,
+          reasonCode: policyResult.reasonCode,
+          reviewCardData,
+        });
+      }
+
+      const cartDoc = await CartModel.findOne({
+        userId: new mongoose.Types.ObjectId(userId),
+        status: 'ACTIVE',
+      });
+      const mandate = await mandateService.getOrCreateMandate(userId);
+      if (cartDoc) {
+        const expectedTotalPaise = reviewCardData.pricing.totalPaise;
+        const expectedHash = approvalService.generateApprovalHash({
+          userId,
+          cartId: cartDoc._id.toString(),
+          cartVersion: cartDoc.version,
+          calculatedTotalPaise: expectedTotalPaise,
+          mandateVersion: mandate.version,
+        });
+
+        await ApprovalModel.updateMany(
+          { userId: new mongoose.Types.ObjectId(userId), cartId: cartDoc._id, status: 'PENDING' },
+          { $set: { status: 'INVALIDATED' } }
+        );
+
+        const grantedApproval = await ApprovalModel.create({
+          userId: new mongoose.Types.ObjectId(userId),
+          cartId: cartDoc._id,
+          cartVersion: cartDoc.version,
+          mandateVersion: mandate.version,
+          calculatedTotalPaise: expectedTotalPaise,
+          approvalHash: expectedHash,
+          status: 'APPROVED',
+          decidedAt: new Date(),
+          expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+        });
+
+        await auditService.recordEvent({
+          eventType: 'APPROVAL_DECIDED',
+          actorId: userId,
+          actorRole: 'CUSTOMER',
+          resourceId: grantedApproval._id.toString(),
+          resourceType: 'APPROVAL',
+          payload: {
+            decision: 'APPROVED',
+            source: 'CHAT_REVIEW_CONFIRM',
+            calculatedTotalPaise: expectedTotalPaise,
+            approvalHash: expectedHash,
+          },
+        });
+      }
+    }
+
+    const user = await UserModel.findById(userId).select('name phone email').lean();
+    const streetParts = [
+      chosenAddress.houseFlat,
+      chosenAddress.apartmentStreet,
+      chosenAddress.areaLocality,
+    ]
+      .map((s) => (typeof s === 'string' ? s.trim() : ''))
+      .filter(Boolean);
+
+    const checkoutRes = await CheckoutService.initiateCheckout(userId, {
+      shippingAddress: {
+        name: chosenAddress.fullName || user?.name || 'CartPilot Shopper',
+        phone: chosenAddress.phone || user?.phone || '',
+        ...(user?.email && !user.email.endsWith('.local') ? { email: user.email } : {}),
+        street: streetParts.join(', ') || chosenAddress.city || 'Delivery Address',
+        city: chosenAddress.city,
+        state: chosenAddress.state,
+        postalCode: chosenAddress.pincode,
+      },
+      deliveryNote: input.deliveryNote?.trim() || reviewCardData.deliveryNote || undefined,
+      deliverySlot,
+      paymentMethod: input.paymentMethod,
+      couponCode: reviewCardData.couponValid ? reviewCardData.couponCode : undefined,
+      idempotencyKey: input.idempotencyKey,
+    });
+
+    session.activeState = {
+      ...(session.activeState ? (session.activeState as any) : {}),
+      stage: 'PAYMENT',
+      selectedAddressId: chosenAddress._id?.toString(),
+      selectedDeliverySlot: deliverySlot,
+      activeOrderId: checkoutRes.order._id.toString(),
+      activePaymentOrderId: checkoutRes.razorpay.orderId,
+    };
+    session.updatedAt = new Date();
+    await session.save();
+
+    if (session.activePlanId && session.activePlanVersion) {
+      await PlanModel.updateOne(
+        { planId: session.activePlanId, version: session.activePlanVersion },
+        { $set: { stage: 'PAYMENT' } }
+      ).catch(() => {});
+    }
+
+    if (input.messageId && mongoose.Types.ObjectId.isValid(input.messageId)) {
+      await ChatMessageModel.findOneAndUpdate(
+        {
+          _id: new mongoose.Types.ObjectId(input.messageId),
+          sessionId: session._id,
+          userId: new mongoose.Types.ObjectId(userId),
+          cardType: 'review',
+        },
+        {
+          $set: {
+            cardData: {
+              ...reviewCardData,
+              confirmedOrderId: checkoutRes.order._id.toString(),
+              selectedPaymentMethod: input.paymentMethod,
+            },
+          },
+        }
+      ).catch(() => {});
+    }
+
+    const paymentCardData = {
+      orderId: checkoutRes.order._id.toString(),
+      orderNumber: checkoutRes.order.orderNumber,
+      razorpayOrderId: checkoutRes.razorpay.orderId,
+      amountPaise: checkoutRes.razorpay.amountPaise,
+      keyId: checkoutRes.razorpay.keyId,
+      paymentMethod: input.paymentMethod,
+      status: checkoutRes.order.status,
+      items: checkoutRes.order.items,
+      pricing: checkoutRes.order.pricingSnapshot,
+      deliveryNote: checkoutRes.order.deliveryNote,
+      deliverySlot,
+    };
+
+    // Idempotent reuse of an existing payment card for this order
+    let paymentMessage = await ChatMessageModel.findOne({
+      sessionId: session._id,
+      userId: new mongoose.Types.ObjectId(userId),
+      cardType: 'payment',
+      resourceId: checkoutRes.order._id,
+    });
+
+    if (!paymentMessage) {
+      paymentMessage = await ChatMessageModel.create({
+        sessionId: session._id,
+        userId: new mongoose.Types.ObjectId(userId),
+        sender: 'AGENT',
+        content: `Complete payment (${checkoutRes.order.orderNumber}) — ₹${(checkoutRes.razorpay.amountPaise / 100).toFixed(2)}:`,
+        source: 'router',
+        cardType: 'payment',
+        resourceType: 'payment',
+        resourceId: checkoutRes.order._id,
+        cardData: paymentCardData,
+      });
+    }
+
+    RealtimeService.getInstance().emitToUser(userId, 'chat:updated', {
+      sessionId,
+      messageId: paymentMessage._id.toString(),
+    });
+
+    return {
+      order: checkoutRes.order,
+      razorpay: checkoutRes.razorpay,
+      paymentMessage,
+      stage: 'PAYMENT',
+    };
+  }
+
+  /**
+   * Verifies chat checkout payment (Razorpay / Wallet / COD), transitions session to TRACKING,
+   * updates the PaymentCard state, and appends the confirmed OrderCard idempotently.
+   */
+  public static async verifyChatPayment(
+    sessionId: string,
+    userId: string,
+    input: ChatVerifyPaymentInput
+  ): Promise<{ order: IOrder; orderMessage: IChatMessage; stage: 'TRACKING' }> {
+    if (!mongoose.Types.ObjectId.isValid(sessionId)) {
+      throw new BadRequestError('Invalid session ID format');
+    }
+    const session = await ChatSessionModel.findById(sessionId);
+    if (!session) throw new NotFoundError('Chat session not found');
+    this.assertOwner(session, userId);
+
+    let order: IOrder | null = await OrderModel.findOne({
+      _id: new mongoose.Types.ObjectId(input.orderId),
+      userId: new mongoose.Types.ObjectId(userId),
+    });
+    if (!order) {
+      throw new NotFoundError('Order not found');
+    }
+
+    if (order.status === 'PENDING_PAYMENT') {
+      order = await PaymentService.verifyPayment({
+        orderId: input.orderId,
+        razorpayOrderId: input.razorpayOrderId,
+        razorpayPaymentId: input.razorpayPaymentId,
+        razorpaySignature: input.razorpaySignature,
+        userId,
+      });
+    }
+
+    const orderMessage = await this.finalizeConfirmedOrderInSession(session, userId, order);
+
+    return {
+      order,
+      orderMessage,
+      stage: 'TRACKING',
+    };
+  }
+
+  /**
+   * Reconciles order payment status inside chat (e.g., if Razorpay webhook confirmed the order
+   * after the client dropped network before calling /verify).
+   */
+  public static async reconcileChatOrderStatus(
+    sessionId: string,
+    orderId: string,
+    userId: string
+  ): Promise<{
+    status: string;
+    recovered: boolean;
+    order: IOrder;
+    orderMessage?: IChatMessage;
+  }> {
+    if (!mongoose.Types.ObjectId.isValid(sessionId) || !mongoose.Types.ObjectId.isValid(orderId)) {
+      throw new BadRequestError('Invalid session or order ID format');
+    }
+    const session = await ChatSessionModel.findById(sessionId);
+    if (!session) throw new NotFoundError('Chat session not found');
+    this.assertOwner(session, userId);
+
+    const order = await OrderModel.findOne({
+      _id: new mongoose.Types.ObjectId(orderId),
+      userId: new mongoose.Types.ObjectId(userId),
+    });
+    if (!order) {
+      throw new NotFoundError('Order not found');
+    }
+
+    const isConfirmedOrBeyond = [
+      'CONFIRMED',
+      'PACKING',
+      'PACKED',
+      'OUT_FOR_DELIVERY',
+      'DELIVERED',
+    ].includes(order.status);
+    if (isConfirmedOrBeyond) {
+      const orderMessage = await this.finalizeConfirmedOrderInSession(session, userId, order);
+      return {
+        status: order.status,
+        recovered: true,
+        order,
+        orderMessage,
+      };
+    }
+
+    if (order.status === 'FAILED') {
+      await ChatMessageModel.updateMany(
+        {
+          sessionId: session._id,
+          userId: new mongoose.Types.ObjectId(userId),
+          cardType: 'payment',
+          resourceId: order._id,
+        },
+        { $set: { 'cardData.status': 'FAILED' } }
+      ).catch(() => {});
+    }
+
+    return {
+      status: order.status,
+      recovered: false,
+      order,
+    };
+  }
+
+  private static async finalizeConfirmedOrderInSession(
+    session: IChatSession,
+    userId: string,
+    order: IOrder
+  ): Promise<IChatMessage> {
+    await ChatMessageModel.updateMany(
+      {
+        sessionId: session._id,
+        userId: new mongoose.Types.ObjectId(userId),
+        cardType: 'payment',
+        resourceId: order._id,
+      },
+      { $set: { 'cardData.status': 'PAID' } }
+    ).catch(() => {});
+
+    session.activeState = {
+      ...(session.activeState ? (session.activeState as any) : {}),
+      stage: 'TRACKING',
+      activeOrderId: order._id.toString(),
+    };
+    session.updatedAt = new Date();
+    await session.save();
+
+    if (session.activePlanId && session.activePlanVersion) {
+      await PlanModel.updateOne(
+        { planId: session.activePlanId, version: session.activePlanVersion },
+        { $set: { stage: 'TRACKING' } }
+      ).catch(() => {});
+    }
+
+    let orderMessage = await ChatMessageModel.findOne({
+      sessionId: session._id,
+      userId: new mongoose.Types.ObjectId(userId),
+      cardType: 'order',
+      resourceId: order._id,
+    });
+
+    const cardData = this.formatOrderCardPayload(order);
+    if (!orderMessage) {
+      orderMessage = await ChatMessageModel.create({
+        sessionId: session._id,
+        userId: new mongoose.Types.ObjectId(userId),
+        sender: 'AGENT',
+        content: `Order #${order.orderNumber} confirmed! Your token is ${order.tokenNumber || 'queued'}.`,
+        source: 'router',
+        cardType: 'order',
+        resourceType: 'order',
+        resourceId: order._id,
+        cardData,
+      });
+    } else {
+      orderMessage.cardData = cardData;
+      await orderMessage.save();
+    }
+
+    RealtimeService.getInstance().emitToUser(userId, 'chat:updated', {
+      sessionId: session._id.toString(),
+      messageId: orderMessage._id.toString(),
+      recoveredOrderId: order._id.toString(),
+    });
+
+    return orderMessage;
+  }
+
+  /**
+   * Idempotent webhook recovery hooks so Razorpay `payment.captured`, `order.paid`, and `payment.failed`
+   * immediately keep matching in-chat cards and session stages in sync even if the browser dropped offline.
+   */
+  public static async syncOrderWebhookToChat(
+    order: IOrder,
+    outcome: 'CONFIRMED' | 'FAILED'
+  ): Promise<void> {
+    try {
+      const userId = order.userId.toString();
+      const sessions = await ChatSessionModel.find({
+        userId: order.userId,
+        'activeState.activeOrderId': order._id.toString(),
+      });
+
+      for (const session of sessions) {
+        if (outcome === 'CONFIRMED') {
+          await this.finalizeConfirmedOrderInSession(session, userId, order);
+        } else {
+          await ChatMessageModel.updateMany(
+            {
+              sessionId: session._id,
+              userId: order.userId,
+              cardType: 'payment',
+              resourceId: order._id,
+            },
+            { $set: { 'cardData.status': 'FAILED' } }
+          ).catch(() => {});
+          RealtimeService.getInstance().emitToUser(userId, 'chat:updated', {
+            sessionId: session._id.toString(),
+            failedOrderId: order._id.toString(),
+          });
+        }
+      }
+    } catch (err) {
+      logger.warn({ err, orderId: order._id }, 'Non-blocking chat webhook sync skipped');
+    }
   }
 
   /**

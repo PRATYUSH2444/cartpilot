@@ -510,6 +510,8 @@ export class PaymentService {
             order.version = (order.version || 1) + 1;
             await order.save();
             realtimeService.emitOrderUpdated(order.userId.toString(), order);
+            const { ChatService } = await import('../chat/chat.service.js');
+            await ChatService.syncOrderWebhookToChat(order, 'FAILED');
           }
         }
       }
@@ -541,6 +543,8 @@ export class PaymentService {
               { $set: { items: [] }, $inc: { version: 1 } }
             );
             realtimeService.emitOrderUpdated(order.userId.toString(), order);
+            const { ChatService } = await import('../chat/chat.service.js');
+            await ChatService.syncOrderWebhookToChat(order, 'CONFIRMED');
 
             void (async () => {
               try {
