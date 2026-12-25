@@ -529,10 +529,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
       </div>
 
-      {/* 2 & 3. Compact Solid Opaque Sticky Search + Category Tabs Bar (Mobile & Desktop) */}
+      {/* 2 & 3. Compact Solid Opaque Sticky Search + Category Tabs Bar (Mobile sticky, flows cleanly under DesktopHeader) */}
       <div
         data-testid="home-sticky-bar"
-        className="sticky top-0 z-30 w-full bg-[var(--surface)] border-b border-[var(--line)] pt-[env(safe-area-inset-top,0px)] shadow-xs"
+        className="sticky top-0 md:static z-30 md:z-10 w-full bg-[var(--surface)] border-b border-[var(--line)] pt-[env(safe-area-inset-top,0px)] md:pt-0 shadow-xs"
       >
         <div className="max-w-[1400px] mx-auto px-3 sm:px-4 lg:px-6 pt-2 md:pt-1 pb-0 space-y-2 md:space-y-0">
           {/* Search Trigger Row on Mobile (Desktop uses DesktopHeader search bar above) */}

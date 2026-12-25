@@ -613,7 +613,7 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
         {/* Left Category Rail */}
         <aside
           aria-label="Product categories"
-          className="w-[78px] sm:w-[96px] md:w-[208px] shrink-0 h-full overflow-y-auto overscroll-contain border-r border-[var(--line)] bg-[var(--surface)] py-2 pb-28"
+          className="w-[78px] sm:w-[96px] md:w-[208px] shrink-0 h-full overflow-y-auto overscroll-contain border-r border-[var(--line)] bg-[var(--surface)] py-2 pb-24"
         >
           {BROWSE_CATEGORIES.map((cat) => {
             const isSelected = activeCategory === cat.id;
@@ -663,7 +663,7 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
           onScroll={handleCatalogScroll}
           role="region"
           aria-label="Products"
-          className="flex-1 min-w-0 h-full overflow-y-auto overscroll-contain p-3 sm:p-4 lg:p-6 space-y-6 pb-40 md:pb-28"
+          className="flex-1 min-w-0 h-full overflow-y-auto overscroll-contain p-3 sm:p-4 lg:p-6 space-y-6 pb-28 md:pb-24"
         >
           {isLoadingProducts ? (
             <ProductGridSkeleton count={8} />

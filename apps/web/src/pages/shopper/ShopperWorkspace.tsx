@@ -2970,13 +2970,14 @@ export const ShopperWorkspace: React.FC = () => {
         userInitial={userInitial}
         userName={cleanDisplayName || ''}
         avatarUrl={user?.avatarUrl}
+        isAuthenticated={Boolean(token && user)}
         walletBalance={walletBalance}
         favoritesCount={favorites.length}
         unreadNotificationsCount={unreadNotificationsCount}
         primaryNotificationType={primaryNotificationType}
         isDark={isDark}
         onToggleTheme={toggleTheme}
-        sticky={activeMobileTab !== 'home'}
+        sticky={activeMobileTab !== 'chat'}
       />
 
       {/* ── Real-time Celebration Banner when area is activated live ───────── */}
@@ -3032,13 +3033,13 @@ export const ShopperWorkspace: React.FC = () => {
               activeMobileTab === 'chat'
                 ? 'min-h-0 overflow-hidden pb-0'
                 : activeMobileTab === 'browse'
-                  ? 'min-h-0 overflow-hidden pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+68px)] md:pb-16'
+                  ? 'min-h-0 overflow-hidden pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px))] md:pb-0'
                   : activeMobileTab === 'cart'
                     ? 'min-h-0 overflow-y-auto md:overflow-hidden pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+20px)] md:pb-0'
                     : activeMobileTab === 'account'
                       ? 'pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+28px)] md:pb-10'
                       : (cart?.itemCount ?? 0) > 0
-                        ? 'pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+92px)] md:pb-28'
+                        ? 'pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+88px)] md:pb-24'
                         : 'pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+28px)] md:pb-10'
             }`}
           >
@@ -3273,7 +3274,7 @@ export const ShopperWorkspace: React.FC = () => {
         (cart?.itemCount ?? 0) > 0 &&
         !isAnyModalOpen &&
         !isKeyboardOpen && (
-          <div className="fixed left-0 right-0 z-30 bottom-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+4px)] md:bottom-4 pointer-events-none">
+          <div className="fixed left-0 right-0 z-30 bottom-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+8px)] md:bottom-5 pointer-events-none">
             <StickyCartBar cart={cart} onOpenCart={() => handleSelectTab('cart')} />
           </div>
         )}
