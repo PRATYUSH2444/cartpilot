@@ -11,7 +11,7 @@ interface WelcomeSheetProps {
 }
 
 export const WelcomeSheet: React.FC<WelcomeSheetProps> = ({ isOpen, onComplete, userId }) => {
-  const { user, authFetch, setUserProfile } = useAuth();
+  const { user, token, authFetch, setUserProfile } = useAuth();
   const [nameInput, setNameInput] = useState(() => getShopperDisplayName(user?.name) || '');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,6 +28,10 @@ export const WelcomeSheet: React.FC<WelcomeSheetProps> = ({ isOpen, onComplete, 
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!token || !user) {
+      onComplete();
+      return;
+    }
     const trimmed = nameInput.trim();
     if (!trimmed) {
       markDismissed();
@@ -43,7 +47,7 @@ export const WelcomeSheet: React.FC<WelcomeSheetProps> = ({ isOpen, onComplete, 
         body: JSON.stringify({ name: trimmed }),
       });
       const data = await res.json();
-      if (res.ok && data.success && user && setUserProfile) {
+      if (res.ok && data.success && setUserProfile) {
         setUserProfile({
           ...user,
           ...(data.data || {}),
@@ -62,7 +66,7 @@ export const WelcomeSheet: React.FC<WelcomeSheetProps> = ({ isOpen, onComplete, 
 
   return (
     <BottomSheet
-      open={isOpen}
+      open={Boolean(isOpen && token && user)}
       onClose={markDismissed}
       title="What should we call you?"
       subtitle="Add your name for delivery labels and order updates."

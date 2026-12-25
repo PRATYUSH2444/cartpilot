@@ -131,7 +131,7 @@ export const AddressModal: React.FC<AddressModalProps> = ({
 
   // Sync saved addresses
   const loadAddresses = useCallback(async () => {
-    if (!token && !authFetch) return;
+    if (!token) return;
     setIsLoading(true);
     setError(null);
     try {
@@ -431,7 +431,7 @@ export const AddressModal: React.FC<AddressModalProps> = ({
   };
 
   const handleDelete = async (addressId: string) => {
-    if (!token && !authFetch) return;
+    if (!token) return;
     setError(null);
     try {
       const res = await authFetch(`${API_BASE}/addresses/${addressId}`, {
@@ -451,7 +451,7 @@ export const AddressModal: React.FC<AddressModalProps> = ({
   };
 
   const handleSetDefault = async (address: UserAddress) => {
-    if (!token && !authFetch) return;
+    if (!token) return;
     try {
       const res = await authFetch(`${API_BASE}/addresses/${address._id}/default`, {
         method: 'POST',

@@ -84,7 +84,7 @@ export const WalletModal: React.FC<WalletModalProps> = ({
   };
 
   const fetchWalletData = useCallback(async () => {
-    if (!token && !authFetch) return;
+    if (!token) return;
     try {
       setRefreshing(true);
       const res = await authFetch(`${API_BASE}/wallet`);

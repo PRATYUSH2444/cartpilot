@@ -192,4 +192,18 @@ describe('Phase 4 — Pre-Login Guest Plan/Cart Merge & In-Chat Address Stage', 
       .lean();
     expect(planAfter?.stage).toBe('ADDRESS');
   });
+
+  it('permits x-guest-token header on CORS preflight requests from allowed origins', async () => {
+    const preflightRes = await request(app)
+      .options('/api/v1/cart/guest')
+      .set('Origin', 'http://localhost:5173')
+      .set('Access-Control-Request-Method', 'GET')
+      .set('Access-Control-Request-Headers', 'x-guest-token,content-type');
+
+    expect(preflightRes.status).toBe(204);
+    const allowHeaders = String(
+      preflightRes.headers['access-control-allow-headers'] || ''
+    ).toLowerCase();
+    expect(allowHeaders).toContain('x-guest-token');
+  });
 });

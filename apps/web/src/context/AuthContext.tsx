@@ -152,6 +152,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Synchronization refs
   const latestTokenRef = useRef<string | null>(token);
+  const authEpochRef = useRef<number>(0);
   const activeRefreshPromiseRef = useRef<Promise<boolean> | null>(null);
   const lastRefreshFailureAtRef = useRef<number>(0);
   const authChannelRef = useRef<BroadcastChannel | null>(null);
@@ -173,6 +174,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const refreshPromise = (async (): Promise<boolean> => {
+      const startEpoch = authEpochRef.current;
       // Cooldown guard: prevent concurrent 401 bursts from spamming /auth/refresh after a failure
       if (Date.now() - lastRefreshFailureAtRef.current < 3000) {
         return false;
@@ -212,6 +214,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         if (res.ok) {
+          if (authEpochRef.current !== startEpoch) {
+            return Boolean(latestTokenRef.current);
+          }
           lastRefreshFailureAtRef.current = 0;
           const data = await res.json();
           const profile: UserProfile = {
@@ -251,6 +256,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
           return true;
         } else {
+          if (authEpochRef.current !== startEpoch) {
+            return Boolean(latestTokenRef.current);
+          }
           lastRefreshFailureAtRef.current = Date.now();
           const isAuthRejection = res.status === 401 || res.status === 403;
           if (isAuthRejection) {
@@ -302,6 +310,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const eventRole = (event.data.role || event.data.user?.role) as UserRole | undefined;
         if (type === 'AUTH_LOGOUT') {
           if (eventRole && eventRole !== activeRole) return;
+          authEpochRef.current += 1;
           latestTokenRef.current = null;
           setToken(null);
           setUser(null);
@@ -312,6 +321,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             if (event.data.user.role !== activeRole) {
               return;
             }
+            authEpochRef.current += 1;
             lastRefreshFailureAtRef.current = 0;
             latestTokenRef.current = event.data.accessToken;
             setToken(event.data.accessToken);
@@ -472,9 +482,46 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     async (url: string, options: RequestInit = {}): Promise<Response> => {
       const reqOptions: RequestInit = { ...options };
       const headers = new Headers(reqOptions.headers || {});
+      const callEpoch = authEpochRef.current;
 
       // Use active backend JWT token
-      const currentToken = latestTokenRef.current;
+      let currentToken = latestTokenRef.current;
+
+      if (!currentToken) {
+        const targetRole = getActiveTabRole();
+        const storedRefreshToken =
+          typeof window !== 'undefined'
+            ? localStorage.getItem(`cartpilot_refresh_token_${targetRole}`) ||
+              (targetRole === 'CUSTOMER' ? localStorage.getItem('cartpilot_refresh_token') : null)
+            : null;
+        const hasPersisted =
+          typeof window !== 'undefined' &&
+          (localStorage.getItem(`cartpilot_has_session_${targetRole}`) === 'true' ||
+            (targetRole === 'CUSTOMER' &&
+              localStorage.getItem('cartpilot_has_session') === 'true'));
+
+        if (!storedRefreshToken && !hasPersisted) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              error: { code: 'UNAUTHORIZED', message: 'Please sign in to continue.' },
+            }),
+            { status: 401, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+
+        const refreshed = await refreshSession();
+        if (!refreshed || !latestTokenRef.current) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              error: { code: 'UNAUTHORIZED', message: 'Session expired. Please sign in.' },
+            }),
+            { status: 401, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        currentToken = latestTokenRef.current;
+      }
 
       if (currentToken) {
         headers.set('Authorization', `Bearer ${currentToken}`);
@@ -486,18 +533,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       // If token expired right at call time, refresh and retry once transparently
       if (response.status === 401) {
+        if (authEpochRef.current !== callEpoch && latestTokenRef.current) {
+          const retryHeaders = new Headers(options.headers || {});
+          retryHeaders.set('Authorization', `Bearer ${latestTokenRef.current}`);
+          reqOptions.headers = retryHeaders;
+          return fetch(url, reqOptions);
+        }
         const refreshed = await refreshSession();
         if (refreshed && latestTokenRef.current) {
           const retryHeaders = new Headers(options.headers || {});
           retryHeaders.set('Authorization', `Bearer ${latestTokenRef.current}`);
           reqOptions.headers = retryHeaders;
           response = await fetch(url, reqOptions);
-        } else {
+        } else if (authEpochRef.current === callEpoch) {
           latestTokenRef.current = null;
           setToken(null);
+          const targetRole = getActiveTabRole();
           const hasPersistedSession =
             typeof window !== 'undefined' &&
-            localStorage.getItem('cartpilot_has_session') === 'true';
+            (localStorage.getItem(`cartpilot_has_session_${targetRole}`) === 'true' ||
+              (targetRole === 'CUSTOMER' &&
+                localStorage.getItem('cartpilot_has_session') === 'true'));
           if (hasPersistedSession) {
             setIsSessionExpired(true);
           } else {
@@ -544,6 +600,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           isEmailVerified: Boolean(data.data.user.isEmailVerified && hasRealEmail),
         };
 
+        authEpochRef.current += 1;
+        lastRefreshFailureAtRef.current = 0;
         latestTokenRef.current = accessToken;
         setToken(accessToken);
         setUser(profile);
@@ -658,6 +716,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           isEmailVerified: Boolean(data.data.user.isEmailVerified && hasRealEmail),
         };
 
+        authEpochRef.current += 1;
+        lastRefreshFailureAtRef.current = 0;
         latestTokenRef.current = accessToken;
         setToken(accessToken);
         setUser(profile);
@@ -774,6 +834,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {
       // Ignored during client teardown
     } finally {
+      authEpochRef.current += 1;
       latestTokenRef.current = null;
       setToken(null);
       setUser(null);
@@ -800,6 +861,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {
       // Ignored
     } finally {
+      authEpochRef.current += 1;
       latestTokenRef.current = null;
       setToken(null);
       setUser(null);
@@ -818,6 +880,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const setSession = (accessToken: string, userProfile: UserProfile, refreshToken?: string) => {
+    authEpochRef.current += 1;
     lastRefreshFailureAtRef.current = 0;
     latestTokenRef.current = accessToken;
     setToken(accessToken);

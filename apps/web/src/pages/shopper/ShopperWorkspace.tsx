@@ -275,6 +275,7 @@ export const ShopperWorkspace: React.FC = () => {
   const userReadNotificationsKey = user?.id
     ? `cartpilot_read_notifications_${user.id}`
     : 'cartpilot_read_notifications_guest';
+  const userWalletKey = user?.id ? `cartpilot_wallet_balance_${user.id}` : null;
 
   // Premium First-Run Flow State (Splash -> Welcome Sheet -> Guided Tour)
   const [isSplashActive, setIsSplashActive] = useState<boolean>(() => {
@@ -289,13 +290,14 @@ export const ShopperWorkspace: React.FC = () => {
 
   const handleSplashComplete = useCallback(() => {
     setIsSplashActive(false);
+    if (!token || !user?.id) return;
     try {
       const welcomeSeen = localStorage.getItem(userWelcomeKey) === 'true';
       if (!welcomeSeen && !getShopperDisplayName(user?.name)) {
         setIsWelcomeSheetOpen(true);
       }
     } catch {}
-  }, [userWelcomeKey, user?.name]);
+  }, [token, user?.id, userWelcomeKey, user?.name]);
 
   const handleWelcomeComplete = useCallback(() => {
     setIsWelcomeSheetOpen(false);
@@ -335,6 +337,10 @@ export const ShopperWorkspace: React.FC = () => {
   }, [userTourKey]);
 
   useEffect(() => {
+    if (!token || !user?.id) {
+      setIsWelcomeSheetOpen(false);
+      return;
+    }
     if (!isSplashActive) {
       try {
         const welcomeSeen = localStorage.getItem(userWelcomeKey) === 'true';
@@ -343,23 +349,45 @@ export const ShopperWorkspace: React.FC = () => {
         }
       } catch {}
     }
-  }, [isSplashActive, userWelcomeKey, user?.name]);
+  }, [isSplashActive, token, user?.id, userWelcomeKey, user?.name]);
 
   const [isPhoneLoginOpen, setIsPhoneLoginOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [isProductSheetOpen, setIsProductSheetOpen] = useState(false);
   const [isUnserviceableModalOpen, setIsUnserviceableModalOpen] = useState(false);
-  const [walletBalance, setWalletBalance] = useState<number>(() => {
-    const saved = localStorage.getItem('cartpilot_wallet_balance');
-    return saved ? parseFloat(saved) : 0;
-  });
-  const [isWalletLoaded, setIsWalletLoaded] = useState<boolean>(() => {
+  const [walletBalance, setWalletBalance] = useState<number>(0);
+  const [isWalletLoaded, setIsWalletLoaded] = useState<boolean>(false);
+
+  // Isolate user-scoped state: clear all authenticated shopper state immediately on logout/guest mode
+  useEffect(() => {
     try {
-      return localStorage.getItem('cartpilot_wallet_balance') !== null;
-    } catch {
-      return false;
+      localStorage.removeItem('cartpilot_wallet_balance');
+    } catch {}
+
+    if (!token || !user?.id) {
+      setIsWelcomeSheetOpen(false);
+      setWalletBalance(0);
+      setIsWalletLoaded(false);
+      setOrders([]);
+      setTrackedOrder(null);
+      setMandate(null);
+      setPolicyEval(null);
+      setPersistedNotifications([]);
+      setPendingSubstitutions([]);
+      setChatSessions([]);
+      return;
     }
-  });
+
+    if (userWalletKey) {
+      try {
+        const saved = localStorage.getItem(userWalletKey);
+        if (saved !== null) {
+          setWalletBalance(parseFloat(saved) || 0);
+          setIsWalletLoaded(true);
+        }
+      } catch {}
+    }
+  }, [token, user?.id, userWalletKey]);
 
   // Authoritative real-time ledger wallet sync via REST & WebSocket
   useEffect(() => {
@@ -376,9 +404,11 @@ export const ShopperWorkspace: React.FC = () => {
           const balRupees = data.data.wallet.balancePaise / 100;
           setWalletBalance(balRupees);
           setIsWalletLoaded(true);
-          try {
-            localStorage.setItem('cartpilot_wallet_balance', balRupees.toString());
-          } catch {}
+          if (userWalletKey) {
+            try {
+              localStorage.setItem(userWalletKey, balRupees.toString());
+            } catch {}
+          }
         }
       } catch {}
     };
@@ -450,9 +480,11 @@ export const ShopperWorkspace: React.FC = () => {
             ) {
               const updatedRupees = msg.data.balancePaise / 100;
               setWalletBalance(updatedRupees);
-              try {
-                localStorage.setItem('cartpilot_wallet_balance', updatedRupees.toString());
-              } catch {}
+              if (userWalletKey) {
+                try {
+                  localStorage.setItem(userWalletKey, updatedRupees.toString());
+                } catch {}
+              }
             } else if (msg.event === 'cart:updated' && msg.data?.cart && isMounted) {
               if (pendingQuantitiesRef.current.size === 0) {
                 lastConfirmedCartRef.current = msg.data.cart;
@@ -785,13 +817,14 @@ export const ShopperWorkspace: React.FC = () => {
     });
 
     // Persist to backend database so all devices (Laptop, Phone, etc.) sync in real time
+    if (!token) return;
     authFetch(`${API_BASE}/users/notifications/read`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ readIds: allIds, notificationIds: allIds }),
     }).catch(() => {});
     authFetch(`${API_BASE}/notifications/read-all`, { method: 'POST' }).catch(() => {});
-  }, [dynamicNotifications, userReadNotificationsKey, authFetch]);
+  }, [dynamicNotifications, userReadNotificationsKey, authFetch, token]);
 
   const handleDismissNotification = useCallback(
     (id: string) => {
@@ -812,6 +845,7 @@ export const ShopperWorkspace: React.FC = () => {
         return next;
       });
 
+      if (!token) return;
       authFetch(`${API_BASE}/users/notifications/dismiss`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -821,7 +855,7 @@ export const ShopperWorkspace: React.FC = () => {
         () => {}
       );
     },
-    [userDismissedNotificationsKey, userReadNotificationsKey, authFetch]
+    [userDismissedNotificationsKey, userReadNotificationsKey, authFetch, token]
   );
 
   const handleClearAllNotifications = useCallback(() => {
@@ -842,12 +876,19 @@ export const ShopperWorkspace: React.FC = () => {
       return next;
     });
 
+    if (!token) return;
     authFetch(`${API_BASE}/users/notifications/dismiss`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ dismissedIds: allIds, notificationIds: allIds }),
     }).catch(() => {});
-  }, [dynamicNotifications, userDismissedNotificationsKey, userReadNotificationsKey, authFetch]);
+  }, [
+    dynamicNotifications,
+    userDismissedNotificationsKey,
+    userReadNotificationsKey,
+    authFetch,
+    token,
+  ]);
 
   // Real-time humble bottom drawer toast popup for newly arriving notifications
   const [activeToastNotification, setActiveToastNotification] = useState<NotificationItem | null>(
@@ -1090,6 +1131,7 @@ export const ShopperWorkspace: React.FC = () => {
 
   const evaluatePolicy = useCallback(
     async (_tokenOverride?: string) => {
+      if (!token) return;
       try {
         const res = await authFetch(`${API_BASE}/policy/evaluate`);
         if (res.ok) {
@@ -1100,7 +1142,7 @@ export const ShopperWorkspace: React.FC = () => {
         console.warn('Policy evaluation failed:', err);
       }
     },
-    [authFetch]
+    [authFetch, token]
   );
 
   // Initial load (supports both pre-login guest sessions and authenticated shoppers)
@@ -1208,7 +1250,12 @@ export const ShopperWorkspace: React.FC = () => {
                 : wData.data?.balanceRupees;
             if (bal !== undefined) {
               setWalletBalance(bal);
-              localStorage.setItem('cartpilot_wallet_balance', bal.toString());
+              setIsWalletLoaded(true);
+              if (userWalletKey) {
+                try {
+                  localStorage.setItem(userWalletKey, bal.toString());
+                } catch {}
+              }
             }
           }
         } catch (e) {
@@ -2358,6 +2405,10 @@ export const ShopperWorkspace: React.FC = () => {
 
   // Spending Mandates
   const handleSelectPreset = async (presetKey: string) => {
+    if (!token) {
+      setIsPhoneLoginOpen(true);
+      return;
+    }
     try {
       const res = await authFetch(`${API_BASE}/mandates/preset/${presetKey}`, {
         method: 'POST',
@@ -2379,6 +2430,10 @@ export const ShopperWorkspace: React.FC = () => {
     perOrderPaise: number,
     dailyPaise: number
   ) => {
+    if (!token) {
+      setIsPhoneLoginOpen(true);
+      return;
+    }
     try {
       const res = await authFetch(`${API_BASE}/mandates/custom`, {
         method: 'POST',
@@ -2413,10 +2468,12 @@ export const ShopperWorkspace: React.FC = () => {
       (rawOrder._id ? String(rawOrder._id).slice(-6).toUpperCase() : 'CONFIRMED');
     showBanner('success', `Order #${orderNum} placed successfully!`);
     // Refresh cart
-    authFetch(`${API_BASE}/cart`)
-      .then((r) => r.json())
-      .then((d) => setCart(d.data))
-      .catch(() => {});
+    if (token) {
+      authFetch(`${API_BASE}/cart`)
+        .then((r) => r.json())
+        .then((d) => setCart(d.data))
+        .catch(() => {});
+    }
   };
 
   const handleReorder = async (pastOrder: OrderData) => {
@@ -2504,9 +2561,11 @@ export const ShopperWorkspace: React.FC = () => {
               : wData.data?.balanceRupees;
           if (bal !== undefined) {
             setWalletBalance(bal);
-            try {
-              localStorage.setItem('cartpilot_wallet_balance', bal.toString());
-            } catch {}
+            if (userWalletKey) {
+              try {
+                localStorage.setItem(userWalletKey, bal.toString());
+              } catch {}
+            }
           }
         })
         .catch(() => {});
@@ -2560,9 +2619,11 @@ export const ShopperWorkspace: React.FC = () => {
   const handleAddWalletFunds = (amount: number) => {
     setWalletBalance((prev) => {
       const next = prev + amount;
-      try {
-        localStorage.setItem('cartpilot_wallet_balance', next.toString());
-      } catch {}
+      if (userWalletKey) {
+        try {
+          localStorage.setItem(userWalletKey, next.toString());
+        } catch {}
+      }
       showBanner('success', `Added ₹${amount.toFixed(0)} to CartPilot Wallet`);
       return next;
     });
@@ -2571,7 +2632,11 @@ export const ShopperWorkspace: React.FC = () => {
   const handleDeductWalletFunds = (amount: number) => {
     setWalletBalance((prev) => {
       const next = Math.max(0, prev - amount);
-      localStorage.setItem('cartpilot_wallet_balance', next.toString());
+      if (userWalletKey) {
+        try {
+          localStorage.setItem(userWalletKey, next.toString());
+        } catch {}
+      }
       return next;
     });
   };
@@ -2797,7 +2862,11 @@ export const ShopperWorkspace: React.FC = () => {
                   : wData.data?.balanceRupees;
               if (bal !== undefined) {
                 setWalletBalance(bal);
-                localStorage.setItem('cartpilot_wallet_balance', bal.toString());
+                if (userWalletKey) {
+                  try {
+                    localStorage.setItem(userWalletKey, bal.toString());
+                  } catch {}
+                }
               }
             }
           })
@@ -2887,10 +2956,12 @@ export const ShopperWorkspace: React.FC = () => {
           setIsGlobalSearchOpen(true);
         }}
         onOpenWishlist={() => setIsWishlistOpen(true)}
-        onOpenWallet={() => setIsWalletOpen(true)}
-        onOpenNotifications={() => setIsNotificationsOpen(true)}
-        onOpenRules={() => setIsRulesSheetOpen(true)}
-        onOpenOrders={() => setIsOrdersSheetOpen(true)}
+        onOpenWallet={() => (token ? setIsWalletOpen(true) : setIsPhoneLoginOpen(true))}
+        onOpenNotifications={() =>
+          token ? setIsNotificationsOpen(true) : setIsPhoneLoginOpen(true)
+        }
+        onOpenRules={() => (token ? setIsRulesSheetOpen(true) : setIsPhoneLoginOpen(true))}
+        onOpenOrders={() => (token ? setIsOrdersSheetOpen(true) : setIsPhoneLoginOpen(true))}
         onOpenProfile={() => setActiveMobileTab('account')}
         onOpenLogin={() => setIsPhoneLoginOpen(true)}
         onLogout={() => logout()}
@@ -2982,13 +3053,15 @@ export const ShopperWorkspace: React.FC = () => {
                   setIsGlobalSearchOpen(true);
                 }}
                 onOpenProfile={() => setActiveMobileTab('account')}
-                onOpenWallet={() => setIsWalletOpen(true)}
+                onOpenWallet={() => (token ? setIsWalletOpen(true) : setIsPhoneLoginOpen(true))}
                 onOpenCoupons={() => handleOpenCoupons('view')}
                 onOpenWishlist={() => setIsWishlistOpen(true)}
-                onOpenNotifications={() => setIsNotificationsOpen(true)}
+                onOpenNotifications={() =>
+                  token ? setIsNotificationsOpen(true) : setIsPhoneLoginOpen(true)
+                }
                 unreadNotificationsCount={unreadNotificationsCount}
                 primaryNotificationType={primaryNotificationType}
-                onOpenRules={() => setIsRulesSheetOpen(true)}
+                onOpenRules={() => (token ? setIsRulesSheetOpen(true) : setIsPhoneLoginOpen(true))}
                 onApplyCoupon={handleApplyCoupon}
                 appliedCoupon={appliedCoupon}
                 onSelectProduct={(p) => {
@@ -3134,13 +3207,19 @@ export const ShopperWorkspace: React.FC = () => {
                 selectedAddress={selectedAddress}
                 walletBalance={walletBalance}
                 favoritesCount={favorites.length}
-                onOpenOrders={() => setIsOrdersSheetOpen(true)}
+                onOpenOrders={() =>
+                  token ? setIsOrdersSheetOpen(true) : setIsPhoneLoginOpen(true)
+                }
                 onOpenAddresses={openAddressModal}
-                onOpenRules={() => setIsRulesSheetOpen(true)}
-                onOpenProfileModal={() => setIsProfileModalOpen(true)}
+                onOpenRules={() => (token ? setIsRulesSheetOpen(true) : setIsPhoneLoginOpen(true))}
+                onOpenProfileModal={() =>
+                  token ? setIsProfileModalOpen(true) : setIsPhoneLoginOpen(true)
+                }
                 onOpenWishlist={() => setIsWishlistOpen(true)}
-                onOpenWallet={() => setIsWalletOpen(true)}
-                onOpenNotifications={() => setIsNotificationsOpen(true)}
+                onOpenWallet={() => (token ? setIsWalletOpen(true) : setIsPhoneLoginOpen(true))}
+                onOpenNotifications={() =>
+                  token ? setIsNotificationsOpen(true) : setIsPhoneLoginOpen(true)
+                }
                 unreadNotificationsCount={unreadNotificationsCount}
                 onOpenCoupons={() => handleOpenCoupons('view')}
                 onOpenLogin={() => setIsPhoneLoginOpen(true)}
@@ -3224,9 +3303,9 @@ export const ShopperWorkspace: React.FC = () => {
         onNewChat={handleNewChat}
         onRenameSession={handleRenameSession}
         onDeleteSession={handleDeleteSession}
-        onOpenOrders={() => setIsOrdersSheetOpen(true)}
+        onOpenOrders={() => (token ? setIsOrdersSheetOpen(true) : setIsPhoneLoginOpen(true))}
         onOpenAddresses={openAddressModal}
-        onOpenRules={() => setIsRulesSheetOpen(true)}
+        onOpenRules={() => (token ? setIsRulesSheetOpen(true) : setIsPhoneLoginOpen(true))}
         onOpenAccount={() => setActiveMobileTab('account')}
         activeOrdersCount={
           orders.filter(

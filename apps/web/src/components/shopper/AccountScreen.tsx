@@ -172,6 +172,14 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
     }
   };
 
+  const requireAuthAction = (authedAction?: () => void) => {
+    if (!user && onOpenLogin) {
+      onOpenLogin();
+      return;
+    }
+    authedAction?.();
+  };
+
   return (
     <div className="flex-1 w-full bg-[var(--bg)] text-[var(--ink)] pb-6">
       <div className="sticky top-0 z-30 bg-[var(--surface)] border-b border-[var(--line)]">
@@ -187,8 +195,8 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
             <div className="flex items-center gap-3.5 min-w-0">
               <button
                 type="button"
-                onClick={() => setIsAvatarModalOpen(true)}
-                aria-label="Change profile photo"
+                onClick={() => requireAuthAction(() => setIsAvatarModalOpen(true))}
+                aria-label={user ? 'Change profile photo' : 'Sign in to set photo'}
                 className="relative w-14 h-14 rounded-full bg-[var(--surface-2)] border border-[var(--line)] flex items-center justify-center overflow-hidden shrink-0 cursor-pointer"
               >
                 {user?.avatarUrl ? (
@@ -200,9 +208,11 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
                 ) : (
                   <span className="text-lg font-semibold text-[var(--ink)]">{avatarInitial}</span>
                 )}
-                <span className="absolute bottom-0 right-0 w-5 h-5 rounded-full bg-[var(--surface)] border border-[var(--line)] flex items-center justify-center">
-                  <Camera className="w-3 h-3 text-[var(--mut)]" />
-                </span>
+                {user && (
+                  <span className="absolute bottom-0 right-0 w-5 h-5 rounded-full bg-[var(--surface)] border border-[var(--line)] flex items-center justify-center">
+                    <Camera className="w-3 h-3 text-[var(--mut)]" />
+                  </span>
+                )}
               </button>
 
               <div className="min-w-0">
@@ -235,14 +245,16 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={onOpenProfileModal}
-              aria-label="Edit profile"
-              className="min-w-[44px] min-h-[44px] rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--surface-2)] text-[var(--ink)] flex items-center justify-center hover:bg-[var(--line)] cursor-pointer transition-colors shrink-0"
-            >
-              <Edit2 className="w-4 h-4" />
-            </button>
+            {user && (
+              <button
+                type="button"
+                onClick={onOpenProfileModal}
+                aria-label="Edit profile"
+                className="min-w-[44px] min-h-[44px] rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--surface-2)] text-[var(--ink)] flex items-center justify-center hover:bg-[var(--line)] cursor-pointer transition-colors shrink-0"
+              >
+                <Edit2 className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </Card>
 
@@ -251,25 +263,29 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
           <div className="flex items-center justify-between gap-3">
             <button
               type="button"
-              onClick={() => onOpenWallet?.()}
+              onClick={() => requireAuthAction(onOpenWallet)}
               className="flex items-center gap-3 min-w-0 text-left cursor-pointer flex-1"
             >
               <span className="w-10 h-10 rounded-[var(--r-md)] bg-[var(--savings-soft)] text-[var(--savings)] flex items-center justify-center shrink-0">
                 <Wallet className="w-5 h-5" />
               </span>
               <div className="min-w-0">
-                <p className="text-xs text-[var(--mut)]">Wallet balance</p>
-                <p className="text-lg font-bold tabular-nums leading-tight">{formattedWallet}</p>
+                <p className="text-xs text-[var(--mut)]">
+                  {user ? 'Wallet balance' : 'CartPilot Wallet'}
+                </p>
+                <p className="text-lg font-bold tabular-nums leading-tight">
+                  {user ? formattedWallet : 'Sign in to view'}
+                </p>
               </div>
             </button>
 
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => onOpenWallet?.()}
+              onClick={() => requireAuthAction(onOpenWallet)}
               data-testid="account-add-money-btn"
             >
-              Add money
+              {user ? 'Add money' : 'Sign in'}
             </Button>
           </div>
         </Card>
@@ -278,9 +294,9 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
         <Card padding="none" className="divide-y divide-[var(--line)] overflow-hidden">
           <ListRow
             title="Orders"
-            value={orders.length > 0 ? String(orders.length) : undefined}
+            value={user && orders.length > 0 ? String(orders.length) : undefined}
             leftIcon={<ShoppingBag className="w-4 h-4" />}
-            onClick={onOpenOrders}
+            onClick={() => requireAuthAction(onOpenOrders)}
             testId="account-row-orders"
           />
           <ListRow
@@ -294,7 +310,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
               title="Wishlist"
               value={favoritesCount > 0 ? String(favoritesCount) : undefined}
               leftIcon={<Heart className="w-4 h-4" />}
-              onClick={onOpenWishlist}
+              onClick={() => requireAuthAction(onOpenWishlist)}
               testId="account-row-wishlist"
             />
           )}
@@ -303,14 +319,14 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
               title="Wallet"
               subtitle="Passbook & top-ups"
               leftIcon={<Wallet className="w-4 h-4" />}
-              onClick={onOpenWallet}
+              onClick={() => requireAuthAction(onOpenWallet)}
               testId="account-row-wallet"
             />
           )}
           <ListRow
             title="Spending limits"
             leftIcon={<Shield className="w-4 h-4" />}
-            onClick={onOpenRules}
+            onClick={() => requireAuthAction(onOpenRules)}
             testId="account-row-limits"
           />
         </Card>
@@ -320,9 +336,11 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
           {onOpenNotifications && (
             <ListRow
               title="Notifications"
-              value={unreadNotificationsCount > 0 ? `${unreadNotificationsCount} new` : undefined}
+              value={
+                user && unreadNotificationsCount > 0 ? `${unreadNotificationsCount} new` : undefined
+              }
               leftIcon={<Bell className="w-4 h-4" />}
-              onClick={onOpenNotifications}
+              onClick={() => requireAuthAction(onOpenNotifications)}
               testId="account-row-notifications"
             />
           )}
@@ -406,7 +424,28 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
             </Button>
           </div>
 
-          {supportTicketId ? (
+          {!user ? (
+            <div className="p-4 rounded-[var(--r-md)] bg-[var(--surface-2)] border border-[var(--line)] space-y-3">
+              <p className="text-xs text-[var(--mut)]">
+                Sign in with your +91 mobile number to submit an in-app support ticket, or email us
+                at {supportEmail}.
+              </p>
+              {onOpenLogin && (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="md"
+                  fullWidth
+                  onClick={() => {
+                    setIsHelpOpen(false);
+                    onOpenLogin();
+                  }}
+                >
+                  Sign in with +91 mobile
+                </Button>
+              )}
+            </div>
+          ) : supportTicketId ? (
             <div className="p-4 rounded-[var(--r-md)] bg-[var(--brand-soft)] text-[var(--brand)] space-y-2">
               <p className="text-sm font-semibold">Message received ({supportTicketId})</p>
               <p className="text-xs">Our team will get back to you shortly.</p>

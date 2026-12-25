@@ -172,7 +172,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   };
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !activeToken) return;
 
     const fetchProfile = async () => {
       setIsLoading(true);
