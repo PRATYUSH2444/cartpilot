@@ -7,7 +7,6 @@ import {
   Square,
   Loader2,
   Sparkles,
-  Leaf,
   ArrowDown,
   ArrowRight,
   AlertCircle,
@@ -15,7 +14,6 @@ import {
   Trash2,
   ThumbsUp,
   ThumbsDown,
-  ShoppingCart,
   Check,
 } from 'lucide-react';
 import { ChatMessage, LampStatus, CartData } from '../../types';
@@ -356,31 +354,29 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
   const renderMessageContent = (msg: ChatMessage, index: number) => {
     const isUser = msg.sender === 'user';
     const prevMsg = index > 0 ? messages[index - 1] : undefined;
-    // Group assistant avatars: only render avatar on the first message of a consecutive assistant run
-    const isFirstInAssistantRun = !isUser && (!prevMsg || prevMsg.sender !== 'agent');
     const showTimestamp = shouldShowTimestamp(msg, prevMsg);
+
+    const primaryToolLabel = (() => {
+      const tc = msg.toolCalls?.[0];
+      if (!tc) return undefined;
+      if (tc.toolName === 'resolveRecipe') return 'Recipe & Pantry Match';
+      if (tc.toolName === 'searchCatalog') return 'Live Catalog Search';
+      if (tc.toolName === 'addCartItem') return 'Cart Updated';
+      return tc.toolName;
+    })();
 
     return (
       <div
         key={msg.id}
         className={`flex gap-3 items-start ${isUser ? 'flex-row-reverse' : 'flex-row'}`}
       >
-        {!isUser &&
-          (isFirstInAssistantRun ? (
-            <div className="w-7 h-7 rounded-[10px] bg-[--brand-btn-bg] flex items-center justify-center shrink-0 text-white mt-0.5">
-              <Leaf className="w-3.5 h-3.5" />
-            </div>
-          ) : (
-            <div className="w-7 h-7 shrink-0" aria-hidden="true" />
-          ))}
-
         <div
-          className={`flex flex-col gap-2 min-w-0 ${
-            isUser ? 'items-end max-w-[84%] sm:max-w-[78%]' : 'items-start flex-1 w-full max-w-full'
+          className={`flex flex-col gap-1.5 min-w-0 ${
+            isUser ? 'items-end max-w-[85%] sm:max-w-[78%]' : 'items-start flex-1 w-full max-w-full'
           }`}
         >
           {msg.isError ? (
-            <div className="w-full px-4 py-3 text-[14px] leading-relaxed rounded-[16px] border border-[--danger]/30 bg-[--danger]/10 text-[--ink]">
+            <div className="w-full px-4 py-3 text-[14px] leading-relaxed rounded-[18px] border border-[--danger]/30 bg-[--danger]/10 text-[--ink]">
               <div className="flex items-start gap-2.5">
                 <AlertCircle className="w-4 h-4 text-[--danger] mt-0.5 shrink-0" />
                 <div className="space-y-2">
@@ -389,7 +385,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                     <button
                       type="button"
                       onClick={() => onSendMessage(msg.retryText!)}
-                      className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[12px] bg-[--danger] hover:opacity-90 text-white text-[13px] font-semibold transition-opacity cursor-pointer"
+                      className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[--danger] hover:opacity-90 text-white text-[13px] font-semibold transition-opacity cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>Retry</span>
@@ -401,7 +397,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
           ) : (
             msg.content &&
             (isUser ? (
-              <div className="px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap rounded-[20px] rounded-br-[6px] bg-[--ink] text-[--bg] font-medium">
+              <div className="px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap rounded-[20px] rounded-br-[4px] bg-[--brand-btn-bg] text-white font-medium">
                 <p>
                   {msg.content.split(/(\*\*[^*]+\*\*)/g).map((part, idx) =>
                     part.startsWith('**') && part.endsWith('**') ? (
@@ -428,8 +424,8 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                   )}
                 </p>
 
-                {/* Tool Calls audit tag */}
-                {msg.toolCalls && msg.toolCalls.length > 0 && (
+                {/* Show tool tag inline only when message has no ItemsCard (ItemsCard renders it inside header) */}
+                {msg.cardType !== 'items' && msg.toolCalls && msg.toolCalls.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {msg.toolCalls.map((tc, idx) => {
                       const label =
@@ -462,6 +458,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
               <ItemsCard
                 messageId={msg.id}
                 cardData={msg.cardData as any}
+                badgeLabel={primaryToolLabel}
                 onAddToCart={(prodId, qty) => {
                   if (onAddToCart) {
                     onAddToCart(prodId, qty);
@@ -618,19 +615,25 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
             </div>
           )}
 
-          <div className="flex items-center gap-3 px-0.5">
-            {showTimestamp && (
-              <span className="text-[12px] text-[--mut] select-none font-sans">
-                {msg.timestamp}
-              </span>
-            )}
+          <div className="w-full flex items-center justify-between gap-3 px-0.5 pt-0.5">
+            <div className="flex items-center gap-2 min-w-0">
+              {msg.cardType === 'items' ? (
+                <span className="text-[12px] text-[--mut]">Live store prices and stock</span>
+              ) : (
+                showTimestamp && (
+                  <span className="text-[12px] text-[--mut] select-none font-sans">
+                    {msg.timestamp}
+                  </span>
+                )
+              )}
+            </div>
             {!isUser && !msg.isError && msg.id && !msg.id.startsWith('agent-') && onFeedback && (
-              <div className="inline-flex items-center gap-1">
+              <div className="inline-flex items-center gap-1 shrink-0">
                 <button
                   type="button"
                   onClick={() => onFeedback(msg.id, 'up')}
                   aria-label="Helpful reply"
-                  className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-[10px] hover:bg-[--surface] transition-colors cursor-pointer ${
+                  className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-full hover:bg-[--surface] transition-colors cursor-pointer ${
                     msg.feedback?.rating === 'up' ? 'text-[--brand]' : 'text-[--mut]'
                   }`}
                 >
@@ -640,7 +643,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                   type="button"
                   onClick={() => onFeedback(msg.id, 'down')}
                   aria-label="Unhelpful reply"
-                  className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-[10px] hover:bg-[--surface] transition-colors cursor-pointer ${
+                  className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-full hover:bg-[--surface] transition-colors cursor-pointer ${
                     msg.feedback?.rating === 'down' ? 'text-[--danger]' : 'text-[--mut]'
                   }`}
                 >
@@ -656,29 +659,26 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
 
   const visiblePromptChips = PROMPT_CHIPS.filter((q) => !usedChips.includes(q));
   const shouldShowChips =
-    visiblePromptChips.length > 0 && composerText.trim().length === 0 && !activeStickyCard;
+    visiblePromptChips.length > 0 && !isLoading && composerText.trim().length === 0;
 
   return (
     <div className="flex-1 flex flex-col h-full min-h-0 bg-[--bg] text-[--ink] relative overflow-hidden">
       {/* Compact Sticky Header (56px) */}
       <div className="h-14 flex items-center justify-between px-4 border-b border-[--line] bg-[--surface] shrink-0 z-20">
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={onOpenDrawer}
-            className="min-h-[44px] min-w-[44px] -ml-2 rounded-[12px] text-[--mut] hover:text-[--ink] hover:bg-[--surface-2] transition-colors cursor-pointer flex items-center justify-center shrink-0"
+            className="min-h-[44px] min-w-[44px] -ml-2 rounded-full text-[--ink-2] hover:text-[--ink] hover:bg-[--surface-2] transition-colors cursor-pointer flex items-center justify-center shrink-0"
             aria-label="Open conversations"
           >
             <Menu className="w-5 h-5" />
           </button>
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-[12px] bg-[--brand-btn-bg] text-white flex items-center justify-center shrink-0">
-              <Leaf className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="font-semibold text-[15px] leading-tight truncate">CartPilot AI</h2>
-              <p className="text-[12px] text-[--mut] truncate">Smart grocery assistant</p>
-            </div>
+          <div className="min-w-0">
+            <h2 className="font-bold text-[15px] leading-tight truncate text-[--ink]">
+              CartPilot AI
+            </h2>
+            <p className="text-[12px] text-[--mut] truncate">Smart grocery assistant</p>
           </div>
         </div>
 
@@ -687,7 +687,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
             <button
               type="button"
               onClick={() => setConfirmClearChat((v) => !v)}
-              className={`min-h-[44px] min-w-[44px] px-2.5 rounded-[12px] text-[13px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+              className={`min-h-[40px] min-w-[40px] rounded-full text-[13px] font-medium flex items-center justify-center transition-colors cursor-pointer ${
                 confirmClearChat
                   ? 'bg-[--surface-2] text-[--ink] border border-[--line]'
                   : 'text-[--mut] hover:text-[--ink] hover:bg-[--surface-2]'
@@ -696,16 +696,15 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
               aria-expanded={confirmClearChat}
             >
               <Trash2 className="w-4 h-4" />
-              <span className="hidden sm:inline">Clear</span>
             </button>
           )}
           <button
             type="button"
             onClick={onNewChat}
-            className="min-h-[44px] px-3 rounded-[12px] bg-[--surface-2] hover:bg-[--line] text-[--ink] border border-[--line] font-semibold text-[13px] flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="min-h-[38px] px-4 rounded-full bg-[--brand-btn-bg] hover:bg-[--brand-hover] text-white font-semibold text-[13px] flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>New chat</span>
+            <span>New</span>
           </button>
         </div>
       </div>
@@ -791,41 +790,35 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
             {messages.map(renderMessageContent)}
 
             {isLoading && (
-              <div className="flex gap-3 items-start">
-                <div className="w-7 h-7 rounded-[10px] bg-[--brand-btn-bg] flex items-center justify-center text-white mt-0.5 shrink-0">
-                  <Leaf className="w-3.5 h-3.5" />
+              <div className="flex-1 min-w-0 space-y-2.5">
+                <div className="flex items-center gap-2 text-[14px] text-[--mut] pt-0.5">
+                  <Loader2 className="w-4 h-4 animate-spin text-[--brand] shrink-0" />
+                  <span>{progressLabel ? `${progressLabel}…` : 'Planning your groceries…'}</span>
                 </div>
-                <div className="flex-1 min-w-0 space-y-2.5">
-                  <div className="flex items-center gap-2 text-[14px] text-[--mut] pt-0.5">
-                    <Loader2 className="w-4 h-4 animate-spin text-[--brand] shrink-0" />
-                    <span>{progressLabel ? `${progressLabel}…` : 'Planning your groceries…'}</span>
-                  </div>
 
-                  {/* Recipe-card-shaped calm skeleton matching ItemsCard */}
-                  <div
-                    className="w-full rounded-[20px] bg-[--surface] border border-[--line] p-4 space-y-3"
-                    aria-hidden="true"
-                  >
-                    <div className="flex items-center justify-between pb-3 border-b border-[--line]">
-                      <div className="space-y-2 flex-1">
-                        <div className="h-4 w-40 rounded-[8px] bg-[--surface-2] motion-safe:animate-pulse" />
-                        <div className="h-3 w-28 rounded-[8px] bg-[--surface-2] motion-safe:animate-pulse" />
-                      </div>
-                      <div className="h-6 w-14 rounded-full bg-[--surface-2] motion-safe:animate-pulse" />
+                {/* Recipe-card-shaped calm skeleton matching ItemsCard */}
+                <div
+                  className="w-full rounded-[22px] bg-[--surface] border border-[--line] p-4 space-y-3"
+                  aria-hidden="true"
+                >
+                  <div className="flex items-center justify-between pb-3 border-b border-[--line]">
+                    <div className="space-y-2 flex-1">
+                      <div className="h-4 w-40 rounded-[8px] bg-[--surface-2] motion-safe:animate-pulse" />
+                      <div className="h-3 w-28 rounded-[8px] bg-[--surface-2] motion-safe:animate-pulse" />
                     </div>
-                    {[0, 1, 2].map((row) => (
-                      <div key={row} className="flex items-center justify-between gap-3 py-1.5">
-                        <div className="flex items-center gap-3 flex-1">
-                          <div className="w-5 h-5 rounded-[6px] bg-[--surface-2] shrink-0" />
-                          <div className="space-y-1.5 flex-1">
-                            <div className="h-3.5 w-32 rounded-[6px] bg-[--surface-2] motion-safe:animate-pulse" />
-                            <div className="h-3 w-24 rounded-[6px] bg-[--surface-2] motion-safe:animate-pulse" />
-                          </div>
-                        </div>
-                        <div className="h-8 w-20 rounded-[12px] bg-[--surface-2] motion-safe:animate-pulse shrink-0" />
-                      </div>
-                    ))}
                   </div>
+                  {[0, 1, 2].map((row) => (
+                    <div key={row} className="flex items-center justify-between gap-3 py-1.5">
+                      <div className="flex items-center gap-3 flex-1">
+                        <div className="w-5 h-5 rounded-[6px] bg-[--surface-2] shrink-0" />
+                        <div className="space-y-1.5 flex-1">
+                          <div className="h-3.5 w-32 rounded-[6px] bg-[--surface-2] motion-safe:animate-pulse" />
+                          <div className="h-3 w-24 rounded-[6px] bg-[--surface-2] motion-safe:animate-pulse" />
+                        </div>
+                      </div>
+                      <div className="h-8 w-20 rounded-full bg-[--surface-2] motion-safe:animate-pulse shrink-0" />
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
@@ -848,7 +841,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
         )}
       </div>
 
-      {/* ── Sticky Recipe Cart Bar OR Mobile Fallback Cart Bar ──────────────── */}
+      {/* ── Floating Pill Sticky Recipe Bar OR Mobile Fallback Cart Bar ────── */}
       <AnimatePresence>
         {activeStickyCard ? (
           <motion.div
@@ -857,23 +850,28 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 12, opacity: 0 }}
             transition={{ duration: 0.18 }}
-            className="border-t border-[--line] bg-[--surface] px-4 py-2.5 shrink-0 z-20"
+            className="px-4 pt-2 pb-1.5 shrink-0 z-20"
           >
-            <div className="max-w-[720px] mx-auto w-full flex items-center justify-between gap-3">
+            <div className="max-w-[720px] mx-auto w-full rounded-[22px] bg-[#141724] dark:bg-[#1B2220] text-white px-4 py-2.5 border border-white/10 shadow-[0_10px_28px_rgba(10,12,20,0.22)] flex items-center justify-between gap-3">
               <div className="min-w-0" aria-live="polite">
-                <p className="text-[12px] text-[--mut] font-medium tabular-nums truncate">
+                <p className="text-[12px] text-white/75 font-medium tabular-nums truncate">
                   {activeStickyCard.selectedCount === 0
-                    ? `${activeStickyCard.dishName} · 0 selected`
-                    : `${activeStickyCard.selectedCount} selected`}
+                    ? `${activeStickyCard.dishName} · 0 items`
+                    : `${activeStickyCard.selectedCount} ${
+                        activeStickyCard.selectedCount === 1 ? 'item' : 'items'
+                      }`}
                 </p>
                 <motion.p
                   key={activeStickyCard.totalSelectedPaise}
                   initial={{ opacity: 0.7 }}
                   animate={{ opacity: 1 }}
                   transition={{ duration: 0.16 }}
-                  className="text-[18px] leading-tight font-bold text-[--ink] tabular-nums"
+                  className="text-[20px] leading-tight font-bold text-white tabular-nums"
                 >
-                  {formatRupeesFromPaise(activeStickyCard.totalSelectedPaise, 2)}
+                  {formatRupeesFromPaise(
+                    activeStickyCard.totalSelectedPaise,
+                    activeStickyCard.totalSelectedPaise % 100 === 0 ? 0 : 2
+                  )}
                 </motion.p>
               </div>
 
@@ -881,7 +879,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                 <button
                   type="button"
                   onClick={onOpenCartDrawer}
-                  className="min-h-[44px] px-4 rounded-[12px] bg-[--brand-btn-bg] hover:bg-[--brand-hover] text-white text-[14px] font-semibold inline-flex items-center gap-2 shrink-0 cursor-pointer transition-colors"
+                  className="min-h-[42px] px-5 rounded-full bg-[--brand-btn-bg] hover:bg-[--brand-hover] text-white text-[14px] font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
                 >
                   <Check className="w-4 h-4" />
                   <span>Added · View cart</span>
@@ -895,7 +893,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                     activeStickyCard.isBusy ||
                     activeStickyCard.selectedCount === 0
                   }
-                  className="min-h-[44px] px-4 rounded-[12px] bg-[--brand-btn-bg] hover:bg-[--brand-hover] disabled:bg-[--surface-2] disabled:text-[--mut] text-white text-[14px] font-semibold inline-flex items-center gap-2 shrink-0 transition-colors cursor-pointer disabled:cursor-not-allowed"
+                  className="min-h-[42px] px-5 rounded-full bg-[#FFB800] hover:bg-[#F59E0B] disabled:bg-white/15 disabled:text-white/50 text-[#11131C] text-[14px] font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer disabled:cursor-not-allowed"
                 >
                   {stickyAddState === 'loading' || activeStickyCard.isBusy ? (
                     <>
@@ -906,10 +904,10 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                     <span>Try again</span>
                   ) : (
                     <>
-                      <ShoppingCart className="w-4 h-4" />
                       <span>
                         {activeStickyCard.selectedCount === 0 ? 'Select items' : 'Add to cart'}
                       </span>
+                      {activeStickyCard.selectedCount > 0 && <ArrowRight className="w-4 h-4" />}
                     </>
                   )}
                 </button>
@@ -918,11 +916,11 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
           </motion.div>
         ) : (
           Boolean(cart && cart.items && cart.items.length > 0 && onOpenCartDrawer) && (
-            <div className="min-[1100px]:hidden px-4 pt-2 pb-0.5 shrink-0 z-20 max-w-[720px] mx-auto w-full">
+            <div className="min-[1100px]:hidden px-4 pt-2 pb-1 shrink-0 z-20 max-w-[720px] mx-auto w-full">
               <button
                 type="button"
                 onClick={onOpenCartDrawer}
-                className="w-full min-h-[48px] flex items-center justify-between px-4 py-2.5 rounded-[16px] bg-[--brand-btn-bg] hover:bg-[--brand-hover] text-white transition-colors cursor-pointer"
+                className="w-full min-h-[48px] flex items-center justify-between px-4 py-2.5 rounded-full bg-[--brand-btn-bg] hover:bg-[--brand-hover] text-white transition-colors cursor-pointer"
               >
                 <span className="text-[14px] font-semibold tabular-nums">
                   {(() => {
@@ -952,14 +950,14 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
 
       {/* ── Composer Bar ───────────────────────────────────────────────────── */}
       <div
-        className={`bg-[--surface] border-t border-[--line] px-4 pt-2.5 ${
+        className={`bg-[--bg] px-4 pt-1.5 ${
           isKeyboardOpen
             ? 'pb-2.5'
             : 'pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+8px)]'
         } md:pb-3 shrink-0 z-20`}
       >
-        <div className="max-w-[720px] mx-auto space-y-2.5">
-          {/* Quick suggestion chips with right-edge fade (hidden while typing or when sticky bar is active) */}
+        <div className="max-w-[720px] mx-auto space-y-2">
+          {/* Quick suggestion chips with right-edge fade (hidden while typing or loading) */}
           {shouldShowChips && (
             <div className="relative">
               <div
@@ -971,21 +969,21 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                     key={q}
                     type="button"
                     onClick={() => handleChipClick(q)}
-                    className="shrink-0 min-h-[36px] px-3.5 py-1.5 rounded-full bg-[--surface-2] hover:bg-[--line] text-[--ink-2] hover:text-[--ink] border border-[--line] text-[13px] font-medium transition-colors cursor-pointer"
+                    className="shrink-0 min-h-[34px] px-3.5 py-1 rounded-full bg-[--surface] hover:bg-[--surface-2] text-[--ink-2] hover:text-[--ink] border border-[--line] text-[13px] font-medium transition-colors cursor-pointer"
                   >
                     {q}
                   </button>
                 ))}
               </div>
               <div
-                className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[--surface] to-transparent"
+                className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[--bg] to-transparent"
                 aria-hidden="true"
               />
             </div>
           )}
 
-          {/* Single rounded input container with integrated send/stop action */}
-          <div className="relative flex items-end gap-2 rounded-[20px] bg-[--surface-2]/70 border border-[--line] focus-within:border-[--brand] pl-4 pr-1.5 py-1.5 transition-colors">
+          {/* Single pill composer + circular send/stop action */}
+          <div className="relative flex items-end gap-2 rounded-full bg-[--surface] border border-[--line] shadow-[var(--shadow-sm)] focus-within:border-[--brand] pl-4 pr-1.5 py-1.5 transition-colors">
             <textarea
               ref={composerRef}
               rows={1}
@@ -993,7 +991,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
               value={composerText}
               onChange={(e) => setComposerText(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Ask for groceries, dishes, or recipes…"
+              placeholder="Ask for a dish, list, or item…"
               className="flex-1 resize-none bg-transparent py-2 text-[15px] text-[--ink] placeholder:text-[--mut] focus:outline-none min-h-[40px] max-h-28 leading-[22px] font-sans"
             />
             {composerText.length > 240 && (
@@ -1006,7 +1004,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
               <button
                 type="button"
                 onClick={onStopGeneration}
-                className="w-10 h-10 rounded-[14px] bg-[--ink] text-[--bg] hover:opacity-90 flex items-center justify-center transition-opacity cursor-pointer shrink-0"
+                className="w-10 h-10 rounded-full bg-[--ink] text-[--bg] hover:opacity-90 flex items-center justify-center transition-opacity cursor-pointer shrink-0"
                 title="Stop generation"
                 aria-label="Stop generation"
               >
@@ -1024,10 +1022,10 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                   }
                 }}
                 disabled={!composerText.trim()}
-                className={`w-10 h-10 rounded-[14px] flex items-center justify-center transition-colors shrink-0 ${
+                className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors shrink-0 ${
                   composerText.trim()
                     ? 'bg-[--brand-btn-bg] hover:bg-[--brand-hover] text-white cursor-pointer'
-                    : 'bg-[--surface] text-[--mut] border border-[--line] opacity-60 cursor-not-allowed'
+                    : 'bg-[--surface-2] text-[--mut] opacity-60 cursor-not-allowed'
                 }`}
                 title="Send message"
                 aria-label="Send message"

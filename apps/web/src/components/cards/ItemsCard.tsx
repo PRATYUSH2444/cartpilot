@@ -13,6 +13,7 @@ import {
   Loader2,
   PackageCheck,
   RotateCcw,
+  Sparkles,
 } from 'lucide-react';
 import { PopulatedCartItem } from '../../types';
 import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
@@ -215,6 +216,7 @@ interface ItemsCardProps {
   cartItems?: PopulatedCartItem[];
   onUpdateQuantity?: (productId: string, quantity: number) => void;
   title?: string;
+  badgeLabel?: string;
   isStickyActive?: boolean;
   onSummaryChange?: (summary: RecipeCardLiveSummary) => void;
   onOpenCartDrawer?: () => void;
@@ -252,7 +254,7 @@ const IngredientQuantityControl: React.FC<{
 
   return (
     <div
-      className="inline-flex items-center rounded-[12px] border border-[--line] bg-[--surface-2] h-9 shrink-0"
+      className="inline-flex items-center rounded-full border border-[--line] bg-[--surface-2] h-8 shrink-0"
       role="group"
       aria-label={`Purchase quantity for ${label}`}
     >
@@ -261,12 +263,12 @@ const IngredientQuantityControl: React.FC<{
         onClick={() => canDecrease && onChange(quantity - 1)}
         disabled={!canDecrease}
         aria-label={`Decrease ${label} quantity`}
-        className="w-9 h-9 rounded-l-[12px] flex items-center justify-center text-[--ink-2] hover:text-[--ink] hover:bg-[--bg]/60 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors"
+        className="w-8 h-8 rounded-l-full flex items-center justify-center text-[--ink-2] hover:text-[--ink] hover:bg-[--bg]/60 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors"
       >
         <Minus className="w-3.5 h-3.5" />
       </button>
 
-      <span className="min-w-[26px] px-1 text-center text-[13px] font-bold text-[--ink] tabular-nums select-none">
+      <span className="min-w-[24px] px-1 text-center text-[13px] font-bold text-[--ink] tabular-nums select-none">
         {quantity}
       </span>
 
@@ -275,7 +277,7 @@ const IngredientQuantityControl: React.FC<{
         onClick={() => canIncrease && onChange(quantity + 1)}
         disabled={!canIncrease}
         aria-label={`Increase ${label} quantity`}
-        className="w-9 h-9 rounded-r-[12px] flex items-center justify-center text-[--ink-2] hover:text-[--ink] hover:bg-[--bg]/60 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors"
+        className="w-8 h-8 rounded-r-full flex items-center justify-center text-[--ink-2] hover:text-[--ink] hover:bg-[--bg]/60 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors"
       >
         <Plus className="w-3.5 h-3.5" />
       </button>
@@ -286,29 +288,40 @@ const IngredientQuantityControl: React.FC<{
 /* ── Recipe Card Header ──────────────────────────────────────────────────── */
 const RecipeHeader: React.FC<{
   dishName: string;
+  badgeLabel?: string;
   isRecipeCard: boolean;
   servingsCount: number;
   selectedCount: number;
   totalCount: number;
   isRecalculating: boolean;
-}> = ({ dishName, isRecipeCard, servingsCount, selectedCount, totalCount, isRecalculating }) => (
-  <div className="px-4 py-3.5 border-b border-[--line] flex items-start justify-between gap-3">
-    <div className="min-w-0 flex-1">
-      <div className="flex items-center gap-2 flex-wrap">
-        <h3 className="text-[18px] leading-snug font-bold text-[--ink] break-words">{dishName}</h3>
-        {isRecalculating && (
-          <Loader2 className="w-4 h-4 animate-spin text-[--brand] shrink-0" aria-label="Updating" />
-        )}
+}> = ({
+  dishName,
+  badgeLabel,
+  isRecipeCard,
+  servingsCount,
+  selectedCount,
+  totalCount,
+  isRecalculating,
+}) => (
+  <div className="px-4 pt-3.5 pb-3 border-b border-[--line]">
+    {badgeLabel && (
+      <div className="mb-2">
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FFB800] text-[#11131C] text-[12px] font-bold">
+          <Sparkles className="w-3 h-3" />
+          <span>{badgeLabel}</span>
+        </span>
       </div>
-      <p className="text-[13px] text-[--mut] tabular-nums mt-0.5">
-        {isRecipeCard ? `${servingsCount} ${servingsCount === 1 ? 'serving' : 'servings'}, ` : ''}
-        {selectedCount} of {totalCount} selected
-      </p>
+    )}
+    <div className="flex items-center gap-2 flex-wrap">
+      <h3 className="text-[20px] leading-snug font-bold text-[--ink] break-words">{dishName}</h3>
+      {isRecalculating && (
+        <Loader2 className="w-4 h-4 animate-spin text-[--brand] shrink-0" aria-label="Updating" />
+      )}
     </div>
-
-    <span className="px-2.5 py-1 rounded-full bg-[--surface-2] border border-[--line] text-[--mut] text-[12px] font-medium shrink-0">
-      {isRecipeCard ? 'Recipe' : 'List'}
-    </span>
+    <p className="text-[13px] text-[--mut] tabular-nums mt-0.5">
+      {isRecipeCard ? `${servingsCount} ${servingsCount === 1 ? 'serving' : 'servings'} · ` : ''}
+      {selectedCount} of {totalCount} selected
+    </p>
   </div>
 );
 
@@ -371,52 +384,45 @@ const IngredientRow: React.FC<{
         ? item.subtotalPaise
         : item.unitPricePaise * quantity;
 
-  const isCollapsedDimmed =
-    !isOOS && allowCollapseWhenUnselected && (item.alreadyInKitchen || quantity === 0);
+  const isCollapsedAlreadyHave = !isOOS && allowCollapseWhenUnselected && item.alreadyInKitchen;
 
-  if (isCollapsedDimmed) {
+  if (isCollapsedAlreadyHave) {
     return (
       <div className="py-2 flex items-center justify-between gap-2 opacity-65 transition-opacity">
         <button
           type="button"
           onClick={() => {
-            if (item.alreadyInKitchen && onMarkAlreadyHave) {
+            if (onMarkAlreadyHave) {
               void onMarkAlreadyHave(item.ingredientKey, false, messageId);
-            } else {
-              onToggleCheck();
             }
           }}
           className="flex-1 min-w-0 min-h-[44px] flex items-center gap-3 text-left cursor-pointer"
           aria-label={`Restore ${item.name}`}
         >
-          <span className="w-5 h-5 rounded-[6px] border-2 border-[--mut] shrink-0 flex items-center justify-center" />
+          <span className="w-5 h-5 rounded-[6px] border border-[--line] shrink-0 flex items-center justify-center" />
           <span className="text-[14px] font-medium text-[--ink-2] truncate">{item.name}</span>
-          <span className="text-[12px] text-[--mut] shrink-0">
-            · {item.alreadyInKitchen ? 'Already have' : 'Unselected'}
-          </span>
+          <span className="text-[12px] text-[--mut] shrink-0">· Already have</span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => {
-            if (item.alreadyInKitchen && onMarkAlreadyHave) {
-              void onMarkAlreadyHave(item.ingredientKey, false, messageId);
-            } else {
-              onToggleCheck();
-            }
-          }}
-          className="min-h-[40px] px-3 rounded-[12px] text-[13px] font-semibold text-[--brand] hover:bg-[--surface-2] inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          <span>Undo</span>
-        </button>
+        {onMarkAlreadyHave && (
+          <button
+            type="button"
+            onClick={() => void onMarkAlreadyHave(item.ingredientKey, false, messageId)}
+            className="min-h-[40px] px-2.5 rounded-full text-[13px] font-semibold text-[--brand] hover:bg-[--surface-2] inline-flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Undo</span>
+          </button>
+        )}
       </div>
     );
   }
 
+  const rowDecimals = lineTotalPaise % 100 === 0 ? 0 : 2;
+
   return (
-    <div className={`py-3 ${isOOS ? 'opacity-70' : ''}`}>
-      {/* Line 1: Tappable checkbox + name area (>= 44px) + optional thumbnail + Line total */}
+    <div className={`py-3 ${isOOS || !isSelected ? 'opacity-65' : ''}`}>
+      {/* Line 1: Tappable checkbox + name area (>= 44px) + Price */}
       <div className="flex items-start justify-between gap-3">
         <button
           type="button"
@@ -435,24 +441,19 @@ const IngredientRow: React.FC<{
                 ? 'border border-[--line] bg-[--surface-2] opacity-50'
                 : isSelected
                   ? 'bg-[--brand-btn-bg)] text-white'
-                  : 'border-2 border-[--mut] bg-transparent'
+                  : 'border-[1.5px] border-[--mut] bg-transparent'
             }`}
           >
             {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
           </span>
 
-          {item.imageUrl && (
-            <img
-              src={item.imageUrl}
-              alt=""
-              loading="lazy"
-              className="w-10 h-10 rounded-[12px] object-cover border border-[--line] bg-[--surface-2] shrink-0"
-            />
-          )}
-
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline gap-1.5 flex-wrap">
-              <span className="text-[15px] font-semibold text-[--ink] leading-snug break-words">
+              <span
+                className={`text-[15px] leading-snug break-words ${
+                  isSelected ? 'font-semibold text-[--ink]' : 'font-medium text-[--ink-2]'
+                }`}
+              >
                 {item.name}
               </span>
               {showProductSubname && (
@@ -499,13 +500,13 @@ const IngredientRow: React.FC<{
             isSelected ? 'text-[--ink]' : 'text-[--mut]'
           }`}
         >
-          {formatRupeesFromPaise(lineTotalPaise, 2)}
+          {formatRupeesFromPaise(lineTotalPaise, rowDecimals)}
         </span>
       </div>
 
-      {/* Line 3: Compact stepper on the left + clear action buttons on the right */}
-      <div className="mt-2 pl-8 flex items-center justify-between gap-2 flex-wrap">
-        {!isOOS ? (
+      {/* Line 3: Compact pill stepper + quiet text actions (shown only when checked / selected) */}
+      {isSelected && (
+        <div className="mt-2 pl-8 flex items-center justify-between gap-2 flex-wrap">
           <IngredientQuantityControl
             label={item.name}
             quantity={quantity}
@@ -513,35 +514,39 @@ const IngredientRow: React.FC<{
             disabled={isRecalculating}
             onChange={onChangeQty}
           />
-        ) : (
-          <span className="text-[12px] text-[--mut]">Currently unavailable</span>
-        )}
 
-        <div className="flex items-center gap-1.5 ml-auto">
-          {onMarkAlreadyHave && dishKey !== 'custom_grocery_list' && !isOOS && (
-            <button
-              type="button"
-              onClick={() =>
-                void onMarkAlreadyHave(item.ingredientKey, !item.alreadyInKitchen, messageId)
-              }
-              className="min-h-[40px] px-3 rounded-[12px] border border-[--line] bg-[--surface-2]/80 hover:bg-[--surface-2] text-[13px] font-medium text-[--ink-2] hover:text-[--ink] transition-colors cursor-pointer"
-            >
-              {item.alreadyInKitchen ? 'Need to buy' : 'Already have'}
-            </button>
-          )}
+          <div className="flex items-center gap-1 ml-auto">
+            {onMarkAlreadyHave && dishKey !== 'custom_grocery_list' && (
+              <button
+                type="button"
+                onClick={() =>
+                  void onMarkAlreadyHave(item.ingredientKey, !item.alreadyInKitchen, messageId)
+                }
+                className="min-h-[36px] px-2.5 rounded-full hover:bg-[--surface-2] text-[13px] font-medium text-[--brand-btn-bg] dark:text-[--brand] transition-colors cursor-pointer"
+              >
+                {item.alreadyInKitchen ? 'Need to buy' : 'Already have'}
+              </button>
+            )}
 
-          {hasAlternatives && canServerRecalc && (
-            <button
-              type="button"
-              onClick={onToggleSwap}
-              className="min-h-[40px] px-3 rounded-[12px] border border-[--line] bg-[--surface-2]/80 hover:border-[--brand] text-[13px] font-medium text-[--brand] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <ArrowLeftRight className="w-3.5 h-3.5" />
-              <span>{swapOpen ? 'Close' : 'Swap pack'}</span>
-            </button>
-          )}
+            {hasAlternatives && canServerRecalc && (
+              <button
+                type="button"
+                onClick={onToggleSwap}
+                className="min-h-[36px] px-2.5 rounded-full hover:bg-[--surface-2] text-[13px] font-medium text-[--mut] hover:text-[--ink] inline-flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <ArrowLeftRight className="w-3.5 h-3.5" />
+                <span>{swapOpen ? 'Close' : 'Swap'}</span>
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
+
+      {!isSelected && isOOS && (
+        <div className="mt-1 pl-8">
+          <span className="text-[12px] text-[--mut]">Currently unavailable</span>
+        </div>
+      )}
 
       {(item.cheaperPackTip || item.outlierNote) && (
         <div className="mt-1.5 pl-8 space-y-0.5 text-[12px]">
@@ -596,6 +601,7 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
   onRecalculate,
   onMarkAlreadyHave,
   cartItems,
+  badgeLabel,
   isStickyActive = false,
   onSummaryChange,
   onOpenCartDrawer,
@@ -933,10 +939,11 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
   return (
     <div
       data-recipe-card-id={messageId}
-      className="w-full rounded-[20px] bg-[--surface] border border-[--line] overflow-hidden my-1.5"
+      className="w-full rounded-[22px] bg-[--surface] border border-[--line] shadow-[var(--shadow-sm)] overflow-hidden my-1"
     >
       <RecipeHeader
         dishName={dishName}
+        badgeLabel={badgeLabel}
         isRecipeCard={isRecipeCard}
         servingsCount={servingsCount}
         selectedCount={selectedCount}
@@ -1027,9 +1034,8 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <span className="text-[14px] font-semibold text-[--ink]">
-                    Pantry Staples ({pantryItems.length})
+                    Pantry staples ({pantryItems.length}) · optional
                   </span>
-                  <span className="text-[12px] text-[--mut]">Optional</span>
                 </div>
                 <p className="text-[13px] text-[--mut] truncate">
                   {pantryItems.map((p) => p.name).join(', ')}
@@ -1093,11 +1099,11 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
             <div className="flex items-center gap-3 min-w-0 flex-1">
               <Store className="w-4 h-4 text-[--mut] shrink-0" />
               <div className="min-w-0 flex-1">
-                <p className="text-[14px] font-semibold text-[--ink-2]">
-                  Not in Store ({unavailableItems.length})
+                <p className="text-[14px] font-semibold text-[--ink]">
+                  Not in store ({unavailableItems.length})
                 </p>
                 <p className="text-[13px] text-[--mut] truncate">
-                  {unavailableItems.map((u) => u.name).join(', ')} — buy from a local shop
+                  {unavailableItems.map((u) => u.name).join(', ')}: buy from a local shop
                 </p>
               </div>
             </div>
@@ -1131,81 +1137,75 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
         </div>
       )}
 
-      {/* Footer Note + Non-sticky Fallback Summary */}
-      <div className="px-4 py-3 border-t border-[--line] bg-[--surface-2]/40 space-y-2.5">
-        {!isStickyActive && (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2" aria-live="polite">
-              <span className="text-[13px] text-[--mut] font-medium tabular-nums">
-                {selectedCount === 0 ? '0 selected' : `${selectedCount} selected`}
-              </span>
-              <motion.span
-                key={totalSelectedPaise}
-                initial={{ opacity: 0.7 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.16 }}
-                className="text-[16px] font-bold text-[--ink] tabular-nums"
-              >
-                {formatRupeesFromPaise(totalSelectedPaise, 2)}
-              </motion.span>
-            </div>
+      {/* Non-sticky Fallback Summary (hidden when floating sticky dock controls checkout add) */}
+      {!isStickyActive && (
+        <div className="px-4 py-3 border-t border-[--line] bg-[--surface-2]/30 space-y-2.5">
+          <div className="flex items-center justify-between gap-2" aria-live="polite">
+            <span className="text-[13px] text-[--mut] font-medium tabular-nums">
+              {selectedCount === 0 ? '0 selected' : `${selectedCount} selected`}
+            </span>
+            <motion.span
+              key={totalSelectedPaise}
+              initial={{ opacity: 0.7 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.16 }}
+              className="text-[16px] font-bold text-[--ink] tabular-nums"
+            >
+              {formatRupeesFromPaise(totalSelectedPaise, 2)}
+            </motion.span>
+          </div>
 
-            {addStatus === 'added' ? (
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[--brand]">
-                  <Check className="w-4 h-4" />
-                  <span>Added to cart</span>
-                </span>
-                {onOpenCartDrawer && (
-                  <button
-                    type="button"
-                    onClick={onOpenCartDrawer}
-                    className="min-h-[44px] px-4 rounded-[12px] bg-[--brand-btn-bg)] hover:bg-[--brand-hover] text-white text-[13px] font-semibold cursor-pointer transition-colors"
-                  >
-                    View cart
-                  </button>
-                )}
-              </div>
-            ) : addStatus === 'error' ? (
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[13px] text-[--danger]">Could not add items.</span>
+          {addStatus === 'added' ? (
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[--brand]">
+                <Check className="w-4 h-4" />
+                <span>Added to cart</span>
+              </span>
+              {onOpenCartDrawer && (
                 <button
                   type="button"
-                  onClick={() => void triggerBulkAdd()}
-                  className="min-h-[44px] px-4 rounded-[12px] border border-[--line] bg-[--surface] text-[13px] font-semibold text-[--ink] cursor-pointer"
+                  onClick={onOpenCartDrawer}
+                  className="min-h-[44px] px-4 rounded-full bg-[--brand-btn-bg)] hover:bg-[--brand-hover] text-white text-[13px] font-semibold cursor-pointer transition-colors"
                 >
-                  Try again
+                  View cart
                 </button>
-              </div>
-            ) : (
+              )}
+            </div>
+          ) : addStatus === 'error' ? (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[13px] text-[--danger]">Could not add items.</span>
               <button
                 type="button"
                 onClick={() => void triggerBulkAdd()}
-                disabled={addStatus === 'loading' || isRecalculating || selectedCount === 0}
-                className="w-full min-h-[44px] px-4 rounded-[12px] bg-[--brand-btn-bg)] hover:bg-[--brand-hover] disabled:bg-[--surface-2] disabled:text-[--mut] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed"
+                className="min-h-[44px] px-4 rounded-full border border-[--line] bg-[--surface] text-[13px] font-semibold text-[--ink] cursor-pointer"
               >
-                {addStatus === 'loading' ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Adding…</span>
-                  </>
-                ) : (
-                  <>
-                    <ShoppingCart className="w-4 h-4" />
-                    <span>
-                      {selectedCount === 0 ? 'Select items to add' : 'Add Selected Items to Cart'}
-                    </span>
-                  </>
-                )}
+                Try again
               </button>
-            )}
-          </div>
-        )}
-
-        <p className="text-center text-[12px] text-[--mut]">
-          Live store pack prices &amp; stock · Nothing is ordered until you confirm.
-        </p>
-      </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void triggerBulkAdd()}
+              disabled={addStatus === 'loading' || isRecalculating || selectedCount === 0}
+              className="w-full min-h-[44px] px-4 rounded-full bg-[--brand-btn-bg)] hover:bg-[--brand-hover] disabled:bg-[--surface-2] disabled:text-[--mut] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed"
+            >
+              {addStatus === 'loading' ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Adding…</span>
+                </>
+              ) : (
+                <>
+                  <ShoppingCart className="w-4 h-4" />
+                  <span>
+                    {selectedCount === 0 ? 'Select items to add' : 'Add Selected Items to Cart'}
+                  </span>
+                </>
+              )}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 };

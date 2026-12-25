@@ -100,16 +100,18 @@ describe('ItemsCard (text-first recipe grocery card)', () => {
         onAddToCart: vi.fn(),
         onAddAllToCart: vi.fn(),
         onMarkAlreadyHave: vi.fn(),
+        badgeLabel: 'Recipe & Pantry Match',
       })
     );
 
-    // Optional thumbnail rendered only when imageUrl exists
-    expect(html).toContain('<img');
-    expect(html).toContain('/products/paneer.jpg');
+    // Clean text-first recipe rows (no image clutter inside rows)
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('/products/paneer.jpg');
+    expect(html).toContain('Recipe &amp; Pantry Match');
 
     // Full untruncated dish title and informational servings summary (no servings stepper)
     expect(html).toContain('Paneer Bhurji');
-    expect(html).toContain('2 servings, 2 of 4 selected');
+    expect(html).toContain('2 servings · 2 of 4 selected');
     expect(html).not.toContain('Decrease servings');
     expect(html).not.toContain('Increase servings');
 
@@ -119,7 +121,7 @@ describe('ItemsCard (text-first recipe grocery card)', () => {
     expect(html).toContain('(Mother Dairy Red Onions)');
     expect(html).not.toContain('1 × ₹90');
 
-    // Per-ingredient quantity controls + quiet Already have button
+    // Per-ingredient quantity controls + quiet Already have action
     expect(html).toContain('Decrease Paneer quantity');
     expect(html).toContain('Increase Paneer quantity');
     expect(html).toContain('Decrease Onion quantity');
@@ -127,13 +129,13 @@ describe('ItemsCard (text-first recipe grocery card)', () => {
     expect(html).toContain('Already have');
 
     // Separated collapsible sections & accurate selected total (₹90 + ₹30 = ₹120.00)
-    expect(html).toContain('Pantry Staples (1)');
-    expect(html).toContain('Not in Store (1)');
+    expect(html).toContain('Pantry staples (1) · optional');
+    expect(html).toContain('Not in store (1)');
     expect(html).toContain('₹120.00');
     expect(html).toContain('Add Selected Items to Cart');
   });
 
-  it('omits thumbnail when imageUrl is absent and shows unit price multiplier when quantity > 1', () => {
+  it('shows unit price multiplier when quantity > 1 cleanly', () => {
     const html = renderToStaticMarkup(
       React.createElement(ItemsCard, {
         cardData: {
@@ -173,6 +175,6 @@ describe('ItemsCard (text-first recipe grocery card)', () => {
 
     expect(html).not.toContain('<img');
     expect(html).toContain('Need 2 kg · 1000 g pack · 2 × ₹35');
-    expect(html).toContain('₹70.00');
+    expect(html).toContain('₹70');
   });
 });
