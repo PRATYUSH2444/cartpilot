@@ -267,7 +267,6 @@ export const ShopperWorkspace: React.FC = () => {
   const [isLiveTrackingOpen, setIsLiveTrackingOpen] = useState(false);
   const [trackedOrder, setTrackedOrder] = useState<OrderData | null>(null);
   const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false);
-  const [searchAutoVoice, setSearchAutoVoice] = useState(false);
   // User-scoped persistent storage keys to guarantee isolation across accounts
   const userWelcomeKey = user?.id ? `cartpilot_welcome_${user.id}` : 'cartpilot_welcome_guest';
   const userTourKey = user?.id ? `cartpilot_tour_${user.id}` : 'cartpilot_tour_guest';
@@ -377,6 +376,15 @@ export const ShopperWorkspace: React.FC = () => {
       setPersistedNotifications([]);
       setPendingSubstitutions([]);
       setChatSessions([]);
+      setMessages([]);
+      setActiveChatSessionId('');
+      setCart(null);
+      lastConfirmedCartRef.current = null;
+      hasUserMessagedRef.current = false;
+      try {
+        localStorage.removeItem('cartpilot_active_session_id');
+        localStorage.removeItem('cartpilot_guest_session_id');
+      } catch {}
       return;
     }
 
@@ -1160,6 +1168,7 @@ export const ShopperWorkspace: React.FC = () => {
 
   // Initial load (supports both pre-login guest sessions and authenticated shoppers)
   useEffect(() => {
+    let cancelled = false;
     const init = async () => {
       if (!token) {
         try {
@@ -1169,6 +1178,7 @@ export const ShopperWorkspace: React.FC = () => {
             fetch(`${API_BASE}/cart/guest`, { headers: guestHeaders }),
             fetch(`${API_BASE}/chat/guest/session`, { headers: guestHeaders }),
           ]);
+          if (cancelled) return;
           if (cartRes.ok) {
             const cData = await cartRes.json();
             lastConfirmedCartRef.current = cData.data;
@@ -1176,6 +1186,7 @@ export const ShopperWorkspace: React.FC = () => {
           }
           if (guestSessRes.ok && !hasUserMessagedRef.current) {
             const gs = await guestSessRes.json();
+            if (cancelled) return;
             if (gs.data?.session?._id) {
               setActiveChatSessionId(gs.data.session._id);
               try {
@@ -1210,12 +1221,22 @@ export const ShopperWorkspace: React.FC = () => {
         }
         return;
       }
+
+      // Immediately isolate authenticated shopper session from any leftover guest UI chat messages
+      hasUserMessagedRef.current = false;
+      setMessages([]);
+      setActiveChatSessionId('');
+      try {
+        localStorage.removeItem('cartpilot_guest_session_id');
+      } catch {}
+
       try {
         const [cartRes, mandateRes, orderRes] = await Promise.all([
           authFetch(`${API_BASE}/cart`),
           authFetch(`${API_BASE}/mandate`),
           authFetch(`${API_BASE}/orders`),
         ]);
+        if (cancelled) return;
 
         if (cartRes.ok) {
           const d = await cartRes.json();
@@ -1334,13 +1355,13 @@ export const ShopperWorkspace: React.FC = () => {
           }
         }
 
-        if (session && !hasUserMessagedRef.current) {
+        if (session && !cancelled && !hasUserMessagedRef.current) {
           setActiveChatSessionId(session._id);
           localStorage.setItem('cartpilot_active_session_id', session._id);
           const detailRes = await authFetch(`${API_BASE}/chat/sessions/${session._id}`);
-          if (detailRes.ok && !hasUserMessagedRef.current) {
+          if (detailRes.ok && !cancelled && !hasUserMessagedRef.current) {
             const dData = await detailRes.json();
-            if (dData.data?.messages?.length > 0) {
+            if (Array.isArray(dData.data?.messages)) {
               const mapped = dData.data.messages.map((m: ServerChatMessage) => ({
                 id: m._id,
                 sender: m.sender.toLowerCase() as 'user' | 'agent' | 'system',
@@ -1358,9 +1379,7 @@ export const ShopperWorkspace: React.FC = () => {
                 rehydrateSpec: m.rehydrateSpec,
                 feedback: m.feedback,
               }));
-              setMessages((prev) =>
-                hasUserMessagedRef.current || prev.length > 0 ? prev : mapped
-              );
+              setMessages(mapped);
             }
           }
         }
@@ -1388,7 +1407,10 @@ export const ShopperWorkspace: React.FC = () => {
         console.warn('Init error:', err);
       }
     };
-    init();
+    void init();
+    return () => {
+      cancelled = true;
+    };
   }, [token, evaluatePolicy]);
 
   // Load session messages on switch
@@ -3273,10 +3295,7 @@ export const ShopperWorkspace: React.FC = () => {
         cart={cart}
         selectedAddress={selectedAddress}
         onOpenAddressModal={openAddressModal}
-        onOpenSearchModal={() => {
-          setSearchAutoVoice(false);
-          setIsGlobalSearchOpen(true);
-        }}
+        onOpenSearchModal={() => setIsGlobalSearchOpen(true)}
         onOpenWishlist={() => setIsWishlistOpen(true)}
         onOpenWallet={() => (token ? setIsWalletOpen(true) : setIsPhoneLoginOpen(true))}
         onOpenNotifications={() =>
@@ -3371,10 +3390,7 @@ export const ShopperWorkspace: React.FC = () => {
                 selectedAddress={selectedAddress}
                 onSelectTab={handleSelectTab}
                 onOpenAddressModal={openAddressModal}
-                onOpenSearchModal={(autoVoice = false) => {
-                  setSearchAutoVoice(Boolean(autoVoice));
-                  setIsGlobalSearchOpen(true);
-                }}
+                onOpenSearchModal={() => setIsGlobalSearchOpen(true)}
                 onOpenProfile={() => setActiveMobileTab('account')}
                 onOpenWallet={() => (token ? setIsWalletOpen(true) : setIsPhoneLoginOpen(true))}
                 onOpenCoupons={() => handleOpenCoupons('view')}
@@ -3427,10 +3443,7 @@ export const ShopperWorkspace: React.FC = () => {
                 selectedDeliverySlot={selectedDeliverySlot}
                 onOpenWishlist={() => setIsWishlistOpen(true)}
                 onOpenCart={() => handleSelectTab('cart')}
-                onOpenSearchModal={() => {
-                  setSearchAutoVoice(false);
-                  setIsGlobalSearchOpen(true);
-                }}
+                onOpenSearchModal={() => setIsGlobalSearchOpen(true)}
                 onBack={() => handleSelectTab(previousTab || 'home')}
                 isLoadingProducts={isLoadingProducts}
                 productsError={productsError}
@@ -3808,10 +3821,7 @@ export const ShopperWorkspace: React.FC = () => {
       {/* ── Global Search Modal (Screen 14) ─────────────────────────────────── */}
       <GlobalSearchModal
         isOpen={isGlobalSearchOpen}
-        onClose={() => {
-          setIsGlobalSearchOpen(false);
-          setSearchAutoVoice(false);
-        }}
+        onClose={() => setIsGlobalSearchOpen(false)}
         products={products}
         orders={orders}
         cart={cart}
@@ -3831,7 +3841,6 @@ export const ShopperWorkspace: React.FC = () => {
           setActiveMobileTab('chat');
         }}
         userId={user?.id}
-        autoStartVoice={searchAutoVoice}
       />
 
       {/* ── Product Details Sheet (Screen 4) ───────────────────────────────── */}

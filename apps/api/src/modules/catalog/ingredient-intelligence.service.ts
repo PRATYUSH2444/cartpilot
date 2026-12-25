@@ -223,7 +223,7 @@ export class IngredientIntelligenceService {
     const activeCatalog = (await ProductModel.find({
       isVegetarian: true,
       isActive: true,
-      approvalStatus: 'APPROVED',
+      approvalStatus: { $nin: ['PENDING', 'REJECTED'] },
     })
       .sort({ availableStock: -1 })
       .lean()) as unknown as IProduct[];

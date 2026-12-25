@@ -90,7 +90,7 @@ export class DegradedSearchService {
         .lean(),
       ProductModel.find({
         isActive: true,
-        approvalStatus: 'APPROVED',
+        approvalStatus: { $nin: ['PENDING', 'REJECTED'] },
         $or: [
           ...regexes.map((re) => ({ name: { $regex: re } })),
           { aliases: { $in: tokens } },
@@ -110,7 +110,7 @@ export class DegradedSearchService {
       const linked = await ProductModel.find({
         _id: { $in: canonIds },
         isActive: true,
-        approvalStatus: 'APPROVED',
+        approvalStatus: { $nin: ['PENDING', 'REJECTED'] },
       })
         .sort({ availableStock: -1, pricePaise: 1 })
         .limit(6)

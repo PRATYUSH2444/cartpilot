@@ -5,6 +5,7 @@ import { CanonicalIngredientModel } from '../recipe/canonical-ingredient.model.j
 import { CartService } from '../cart/cart.service.js';
 import { OrderModel } from '../orders/order.model.js';
 import { ProductModel } from '../catalog/product.model.js';
+import { InventoryItemModel } from '../inventory/inventory-item.model.js';
 import { UserModel } from '../users/user.model.js';
 import { AddressService } from '../users/address.service.js';
 import { LocationService } from '../location/location.service.js';
@@ -330,11 +331,12 @@ export class ChatRouterService {
     userId: string,
     rawText: string,
     activeState: IChatActiveState = {},
-    options?: { llmOnline?: boolean; guestToken?: string }
+    options?: { llmOnline?: boolean; guestToken?: string; storeId?: string }
   ): Promise<RouterResult> {
     const trimmed = normalizeInput(rawText);
     const lower = trimmed.toLowerCase();
     const isGuest = Boolean(options?.guestToken) || !mongoose.Types.ObjectId.isValid(userId);
+    const storeId = options?.storeId;
     const loadCart = () =>
       options?.guestToken
         ? CartService.getOrCreateGuestCart(options.guestToken)
@@ -641,10 +643,12 @@ export class ChatRouterService {
             libDish.ingredients,
             libDish.bandChecks
           );
-          const userDoc = await UserModel.findById(userId)
-            .select('pantryStaples')
-            .lean()
-            .catch(() => null);
+          const userDoc = isGuest
+            ? null
+            : await UserModel.findById(userId)
+                .select('pantryStaples')
+                .lean()
+                .catch(() => null);
           const matchResult = await CatalogMatcherService.matchRecipeToCatalog(
             libDish.dishKey,
             libDish.dishName,
@@ -655,7 +659,8 @@ export class ChatRouterService {
               excludedKeys: activeState.excludedIngredientKeys,
               bandMultipliers,
               userPantryKeys: userDoc?.pantryStaples || [],
-              userId,
+              ...(isGuest ? {} : { userId }),
+              ...(storeId ? { storeId } : {}),
             }
           );
           await AiUsageService.recordEvent('library_hit');
@@ -707,7 +712,11 @@ export class ChatRouterService {
             libDish.dishName,
             libDish.ingredients,
             servings,
-            { servingsBase: libDish.servingsBase, excludedKeys: nextExcluded }
+            {
+              servingsBase: libDish.servingsBase,
+              excludedKeys: nextExcluded,
+              ...(storeId ? { storeId } : {}),
+            }
           );
           await AiUsageService.recordEvent('library_hit');
           return {
@@ -741,9 +750,10 @@ export class ChatRouterService {
         );
       if (addAlsoMatch && addAlsoMatch[1] && !/^\d+\s*(?:kg|kilo|g|l|ml)/i.test(lower)) {
         const extraItem = addAlsoMatch[1].trim();
-        const extraMatch = await CatalogMatcherService.matchProductList([
-          { canonicalName: extraItem, quantity: 1, unit: 'piece' },
-        ]);
+        const extraMatch = await CatalogMatcherService.matchProductList(
+          [{ canonicalName: extraItem, quantity: 1, unit: 'piece' }],
+          { ...(storeId ? { storeId } : {}) }
+        );
         const libDish = await RecipePlannerService.findInLibrary(activeState.lastDishKey);
         if (libDish && extraMatch.lines[0]?.product) {
           const servings = activeState.servings || libDish.servingsBase;
@@ -752,7 +762,11 @@ export class ChatRouterService {
             libDish.dishName,
             libDish.ingredients,
             servings,
-            { servingsBase: libDish.servingsBase, excludedKeys: activeState.excludedIngredientKeys }
+            {
+              servingsBase: libDish.servingsBase,
+              excludedKeys: activeState.excludedIngredientKeys,
+              ...(storeId ? { storeId } : {}),
+            }
           );
           const mergedLines = [...baseMatch.lines, ...extraMatch.lines];
           const merged: CatalogMatchResult = {
@@ -802,13 +816,16 @@ export class ChatRouterService {
         ?.replace(/\b(?:cart\s+mein|to\s+cart|my\s+cart)\b/gi, '')
         .trim();
 
-      if (itemText && itemText.length >= 2) {
-        const matchRes = await CatalogMatcherService.matchProductList([
-          { canonicalName: itemText, quantity: qtyRaw, unit },
-        ]);
+      if (itemText && itemText.length >= 2 && !/\s+(?:aur|and)\s+|,/i.test(itemText)) {
+        const matchRes = await CatalogMatcherService.matchProductList(
+          [{ canonicalName: itemText, quantity: qtyRaw, unit }],
+          { ...(storeId ? { storeId } : {}) }
+        );
         const line = matchRes.lines[0];
         if (line?.product && line.status !== 'OUT_OF_STOCK') {
-          const cart = await CartService.addItem(userId, line.product.id, line.packCount);
+          const cart = isGuest
+            ? await CartService.addGuestItem(options!.guestToken!, line.product.id, line.packCount)
+            : await CartService.addItem(userId, line.product.id, line.packCount);
           await AiUsageService.recordEvent('router_hit');
           return {
             handled: true,
@@ -852,14 +869,16 @@ export class ChatRouterService {
       lower.match(/^cart\s+se\s+(.+?)\s+(?:hatao|nikal\s+do|remove\s+karo)$/i);
     if (cartRemoveMatch && cartRemoveMatch[1]) {
       const target = cartRemoveMatch[1].trim();
-      const cart = await CartService.getOrCreateActiveCart(userId);
+      const cart = await loadCart();
       const matchItem = cart.items.find((ci: any) =>
         (ci.product?.name || ci.name || '').toLowerCase().includes(target)
       );
       if (matchItem) {
         const pid =
           (matchItem as any).productId?.toString() || (matchItem as any).product?._id?.toString();
-        const updated = await CartService.updateItemQuantity(userId, pid, 0);
+        const updated = isGuest
+          ? await CartService.updateGuestItemQuantity(options!.guestToken!, pid, 0)
+          : await CartService.updateItemQuantity(userId, pid, 0);
         await AiUsageService.recordEvent('router_hit');
         return {
           handled: true,
@@ -882,9 +901,9 @@ export class ChatRouterService {
         $or: [{ ingredientKey: query.replace(/\s+/g, '_') }, { aliases: query }],
       }).lean();
       const keywords = Array.from(new Set([query, ...(canon?.aliases || []).slice(0, 4)]));
-      const products = await ProductModel.find({
+      const rawProducts = await ProductModel.find({
         isActive: true,
-        approvalStatus: 'APPROVED',
+        approvalStatus: { $nin: ['PENDING', 'REJECTED'] },
         $or: [
           ...(canon?.productIds?.length ? [{ _id: { $in: canon.productIds } }] : []),
           ...keywords.map((kw) => ({
@@ -896,6 +915,26 @@ export class ChatRouterService {
         .sort({ availableStock: -1, pricePaise: 1 })
         .limit(6)
         .lean();
+
+      let products = rawProducts;
+      if (storeId && rawProducts.length > 0) {
+        const invRows = await InventoryItemModel.find({
+          storeId,
+          productId: { $in: rawProducts.map((p) => p._id) },
+        })
+          .select('productId onHand reserved')
+          .lean();
+        const invMap = new Map(
+          invRows.map((i) => [
+            i.productId.toString(),
+            Math.max(0, (i.onHand || 0) - (i.reserved || 0)),
+          ])
+        );
+        products = rawProducts.map((p) => {
+          const s = invMap.get(p._id.toString());
+          return s !== undefined ? ({ ...p, availableStock: s } as typeof p) : p;
+        });
+      }
 
       await AiUsageService.recordEvent('router_hit');
       if (products.length === 0) {
@@ -1063,6 +1102,7 @@ export class ChatRouterService {
             bandMultipliers,
             userPantryKeys: userDoc?.pantryStaples || [],
             ...(isGuest ? {} : { userId }),
+            ...(storeId ? { storeId } : {}),
           }
         );
 

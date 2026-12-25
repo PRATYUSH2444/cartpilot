@@ -329,4 +329,67 @@ describe('Phase 5: In-Chat Review Live Diffs, Checkout, Razorpay Verify & Webhoo
     }).lean();
     expect(orderMessages).toHaveLength(1);
   });
+
+  it('P5-04: isolates empty guest sessions on login, matches legacy products missing approvalStatus, and handles guest Hinglish cart add', async () => {
+    // 1. Simulate an empty guest session opened passively before login + guest Hinglish add on another token
+    const emptyGuestToken = `guest_empty_iso_${Date.now()}`;
+    const guestInit = await request(app)
+      .get('/api/v1/chat/guest/session')
+      .set('x-guest-token', emptyGuestToken);
+    expect(guestInit.status).toBe(200);
+
+    // Separate active guest token performs Hinglish cart mutation cleanly
+    const activeGuestToken = `guest_active_iso_${Date.now()}`;
+    const hinglishRes = await request(app)
+      .post('/api/v1/chat/guest/messages')
+      .set('x-guest-token', activeGuestToken)
+      .send({ content: '2 kilo aloo daal do' });
+    expect(hinglishRes.status).toBe(200);
+
+    // Logging in with emptyGuestToken discards empty "Guest Grocery Session" cleanly
+    const freshPhone = '+919876500999';
+    const sendOtpRes = await request(app)
+      .post('/api/v1/auth/phone/send-otp')
+      .send({ phone: freshPhone, purpose: 'PHONE_LOGIN' });
+    expect(sendOtpRes.status).toBe(200);
+
+    const loginFreshRes = await request(app).post('/api/v1/auth/phone/login').send({
+      phone: freshPhone,
+      code: sendOtpRes.body.data.simulatedCode,
+      guestToken: emptyGuestToken,
+    });
+    expect(loginFreshRes.status).toBe(200);
+    expect(loginFreshRes.body.data.mergedGuest.migratedSessionsCount).toBe(0);
+    const freshToken = loginFreshRes.body.data.accessToken as string;
+
+    const listRes = await request(app)
+      .get('/api/v1/chat/sessions')
+      .set('Authorization', `Bearer ${freshToken}`);
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.data).toHaveLength(0);
+
+    // 2. Simulate legacy Atlas catalog documents lacking explicit `approvalStatus`
+    await ProductModel.collection.updateMany({}, { $unset: { approvalStatus: '' } });
+
+    const newSessRes = await request(app)
+      .post('/api/v1/chat/sessions')
+      .set('Authorization', `Bearer ${freshToken}`)
+      .send({});
+    expect(newSessRes.status).toBe(201);
+    const newSessId = newSessRes.body.data._id || newSessRes.body.data.id;
+
+    const paneerRes = await request(app)
+      .post(`/api/v1/chat/sessions/${newSessId}/messages`)
+      .set('Authorization', `Bearer ${freshToken}`)
+      .send({ content: "Let's cook paneer bhurji" });
+    expect(paneerRes.status).toBe(200);
+    expect(paneerRes.body.data.agentMessage.cardType).toBe('items');
+    expect(paneerRes.body.data.agentMessage.cardData.availableCount).toBeGreaterThan(0);
+
+    // Restore approvalStatus cleanly for subsequent tests
+    await ProductModel.collection.updateMany(
+      { approvalStatus: { $exists: false } },
+      { $set: { approvalStatus: 'APPROVED' } }
+    );
+  });
 });

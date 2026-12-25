@@ -48,6 +48,7 @@ export class AiOrchestratorService {
     userId?: string;
     guestToken?: string;
     sessionId?: string;
+    storeId?: string;
     text: string;
     sessionState?: IChatActiveState;
     lastMessageHash?: string;
@@ -58,6 +59,7 @@ export class AiOrchestratorService {
       userId,
       guestToken,
       sessionId,
+      storeId,
       text,
       sessionState = {},
       lastMessageHash,
@@ -134,6 +136,7 @@ export class AiOrchestratorService {
     const routed: RouterResult = await ChatRouterService.route(actorKey, trimmed, sessionState, {
       llmOnline,
       ...(guestToken ? { guestToken } : {}),
+      ...(storeId ? { storeId } : {}),
     });
     if (routed.handled) {
       emit('checking_stock', 'Checking stock');
@@ -221,6 +224,7 @@ export class AiOrchestratorService {
         userId,
         guestToken,
         sessionId,
+        storeId,
         rawText: trimmed,
         intent: cacheLookup.parsedIntent,
         source: 'cache',
@@ -255,6 +259,7 @@ export class AiOrchestratorService {
         userId,
         guestToken,
         sessionId,
+        storeId,
         rawText: trimmed,
         intent: geminiResult.intent,
         source: 'gemini',
@@ -272,6 +277,7 @@ export class AiOrchestratorService {
       const seedBackup = await ChatRouterService.route(actorKey, trimmed, sessionState, {
         llmOnline: false,
         ...(guestToken ? { guestToken } : {}),
+        ...(storeId ? { storeId } : {}),
       });
       if (seedBackup.handled) {
         emit('checking_stock', 'Checking stock');
@@ -401,6 +407,7 @@ export class AiOrchestratorService {
     userId?: string;
     guestToken?: string;
     sessionId?: string;
+    storeId?: string;
     rawText?: string;
     intent: ParsedAiIntent;
     source: MessageSource;
@@ -413,6 +420,7 @@ export class AiOrchestratorService {
       userId,
       guestToken,
       sessionId,
+      storeId,
       rawText = '',
       intent,
       source,
@@ -470,7 +478,9 @@ export class AiOrchestratorService {
 
     if (intent.intent === 'cart_action') {
       if (intent.items.length > 0) {
-        const match = await CatalogMatcherService.matchProductList(intent.items);
+        const match = await CatalogMatcherService.matchProductList(intent.items, {
+          ...(storeId ? { storeId } : {}),
+        });
         const firstAvail = match.lines.find((l) => l.product && l.status !== 'OUT_OF_STOCK');
         if (match.lines.length === 1 && firstAvail?.product) {
           const cart = isGuest
@@ -581,6 +591,7 @@ export class AiOrchestratorService {
       const match = await CatalogMatcherService.matchProductList(intent.items, {
         diet: guard.diet,
         excludedKeys: guard.excludedKeys,
+        ...(storeId ? { storeId } : {}),
       });
       const planMeta = await RecipePlannerService.savePlanVersion({
         planId: sessionState.activePlanId,
@@ -744,6 +755,7 @@ export class AiOrchestratorService {
         bandMultipliers,
         userPantryKeys: userDoc?.pantryStaples || [],
         ...(isGuest ? {} : { userId }),
+        ...(storeId ? { storeId } : {}),
       }
     );
 

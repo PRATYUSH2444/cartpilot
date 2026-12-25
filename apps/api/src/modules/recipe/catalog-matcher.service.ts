@@ -1,4 +1,5 @@
 import { ProductModel, IProduct } from '../catalog/product.model.js';
+import { InventoryItemModel } from '../inventory/inventory-item.model.js';
 import { CanonicalIngredientModel, ICanonicalIngredient } from './canonical-ingredient.model.js';
 import { DemandLogModel } from './demand-log.model.js';
 import {
@@ -335,6 +336,7 @@ export class CatalogMatcherService {
       bandMultipliers?: Record<string, number>;
       userPantryKeys?: string[];
       userId?: string;
+      storeId?: string;
     }
   ): Promise<CatalogMatchResult> {
     const safeServings = Math.max(1, Math.min(50, Math.round(servings || 2)));
@@ -346,15 +348,33 @@ export class CatalogMatcherService {
 
     const productQuery: Record<string, unknown> = {
       isActive: true,
-      approvalStatus: 'APPROVED',
+      approvalStatus: { $nin: ['PENDING', 'REJECTED'] },
     };
 
-    const [canonicalDocs, products] = await Promise.all([
+    const [canonicalDocs, rawProducts, storeInvRows] = await Promise.all([
       CanonicalIngredientModel.find().lean() as unknown as Promise<ICanonicalIngredient[]>,
       ProductModel.find(productQuery)
         .sort({ availableStock: -1, pricePaise: 1 })
         .lean() as unknown as Promise<IProduct[]>,
+      options?.storeId
+        ? InventoryItemModel.find({ storeId: options.storeId })
+            .select('productId onHand reserved')
+            .lean()
+        : Promise.resolve([]),
     ]);
+
+    const invStockMap = new Map<string, number>();
+    for (const inv of storeInvRows) {
+      invStockMap.set(
+        inv.productId.toString(),
+        Math.max(0, (inv.onHand || 0) - (inv.reserved || 0))
+      );
+    }
+
+    const products: IProduct[] = rawProducts.map((p) => {
+      const storeAvail = invStockMap.get(p._id.toString());
+      return storeAvail !== undefined ? ({ ...p, availableStock: storeAvail } as IProduct) : p;
+    });
 
     const productById = new Map<string, IProduct>();
     for (const p of products) {
@@ -502,9 +522,23 @@ export class CatalogMatcherService {
             }
             return false;
           });
+          const matchTerms = (canonical as { matchTerms?: string[] } | undefined)?.matchTerms;
           if (directAliasMatches.length > 0) {
             candidates = directAliasMatches;
             matchMethod = 'canonical_alias';
+          } else if (Array.isArray(matchTerms) && matchTerms.length > 0) {
+            const matchTermHits = products.filter((p) => {
+              const pNorm = normalizeTerm(p.name);
+              const sNorm = normalizeTerm(p.slug || '');
+              return matchTerms.some((mt: string) => {
+                const nm = normalizeTerm(mt);
+                return nm.length >= 2 && (pNorm.includes(nm) || sNorm.includes(nm));
+              });
+            });
+            if (matchTermHits.length > 0) {
+              candidates = matchTermHits;
+              matchMethod = 'canonical_alias';
+            }
           }
         }
       }
@@ -868,6 +902,7 @@ export class CatalogMatcherService {
     options?: {
       diet?: 'any' | 'veg' | 'vegan' | 'jain' | 'non_veg';
       excludedKeys?: string[];
+      storeId?: string;
     }
   ): Promise<CatalogMatchResult> {
     const specs: IRecipeIngredient[] = requestedItems.map((item) => {
@@ -900,6 +935,7 @@ export class CatalogMatcherService {
       includePantryByDefault: true,
       ...(options?.diet ? { diet: options.diet } : {}),
       ...(options?.excludedKeys ? { excludedKeys: options.excludedKeys } : {}),
+      ...(options?.storeId ? { storeId: options.storeId } : {}),
     });
   }
 }

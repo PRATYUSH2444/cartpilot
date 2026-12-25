@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState, useCallback } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import {
   Menu,
   Plus,
@@ -11,8 +11,6 @@ import {
   ArrowRight,
   AlertCircle,
   RotateCcw,
-  Mic,
-  MicOff,
   Trash2,
   ThumbsUp,
   ThumbsDown,
@@ -25,7 +23,6 @@ import { OrderCard } from '../cards/OrderCard';
 import { AddressCard } from '../cards/AddressCard';
 import { ReviewCard, ReviewCardData, ReviewStockIssue } from '../cards/ReviewCard';
 import { PaymentCard } from '../cards/PaymentCard';
-import { useVoiceSearch } from '../../hooks/useVoiceSearch';
 
 interface AIShopScreenProps {
   messages: ChatMessage[];
@@ -179,20 +176,6 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
   const [usedChips, setUsedChips] = useState<string[]>([]);
   const isNearBottomRef = useRef(true);
 
-  const handleVoiceTranscript = useCallback(
-    (spoken: string) => {
-      setComposerText(spoken.slice(0, 300));
-    },
-    [setComposerText]
-  );
-
-  const {
-    isSupported: isVoiceSupported,
-    isListening,
-    startListening,
-    stopListening,
-  } = useVoiceSearch(handleVoiceTranscript);
-
   const handleScroll = () => {
     const el = messagesContainerRef.current;
     if (!el) return;
@@ -312,20 +295,40 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                     : 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 rounded-[18px] rounded-bl-xs border border-stone-200/80 dark:border-stone-800 shadow-2xs'
                 }`}
               >
-                <p>{msg.content}</p>
+                <p>
+                  {msg.content.split(/(\*\*[^*]+\*\*)/g).map((part, idx) =>
+                    part.startsWith('**') && part.endsWith('**') ? (
+                      <strong key={idx} className="font-semibold">
+                        {part.slice(2, -2)}
+                      </strong>
+                    ) : (
+                      <React.Fragment key={idx}>{part}</React.Fragment>
+                    )
+                  )}
+                </p>
 
                 {/* Tool Calls audit badge */}
                 {msg.toolCalls && msg.toolCalls.length > 0 && (
                   <div className="mt-2 pt-2 border-t border-stone-200/60 dark:border-stone-800 space-y-1">
-                    {msg.toolCalls.map((tc, idx) => (
-                      <div
-                        key={idx}
-                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[var(--r-sm)] bg-[var(--surface-2)] text-[var(--mut)] text-[11px] font-medium mr-1 border border-[var(--line)]"
-                      >
-                        <Sparkles className="w-3 h-3" />
-                        <span>{tc.toolName}</span>
-                      </div>
-                    ))}
+                    {msg.toolCalls.map((tc, idx) => {
+                      const label =
+                        tc.toolName === 'resolveRecipe'
+                          ? 'Recipe & Pantry Match'
+                          : tc.toolName === 'searchCatalog'
+                            ? 'Live Catalog Search'
+                            : tc.toolName === 'addCartItem'
+                              ? 'Cart Updated'
+                              : tc.toolName;
+                      return (
+                        <div
+                          key={idx}
+                          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[var(--r-sm)] bg-[var(--surface-2)] text-[var(--mut)] text-[11px] font-medium mr-1 border border-[var(--line)]"
+                        >
+                          <Sparkles className="w-3 h-3" />
+                          <span>{label}</span>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -659,13 +662,18 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
           >
             <div className="flex items-center gap-2.5">
               <span className="text-sm font-semibold tabular-nums">
-                {cart!.items.reduce((s, i) => s + i.quantity, 0)} items · ₹
-                {Math.round(
-                  cart!.items.reduce(
-                    (s, i) => s + (i.itemTotalPaise || i.pricePaise * i.quantity),
-                    0
-                  ) / 100
-                )}
+                {(() => {
+                  const count = cart!.itemCount || cart!.items.reduce((s, i) => s + i.quantity, 0);
+                  const formattedTotal =
+                    cart!.pricing?.formatted?.total ||
+                    `₹${(
+                      cart!.items.reduce(
+                        (s, i) => s + (i.itemTotalPaise || i.pricePaise * i.quantity),
+                        0
+                      ) / 100
+                    ).toFixed(2)}`;
+                  return `${count} ${count === 1 ? 'item' : 'items'} · ${formattedTotal}`;
+                })()}
               </span>
             </div>
             <div className="flex items-center gap-1.5 text-sm font-semibold">
@@ -707,26 +715,12 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                 onChange={(e) => setComposerText(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder="Ask for groceries, dishes, or recipes…"
-                className="w-full resize-none rounded-2xl bg-stone-100/90 dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 px-4 py-2.5 pr-10 text-[14px] text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 dark:focus:ring-emerald-500/30 h-[44px] min-h-[44px] max-h-28 leading-[22px] font-sans box-border transition-all"
+                className="w-full resize-none rounded-2xl bg-stone-100/90 dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 px-4 py-2.5 text-[14px] text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 dark:focus:ring-emerald-500/30 h-[44px] min-h-[44px] max-h-28 leading-[22px] font-sans box-border transition-all"
               />
               {composerText.length > 240 && (
-                <span className="absolute right-11 bottom-2 text-[10px] text-amber-500 font-medium tabular-nums">
+                <span className="absolute right-3 bottom-2 text-[10px] text-amber-500 font-medium tabular-nums">
                   {composerText.length}/300
                 </span>
-              )}
-              {isVoiceSupported && (
-                <button
-                  type="button"
-                  onClick={() => (isListening ? stopListening() : startListening())}
-                  aria-label={isListening ? 'Stop voice input' : 'Voice search'}
-                  className={`absolute right-2 bottom-1.5 w-8 h-8 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
-                    isListening
-                      ? 'bg-rose-500/15 text-rose-500 animate-pulse'
-                      : 'text-stone-400 hover:text-stone-700 dark:hover:text-zinc-200'
-                  }`}
-                >
-                  {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-                </button>
               )}
             </div>
 

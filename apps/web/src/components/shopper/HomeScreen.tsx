@@ -5,7 +5,6 @@ import {
   MapPin,
   ChevronDown,
   Search,
-  Mic,
   ArrowRight,
   Leaf,
   Heart,
@@ -44,7 +43,7 @@ interface HomeScreenProps {
   selectedAddress: UserAddress | null;
   onSelectTab: (tab: TabKey, categoryId?: string) => void;
   onOpenAddressModal: () => void;
-  onOpenSearchModal: (autoVoice?: boolean) => void;
+  onOpenSearchModal: () => void;
   onOpenProfile: () => void;
   onSelectProduct: (product: Product) => void;
   onAddToCart: (productId: string, quantity: number) => void;
@@ -295,15 +294,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [copiedCoupon, setCopiedCoupon] = useState<string | null>(null);
   const [tickerIndex, setTickerIndex] = useState(0);
 
-  const isVoiceSupported =
-    typeof window !== 'undefined' &&
-    Boolean(
-      (window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown })
-        .SpeechRecognition ||
-      (window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown })
-        .webkitSpeechRecognition
-    );
-
   // Rotating search suggestions built dynamically from real loaded catalog items
   const searchSuggestions = useMemo(() => {
     const names = products
@@ -540,7 +530,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <div className="flex-1 min-w-0 flex items-center min-h-[44px] rounded-[var(--r-md)] bg-[var(--surface-2)] border border-[var(--line)] hover:border-[var(--mut)]/50 transition-colors overflow-hidden">
               <button
                 type="button"
-                onClick={() => onOpenSearchModal(false)}
+                onClick={() => onOpenSearchModal()}
                 className="flex-1 min-h-[44px] px-3.5 flex items-center gap-2.5 text-sm text-[var(--mut)] cursor-pointer text-left min-w-0"
               >
                 <Search className="w-4 h-4 shrink-0 text-[var(--ink)]" aria-hidden="true" />
@@ -560,17 +550,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 </div>
                 <span className="sr-only">Search store</span>
               </button>
-
-              {isVoiceSupported && (
-                <button
-                  type="button"
-                  onClick={() => onOpenSearchModal(true)}
-                  aria-label="Voice search"
-                  className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[var(--mut)] hover:text-[var(--brand)] border-l border-[var(--line)] cursor-pointer shrink-0"
-                >
-                  <Mic className="w-4 h-4" />
-                </button>
-              )}
             </div>
           </div>
 

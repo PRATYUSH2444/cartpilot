@@ -45,12 +45,14 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
 
   const hasNotification = Boolean(notification);
   const cartItemCount = cart?.itemCount || 0;
-  // StickyCartBar handles the cart pill on Home and Browse; DynamicIsland only shows notifications
+  // StickyCartBar handles the cart pill on Home and Browse; AIShopScreen has a docked bar on Chat.
   const isCartPillVisible =
     !hasNotification &&
     !isCartPillDismissed &&
     cartItemCount > 0 &&
     activeTab !== 'cart' &&
+    activeTab !== 'chat' &&
+    activeTab !== 'shop' &&
     activeTab !== 'home' &&
     activeTab !== 'browse' &&
     activeTab !== 'account';
@@ -70,11 +72,18 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
     return <CheckCircle2 className="w-4 h-4 text-[--brand] shrink-0" />;
   };
 
+  const positionClass =
+    activeTab === 'chat'
+      ? 'fixed top-16 md:top-20 left-1/2 -translate-x-1/2'
+      : (activeTab === 'home' || activeTab === 'browse') && cartItemCount > 0
+        ? 'fixed bottom-[136px] md:bottom-20 left-1/2 -translate-x-1/2'
+        : 'fixed bottom-[76px] md:bottom-5 left-1/2 -translate-x-1/2';
+
   return (
     <div
       role="region"
       aria-label="Action notification"
-      className="fixed bottom-[76px] md:bottom-5 left-1/2 -translate-x-1/2 z-40 w-auto max-w-[calc(100%-2rem)] sm:max-w-sm pointer-events-none select-none flex justify-center"
+      className={`${positionClass} z-40 w-auto max-w-[calc(100%-2rem)] sm:max-w-sm pointer-events-none select-none flex justify-center`}
     >
       {hasNotification && notification ? (
         <div

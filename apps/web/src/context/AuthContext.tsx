@@ -136,8 +136,10 @@ function clearRoleSessionStorage(role: UserRole): void {
         'cartpilot_refresh_token',
         'cartpilot_wallet_balance',
         'cartpilot_active_session_id',
+        'cartpilot_guest_session_id',
         'cartpilot_user_email',
       ].forEach((k) => localStorage.removeItem(k));
+      clearGuestToken();
     }
     localStorage.removeItem('cartpilot_admin_dismissed_notifs');
     if (sessionStorage.getItem('cartpilot_tab_role') === role) {

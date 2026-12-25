@@ -9,13 +9,10 @@ import {
   Minus,
   ArrowRight,
   TrendingUp,
-  Mic,
-  MicOff,
 } from 'lucide-react';
 import { Product, OrderData, CartData } from '../../types';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
-import { useVoiceSearch } from '../../hooks/useVoiceSearch';
 import { EmptyState, ProductImage } from '../ui';
 import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
 import { searchCatalogProducts } from '../../utils/fuzzySearch';
@@ -33,7 +30,6 @@ interface GlobalSearchModalProps {
   onSelectOrder: (order: OrderData) => void;
   onSelectChat: (sessionId: string) => void;
   userId?: string;
-  autoStartVoice?: boolean;
 }
 
 type SearchFilter = 'ALL' | 'PRODUCTS' | 'CATEGORIES' | 'ORDERS' | 'CHATS';
@@ -60,7 +56,6 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   onSelectOrder,
   onSelectChat,
   userId,
-  autoStartVoice = false,
 }) => {
   useScrollLock(isOpen, { onEscape: onClose });
   const recentStorageKey = userId
@@ -79,15 +74,6 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     }
   });
 
-  const {
-    isSupported: isVoiceSupported,
-    isListening,
-    startListening,
-  } = useVoiceSearch((text) => {
-    setQuery(text);
-    setDebouncedQuery(text);
-  });
-
   useEffect(() => {
     try {
       const saved = localStorage.getItem(recentStorageKey);
@@ -96,12 +82,6 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       setRecentSearches([]);
     }
   }, [recentStorageKey]);
-
-  useEffect(() => {
-    if (isOpen && autoStartVoice && isVoiceSupported && !isListening) {
-      startListening();
-    }
-  }, [isOpen, autoStartVoice]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -192,9 +172,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                 <input
                   autoFocus
                   type="text"
-                  placeholder={
-                    isListening ? 'Listening...' : 'Search atta, milk, tomatoes, orders...'
-                  }
+                  placeholder="Search atta, milk, tomatoes, orders..."
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => {
@@ -202,7 +180,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                       recordSearchTerm(query);
                     }
                   }}
-                  className="w-full min-h-[44px] pl-10 pr-20 rounded-[var(--r-md)] bg-[var(--surface-2)] border border-[var(--line)] text-sm text-[var(--ink)] placeholder:text-[var(--mut)] focus:outline-none focus:border-[var(--brand)]"
+                  className="w-full min-h-[44px] pl-10 pr-11 rounded-[var(--r-md)] bg-[var(--surface-2)] border border-[var(--line)] text-sm text-[var(--ink)] placeholder:text-[var(--mut)] focus:outline-none focus:border-[var(--brand)]"
                 />
                 <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
                   {query && (
@@ -216,20 +194,6 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                       className="min-h-[36px] min-w-[36px] flex items-center justify-center text-[var(--mut)] hover:text-[var(--ink)] cursor-pointer"
                     >
                       <X className="w-4 h-4" />
-                    </button>
-                  )}
-                  {isVoiceSupported && (
-                    <button
-                      type="button"
-                      onClick={startListening}
-                      aria-label={isListening ? 'Stop voice search' : 'Voice search'}
-                      className={`min-h-[36px] min-w-[36px] rounded-full flex items-center justify-center cursor-pointer transition-colors ${
-                        isListening
-                          ? 'bg-[var(--offer-soft)] text-[var(--offer)] animate-pulse'
-                          : 'text-[var(--mut)] hover:text-[var(--brand)]'
-                      }`}
-                    >
-                      {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
                     </button>
                   )}
                 </div>

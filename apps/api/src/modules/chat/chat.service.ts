@@ -114,6 +114,52 @@ export class ChatService {
     return session;
   }
 
+  private static async resolveSessionStoreId(
+    session: IChatSession,
+    userId?: string
+  ): Promise<string | undefined> {
+    try {
+      if (
+        userId &&
+        session.activeState?.selectedAddressId &&
+        mongoose.Types.ObjectId.isValid(session.activeState.selectedAddressId)
+      ) {
+        const addr = await AddressModel.findById(session.activeState.selectedAddressId).lean();
+        if (addr) {
+          const check = await LocationService.resolveLocation({
+            lat: addr.latitude,
+            lng: addr.longitude,
+            pincode: addr.pincode,
+            source: 'saved',
+            userId,
+          });
+          if (check.serviceability.storeId) return check.serviceability.storeId;
+        }
+      }
+      if (userId && mongoose.Types.ObjectId.isValid(userId)) {
+        const defAddr =
+          (await AddressModel.findOne({
+            userId: new mongoose.Types.ObjectId(userId),
+            isDefault: true,
+          }).lean()) ||
+          (await AddressModel.findOne({ userId: new mongoose.Types.ObjectId(userId) }).lean());
+        if (defAddr) {
+          const check = await LocationService.resolveLocation({
+            lat: defAddr.latitude,
+            lng: defAddr.longitude,
+            pincode: defAddr.pincode,
+            source: 'saved',
+            userId,
+          });
+          if (check.serviceability.storeId) return check.serviceability.storeId;
+        }
+      }
+    } catch {
+      // Fall back to global product availability if Dark Store lookup fails
+    }
+    return undefined;
+  }
+
   /**
    * Retrieves all chat sessions belonging to the user.
    */
@@ -126,8 +172,39 @@ export class ChatService {
     if (!includeArchived) {
       filter.isArchived = { $ne: true };
     }
-    const sessions = await ChatSessionModel.find(filter).sort({ updatedAt: -1 });
-    return sessions;
+    const rawSessions = await ChatSessionModel.find(filter).sort({ updatedAt: -1 });
+    const cleaned: IChatSession[] = [];
+    for (const s of rawSessions) {
+      if (s.title === 'Guest Grocery Session') {
+        const firstUserMsg = await ChatMessageModel.findOne({
+          sessionId: s._id,
+          sender: 'USER',
+        })
+          .sort({ createdAt: 1 })
+          .select('content')
+          .lean();
+        const hasProgress = Boolean(
+          firstUserMsg ||
+          s.activeState?.activeOrderId ||
+          s.activeState?.lastDish ||
+          s.activeState?.selectedAddressId
+        );
+        if (!hasProgress) {
+          await ChatMessageModel.deleteMany({ sessionId: s._id });
+          await ChatSessionModel.deleteOne({ _id: s._id });
+          continue;
+        }
+        const nextTitle = firstUserMsg?.content
+          ? firstUserMsg.content.length > 32
+            ? `${firstUserMsg.content.slice(0, 32)}...`
+            : firstUserMsg.content
+          : s.activeState?.lastDish || 'Shopping Session';
+        s.title = nextTitle;
+        await s.save();
+      }
+      cleaned.push(s);
+    }
+    return cleaned;
   }
 
   /**
@@ -201,6 +278,8 @@ export class ChatService {
     const messages = await ChatMessageModel.find({ sessionId: session._id })
       .sort({ createdAt: 1 })
       .lean();
+
+    const storeId = await this.resolveSessionStoreId(session, userId);
 
     // Authoritatively rehydrate server-owned card data from real database resources
     for (const msg of messages) {
@@ -294,6 +373,7 @@ export class ChatService {
                   excludedKeys: msg.rehydrateSpec.excludedKeys || [],
                   overrides: msg.rehydrateSpec.overrides || {},
                   includePantryByDefault: Boolean(msg.rehydrateSpec.includePantry),
+                  ...(storeId ? { storeId } : {}),
                 }
               );
               msg.cardData = ChatRouterService.formatMatchCardData(match, {
@@ -306,11 +386,31 @@ export class ChatService {
             Array.isArray(msg.rehydrateSpec.productIds) &&
             msg.rehydrateSpec.productIds.length > 0
           ) {
-            const liveProducts = await ProductModel.find({
-              _id: { $in: msg.rehydrateSpec.productIds },
-              isActive: true,
-              approvalStatus: 'APPROVED',
-            }).lean();
+            const [rawProducts, invRows] = await Promise.all([
+              ProductModel.find({
+                _id: { $in: msg.rehydrateSpec.productIds },
+                isActive: true,
+                approvalStatus: { $nin: ['PENDING', 'REJECTED'] },
+              }).lean(),
+              storeId
+                ? InventoryItemModel.find({
+                    storeId,
+                    productId: { $in: msg.rehydrateSpec.productIds },
+                  })
+                    .select('productId onHand reserved')
+                    .lean()
+                : Promise.resolve([]),
+            ]);
+            const invMap = new Map(
+              invRows.map((inv) => [
+                inv.productId.toString(),
+                Math.max(0, (inv.onHand || 0) - (inv.reserved || 0)),
+              ])
+            );
+            const liveProducts = rawProducts.map((p) => {
+              const sa = invMap.get(p._id.toString());
+              return sa !== undefined ? { ...p, availableStock: sa } : p;
+            });
             const liveMap = new Map(liveProducts.map((p) => [p._id.toString(), p]));
             const qtyMap = msg.rehydrateSpec.quantities || {};
             const refreshedLines = msg.rehydrateSpec.productIds
@@ -552,10 +652,12 @@ export class ChatService {
     }
 
     const wsRealtime = RealtimeService.getInstance();
+    const storeId = await this.resolveSessionStoreId(session, owner.userId);
     const result = await AiOrchestratorService.processUserMessage({
       userId: owner.userId,
       guestToken: owner.guestToken,
       sessionId,
+      ...(storeId ? { storeId } : {}),
       text: content,
       sessionState: baseState,
       lastMessageHash: session.lastMessageHash,
@@ -679,6 +781,7 @@ export class ChatService {
             .catch(() => null),
     ]);
 
+    const storeId = await this.resolveSessionStoreId(session, owner.userId);
     const match = await CatalogMatcherService.matchRecipeToCatalog(
       recipe.dishKey,
       input.dishName || recipe.dishName,
@@ -692,6 +795,7 @@ export class ChatService {
         bandMultipliers,
         userPantryKeys: userDoc?.pantryStaples || [],
         ...(isGuest ? {} : { userId: owner.userId }),
+        ...(storeId ? { storeId } : {}),
       }
     );
 
@@ -1976,12 +2080,54 @@ export class ChatService {
     }
 
     const userObjectId = new mongoose.Types.ObjectId(userId);
-    const [cartMerge, sessionsRes, _messagesRes, plansRes] = await Promise.all([
+    const guestSessions = await ChatSessionModel.find({ guestToken: cleanGuest });
+    let migratedSessionsCount = 0;
+
+    for (const gs of guestSessions) {
+      const firstUserMsg = await ChatMessageModel.findOne({
+        sessionId: gs._id,
+        sender: 'USER',
+      })
+        .sort({ createdAt: 1 })
+        .select('content')
+        .lean();
+      const hasRealActivity = Boolean(
+        firstUserMsg ||
+        gs.activeState?.activeOrderId ||
+        gs.activeState?.lastDish ||
+        gs.activeState?.selectedAddressId
+      );
+
+      if (!hasRealActivity) {
+        await ChatMessageModel.deleteMany({ sessionId: gs._id });
+        await ChatSessionModel.deleteOne({ _id: gs._id });
+        continue;
+      }
+
+      const nextTitle =
+        gs.title === 'Guest Grocery Session'
+          ? firstUserMsg?.content
+            ? firstUserMsg.content.length > 32
+              ? `${firstUserMsg.content.slice(0, 32)}...`
+              : firstUserMsg.content
+            : gs.activeState?.lastDish || 'Shopping Session'
+          : gs.title;
+
+      await Promise.all([
+        ChatSessionModel.updateOne(
+          { _id: gs._id },
+          { $set: { userId: userObjectId, title: nextTitle }, $unset: { guestToken: 1 } }
+        ),
+        ChatMessageModel.updateMany(
+          { sessionId: gs._id },
+          { $set: { userId: userObjectId }, $unset: { guestToken: 1 } }
+        ),
+      ]);
+      migratedSessionsCount++;
+    }
+
+    const [cartMerge, remainingMessagesRes, plansRes] = await Promise.all([
       CartService.mergeGuestCartToUser(cleanGuest, userId),
-      ChatSessionModel.updateMany(
-        { guestToken: cleanGuest },
-        { $set: { userId: userObjectId }, $unset: { guestToken: 1 } }
-      ),
       ChatMessageModel.updateMany(
         { guestToken: cleanGuest },
         { $set: { userId: userObjectId }, $unset: { guestToken: 1 } }
@@ -1992,14 +2138,14 @@ export class ChatService {
       ),
     ]);
 
-    void _messagesRes;
+    void remainingMessagesRes;
     if (cartMerge.mergedItemsCount > 0) {
       RealtimeService.getInstance().emitCartUpdated(userId, cartMerge.cart);
     }
 
     return {
       mergedItemsCount: cartMerge.mergedItemsCount,
-      migratedSessionsCount: sessionsRes.modifiedCount || 0,
+      migratedSessionsCount,
       migratedPlansCount: plansRes.modifiedCount || 0,
       cart: cartMerge.cart,
     };
