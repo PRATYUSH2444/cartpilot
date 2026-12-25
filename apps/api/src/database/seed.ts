@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import { connectDatabase, disconnectDatabase } from './connection.js';
 import { UserModel } from '../modules/users/user.model.js';
+import { CartModel } from '../modules/cart/cart.model.js';
 import { MerchantModel } from '../modules/merchants/merchant.model.js';
 import { MerchantUserModel } from '../modules/merchants/merchant-user.model.js';
 import { ProductModel } from '../modules/catalog/product.model.js';
@@ -1162,6 +1163,20 @@ export async function ensureOperationalBootstrap(): Promise<void> {
     await AreaWaitlistModel.syncIndexes();
   } catch (err) {
     logger.warn({ err }, 'Skipping AreaWaitlist index sync warning');
+  }
+
+  // 3c. Ensure Cart uses partial unique indexes scoped to $type: 'objectId' / 'string' so guest carts never collide
+  try {
+    const cartIndexes = await CartModel.collection.indexes();
+    const legacyCartIdx = cartIndexes.find(
+      (idx) => idx.name === 'userId_1_status_1' && !idx.partialFilterExpression?.userId
+    );
+    if (legacyCartIdx) {
+      await CartModel.collection.dropIndex('userId_1_status_1');
+    }
+    await CartModel.syncIndexes();
+  } catch (err) {
+    logger.warn({ err }, 'Skipping Cart index sync warning');
   }
 
   // 4. Backfill missing TKN-XXX queue token numbers on legacy orders
