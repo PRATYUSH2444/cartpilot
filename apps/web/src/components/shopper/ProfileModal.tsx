@@ -24,16 +24,9 @@ import { AvatarModal } from './AvatarModal';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { formatShopperPhone, getShopperDisplayName } from '../../utils/shopperDisplay';
+import { toFriendlyError } from '../../utils/friendlyError';
 
-const safeErrorMessage = (data: any, fallback: string): string => {
-  if (!data) return fallback;
-  if (typeof data === 'string') return data;
-  if (typeof data.error?.message === 'string') return data.error.message;
-  if (typeof data.error === 'string') return data.error;
-  if (typeof data.message === 'string') return data.message;
-  if (typeof data.error?.details === 'string') return data.error.details;
-  return fallback;
-};
+const safeErrorMessage = (data: any, fallback: string): string => toFriendlyError(data, fallback);
 
 interface ProfileModalProps {
   isOpen: boolean;
@@ -203,12 +196,15 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           if (res.status !== 401 || activeToken) {
             setStatusMessage({
               type: 'error',
-              text: data.error?.message || 'Failed to load profile',
+              text: toFriendlyError(data, "Couldn't load your profile right now."),
             });
           }
         }
       } catch {
-        setStatusMessage({ type: 'error', text: 'Network error loading profile' });
+        setStatusMessage({
+          type: 'error',
+          text: "Couldn't connect right now. Please try again.",
+        });
       } finally {
         setIsLoading(false);
       }
@@ -268,7 +264,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     } catch {
       setOtpNotice({
         type: 'error',
-        text: 'Network error sending verification code. Please check your connection.',
+        text: "Couldn't connect right now. Please check your internet and try again.",
       });
     } finally {
       setIsSendingOtp(false);
@@ -324,7 +320,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     } catch {
       setOtpNotice({
         type: 'error',
-        text: 'Network error verifying code. Please check your connection.',
+        text: "Couldn't connect right now. Please check your internet and try again.",
       });
     } finally {
       setIsVerifyingOtp(false);
@@ -494,11 +490,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       } else {
         setStatusMessage({
           type: 'error',
-          text: data.error?.message || 'Could not update profile',
+          text: toFriendlyError(data, "Couldn't update your profile right now."),
         });
       }
     } catch {
-      setStatusMessage({ type: 'error', text: 'Network error updating profile' });
+      setStatusMessage({ type: 'error', text: "Couldn't connect right now. Please try again." });
     } finally {
       setIsSaving(false);
     }
@@ -544,11 +540,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       } else {
         setStatusMessage({
           type: 'error',
-          text: data.error?.message || 'Failed to change password',
+          text: toFriendlyError(data, "Couldn't update your password right now."),
         });
       }
     } catch {
-      setStatusMessage({ type: 'error', text: 'Network error updating password' });
+      setStatusMessage({ type: 'error', text: "Couldn't connect right now. Please try again." });
     } finally {
       setIsChangingPassword(false);
     }

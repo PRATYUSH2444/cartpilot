@@ -197,10 +197,10 @@ export const AvatarModal: React.FC<AvatarModalProps> = ({
       if (ok) {
         onClose();
       } else {
-        setErrorMessage('Could not save profile photo.');
+        setErrorMessage("Couldn't save your photo right now. Please try again.");
       }
     } catch {
-      setErrorMessage('Network error saving photo.');
+      setErrorMessage("Couldn't connect right now. Please try again.");
     } finally {
       setIsSaving(false);
     }

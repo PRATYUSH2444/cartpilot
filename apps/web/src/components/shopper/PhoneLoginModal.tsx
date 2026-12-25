@@ -1,14 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, AlertCircle } from 'lucide-react';
+import { ArrowLeft, AlertCircle, Info } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { toFriendlyError } from '../../utils/friendlyError';
 import { BottomSheet, Button, OtpInput } from '../ui';
-
-const extractError = (err: any, fallback: string): string => {
-  if (!err) return fallback;
-  if (typeof err === 'string') return err;
-  if (typeof err.message === 'string') return err.message;
-  return fallback;
-};
 
 interface PhoneLoginModalProps {
   isOpen: boolean;
@@ -26,7 +20,8 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({ isOpen, onClos
   const [simulatedCode, setSimulatedCode] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [cooldown, setCooldown] = useState(60);
+  const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+  const [cooldown, setCooldown] = useState(0);
 
   useEffect(() => {
     if (isOpen) {
@@ -36,33 +31,36 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({ isOpen, onClos
       setOtpLength(6);
       setSimulatedCode(null);
       setErrorMessage(null);
+      setNoticeMessage(null);
       setIsLoading(false);
-      setCooldown(60);
+      setCooldown(0);
     }
   }, [isOpen]);
 
   useEffect(() => {
-    if (step !== 'OTP' || cooldown <= 0) return;
+    if (cooldown <= 0) return;
     const timer = setInterval(() => {
       setCooldown((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
     return () => clearInterval(timer);
-  }, [step, cooldown]);
+  }, [cooldown]);
 
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setPhoneNumber(e.target.value.replace(/\D/g, '').slice(0, 10));
-    setErrorMessage(null);
+    if (errorMessage) setErrorMessage(null);
+    if (noticeMessage) setNoticeMessage(null);
   };
 
   const handleSendOtp = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (phoneNumber.length < 10) {
-      setErrorMessage('Enter a valid 10-digit mobile number.');
+      setErrorMessage('Please enter a 10-digit mobile number.');
       return;
     }
 
     setIsLoading(true);
     setErrorMessage(null);
+    setNoticeMessage(null);
     const result = await sendPhoneOtp(`+91${phoneNumber}`, 'PHONE_LOGIN');
     setIsLoading(false);
 
@@ -71,9 +69,28 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({ isOpen, onClos
       setOtpLength(result.otpLength || 6);
       setOtpCode('');
       setStep('OTP');
-      setCooldown(60);
+      setCooldown(result.cooldownSeconds ?? 30);
+    } else if (result.hasActiveOtp) {
+      const waitSecs = result.retryAfterSeconds ?? 15;
+      setOtpCode('');
+      setCooldown(waitSecs);
+      setNoticeMessage('A code was just sent to your number. Enter it below.');
+      setStep('OTP');
+    } else if (
+      result.code?.includes('RATE_LIMIT') ||
+      result.code === 'TOO_MANY_REQUESTS' ||
+      Boolean(result.retryAfterSeconds)
+    ) {
+      setNoticeMessage(
+        toFriendlyError(
+          result.error,
+          'You have requested a few codes recently. Please check your SMS inbox or try again shortly.'
+        )
+      );
     } else {
-      setErrorMessage(extractError(result.error, 'Unable to send OTP. Please try again.'));
+      setErrorMessage(
+        toFriendlyError(result.error, "We couldn't send the code right now. Please try again.")
+      );
     }
   };
 
@@ -81,6 +98,7 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({ isOpen, onClos
     if (cooldown > 0 || isLoading) return;
     setIsLoading(true);
     setErrorMessage(null);
+    setNoticeMessage(null);
     const result = await sendPhoneOtp(`+91${phoneNumber}`, 'PHONE_LOGIN');
     setIsLoading(false);
 
@@ -88,9 +106,15 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({ isOpen, onClos
       if (result.simulatedCode) setSimulatedCode(result.simulatedCode);
       setOtpLength(result.otpLength || 6);
       setOtpCode('');
-      setCooldown(60);
+      setCooldown(result.cooldownSeconds ?? 30);
+      setNoticeMessage('Sent a fresh code to your phone.');
+    } else if (result.hasActiveOtp && result.retryAfterSeconds) {
+      setCooldown(result.retryAfterSeconds);
+      setNoticeMessage('Your previous code is still active — please enter it above.');
     } else {
-      setErrorMessage(extractError(result.error, 'Unable to resend OTP.'));
+      setErrorMessage(
+        toFriendlyError(result.error, "Couldn't send a new code right now. Please try again.")
+      );
     }
   };
 
@@ -105,7 +129,10 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({ isOpen, onClos
       onSuccess?.();
       onClose();
     } else {
-      setErrorMessage(extractError(result.error, 'Incorrect OTP. Please try again.'));
+      setNoticeMessage(null);
+      setErrorMessage(
+        toFriendlyError(result.error, "That code didn't match. Please double-check and try again.")
+      );
       setOtpCode('');
     }
   };
@@ -114,7 +141,7 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({ isOpen, onClos
     <BottomSheet
       open={isOpen}
       onClose={onClose}
-      title={step === 'PHONE' ? 'Log in or sign up' : 'Enter OTP'}
+      title={step === 'PHONE' ? 'Log in or sign up' : 'Enter verification code'}
       subtitle={
         step === 'PHONE'
           ? 'Enter your mobile number to continue'
@@ -122,12 +149,22 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({ isOpen, onClos
       }
       maxWidthClass="sm:max-w-sm"
     >
+      {noticeMessage && !errorMessage && (
+        <div
+          role="status"
+          className="mb-4 p-3 rounded-[--r-md] bg-[var(--surface-2)] border border-[var(--line)] text-[var(--ink-2)] text-xs flex items-start gap-2.5 leading-relaxed"
+        >
+          <Info className="w-4 h-4 text-[var(--info)] shrink-0 mt-0.5" />
+          <span>{noticeMessage}</span>
+        </div>
+      )}
+
       {errorMessage && (
         <div
           role="alert"
-          className="mb-4 p-3 rounded-[--r-md] bg-rose-500/10 border border-rose-500/30 text-[--danger] text-xs flex items-start gap-2"
+          className="mb-4 p-3 rounded-[--r-md] bg-[var(--warn-soft)] border border-[var(--line)] text-[var(--ink)] text-xs flex items-start gap-2.5 leading-relaxed"
         >
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <AlertCircle className="w-4 h-4 text-[var(--warn)] shrink-0 mt-0.5" />
           <span>{errorMessage}</span>
         </div>
       )}

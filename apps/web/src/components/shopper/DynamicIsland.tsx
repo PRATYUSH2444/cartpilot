@@ -62,7 +62,7 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
   const renderNotificationIcon = () => {
     if (!notification) return null;
     if (notification.type === 'error') {
-      return <AlertCircle className="w-4 h-4 text-[--danger] shrink-0" />;
+      return <AlertCircle className="w-4 h-4 text-[--warn] shrink-0" />;
     }
     if (notification.message.toLowerCase().includes('wallet')) {
       return <Wallet className="w-4 h-4 text-[--brand] shrink-0" />;

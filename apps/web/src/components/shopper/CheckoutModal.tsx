@@ -28,6 +28,7 @@ import {
   SlotId,
 } from '../../config/deliverySlots';
 import { PRICING_CONFIG, computePricing, CartItemData } from '../../config/pricingConfig';
+import { toFriendlyError } from '../../utils/friendlyError';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 
@@ -214,7 +215,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error?.message || data.message || 'Failed to place order');
+        throw new Error(
+          toFriendlyError(data, "Couldn't place your order right now. Please try again.")
+        );
       }
 
       const { order, razorpay } = data.data;
@@ -242,7 +245,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         const verifyData = await verifyRes.json();
         if (!verifyRes.ok) {
           throw new Error(
-            verifyData.error?.message || verifyData.message || 'Payment confirmation failed'
+            toFriendlyError(
+              verifyData,
+              "We couldn't confirm payment just yet. Please try again in a moment."
+            )
           );
         }
 
@@ -304,7 +310,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     response.razorpay_signature
                   );
                 } catch (vErr: any) {
-                  setError(vErr.message || 'Payment verification failed');
+                  setError(
+                    toFriendlyError(vErr, "We couldn't confirm payment just yet. Please try again.")
+                  );
                   setProcessingStep('idle');
                 } finally {
                   setIsProcessing(false);
@@ -349,7 +357,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       );
     } catch (err: any) {
       setProcessingStep('idle');
-      setError(err.message || 'Unable to complete order. Please check details and try again.');
+      setError(toFriendlyError(err, "Couldn't complete your order right now. Please try again."));
     } finally {
       setIsProcessing(false);
     }

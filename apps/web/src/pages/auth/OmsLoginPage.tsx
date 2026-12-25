@@ -20,6 +20,7 @@ import {
   KeyRound,
 } from 'lucide-react';
 import { Button } from '../../components/ui';
+import { toFriendlyError } from '../../utils/friendlyError';
 
 export const OmsLoginPage: React.FC = () => {
   const { login, isAuthenticated, user, isLoading: authLoading } = useAuth();
@@ -75,7 +76,7 @@ export const OmsLoginPage: React.FC = () => {
         navigate(getRoleHomePath(result.role), { replace: true });
       }
     } else {
-      setErrorMessage(result.error || 'Invalid credentials');
+      setErrorMessage(toFriendlyError(result.error, "That email or password didn't match."));
     }
   };
 

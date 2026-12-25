@@ -55,6 +55,7 @@ import { StickyCartBar } from '../../components/shopper/StickyCartBar';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { updateCartOptimistically, calculateOptimisticPricing } from '../../utils/optimisticCart';
 import { getShopperDisplayName } from '../../utils/shopperDisplay';
+import { toFriendlyError } from '../../utils/friendlyError';
 
 interface ServerChatMessage {
   _id: string;
@@ -1085,10 +1086,11 @@ export const ShopperWorkspace: React.FC = () => {
     message: string,
     action?: { label: string; onClick: () => void }
   ) => {
-    setFeedbackBanner({ type, message, action });
+    const cleanMessage = type === 'error' ? toFriendlyError(message, message) : message;
+    setFeedbackBanner({ type, message: cleanMessage, action });
     setTimeout(() => {
-      setFeedbackBanner((curr) => (curr?.message === message ? null : curr));
-    }, 2200);
+      setFeedbackBanner((curr) => (curr?.message === cleanMessage ? null : curr));
+    }, 2400);
   };
 
   // Policy derivation
@@ -1781,12 +1783,12 @@ export const ShopperWorkspace: React.FC = () => {
       } else {
         // Rollback
         setCart(lastConfirmedCartRef.current);
-        showBanner('error', 'Failed to clear cart on server');
+        showBanner('error', "Couldn't clear your cart right now. Please try again.");
       }
     } catch {
       // Rollback
       setCart(lastConfirmedCartRef.current);
-      showBanner('error', 'Network error clearing cart');
+      showBanner('error', "Couldn't connect right now. Please try again.");
     }
   }, [token, authFetch, evaluatePolicy]);
 

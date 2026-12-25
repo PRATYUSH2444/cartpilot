@@ -83,12 +83,15 @@ describe('Phase 5A — Phone Identity Normalizer & Hardened 6-Digit OTP Suite', 
       (env as { isProduction: boolean }).isProduction = prevIsProd;
     }
 
-    // Immediate resend within 30s cooldown is rejected (429)
+    // Immediate resend within 30s cooldown returns 429 with structured active-OTP metadata
     const cooldownRes = await request(app).post('/api/v1/auth/phone/send-otp').send({
       phone: canonical,
       purpose: 'PHONE_LOGIN',
     });
     expect(cooldownRes.status).toBe(429);
+    expect(cooldownRes.body.error?.code).toBe('OTP_COOLDOWN_ACTIVE');
+    expect(cooldownRes.body.error?.details?.hasActiveOtp).toBe(true);
+    expect(cooldownRes.body.error?.details?.waitSeconds).toBeGreaterThan(0);
 
     // Non-Indian numbers rejected
     const intlRes = await request(app).post('/api/v1/auth/phone/send-otp').send({

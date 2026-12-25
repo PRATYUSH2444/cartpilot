@@ -14,6 +14,7 @@ import { useAuth } from '../../context/AuthContext';
 import { API_BASE } from '../../config/api';
 import { BottomSheet, Button, EmptyState } from '../ui';
 import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
+import { toFriendlyError } from '../../utils/friendlyError';
 
 interface WalletModalProps {
   isOpen: boolean;
@@ -235,7 +236,12 @@ export const WalletModal: React.FC<WalletModalProps> = ({
             try {
               await proceedVerification(response);
             } catch (vErr: any) {
-              setErrorMessage(vErr.message || 'Payment verification failed');
+              setErrorMessage(
+                toFriendlyError(
+                  vErr,
+                  "We couldn't confirm this payment just yet. Please check your passbook in a moment."
+                )
+              );
             } finally {
               setIsProcessing(false);
             }
@@ -249,7 +255,12 @@ export const WalletModal: React.FC<WalletModalProps> = ({
 
         const rzp = new (window as any).Razorpay(options);
         rzp.on('payment.failed', (resp: any) => {
-          setErrorMessage(resp.error?.description || 'Payment failed');
+          setErrorMessage(
+            toFriendlyError(
+              resp.error?.description,
+              'The payment did not go through. No amount was deducted.'
+            )
+          );
           setIsProcessing(false);
         });
         rzp.open();
@@ -264,7 +275,7 @@ export const WalletModal: React.FC<WalletModalProps> = ({
         setIsProcessing(false);
       }
     } catch (err: any) {
-      setErrorMessage(err.message || 'Failed to add money. Please try again.');
+      setErrorMessage(toFriendlyError(err, "Couldn't add money right now. Please try again."));
       setIsProcessing(false);
     }
   };

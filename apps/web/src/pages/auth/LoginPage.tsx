@@ -6,6 +6,7 @@ import {
   formatIndianPhoneDisplay,
 } from '@cartpilot/shared/phone';
 import { useAuth, UserRole } from '../../context/AuthContext';
+import { toFriendlyError } from '../../utils/friendlyError';
 import { useLocation as useDeliveryLocation } from '../../context/LocationContext';
 import { getRoleHomePath } from '../../config/api';
 import {
@@ -147,7 +148,12 @@ export const LoginPage: React.FC = () => {
         if (result.success && result.role) {
           redirectAfterAuth(result.role);
         } else {
-          setErrorMessage(result.error || 'Incorrect or expired OTP. Please try again.');
+          setErrorMessage(
+            toFriendlyError(
+              result.error,
+              "That code didn't match or has expired. Please try again."
+            )
+          );
           setOtpValue('');
         }
       } finally {
@@ -282,8 +288,26 @@ export const LoginPage: React.FC = () => {
       setOtpValue('');
       setPhoneStep('OTP');
       setPhoneCooldown(result.cooldownSeconds ?? DEFAULT_OTP_RESEND_SECONDS);
+    } else if (result.hasActiveOtp) {
+      setOtpValue('');
+      setPhoneCooldown(result.retryAfterSeconds ?? 15);
+      setSessionNotice('A code was just sent to your number. Enter it below.');
+      setPhoneStep('OTP');
+    } else if (
+      result.code?.includes('RATE_LIMIT') ||
+      result.code === 'TOO_MANY_REQUESTS' ||
+      Boolean(result.retryAfterSeconds)
+    ) {
+      setSessionNotice(
+        toFriendlyError(
+          result.error,
+          'You have requested a few codes recently. Check your SMS inbox or try again shortly.'
+        )
+      );
     } else {
-      setErrorMessage(result.error || 'Unable to send OTP. Please try again.');
+      setErrorMessage(
+        toFriendlyError(result.error, "We couldn't send the code right now. Please try again.")
+      );
     }
   };
 
@@ -300,8 +324,14 @@ export const LoginPage: React.FC = () => {
       setSimulatedCode(result.simulatedCode || null);
       setOtpValue('');
       setPhoneCooldown(result.cooldownSeconds ?? DEFAULT_OTP_RESEND_SECONDS);
+      setSessionNotice('Sent a fresh code to your phone.');
+    } else if (result.hasActiveOtp && result.retryAfterSeconds) {
+      setPhoneCooldown(result.retryAfterSeconds);
+      setSessionNotice('Your previous code is still active — enter it below.');
     } else {
-      setErrorMessage(result.error || 'Unable to resend OTP. Please try again.');
+      setErrorMessage(
+        toFriendlyError(result.error, "Couldn't send a new code right now. Please try again.")
+      );
     }
   };
 
@@ -317,7 +347,9 @@ export const LoginPage: React.FC = () => {
     if (result.success && result.role) {
       redirectAfterAuth(result.role);
     } else {
-      setErrorMessage(result.error || 'Login failed. Please check your credentials.');
+      setErrorMessage(
+        toFriendlyError(result.error, "That email or password didn't match. Please try again.")
+      );
     }
   };
 
@@ -420,9 +452,9 @@ export const LoginPage: React.FC = () => {
             {errorMessage && (
               <div
                 role="alert"
-                className="p-3 rounded-[var(--r-md)] bg-[var(--danger-soft)] text-xs font-medium text-[var(--danger)] flex items-start gap-2"
+                className="p-3 rounded-[var(--r-md)] bg-[var(--warn-soft)] border border-[var(--line)] text-xs font-medium text-[var(--ink)] flex items-start gap-2 leading-relaxed"
               >
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <AlertCircle className="w-4 h-4 text-[var(--warn)] shrink-0 mt-0.5" />
                 <span>{errorMessage}</span>
               </div>
             )}

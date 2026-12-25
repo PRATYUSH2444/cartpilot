@@ -26,6 +26,7 @@ import { useLocation } from '../../context/LocationContext';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { getShopperDisplayName } from '../../utils/shopperDisplay';
+import { toFriendlyError } from '../../utils/friendlyError';
 
 interface AddressModalProps {
   isOpen: boolean;
@@ -237,7 +238,12 @@ export const AddressModal: React.FC<AddressModalProps> = ({
         );
       }
     } catch (err: any) {
-      setError(err.message || 'Location access was denied or timed out');
+      setError(
+        toFriendlyError(
+          err,
+          "We couldn't detect your location. Please search for your area or PIN instead."
+        )
+      );
     }
   };
 
@@ -443,10 +449,10 @@ export const AddressModal: React.FC<AddressModalProps> = ({
         await refreshAddresses();
       } else {
         const data = await res.json();
-        setError(data.error?.message || 'Could not delete address');
+        setError(toFriendlyError(data, "Couldn't remove this address. Please try again."));
       }
     } catch {
-      setError('Network error while deleting address');
+      setError("Couldn't connect right now. Please try again.");
     }
   };
 
@@ -552,10 +558,15 @@ export const AddressModal: React.FC<AddressModalProps> = ({
         await refreshAddresses();
         onClose();
       } else {
-        setError(data.error?.message || 'Failed to save address');
+        setError(
+          toFriendlyError(
+            data,
+            "Couldn't save your address. Please check the fields and try again."
+          )
+        );
       }
     } catch {
-      setError('Network error saving address');
+      setError("Couldn't connect right now. Please try again.");
     } finally {
       setIsSaving(false);
     }

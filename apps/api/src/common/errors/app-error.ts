@@ -78,7 +78,7 @@ export class ServiceUnavailableError extends AppError {
 }
 
 export class TooManyRequestsError extends AppError {
-  constructor(message = 'Too many requests', code = 'TOO_MANY_REQUESTS') {
-    super(message, 429, code);
+  constructor(message = 'Too many requests', code = 'TOO_MANY_REQUESTS', details?: unknown) {
+    super(message, 429, code, details);
   }
 }

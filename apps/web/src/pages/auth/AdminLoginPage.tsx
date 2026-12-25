@@ -17,6 +17,7 @@ import {
   KeyRound,
 } from 'lucide-react';
 import { Button, OtpInput } from '../../components/ui';
+import { toFriendlyError } from '../../utils/friendlyError';
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
 
@@ -69,7 +70,7 @@ export const AdminLoginPage: React.FC = () => {
       setIsLoading(false);
 
       if (!res.ok || !data.success) {
-        setErrorMessage(data.error?.message || 'Invalid administrator credentials');
+        setErrorMessage(toFriendlyError(data, "That email or password didn't match."));
         return;
       }
 
@@ -82,11 +83,11 @@ export const AdminLoginPage: React.FC = () => {
         setMfaCooldown(data.data.expiresInSeconds || 300);
         setMfaCode('');
       } else {
-        setErrorMessage('Unexpected response from authentication server');
+        setErrorMessage("Couldn't complete sign-in right now. Please try again.");
       }
     } catch {
       setIsLoading(false);
-      setErrorMessage('Unable to connect to authentication server.');
+      setErrorMessage(toFriendlyError('Cannot reach backend server.'));
     }
   };
 
@@ -112,7 +113,9 @@ export const AdminLoginPage: React.FC = () => {
       setIsLoading(false);
 
       if (!res.ok || !data.success) {
-        setErrorMessage(data.error?.message || 'Invalid or expired verification code');
+        setErrorMessage(
+          toFriendlyError(data, "That code didn't work or has expired. Please try again.")
+        );
         setMfaCode('');
         return;
       }

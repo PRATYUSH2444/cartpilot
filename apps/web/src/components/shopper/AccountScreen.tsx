@@ -26,6 +26,7 @@ import {
   formatShopperPhone,
   getShopperDisplayName,
 } from '../../utils/shopperDisplay';
+import { toFriendlyError } from '../../utils/friendlyError';
 
 interface AccountScreenProps {
   user: {
@@ -165,7 +166,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
       setSupportMessage('');
     } catch (err: unknown) {
       setSupportError(
-        err instanceof Error ? err.message : 'Unable to send message right now. Please try again.'
+        toFriendlyError(err, "Couldn't send your message right now. Please try again.")
       );
     } finally {
       setIsSubmittingSupport(false);

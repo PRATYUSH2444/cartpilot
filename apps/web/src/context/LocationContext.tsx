@@ -11,6 +11,7 @@ import { API_BASE, connectRealtimeSocket, safeCloseSocket } from '../config/api'
 import { useAuth } from './AuthContext';
 import { LocationService, WaitlistJoinResult } from '../services/LocationService';
 import { getShopperDisplayName } from '../utils/shopperDisplay';
+import { toFriendlyError } from '../utils/friendlyError';
 
 interface Coordinates {
   latitude: number;
@@ -248,14 +249,16 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
       setIsDetectingLocation(false);
       if (err.code === 1) {
         setLocationPermission('denied');
-        setLocationError('Location permission denied. Search your area or PIN instead.');
+        setLocationError('Location access is turned off. Search for your area or PIN instead.');
       } else if (err.code === 3) {
-        setLocationError('GPS timed out. Search your area or PIN instead.');
+        setLocationError('Location took a bit too long. Search for your area or PIN instead.');
       } else if (err.code === 2) {
         setLocationPermission('unavailable');
-        setLocationError('Location signal unavailable. Search your area instead.');
+        setLocationError('Location signal is unavailable here. Search for your area instead.');
       } else {
-        setLocationError(err.message || 'Unable to retrieve GPS signal');
+        setLocationError(
+          toFriendlyError(err, "Couldn't detect your location. Search your area or PIN instead.")
+        );
       }
       return null;
     }
@@ -320,7 +323,9 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
         return newAddr;
       } catch (err: any) {
         setIsDetectingLocation(false);
-        setLocationError(err.message || 'Failed to resolve location');
+        setLocationError(
+          toFriendlyError(err, "Couldn't check this location right now. Please try again.")
+        );
         return null;
       }
     },

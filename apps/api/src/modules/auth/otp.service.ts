@@ -124,7 +124,9 @@ export class OtpService {
         Math.ceil((RESEND_COOLDOWN_MS - (Date.now() - recent.createdAt.getTime())) / 1000)
       );
       throw new TooManyRequestsError(
-        `Please wait ${waitSec} second(s) before requesting a new OTP`
+        `Please wait ${waitSec} second(s) before requesting a new OTP`,
+        'OTP_COOLDOWN_ACTIVE',
+        { waitSeconds: waitSec, hasActiveOtp: true }
       );
     }
 

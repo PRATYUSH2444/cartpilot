@@ -17,6 +17,7 @@ import { useScrollLock } from '../../hooks/useScrollLock';
 import { ModalPortal } from '../common/ModalPortal';
 import { Button } from '../ui';
 import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
+import { toFriendlyError } from '../../utils/friendlyError';
 
 interface RulesSheetProps {
   isOpen: boolean;
@@ -113,7 +114,9 @@ export const RulesSheet: React.FC<RulesSheetProps> = ({
       setSuccessMsg(true);
       setTimeout(() => setSuccessMsg(false), 2200);
     } catch (err: any) {
-      setErrorMessage(err.message || 'Failed to apply preset');
+      setErrorMessage(
+        toFriendlyError(err, "Couldn't apply this preset right now. Please try again.")
+      );
       setTimeout(() => setErrorMessage(null), 3000);
     } finally {
       setIsSaving(false);
@@ -143,7 +146,9 @@ export const RulesSheet: React.FC<RulesSheetProps> = ({
       setSuccessMsg(true);
       setTimeout(() => setSuccessMsg(false), 2500);
     } catch (err: any) {
-      setErrorMessage(err.message || 'Failed to update spending limits.');
+      setErrorMessage(
+        toFriendlyError(err, "Couldn't update your limits right now. Please try again.")
+      );
       setTimeout(() => setErrorMessage(null), 3500);
     } finally {
       setIsSaving(false);

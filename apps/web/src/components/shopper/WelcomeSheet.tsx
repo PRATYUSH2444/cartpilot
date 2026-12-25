@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { API_BASE } from '../../config/api';
 import { useAuth } from '../../context/AuthContext';
+import { toFriendlyError } from '../../utils/friendlyError';
 import { getShopperDisplayName } from '../../utils/shopperDisplay';
 import { BottomSheet, Button, Input } from '../ui';
 
@@ -55,10 +56,10 @@ export const WelcomeSheet: React.FC<WelcomeSheetProps> = ({ isOpen, onComplete, 
         });
         markDismissed();
       } else {
-        setError(data?.error?.message || data?.message || 'Could not save name.');
+        setError(toFriendlyError(data, "Couldn't save your name right now. Please try again."));
       }
     } catch {
-      setError('Network error saving name. Please try again.');
+      setError(toFriendlyError('Network error'));
     } finally {
       setIsSaving(false);
     }

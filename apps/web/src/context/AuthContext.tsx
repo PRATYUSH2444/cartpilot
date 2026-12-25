@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { API_BASE, getExistingGuestToken, clearGuestToken } from '../config/api';
+import { extractOtpCooldownSeconds, toFriendlyError } from '../utils/friendlyError';
 
 export type UserRole = 'CUSTOMER' | 'MERCHANT' | 'ADMIN' | 'OMS_OPERATOR';
 
@@ -46,6 +47,9 @@ export interface AuthContextType {
   ) => Promise<{
     success: boolean;
     error?: string;
+    code?: string;
+    retryAfterSeconds?: number;
+    hasActiveOtp?: boolean;
     message?: string;
     simulatedCode?: string;
     otpLength?: number;
@@ -625,12 +629,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           mustChangePassword: profile.mustChangePassword,
         };
       } else {
-        return { success: false, error: data.error?.message || 'Invalid email or password' };
+        return {
+          success: false,
+          error: toFriendlyError(data, "That email or password didn't match."),
+        };
       }
     } catch {
       return {
         success: false,
-        error: 'Cannot reach backend server. Please verify connection.',
+        error: toFriendlyError('Cannot reach backend server.'),
       };
     }
   };
@@ -651,7 +658,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (res.ok && data.success) {
         return {
           success: true,
-          message: data.data?.message || 'OTP sent successfully',
+          message: data.data?.message || 'Verification code sent.',
           simulatedCode: data.data?.simulatedCode,
           otpLength: typeof data.data?.otpLength === 'number' ? data.data.otpLength : 6,
           expiresInSeconds: data.data?.expiresInSeconds || 300,
@@ -659,18 +666,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             typeof data.data?.cooldownSeconds === 'number' ? data.data.cooldownSeconds : 30,
         };
       } else {
+        const headerRetry = Number(res.headers.get('Retry-After'));
+        const retryAfterSeconds =
+          extractOtpCooldownSeconds(data) ??
+          (Number.isFinite(headerRetry) && headerRetry > 0 ? Math.ceil(headerRetry) : undefined);
+        const errorCode = String(data?.error?.code || '');
+        const rawMsg = String(data?.error?.message || data?.message || '');
+        const hasActiveOtp = Boolean(
+          data?.error?.details?.hasActiveOtp ||
+          errorCode === 'OTP_COOLDOWN_ACTIVE' ||
+          /wait \d+ second.*otp/i.test(rawMsg)
+        );
         return {
           success: false,
-          error:
-            data.error?.message ||
-            data.message ||
-            'Failed to send OTP. Please check the mobile number.',
+          code: errorCode || undefined,
+          retryAfterSeconds,
+          hasActiveOtp,
+          error: toFriendlyError(
+            data,
+            "Couldn't send a verification code right now. Please check your number and try again."
+          ),
         };
       }
     } catch {
       return {
         success: false,
-        error: 'Cannot reach backend server. Please verify connection.',
+        error: toFriendlyError('Cannot reach backend server.'),
       };
     }
   };
@@ -742,13 +763,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } else {
         return {
           success: false,
-          error: data.error?.message || data.message || 'Invalid or expired OTP code.',
+          error: toFriendlyError(data, "That code didn't match or has expired. Please try again."),
         };
       }
     } catch {
       return {
         success: false,
-        error: 'Cannot reach backend server. Please verify connection.',
+        error: toFriendlyError('Cannot reach backend server.'),
       };
     }
   };
@@ -762,20 +783,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (res.ok && data.success) {
         return {
           success: true,
-          message: data.data?.message || 'Verification code sent to your email',
+          message: data.data?.message || 'Verification code sent to your email.',
           simulatedCode: data.data?.simulatedCode,
           expiresInSeconds: data.data?.expiresInSeconds || 900,
         };
       } else {
         return {
           success: false,
-          error: data.error?.message || data.message || 'Failed to send verification code',
+          error: toFriendlyError(
+            data,
+            "Couldn't send the verification code right now. Please try again."
+          ),
         };
       }
     } catch {
       return {
         success: false,
-        error: 'Network error sending verification email',
+        error: toFriendlyError('Network error sending verification email'),
       };
     }
   };
@@ -792,18 +816,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUser((prev) => (prev ? { ...prev, isEmailVerified: true } : prev));
         return {
           success: true,
-          message: data.data?.message || 'Email verified successfully',
+          message: data.data?.message || 'Email verified successfully.',
         };
       } else {
         return {
           success: false,
-          error: data.error?.message || data.message || 'Invalid or expired verification code',
+          error: toFriendlyError(data, "That code didn't work or has expired. Please try again."),
         };
       }
     } catch {
       return {
         success: false,
-        error: 'Network error verifying email',
+        error: toFriendlyError('Network error verifying email'),
       };
     }
   };
