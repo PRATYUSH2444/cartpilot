@@ -183,7 +183,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
 
   return (
     <div className="flex-1 w-full bg-[var(--bg)] text-[var(--ink)] pb-6">
-      <div className="sticky top-0 z-30 bg-[var(--surface)] border-b border-[var(--line)]">
+      <div className="sticky top-0 md:static z-20 bg-[var(--surface)] border-b border-[var(--line)]">
         <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between">
           <h1 className="text-lg font-bold tracking-tight">Account</h1>
         </div>

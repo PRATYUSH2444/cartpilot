@@ -259,7 +259,7 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({ isOpen, onComplete, user
       role="dialog"
       aria-modal="true"
       aria-label="App walkthrough"
-      className="fixed inset-0 z-50 pointer-events-auto select-none overflow-hidden"
+      className="fixed inset-0 z-[90] pointer-events-auto select-none overflow-hidden"
     >
       <div className="fixed inset-0 pointer-events-auto" onClick={finishTour} aria-hidden="true" />
 
@@ -293,7 +293,7 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({ isOpen, onComplete, user
               e.stopPropagation();
               handleNext();
             }}
-            className="z-50 pointer-events-auto"
+            className="z-[90] pointer-events-auto"
           />
         </>
       )}
@@ -308,7 +308,7 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({ isOpen, onComplete, user
           transition: 'top 250ms ease, left 250ms ease',
         }}
         onClick={(e) => e.stopPropagation()}
-        className="pointer-events-auto relative bg-[--surface] border border-[--line] rounded-[--r-lg] shadow-[--shadow-lg] p-4 space-y-3 z-50 text-[--ink]"
+        className="pointer-events-auto relative bg-[--surface] border border-[--line] rounded-[--r-lg] shadow-[--shadow-lg] p-4 space-y-3 z-[90] text-[--ink]"
       >
         {targetRect && (
           <div

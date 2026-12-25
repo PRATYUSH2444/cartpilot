@@ -642,7 +642,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
           <button
             type="button"
             onClick={() => scrollToBottom(true)}
-            className="sticky bottom-3 ml-auto mr-2 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 text-xs font-semibold text-stone-800 dark:text-stone-200 shadow-md hover:bg-stone-100 dark:hover:bg-stone-850 transition-all cursor-pointer z-30"
+            className="sticky bottom-3 ml-auto mr-2 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 text-xs font-semibold text-stone-800 dark:text-stone-200 shadow-md hover:bg-stone-100 dark:hover:bg-stone-850 transition-all cursor-pointer z-20"
             aria-label="Jump to latest message"
           >
             <span className="w-1.5 h-1.5 rounded-full bg-stone-900 dark:bg-stone-100 animate-pulse" />

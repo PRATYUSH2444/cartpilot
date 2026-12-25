@@ -68,10 +68,25 @@ export const CartScreen: React.FC<CartScreenProps> = ({
 
   const couponDiscountRupees = appliedCoupon ? appliedCoupon.discountPaise / 100 : 0;
 
+  const livePricingConfig = useMemo(
+    () => ({
+      ...PRICING_CONFIG,
+      freeDeliveryThreshold:
+        cart?.pricing?.freeDeliveryThresholdPaise !== undefined
+          ? Math.round(cart.pricing.freeDeliveryThresholdPaise / 100)
+          : PRICING_CONFIG.freeDeliveryThreshold,
+      platformFee:
+        cart?.pricing?.platformFeePaise !== undefined
+          ? Math.round(cart.pricing.platformFeePaise / 100)
+          : PRICING_CONFIG.platformFee,
+    }),
+    [cart?.pricing?.freeDeliveryThresholdPaise, cart?.pricing?.platformFeePaise]
+  );
+
   const pricing = computePricing({
     items: pricingItems,
     couponDiscount: couponDiscountRupees,
-    config: PRICING_CONFIG,
+    config: livePricingConfig,
   });
 
   const handleFormApplyCoupon = async (e: React.FormEvent) => {
@@ -105,6 +120,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
   return (
     <div className="flex-1 w-full bg-[var(--bg)] text-[var(--ink)] md:overflow-y-auto pb-24 md:pb-10">
       <AppBar
+        className="md:static"
         title="Cart"
         subtitle={
           pricing.itemCount > 0
@@ -148,11 +164,11 @@ export const CartScreen: React.FC<CartScreenProps> = ({
               {(() => {
                 const freeDeliveryRemaining = Math.max(
                   0,
-                  PRICING_CONFIG.freeDeliveryThreshold - pricing.itemsTotal
+                  livePricingConfig.freeDeliveryThreshold - pricing.itemsTotal
                 );
                 const freeDeliveryProgressPct = Math.min(
                   100,
-                  Math.round((pricing.itemsTotal / PRICING_CONFIG.freeDeliveryThreshold) * 100)
+                  Math.round((pricing.itemsTotal / livePricingConfig.freeDeliveryThreshold) * 100)
                 );
                 return (
                   <Card padding="md">
@@ -163,7 +179,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                           : 'Free delivery unlocked'}
                       </span>
                       <span className="tabular-nums text-[var(--mut)]">
-                        ₹{pricing.itemsTotal} / ₹{PRICING_CONFIG.freeDeliveryThreshold}
+                        ₹{pricing.itemsTotal} / ₹{livePricingConfig.freeDeliveryThreshold}
                       </span>
                     </div>
                     <div className="h-1.5 w-full rounded-full bg-[var(--surface-2)] overflow-hidden">

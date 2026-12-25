@@ -111,13 +111,13 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
 
   return (
     <header
-      className={`hidden md:block w-full bg-[var(--surface)] border-b border-[var(--line)] ${
-        sticky ? 'sticky top-0 z-30' : 'relative z-20'
+      className={`hidden md:block w-full bg-[var(--surface)] border-b border-[var(--line)] shrink-0 ${
+        sticky ? 'sticky top-0 z-[60]' : 'relative z-[60]'
       }`}
     >
-      <div className="max-w-[1400px] mx-auto px-4 lg:px-6 py-2 lg:py-0 lg:h-16 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5 lg:gap-3">
+      <div className="max-w-[1400px] mx-auto px-4 xl:px-6 py-2 xl:py-0 xl:h-16 flex flex-wrap xl:flex-nowrap items-center justify-between gap-2 xl:gap-3">
         {/* Brand + Location */}
-        <div className="order-1 flex items-center gap-2 lg:gap-3 min-w-0 shrink-0">
+        <div className="order-1 flex items-center gap-2 xl:gap-3 min-w-0 flex-1 xl:flex-initial">
           <button
             type="button"
             onClick={() => onSelectTab('home')}
@@ -134,7 +134,7 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
             type="button"
             data-testid="header-location-btn"
             onClick={onOpenAddressModal}
-            className="flex items-center gap-1.5 min-h-[44px] px-2.5 lg:px-3 rounded-[var(--r-md)] hover:bg-[var(--surface-2)] text-left max-w-[200px] lg:max-w-[220px] xl:max-w-[260px] cursor-pointer transition-colors"
+            className="flex items-center gap-1.5 min-h-[44px] px-2.5 xl:px-3 rounded-[var(--r-md)] hover:bg-[var(--surface-2)] text-left min-w-0 max-w-[170px] lg:max-w-[230px] xl:max-w-[250px] cursor-pointer transition-colors"
           >
             <MapPin className="w-4 h-4 text-[var(--brand)] shrink-0" />
             <span className="text-xs font-medium text-[var(--ink)] truncate">{areaLabel}</span>
@@ -143,7 +143,7 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
         </div>
 
         {/* Search + Calm AI trigger */}
-        <div className="order-3 basis-full lg:order-2 lg:basis-auto lg:flex-1 lg:max-w-lg flex items-center gap-2 min-w-0">
+        <div className="order-3 basis-full xl:order-2 xl:basis-auto xl:flex-1 xl:max-w-lg flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={onOpenSearchModal}
@@ -171,7 +171,7 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
         </div>
 
         {/* Right Nav + Utilities */}
-        <div className="order-2 lg:order-3 flex items-center gap-1 lg:gap-1.5 shrink-0">
+        <div className="order-2 xl:order-3 flex items-center gap-1 xl:gap-1.5 shrink-0">
           <div
             role="tablist"
             aria-label="Store navigation"
@@ -284,7 +284,7 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
               </button>
 
               {isProfileMenuOpen && (
-                <div className="absolute right-0 top-12 w-60 rounded-[var(--r-lg)] bg-[var(--surface)] border border-[var(--line)] shadow-[var(--shadow-lg)] py-1.5 z-50">
+                <div className="absolute right-0 top-12 w-60 max-w-[calc(100vw-1rem)] rounded-[var(--r-lg)] bg-[var(--surface)] border border-[var(--line)] shadow-[var(--shadow-lg)] py-1.5 z-[70]">
                   <div className="px-3.5 py-2.5 border-b border-[var(--line)]">
                     <p className="text-sm font-semibold text-[var(--ink)] truncate">
                       {cleanUserName || 'My Account'}

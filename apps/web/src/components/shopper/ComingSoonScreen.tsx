@@ -326,7 +326,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
     <div className="w-full max-w-full overflow-x-clip bg-[--bg] text-[--ink] flex-1 flex flex-col pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+8px)] md:pb-2">
       {/* ── 1. Sticky Compact Location Bar ── */}
       <header
-        className="sticky top-0 z-30 w-full bg-[var(--bg)] border-b border-[var(--line)]"
+        className="sticky top-0 md:static z-20 w-full bg-[var(--bg)] border-b border-[var(--line)]"
         style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
       >
         <div className="w-full max-w-[480px] mx-auto px-4 min-h-[48px] py-1 flex items-center justify-between gap-2.5">

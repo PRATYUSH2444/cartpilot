@@ -3362,7 +3362,7 @@ export const ShopperWorkspace: React.FC = () => {
             activeMobileTab === 'chat' || activeMobileTab === 'browse'
               ? 'min-h-0 overflow-hidden'
               : activeMobileTab === 'cart'
-                ? 'min-h-0 overflow-y-auto lg:overflow-hidden'
+                ? 'min-h-0 md:overflow-hidden'
                 : ''
           }`}
         >
