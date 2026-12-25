@@ -22,6 +22,7 @@ export interface IUser extends Document {
   dateOfBirth?: Date;
   gender?: UserGender;
   dietaryPreferences: string[];
+  pantryStaples: string[];
   notificationPreferences: INotificationPreferences;
   defaultAddressId?: mongoose.Types.ObjectId;
   isActive: boolean;
@@ -95,6 +96,10 @@ const UserSchema = new Schema<IUser>(
       enum: ['MALE', 'FEMALE', 'OTHER', 'PREFER_NOT_TO_SAY'],
     },
     dietaryPreferences: {
+      type: [String],
+      default: [],
+    },
+    pantryStaples: {
       type: [String],
       default: [],
     },

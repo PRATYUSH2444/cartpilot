@@ -1,5 +1,6 @@
 import { ProductModel, IProduct } from '../catalog/product.model.js';
 import { CanonicalIngredientModel, ICanonicalIngredient } from './canonical-ingredient.model.js';
+import { DemandLogModel } from './demand-log.model.js';
 import {
   IRecipeIngredient,
   ScalingMode,
@@ -22,6 +23,16 @@ export interface CatalogSubstituteOption {
   substituteLabel: string;
 }
 
+export interface SelectedPackPick {
+  productId: string;
+  name: string;
+  packageSize: number;
+  packageUnit: string;
+  packCount: number;
+  unitPricePaise: number;
+  subtotalPaise: number;
+}
+
 export interface MatchedCatalogLine {
   ingredientKey: string;
   ingredientId?: string;
@@ -29,10 +40,18 @@ export interface MatchedCatalogLine {
   dish?: string;
   role: 'core' | 'optional' | 'pantry';
   scaling?: ScalingMode;
+  section?: 'to_buy' | 'check_kitchen';
   isPantry: boolean;
+  alreadyInKitchen?: boolean;
   defaultSelected: boolean;
   requiredAmount: number;
   requiredUnit: string;
+  kitchenDisplay?: string;
+  packDisplay?: string;
+  extraAmount?: number;
+  extraLabel?: string;
+  cheaperPackTip?: string;
+  selectedPacks?: SelectedPackPick[];
   outlierFlag?: 'too_low' | 'too_high';
   outlierNote?: string;
   status: IngredientMatchStatus;
@@ -110,16 +129,30 @@ function levenshtein(a: string, b: string): number {
 
 function convertToBaseMetric(
   amount: number,
-  rawUnit: string
+  rawUnit: string,
+  canonical?: ICanonicalIngredient
 ): { value: number; base: 'g' | 'ml' | 'piece' } {
   const u = (rawUnit || 'g').trim().toLowerCase();
+  const conv = canonical?.unitConversions;
   if (u === 'kg' || u === 'kgs' || u === 'kilo' || u === 'kilogram')
     return { value: amount * 1000, base: 'g' };
   if (u === 'l' || u === 'litre' || u === 'liter' || u === 'litres')
     return { value: amount * 1000, base: 'ml' };
-  if (u === 'tbsp' || u === 'tablespoon') return { value: amount * 15, base: 'g' };
-  if (u === 'tsp' || u === 'teaspoon') return { value: amount * 5, base: 'g' };
-  if (u === 'cup' || u === 'cups') return { value: amount * 200, base: 'g' };
+  if (u === 'tbsp' || u === 'tablespoon')
+    return {
+      value: amount * (conv?.tbspGrams || 12),
+      base: canonical?.baseUnit === 'ml' ? 'ml' : 'g',
+    };
+  if (u === 'tsp' || u === 'teaspoon')
+    return {
+      value: amount * (conv?.tspGrams || 4),
+      base: canonical?.baseUnit === 'ml' ? 'ml' : 'g',
+    };
+  if (u === 'cup' || u === 'cups')
+    return {
+      value: amount * (conv?.cupGrams || 200),
+      base: canonical?.baseUnit === 'ml' ? 'ml' : 'g',
+    };
   if (u === 'ml' || u === 'millilitre') return { value: amount, base: 'ml' };
   if (
     u === 'piece' ||
@@ -132,6 +165,145 @@ function convertToBaseMetric(
     return { value: amount, base: 'piece' };
   }
   return { value: amount, base: 'g' };
+}
+
+function formatKitchenNeedDisplay(
+  neededAmount: number,
+  unit: string,
+  reqMetric: { value: number; base: 'g' | 'ml' | 'piece' },
+  canonical?: ICanonicalIngredient
+): string {
+  const u = unit.toLowerCase();
+  if (u === 'tsp' || u === 'tbsp') {
+    const tspG = canonical?.unitConversions?.tspGrams || 4;
+    const tbspG = canonical?.unitConversions?.tbspGrams || 12;
+    const approxGrams = Math.round(neededAmount * (u === 'tbsp' ? tbspG : tspG));
+    return `about ${neededAmount} ${u} (~${approxGrams} ${reqMetric.base})`;
+  }
+  const conv = canonical?.unitConversions;
+  if (conv?.preferredKitchenUnit === 'tsp' && reqMetric.base !== 'piece' && reqMetric.value <= 15) {
+    const tsps = Math.max(0.5, Math.round((reqMetric.value / (conv.tspGrams || 4)) * 2) / 2);
+    return `about ${tsps} tsp (~${Math.round(reqMetric.value)} ${reqMetric.base})`;
+  }
+  if (
+    conv?.preferredKitchenUnit === 'tbsp' &&
+    reqMetric.base !== 'piece' &&
+    reqMetric.value <= 45
+  ) {
+    const tbsps = Math.max(0.5, Math.round((reqMetric.value / (conv.tbspGrams || 12)) * 2) / 2);
+    return `about ${tbsps} tbsp (~${Math.round(reqMetric.value)} ${reqMetric.base})`;
+  }
+  return `${neededAmount} ${unit}`;
+}
+
+function solveLeastWastePackCombo(
+  neededInPackBase: number,
+  variants: Array<{ product: IProduct; sizeBase: number }>
+): {
+  picks: Array<{ product: IProduct; packCount: number; sizeBase: number }>;
+  totalCovered: number;
+  totalPricePaise: number;
+  cheaperSingleTip?: string;
+} | null {
+  const usable = variants.filter((v) => v.product.availableStock > 0 && v.sizeBase > 0);
+  if (usable.length === 0) return null;
+
+  // Bounded DFS over up to 5 pack variants to minimize: (extra, totalPricePaise, totalPacks)
+  const limited = usable
+    .slice()
+    .sort((a, b) => b.sizeBase - a.sizeBase || a.product.pricePaise - b.product.pricePaise)
+    .slice(0, 5);
+
+  const maxSize = Math.max(...limited.map((v) => v.sizeBase));
+  const upperCap = neededInPackBase + maxSize;
+
+  let bestExtra = Infinity;
+  let bestPrice = Infinity;
+  let bestPacks = Infinity;
+  let bestCounts: number[] = [];
+
+  const currentCounts = new Array<number>(limited.length).fill(0);
+
+  const search = (idx: number, covered: number, price: number, packs: number) => {
+    if (covered >= neededInPackBase) {
+      const extra = covered - neededInPackBase;
+      if (
+        extra < bestExtra ||
+        (extra === bestExtra && price < bestPrice) ||
+        (extra === bestExtra && price === bestPrice && packs < bestPacks)
+      ) {
+        bestExtra = extra;
+        bestPrice = price;
+        bestPacks = packs;
+        bestCounts = [...currentCounts];
+      }
+      return;
+    }
+    if (idx >= limited.length || packs >= 6) return;
+
+    const item = limited[idx]!;
+    const maxForItem = Math.min(
+      item.product.availableStock,
+      Math.max(1, Math.ceil((neededInPackBase - covered) / item.sizeBase)),
+      6 - packs
+    );
+
+    for (let c = 0; c <= maxForItem; c++) {
+      const nextCovered = covered + c * item.sizeBase;
+      if (nextCovered > upperCap && covered >= neededInPackBase) continue;
+      currentCounts[idx] = c;
+      search(idx + 1, nextCovered, price + c * item.product.pricePaise, packs + c);
+      currentCounts[idx] = 0;
+    }
+  };
+
+  search(0, 0, 0, 0);
+
+  if (bestCounts.length === 0) {
+    // Stock-constrained fallback: pick best single in-stock pack capped at available stock
+    const single = limited[limited.length - 1]!;
+    const packCount = Math.max(
+      1,
+      Math.min(single.product.availableStock, Math.ceil(neededInPackBase / single.sizeBase))
+    );
+    return {
+      picks: [{ product: single.product, packCount, sizeBase: single.sizeBase }],
+      totalCovered: packCount * single.sizeBase,
+      totalPricePaise: packCount * single.product.pricePaise,
+    };
+  }
+
+  const picks = limited
+    .map((item, i) => ({
+      product: item.product,
+      packCount: bestCounts[i] || 0,
+      sizeBase: item.sizeBase,
+    }))
+    .filter((p) => p.packCount > 0);
+
+  const totalCovered = picks.reduce((s, p) => s + p.packCount * p.sizeBase, 0);
+
+  // Check if any single larger variant covers >= neededInPackBase at a strictly lower price
+  let cheaperSingleTip: string | undefined;
+  let lowestSingleAltPrice = bestPrice;
+  for (const v of limited) {
+    if (v.sizeBase >= neededInPackBase && v.product.pricePaise < lowestSingleAltPrice) {
+      lowestSingleAltPrice = v.product.pricePaise;
+      const savings = Math.round((bestPrice - v.product.pricePaise) / 100);
+      if (savings >= 1) {
+        cheaperSingleTip = `1 × ${v.product.packageSize} ${v.product.packageUnit} costs ₹${(
+          v.product.pricePaise / 100
+        ).toFixed(0)} (saves ₹${savings})`;
+      }
+    }
+  }
+
+  return {
+    picks,
+    totalCovered,
+    totalPricePaise: bestPrice,
+    ...(cheaperSingleTip ? { cheaperSingleTip } : {}),
+  };
 }
 
 function productPackSizeInBase(product: IProduct): { size: number; base: 'g' | 'ml' | 'piece' } {
@@ -161,22 +333,21 @@ export class CatalogMatcherService {
       includePantryByDefault?: boolean;
       diet?: 'any' | 'veg' | 'vegan' | 'jain' | 'non_veg';
       bandMultipliers?: Record<string, number>;
+      userPantryKeys?: string[];
+      userId?: string;
     }
   ): Promise<CatalogMatchResult> {
     const safeServings = Math.max(1, Math.min(50, Math.round(servings || 2)));
     const servingsBase = Math.max(1, Math.round(options?.servingsBase || 4));
     const excludedSet = new Set((options?.excludedKeys || []).map((k) => k.toLowerCase()));
+    const userPantrySet = new Set((options?.userPantryKeys || []).map((k) => k.toLowerCase()));
     const overrides = options?.overrides || {};
     const bandMultipliers = options?.bandMultipliers || {};
-    const dietPref = options?.diet;
 
     const productQuery: Record<string, unknown> = {
       isActive: true,
       approvalStatus: 'APPROVED',
     };
-    if (dietPref === 'veg' || dietPref === 'vegan' || dietPref === 'jain') {
-      productQuery.dietTags = dietPref;
-    }
 
     const [canonicalDocs, products] = await Promise.all([
       CanonicalIngredientModel.find().lean() as unknown as Promise<ICanonicalIngredient[]>,
@@ -207,6 +378,7 @@ export class CatalogMatcherService {
     const lines: MatchedCatalogLine[] = [];
     const unmatchedKeys: string[] = [];
     const outlierWarnings: string[] = [];
+    const missingDemandItems: Array<{ key: string; name: string }> = [];
 
     let totalAvailablePaise = 0;
     let coreTotalPaise = 0;
@@ -234,13 +406,6 @@ export class CatalogMatcherService {
             return normAl.length >= 3 && hasWholePhrase(normName, normAl);
           })
         );
-
-      if (dietPref === 'veg' || dietPref === 'vegan' || dietPref === 'jain') {
-        const cTags = canonical?.dietTags;
-        if (cTags && cTags.length > 0 && !cTags.includes(dietPref)) {
-          continue;
-        }
-      }
 
       // 1. Scale required quantity cleanly from base-4 servings using linear / gentle / fixed rules
       const scalingMode = resolveIngredientScalingMode(ing);
@@ -276,8 +441,18 @@ export class CatalogMatcherService {
         }
       }
 
+      const reqMetric = convertToBaseMetric(neededAmount, ing.unit, canonical);
       const isPantry = Boolean(canonical?.isPantryBasic ?? ing.role === 'pantry');
-      const defaultSelected = options?.includePantryByDefault ? true : !isPantry;
+      const alreadyInKitchen = userPantrySet.has(ingKey);
+      const section: 'to_buy' | 'check_kitchen' =
+        dishKey === 'custom_grocery_list'
+          ? 'to_buy'
+          : isPantry || alreadyInKitchen
+            ? 'check_kitchen'
+            : 'to_buy';
+      const defaultSelected = options?.includePantryByDefault
+        ? !alreadyInKitchen
+        : section === 'to_buy';
 
       // 3. Respect explicit user override product swap if valid in DB
       let candidates: IProduct[] = [];
@@ -457,9 +632,12 @@ export class CatalogMatcherService {
         }
       }
 
+      const kitchenDisplay = formatKitchenNeedDisplay(neededAmount, ing.unit, reqMetric, canonical);
+
       if (!primary) {
         missingCount++;
         unmatchedKeys.push(ing.name);
+        missingDemandItems.push({ key: ingKey, name: canonical?.displayName || ing.name });
         lines.push({
           ingredientKey: ingKey,
           ingredientId: canonical?.ingredientId,
@@ -467,13 +645,16 @@ export class CatalogMatcherService {
           ...(ing.dish ? { dish: ing.dish } : {}),
           role: ing.role,
           scaling: scalingMode,
+          section,
           isPantry,
+          alreadyInKitchen,
           defaultSelected: false,
           requiredAmount: neededAmount,
           requiredUnit: ing.unit,
+          kitchenDisplay,
           ...(outlierFlag ? { outlierFlag, outlierNote } : {}),
           status: 'NOT_IN_CATALOG',
-          statusLabel: 'Not in store catalog',
+          statusLabel: 'Not available — buy from a local shop',
           matchMethod: 'unmatched',
           packCount: 0,
           subtotalPaise: 0,
@@ -482,39 +663,114 @@ export class CatalogMatcherService {
         continue;
       }
 
-      // Compute exact pack count rounding up to available SKU size
-      const reqMetric = convertToBaseMetric(neededAmount, ing.unit);
-      const packMetric = productPackSizeInBase(primary);
+      // Compute optimal least-waste multi-pack combination (unless user locked explicit override)
+      const inStockSameIng =
+        overrideProdId && productById.has(overrideProdId)
+          ? [primary]
+          : sortedCandidates.filter((c) => c.availableStock > 0);
+
+      let chosenPrimary = primary;
       let packCount = 1;
-      if (reqMetric.base === packMetric.base) {
-        packCount = Math.max(1, Math.ceil(reqMetric.value / packMetric.size));
-      } else if (reqMetric.base === 'piece' && packMetric.base === 'g') {
-        // Rough piece-to-grams conversion when recipe asks for pieces (e.g. 2 onions -> 200g)
-        packCount = Math.max(1, Math.ceil((reqMetric.value * 100) / packMetric.size));
+      let subtotalPaise = primary.pricePaise;
+      let selectedPacks: SelectedPackPick[] | undefined;
+      let cheaperPackTip: string | undefined;
+      let coveredAmount = 0;
+
+      const convVariants = inStockSameIng
+        .map((prod) => {
+          const pm = productPackSizeInBase(prod);
+          let neededForThisPack = reqMetric.value;
+          if (reqMetric.base !== pm.base) {
+            if (reqMetric.base === 'piece' && pm.base === 'g') {
+              neededForThisPack = reqMetric.value * (canonical?.unitConversions?.pieceGrams || 90);
+            } else {
+              return null;
+            }
+          }
+          return { product: prod, sizeBase: pm.size, neededForThisPack, unitBase: pm.base };
+        })
+        .filter((v): v is NonNullable<typeof v> => v !== null);
+
+      if (convVariants.length > 0 && !(overrideProdId && productById.has(overrideProdId))) {
+        const targetNeed = convVariants[0]!.neededForThisPack;
+        const solved = solveLeastWastePackCombo(
+          targetNeed,
+          convVariants.map((v) => ({ product: v.product, sizeBase: v.sizeBase }))
+        );
+        if (solved && solved.picks.length > 0) {
+          chosenPrimary = solved.picks[0]!.product;
+          packCount = solved.picks[0]!.packCount;
+          subtotalPaise = solved.totalPricePaise;
+          coveredAmount = solved.totalCovered;
+          cheaperPackTip = solved.cheaperSingleTip;
+          selectedPacks = solved.picks.map((pk) => ({
+            productId: pk.product._id.toString(),
+            name: pk.product.name,
+            packageSize: pk.product.packageSize,
+            packageUnit: pk.product.packageUnit,
+            packCount: pk.packCount,
+            unitPricePaise: pk.product.pricePaise,
+            subtotalPaise: pk.packCount * pk.product.pricePaise,
+          }));
+        }
+      } else {
+        const packMetric = productPackSizeInBase(chosenPrimary);
+        if (reqMetric.base === packMetric.base) {
+          packCount = Math.max(1, Math.ceil(reqMetric.value / packMetric.size));
+        } else if (reqMetric.base === 'piece' && packMetric.base === 'g') {
+          packCount = Math.max(
+            1,
+            Math.ceil(
+              (reqMetric.value * (canonical?.unitConversions?.pieceGrams || 90)) / packMetric.size
+            )
+          );
+        }
+        coveredAmount = packCount * packMetric.size;
       }
 
       let status: IngredientMatchStatus = 'IN_STOCK';
       let statusLabel = 'In stock';
 
-      if (primary.availableStock <= 0) {
+      if (chosenPrimary.availableStock <= 0) {
         status = 'OUT_OF_STOCK';
         statusLabel = 'Out of stock';
         missingCount++;
-      } else if (primary.availableStock < packCount || primary.availableStock <= 5) {
+      } else if (chosenPrimary.availableStock < packCount || chosenPrimary.availableStock <= 5) {
         status = 'LOW_STOCK';
-        statusLabel = `Only ${primary.availableStock} left`;
+        statusLabel = `Only ${chosenPrimary.availableStock} left`;
         availableCount++;
       } else {
         availableCount++;
       }
 
       const effectivePacks =
-        status === 'OUT_OF_STOCK' ? 0 : Math.min(packCount, primary.availableStock);
-      const subtotalPaise = primary.pricePaise * (effectivePacks || packCount);
+        status === 'OUT_OF_STOCK' ? 0 : Math.min(packCount, chosenPrimary.availableStock);
+      if (status === 'OUT_OF_STOCK' || (selectedPacks && selectedPacks.length <= 1)) {
+        subtotalPaise = chosenPrimary.pricePaise * (effectivePacks || packCount);
+      }
+
+      const chosenPackMetric = productPackSizeInBase(chosenPrimary);
+      const packDisplay =
+        selectedPacks && selectedPacks.length > 1
+          ? selectedPacks
+              .map((pk) => `${pk.packageSize} ${pk.packageUnit} × ${pk.packCount}`)
+              .join(' + ')
+          : `${chosenPrimary.packageSize} ${chosenPrimary.packageUnit} pack × ${effectivePacks || packCount}`;
+
+      const neededRounded =
+        reqMetric.base === chosenPackMetric.base
+          ? Math.round(reqMetric.value)
+          : Math.round(reqMetric.value * (canonical?.unitConversions?.pieceGrams || 90));
+      const extraAmount =
+        coveredAmount > neededRounded ? Math.round(coveredAmount - neededRounded) : 0;
+      const extraLabel =
+        extraAmount > 0 && (reqMetric.base === chosenPackMetric.base || reqMetric.base === 'piece')
+          ? `Need ${neededRounded} ${chosenPackMetric.base} · pack gives ${Math.round(coveredAmount)} ${chosenPackMetric.base}`
+          : undefined;
 
       if (status !== 'OUT_OF_STOCK') {
         totalAvailablePaise += subtotalPaise;
-        if (!isPantry) {
+        if (section === 'to_buy') {
           coreTotalPaise += subtotalPaise;
         }
         if (defaultSelected) {
@@ -524,15 +780,22 @@ export class CatalogMatcherService {
 
       lines.push({
         ingredientKey: ingKey,
-        ingredientId: canonical?.ingredientId || primary.ingredientId,
+        ingredientId: canonical?.ingredientId || chosenPrimary.ingredientId,
         ingredientName: canonical?.displayName || ing.name,
         ...(ing.dish ? { dish: ing.dish } : {}),
         role: ing.role,
         scaling: scalingMode,
+        section,
         isPantry,
+        alreadyInKitchen,
         defaultSelected: status !== 'OUT_OF_STOCK' && defaultSelected,
         requiredAmount: neededAmount,
         requiredUnit: ing.unit,
+        kitchenDisplay,
+        packDisplay,
+        ...(extraAmount > 0 ? { extraAmount, extraLabel } : {}),
+        ...(cheaperPackTip ? { cheaperPackTip } : {}),
+        ...(selectedPacks ? { selectedPacks } : {}),
         ...(outlierFlag ? { outlierFlag, outlierNote } : {}),
         status,
         statusLabel,
@@ -540,18 +803,39 @@ export class CatalogMatcherService {
         packCount: effectivePacks || packCount,
         subtotalPaise,
         product: {
-          id: primary._id.toString(),
-          name: primary.name,
-          slug: primary.slug,
-          category: primary.category,
-          packageSize: primary.packageSize,
-          packageUnit: primary.packageUnit,
-          unitPricePaise: primary.pricePaise,
-          availableStock: primary.availableStock,
-          imageUrl: primary.imageUrl,
+          id: chosenPrimary._id.toString(),
+          name: chosenPrimary.name,
+          slug: chosenPrimary.slug,
+          category: chosenPrimary.category,
+          packageSize: chosenPrimary.packageSize,
+          packageUnit: chosenPrimary.packageUnit,
+          unitPricePaise: chosenPrimary.pricePaise,
+          availableStock: chosenPrimary.availableStock,
+          imageUrl: chosenPrimary.imageUrl,
         },
         alternatives: substituteOptions.length > 0 ? substituteOptions : undefined,
       });
+    }
+
+    // Fire-and-forget demand logging for unstocked ingredients
+    if (missingDemandItems.length > 0) {
+      DemandLogModel.bulkWrite(
+        missingDemandItems.map((m) => ({
+          updateOne: {
+            filter: { ingredientKey: m.key },
+            update: {
+              $setOnInsert: { ingredientKey: m.key, name: m.name },
+              $set: {
+                dishKey,
+                lastRequestedAt: new Date(),
+                ...(options?.userId ? { lastUserId: options.userId } : {}),
+              },
+              $inc: { requestCount: 1 },
+            },
+            upsert: true,
+          },
+        }))
+      ).catch(() => {});
     }
 
     return {

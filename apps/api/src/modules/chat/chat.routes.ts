@@ -13,6 +13,8 @@ import {
   AddCardToCartSchema,
   MessageFeedbackSchema,
   AppendCardSchema,
+  PantryHaveSchema,
+  ReportRecipeSchema,
 } from './chat.schema.js';
 
 export const chatRouter = Router();
@@ -100,6 +102,26 @@ chatRouter.post(
   validateParams(SessionIdParamSchema),
   validateBody(AddCardToCartSchema),
   (req, res, next) => chatController.addCardToCart(req, res).catch(next)
+);
+
+chatRouter.post(
+  '/sessions/:id/pantry-have',
+  authenticate,
+  requireRole('CUSTOMER', 'ADMIN'),
+  chatTurnRateLimiter,
+  validateParams(SessionIdParamSchema),
+  validateBody(PantryHaveSchema),
+  (req, res, next) => chatController.setPantryHave(req, res).catch(next)
+);
+
+chatRouter.post(
+  '/sessions/:id/report-recipe',
+  authenticate,
+  requireRole('CUSTOMER', 'ADMIN'),
+  chatTurnRateLimiter,
+  validateParams(SessionIdParamSchema),
+  validateBody(ReportRecipeSchema),
+  (req, res, next) => chatController.reportRecipe(req, res).catch(next)
 );
 
 chatRouter.delete(

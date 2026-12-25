@@ -4,6 +4,7 @@ import { CanonicalIngredientModel } from '../recipe/canonical-ingredient.model.j
 import { CartService } from '../cart/cart.service.js';
 import { OrderModel } from '../orders/order.model.js';
 import { ProductModel } from '../catalog/product.model.js';
+import { UserModel } from '../users/user.model.js';
 import { logger } from '../../common/logging/logger.js';
 import { reorderFromHistoryTool, suggestSubstitutesTool } from '../agent/tools/tool-definitions.js';
 import { AiUsageService } from '../ai/ai-usage.service.js';
@@ -124,11 +125,24 @@ export class ChatRouterService {
       items: match.lines.map((line) => ({
         ingredientName: line.ingredientName,
         ingredientKey: line.ingredientKey,
+        ingredientId: line.ingredientId,
+        dish: line.dish,
         role: line.role,
+        scaling: line.scaling,
+        section: line.section,
         isPantry: line.isPantry,
+        alreadyInKitchen: line.alreadyInKitchen,
         defaultSelected: line.defaultSelected,
         requiredAmount: line.requiredAmount,
         requiredUnit: line.requiredUnit,
+        kitchenDisplay: line.kitchenDisplay,
+        packDisplay: line.packDisplay,
+        extraAmount: line.extraAmount,
+        extraLabel: line.extraLabel,
+        cheaperPackTip: line.cheaperPackTip,
+        selectedPacks: line.selectedPacks,
+        outlierFlag: line.outlierFlag,
+        outlierNote: line.outlierNote,
         status: line.status,
         statusLabel: line.statusLabel,
         matchMethod: line.matchMethod,
@@ -179,7 +193,8 @@ export class ChatRouterService {
   public static async route(
     userId: string,
     rawText: string,
-    activeState: IChatActiveState = {}
+    activeState: IChatActiveState = {},
+    options?: { llmOnline?: boolean }
   ): Promise<RouterResult> {
     const trimmed = normalizeInput(rawText);
     const lower = trimmed.toLowerCase();
@@ -456,6 +471,10 @@ export class ChatRouterService {
             libDish.ingredients,
             libDish.bandChecks
           );
+          const userDoc = await UserModel.findById(userId)
+            .select('pantryStaples')
+            .lean()
+            .catch(() => null);
           const matchResult = await CatalogMatcherService.matchRecipeToCatalog(
             libDish.dishKey,
             libDish.dishName,
@@ -465,6 +484,8 @@ export class ChatRouterService {
               servingsBase: libDish.servingsBase,
               excludedKeys: activeState.excludedIngredientKeys,
               bandMultipliers,
+              userPantryKeys: userDoc?.pantryStaples || [],
+              userId,
             }
           );
           await AiUsageService.recordEvent('library_hit');
@@ -811,7 +832,10 @@ export class ChatRouterService {
       Boolean(parsedConstraints.diet) ||
       Boolean(parsedConstraints.budgetPaise);
 
-    let libraryDish = await RecipePlannerService.findInLibrary(strippedQuery);
+    // When live LLM is active, skip the 147 static seed recipes so the LLM thinks first;
+    // already LLM-learned recipes in MongoDB still hit immediately at 0 tokens!
+    const libOpts = options?.llmOnline ? { llmFirstOnly: true } : undefined;
+    let libraryDish = await RecipePlannerService.findInLibrary(strippedQuery, libOpts);
 
     if (!libraryDish) {
       const clauseStripped = strippedQuery
@@ -830,9 +854,9 @@ export class ChatRouterService {
         .filter((p) => p.length >= 2);
 
       if (parts.length === 1 && hasConstraints) {
-        libraryDish = await RecipePlannerService.findInLibrary(parts[0]!);
+        libraryDish = await RecipePlannerService.findInLibrary(parts[0]!, libOpts);
       } else if (parts.length >= 2 && parts.length <= 4) {
-        libraryDish = await RecipePlannerService.combineDishesFromLibrary(parts);
+        libraryDish = await RecipePlannerService.combineDishesFromLibrary(parts, libOpts);
       }
     }
 
@@ -844,6 +868,18 @@ export class ChatRouterService {
           libraryDish.ingredients,
           libraryDish.bandChecks
         );
+        const [userDoc] = await Promise.all([
+          UserModel.findById(userId)
+            .select('pantryStaples')
+            .lean()
+            .catch(() => null),
+        ]);
+        const effectiveExcludes = Array.from(
+          new Set([
+            ...parsedConstraints.exclude,
+            ...(parsedConstraints.diet === 'jain' ? ['onion', 'garlic'] : []),
+          ])
+        );
         const matchResult = await CatalogMatcherService.matchRecipeToCatalog(
           libraryDish.dishKey,
           libraryDish.dishName,
@@ -851,9 +887,10 @@ export class ChatRouterService {
           requestedServings,
           {
             servingsBase: libraryDish.servingsBase,
-            excludedKeys: parsedConstraints.exclude,
-            diet: parsedConstraints.diet,
+            excludedKeys: effectiveExcludes,
             bandMultipliers,
+            userPantryKeys: userDoc?.pantryStaples || [],
+            userId,
           }
         );
 

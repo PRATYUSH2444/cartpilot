@@ -5,17 +5,29 @@ import { AiOrchestratorService, AiProgressStage } from '../ai/ai-orchestrator.se
 import { ChatRouterService } from './chat-router.service.js';
 import { RecipePlannerService } from '../recipe/recipe-planner.service.js';
 import { RecipePlanModel } from '../recipe/recipe-plan.model.js';
+import { PlanModel } from '../recipe/plan.model.js';
 import { CatalogMatcherService } from '../recipe/catalog-matcher.service.js';
 import { ProductModel } from '../catalog/product.model.js';
+import { UserModel } from '../users/user.model.js';
 import { RealtimeService } from '../realtime/websocket.service.js';
-import { RecalculateCardInput, AddCardToCartInput } from './chat.schema.js';
+import {
+  RecalculateCardInput,
+  AddCardToCartInput,
+  PantryHaveInput,
+  ReportRecipeInput,
+} from './chat.schema.js';
 import { MandateModel } from '../mandates/mandate.model.js';
 import { OrderModel } from '../orders/order.model.js';
 import { PaymentModel } from '../payments/payment.model.js';
 import { ApprovalModel } from '../approvals/approval.model.js';
 import { CartModel } from '../cart/cart.model.js';
 import { CartService } from '../cart/cart.service.js';
-import { NotFoundError, BadRequestError, ForbiddenError } from '../../common/errors/app-error.js';
+import {
+  AppError,
+  NotFoundError,
+  BadRequestError,
+  ForbiddenError,
+} from '../../common/errors/app-error.js';
 import { logger } from '../../common/logging/logger.js';
 
 export interface ChatSessionDetails {
@@ -430,6 +442,12 @@ export class ChatService {
         ...baseState,
         ...result.sessionStateUpdate,
       };
+      if (result.sessionStateUpdate.activePlanId) {
+        session.activePlanId = result.sessionStateUpdate.activePlanId;
+      }
+      if (result.sessionStateUpdate.activePlanVersion) {
+        session.activePlanVersion = result.sessionStateUpdate.activePlanVersion;
+      }
     }
     if (result.source !== 'guard') {
       session.lastMessageHash = result.messageHash;
@@ -494,6 +512,19 @@ export class ChatService {
       throw new NotFoundError(`Recipe not found for "${input.dishKey}"`);
     }
 
+    const [bandMultipliers, userDoc] = await Promise.all([
+      RecipePlannerService.ensureBandCheckForRecipe(
+        recipe.dishKey,
+        input.servings,
+        recipe.ingredients,
+        recipe.bandChecks
+      ),
+      UserModel.findById(userId)
+        .select('pantryStaples')
+        .lean()
+        .catch(() => null),
+    ]);
+
     const match = await CatalogMatcherService.matchRecipeToCatalog(
       recipe.dishKey,
       input.dishName || recipe.dishName,
@@ -504,12 +535,46 @@ export class ChatService {
         excludedKeys: input.excludedKeys || [],
         overrides: input.overrides || {},
         includePantryByDefault: Boolean(input.includePantry),
+        bandMultipliers,
+        userPantryKeys: userDoc?.pantryStaples || [],
+        userId,
       }
     );
+
+    const planMeta = await RecipePlannerService.savePlanVersion({
+      planId: session.activePlanId,
+      sessionId,
+      userId,
+      stage: 'PLANNING',
+      intent: 'modify',
+      dishes: [recipe.dishName],
+      servings: input.servings,
+      constraints: { exclude: input.excludedKeys || [] },
+      items: match.lines.map((l) => ({
+        ingredientId: l.ingredientId,
+        key: l.ingredientKey,
+        name: l.ingredientName,
+        dish: l.dish,
+        scaledQty: l.requiredAmount,
+        unit: l.requiredUnit,
+        scaling: l.scaling || 'linear',
+        role: l.role,
+        section: l.section || (l.isPantry ? 'check_kitchen' : 'to_buy'),
+        checked: l.defaultSelected,
+        outlierFlag: l.outlierFlag,
+        outlierNote: l.outlierNote,
+        productId: l.product?.id,
+        packCount: l.packCount,
+        unitPricePaise: l.product?.unitPricePaise,
+      })),
+      outlierWarnings: match.outlierWarnings || [],
+    }).catch(() => undefined);
 
     const cardData = ChatRouterService.formatMatchCardData(match, {
       excludedKeys: input.excludedKeys || [],
       includePantry: Boolean(input.includePantry),
+      planId: planMeta?.planId,
+      planVersion: planMeta?.version,
     });
 
     const rehydrateSpec: ICardRehydrateSpec = {
@@ -522,11 +587,16 @@ export class ChatService {
       overrides: input.overrides || {},
     };
 
+    if (planMeta) {
+      session.activePlanId = planMeta.planId;
+      session.activePlanVersion = planMeta.version;
+    }
     session.activeState = {
       ...(session.activeState ? (session.activeState as any) : {}),
       lastDish: recipe.dishName,
       lastDishKey: recipe.dishKey,
       servings: input.servings,
+      ...(planMeta ? { activePlanId: planMeta.planId, activePlanVersion: planMeta.version } : {}),
       excludedIngredientKeys: input.excludedKeys || [],
       clarificationPending: null,
     };
@@ -585,6 +655,32 @@ export class ChatService {
       throw new ForbiddenError('You do not have access to this chat session');
     }
 
+    // Stale Card Protection: reject additions from superseded plan cards so shoppers
+    // always review & add from the latest serving/exclusion update.
+    if (
+      input.planId &&
+      input.planVersion &&
+      session.activePlanId === input.planId &&
+      session.activePlanVersion &&
+      input.planVersion < session.activePlanVersion
+    ) {
+      const latestPlan = await PlanModel.findOne({
+        planId: input.planId,
+        version: session.activePlanVersion,
+      }).lean();
+      throw new AppError(
+        `This recipe card (v${input.planVersion}) is outdated; please use v${session.activePlanVersion}.`,
+        409,
+        'STALE_PLAN_CARD',
+        {
+          planId: input.planId,
+          submittedVersion: input.planVersion,
+          latestVersion: session.activePlanVersion,
+          latestPlan,
+        }
+      );
+    }
+
     const initialCart = await CartService.getOrCreateActiveCart(userId);
     const prevQtyMap = new Map<string, number>(
       initialCart.items.map((it) => [it.productId.toString(), it.quantity])
@@ -622,6 +718,12 @@ export class ChatService {
       };
       session.updatedAt = new Date();
       await session.save();
+      if (session.activePlanId && session.activePlanVersion) {
+        await PlanModel.updateOne(
+          { planId: session.activePlanId, version: session.activePlanVersion },
+          { $set: { stage: 'CART' } }
+        ).catch(() => {});
+      }
     }
 
     return {
@@ -630,6 +732,97 @@ export class ChatService {
       skipped,
       previousQuantities,
     };
+  }
+
+  /**
+   * Saves a consented shopper kitchen staple ("I already have this") and updates the active card message.
+   */
+  public static async setUserPantryHave(
+    sessionId: string,
+    userId: string,
+    input: PantryHaveInput
+  ): Promise<{ pantryStaples: string[]; updatedCardData?: Record<string, any> }> {
+    if (!mongoose.Types.ObjectId.isValid(sessionId)) {
+      throw new BadRequestError('Invalid session ID format');
+    }
+    const session = await ChatSessionModel.findById(sessionId);
+    if (!session) throw new NotFoundError('Chat session not found');
+    if (session.userId.toString() !== userId) {
+      throw new ForbiddenError('You do not have access to this chat session');
+    }
+
+    const cleanKey = input.ingredientKey.trim().toLowerCase().replace(/\s+/g, '_');
+    const updatedUser = await UserModel.findByIdAndUpdate(
+      userId,
+      input.haveIt
+        ? { $addToSet: { pantryStaples: cleanKey } }
+        : { $pull: { pantryStaples: cleanKey } },
+      { returnDocument: 'after' }
+    )
+      .select('pantryStaples')
+      .lean();
+
+    let updatedCardData: Record<string, any> | undefined;
+    if (input.messageId && mongoose.Types.ObjectId.isValid(input.messageId)) {
+      const msg = await ChatMessageModel.findOne({
+        _id: new mongoose.Types.ObjectId(input.messageId),
+        sessionId: session._id,
+        userId: new mongoose.Types.ObjectId(userId),
+      });
+      if (msg?.cardData) {
+        const patchLine = (line: any) => {
+          if (String(line.ingredientKey || '').toLowerCase() !== cleanKey) return line;
+          const nextHave = input.haveIt;
+          return {
+            ...line,
+            alreadyInKitchen: nextHave,
+            section: nextHave || line.isPantry ? 'check_kitchen' : 'to_buy',
+            defaultSelected: nextHave ? false : !line.isPantry,
+          };
+        };
+        const cd = { ...msg.cardData };
+        if (Array.isArray(cd.lines)) cd.lines = cd.lines.map(patchLine);
+        if (Array.isArray(cd.items)) cd.items = cd.items.map(patchLine);
+        msg.cardData = cd;
+        msg.markModified('cardData');
+        await msg.save();
+        updatedCardData = cd;
+      }
+    }
+
+    return {
+      pantryStaples: updatedUser?.pantryStaples || [],
+      ...(updatedCardData ? { updatedCardData } : {}),
+    };
+  }
+
+  /**
+   * Records a shopper report ("too much" / "too little" / "wrong ingredient") on a dish.
+   */
+  public static async reportRecipeFromSession(
+    sessionId: string,
+    userId: string,
+    input: ReportRecipeInput
+  ): Promise<{ reportCount: number; status: string }> {
+    if (!mongoose.Types.ObjectId.isValid(sessionId)) {
+      throw new BadRequestError('Invalid session ID format');
+    }
+    const session = await ChatSessionModel.findById(sessionId).select('userId').lean();
+    if (!session) throw new NotFoundError('Chat session not found');
+    if (session.userId.toString() !== userId) {
+      throw new ForbiddenError('You do not have access to this chat session');
+    }
+
+    const res = await RecipePlannerService.reportRecipeIssue(
+      input.dishKey.trim().toLowerCase(),
+      input.reason,
+      userId,
+      input.note
+    );
+    if (!res) {
+      throw new NotFoundError('Recipe not found in library');
+    }
+    return res;
   }
 
   /**

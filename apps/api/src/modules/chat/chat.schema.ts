@@ -31,7 +31,7 @@ export const RecalculateCardSchema = z.object({
   messageId: z.string().regex(OBJECT_ID_REGEX).optional(),
   dishKey: z.string().trim().min(1).max(100),
   dishName: z.string().trim().max(100).optional(),
-  servings: z.coerce.number().int().min(1).max(50).default(4),
+  servings: z.coerce.number().int().min(1).max(50).default(2),
   excludedKeys: z.array(z.string().trim().min(1).max(60)).max(25).optional(),
   includePantry: z.boolean().optional(),
   overrides: z.record(z.string(), z.string().regex(OBJECT_ID_REGEX)).optional(),
@@ -39,6 +39,8 @@ export const RecalculateCardSchema = z.object({
 
 export const AddCardToCartSchema = z.object({
   messageId: z.string().regex(OBJECT_ID_REGEX).optional(),
+  planId: z.string().trim().min(1).max(80).optional(),
+  planVersion: z.coerce.number().int().min(1).optional(),
   items: z
     .array(
       z.object({
@@ -48,6 +50,18 @@ export const AddCardToCartSchema = z.object({
     )
     .min(1, 'At least one item is required')
     .max(30),
+});
+
+export const PantryHaveSchema = z.object({
+  ingredientKey: z.string().trim().min(1).max(80),
+  haveIt: z.boolean().default(true),
+  messageId: z.string().regex(OBJECT_ID_REGEX).optional(),
+});
+
+export const ReportRecipeSchema = z.object({
+  dishKey: z.string().trim().min(1).max(100),
+  reason: z.enum(['too_much', 'too_little', 'wrong_ingredient', 'other']),
+  note: z.string().trim().max(250).optional(),
 });
 
 export const MessageFeedbackSchema = z.object({
@@ -71,3 +85,5 @@ export type RecalculateCardInput = z.infer<typeof RecalculateCardSchema>;
 export type AddCardToCartInput = z.infer<typeof AddCardToCartSchema>;
 export type MessageFeedbackInput = z.infer<typeof MessageFeedbackSchema>;
 export type AppendCardInput = z.infer<typeof AppendCardSchema>;
+export type PantryHaveInput = z.infer<typeof PantryHaveSchema>;
+export type ReportRecipeInput = z.infer<typeof ReportRecipeSchema>;

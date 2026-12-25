@@ -118,27 +118,34 @@ export class RecipePlannerService {
   }
 
   /**
-   * Layer 3 (0 tokens): Whole-phrase lookup in MongoDB `recipes` (active/non-disabled only)
-   * or the curated 100+ `SEED_RECIPES` library. Never swallows modifiers or multi-dish prompts.
+   * Resolves a dish by normalized whole phrase from `recipes` or backup `SEED_RECIPES`.
+   * When `options.llmFirstOnly` is true (live LLM available), only LLM-learned / Admin recipes
+   * are returned here so unseen dishes go to the LLM Mind first rather than static seeds.
    */
-  public static async findInLibrary(dishQuery: string): Promise<ResolvedRecipePlan | null> {
+  public static async findInLibrary(
+    dishQuery: string,
+    options?: { llmFirstOnly?: boolean }
+  ): Promise<ResolvedRecipePlan | null> {
     const dishKey = this.normalizeDishQuery(dishQuery);
     if (!dishKey) return null;
 
     const cleanAlias = normalizePhraseText(dishQuery);
     const strippedPhrase = dishKey.replace(/_/g, ' ');
 
-    // 1. Check MongoDB `recipes` first so admin edits & saved bandChecks take precedence over seeds
+    // 1. Check MongoDB `recipes` first (admin/LLM recipes take precedence over seeds)
     try {
       const aliasCandidates = Array.from(
         new Set([cleanAlias, strippedPhrase].filter((v) => v.length > 0))
       );
+      const excludedSources = options?.llmFirstOnly
+        ? ['deterministic_fallback', 'seed']
+        : ['deterministic_fallback'];
       const dbRecipe = await RecipePlanModel.findOne({
         $or: [
           { dishKey },
           ...(aliasCandidates.length > 0 ? [{ aliases: { $in: aliasCandidates } }] : []),
         ],
-        sourceModel: { $ne: 'deterministic_fallback' },
+        sourceModel: { $nin: excludedSources },
         status: { $ne: 'disabled' },
       });
 
@@ -164,7 +171,11 @@ export class RecipePlannerService {
       logger.warn({ err, dishKey }, 'Recipe DB library lookup failed');
     }
 
-    // 2. Fallback to curated in-memory 100+ seed library (whole-phrase exact match only)
+    if (options?.llmFirstOnly) {
+      return null;
+    }
+
+    // 2. Backup: curated 100+ seed library (used when LLM is offline/down or on unlearned fallback)
     const seed = SEED_RECIPES.find(
       (r) =>
         r.dishKey === dishKey ||
@@ -191,16 +202,17 @@ export class RecipePlannerService {
   }
 
   /**
-   * Combines multiple saved dishes deterministically (0 tokens) when every part resolves whole-phrase.
+   * Combines multiple saved dishes deterministically when every part resolves whole-phrase.
    */
   public static async combineDishesFromLibrary(
-    dishQueries: string[]
+    dishQueries: string[],
+    options?: { llmFirstOnly?: boolean }
   ): Promise<ResolvedRecipePlan | null> {
     if (dishQueries.length < 2 || dishQueries.length > 4) return null;
 
     const foundPlans: ResolvedRecipePlan[] = [];
     for (const q of dishQueries) {
-      const plan = await this.findInLibrary(q);
+      const plan = await this.findInLibrary(q, options);
       if (!plan) return null;
       foundPlans.push(plan);
     }
@@ -328,9 +340,6 @@ export class RecipePlannerService {
     }
 
     const inputServings = Math.max(1, Math.min(20, Math.round(input.servingsBase || 4)));
-    let hasNonVeg = false;
-    let allVegan = input.items.length > 0;
-    let allJain = input.items.length > 0;
 
     const ingredients: IRecipeIngredient[] = input.items.slice(0, 16).map((item) => {
       const cleanName = item.canonicalName.trim();
@@ -339,16 +348,6 @@ export class RecipePlannerService {
         aliasToCanonical.get(lower) || aliasToCanonical.get(lower.replace(/\s+/g, '_'));
       const key =
         matchedCanonical?.ingredientKey || lower.replace(/[^\w\s]/g, '').replace(/\s+/g, '_');
-
-      if (matchedCanonical) {
-        const tags = matchedCanonical.dietTags || ['veg'];
-        if (tags.includes('non_veg')) hasNonVeg = true;
-        if (!tags.includes('vegan')) allVegan = false;
-        if (!tags.includes('jain')) allJain = false;
-      } else {
-        allVegan = false;
-        allJain = false;
-      }
 
       const rawQty = item.quantity && item.quantity > 0 ? item.quantity : 100;
       const qtyBase4 = Math.max(0.25, Number(((rawQty / inputServings) * 4).toFixed(2)));
@@ -385,34 +384,43 @@ export class RecipePlannerService {
       };
     });
 
-    const diet: 'ANY' | 'VEGETARIAN' | 'VEGAN' | 'JAIN' | 'NON_VEG' = hasNonVeg
-      ? 'NON_VEG'
-      : allJain
-        ? 'JAIN'
-        : allVegan
-          ? 'VEGAN'
-          : 'VEGETARIAN';
+    const diet = 'ANY';
 
     const dishKey = this.normalizeDishQuery(input.dishKey || input.dishName) || 'custom_dish';
-    await RecipePlanModel.findOneAndUpdate(
-      { dishKey },
-      {
-        $setOnInsert: {
-          dishKey,
-          dishName: input.dishName,
-          aliases: [dishKey.replace(/_/g, ' '), input.dishName.toLowerCase()],
-          cuisine: 'Custom',
-          diet,
-          servingsBase: 4,
-          ingredients,
-          sourceModel: input.modelUsed,
-          status: 'auto',
-          needsReview: true,
+    const existing = await RecipePlanModel.findOne({ dishKey })
+      .select('sourceModel status')
+      .lean()
+      .catch(() => null);
+
+    if (
+      !existing ||
+      existing.sourceModel === 'seed' ||
+      existing.sourceModel === 'deterministic_fallback'
+    ) {
+      await RecipePlanModel.findOneAndUpdate(
+        { dishKey },
+        {
+          $set: {
+            dishKey,
+            dishName: input.dishName,
+            aliases: [dishKey.replace(/_/g, ' '), input.dishName.toLowerCase()],
+            cuisine: 'Custom',
+            diet,
+            servingsBase: 4,
+            ingredients,
+            sourceModel: input.modelUsed,
+            status: 'auto',
+            needsReview: true,
+          },
+          $inc: { hits: 1, useCount: 1 },
         },
-        $inc: { hits: 1, useCount: 1 },
-      },
-      { upsert: true, returnDocument: 'after' }
-    ).catch((err) => logger.warn({ err, dishKey }, 'Failed persisting AI recipe to library'));
+        { upsert: true, returnDocument: 'after' }
+      ).catch((err) => logger.warn({ err, dishKey }, 'Failed persisting AI recipe to library'));
+    } else {
+      await RecipePlanModel.updateOne({ dishKey }, { $inc: { hits: 1, useCount: 1 } }).catch(
+        () => {}
+      );
+    }
 
     return {
       dishKey,

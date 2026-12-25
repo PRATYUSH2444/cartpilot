@@ -1665,7 +1665,8 @@ export const ShopperWorkspace: React.FC = () => {
 
   const handleAddProposedItems = async (
     items: Array<{ productId: string; quantity: number }>,
-    messageId?: string
+    messageId?: string,
+    meta?: { planId?: string; planVersion?: number }
   ) => {
     const validItems = items.filter((i) => Boolean(i.productId) && i.quantity > 0);
     if (validItems.length === 0) return;
@@ -1677,8 +1678,22 @@ export const ShopperWorkspace: React.FC = () => {
         const res = await authFetch(`${API_BASE}/chat/sessions/${sessionId}/add-to-cart`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ messageId, items: validItems }),
+          body: JSON.stringify({
+            messageId,
+            ...(meta?.planId ? { planId: meta.planId } : {}),
+            ...(meta?.planVersion ? { planVersion: meta.planVersion } : {}),
+            items: validItems,
+          }),
         });
+
+        if (res.status === 409) {
+          const errJson = await res.json().catch(() => ({}));
+          toast.warning(
+            errJson?.error?.message ||
+              'This card was updated; please add items from the latest card.'
+          );
+          return;
+        }
 
         if (res.ok) {
           const json = await res.json();
@@ -1781,6 +1796,33 @@ export const ShopperWorkspace: React.FC = () => {
       }
     } catch {
       showBanner('error', 'Network error updating dish ingredients');
+    }
+  };
+
+  const handleMarkAlreadyHave = async (
+    ingredientKey: string,
+    haveIt: boolean,
+    messageId?: string
+  ) => {
+    if (!activeChatSessionId || !token) return;
+    try {
+      const res = await authFetch(`${API_BASE}/chat/sessions/${activeChatSessionId}/pantry-have`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ingredientKey, haveIt, messageId }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        const updatedCardData = json.data?.updatedCardData;
+        if (updatedCardData && messageId) {
+          setMessages((prev) =>
+            prev.map((m) => (m.id === messageId ? { ...m, cardData: updatedCardData } : m))
+          );
+        }
+        toast.info(haveIt ? 'Marked in your kitchen' : 'Added back to your shopping list');
+      }
+    } catch {
+      showBanner('error', 'Could not update kitchen preference');
     }
   };
 
@@ -2738,6 +2780,7 @@ export const ShopperWorkspace: React.FC = () => {
                 onUpdateQuantity={handleUpdateQuantity}
                 onAddProposedItems={handleAddProposedItems}
                 onRecalculateCard={handleRecalculateCard}
+                onMarkAlreadyHave={handleMarkAlreadyHave}
                 onFeedback={handleMessageFeedback}
                 onClearCart={handleClearCart}
                 onInitiateCheckout={() => {

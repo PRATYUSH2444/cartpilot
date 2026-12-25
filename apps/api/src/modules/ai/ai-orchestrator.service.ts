@@ -21,6 +21,7 @@ import { resolveIngredientScalingMode } from '../recipe/recipe-plan.model.js';
 import { CatalogMatcherService } from '../recipe/catalog-matcher.service.js';
 import { CartService } from '../cart/cart.service.js';
 import { OrderModel } from '../orders/order.model.js';
+import { UserModel } from '../users/user.model.js';
 
 export type AiProgressStage = 'understanding' | 'checking_stock' | 'ready';
 
@@ -122,8 +123,13 @@ export class AiOrchestratorService {
 
     emit('understanding', 'Understanding');
 
-    // ── Layer 2 & Layer 3: Rule Router + 100+ Dish Library (0 tokens) ────────
-    const routed: RouterResult = await ChatRouterService.route(userId, trimmed, sessionState);
+    // ── Layer 2 & Layer 3: Rule Router + Learned Dish Memory (0 tokens) ────────
+    // When live LLM is available, static 147 seeds do NOT intercept before Gemini;
+    // already LLM-learned dishes saved in MongoDB still resolve instantly at 0 tokens!
+    const llmOnline = Boolean(GeminiNluService.getActiveApiKey());
+    const routed: RouterResult = await ChatRouterService.route(userId, trimmed, sessionState, {
+      llmOnline,
+    });
     if (routed.handled) {
       emit('checking_stock', 'Checking stock');
       let cardData = routed.cardData;
@@ -254,6 +260,77 @@ export class AiOrchestratorService {
       return executed;
     }
 
+    // ── Backup Seed Library (only if live LLM was down/rate-limited) ───────
+    if (llmOnline) {
+      const seedBackup = await ChatRouterService.route(userId, trimmed, sessionState, {
+        llmOnline: false,
+      });
+      if (seedBackup.handled) {
+        emit('checking_stock', 'Checking stock');
+        let cardData = seedBackup.cardData;
+        let sessionStateUpdate = seedBackup.sessionStateUpdate;
+        if (seedBackup.cardType === 'items' && seedBackup.cardData) {
+          const rawLines: Array<Record<string, any>> = Array.isArray(seedBackup.cardData.lines)
+            ? seedBackup.cardData.lines
+            : [];
+          const planMeta = await RecipePlannerService.savePlanVersion({
+            sessionId,
+            userId,
+            stage: 'PLANNING',
+            intent: 'plan',
+            dishes: seedBackup.cardData.dishName ? [String(seedBackup.cardData.dishName)] : [],
+            servings: Number(seedBackup.cardData.servings || sessionState.servings || 2),
+            constraints: RecipePlannerService.parseConstraintsFromText(trimmed),
+            items: rawLines.map((l) => ({
+              ingredientId: l.ingredientId,
+              key: String(l.ingredientKey || l.ingredientName || 'item').toLowerCase(),
+              name: String(l.ingredientName || 'Item'),
+              dish: l.dish,
+              scaledQty: Number(l.requiredAmount || 1),
+              unit: String(l.requiredUnit || 'g').toLowerCase(),
+              scaling: l.scaling || 'linear',
+              role: l.role || 'core',
+              section: l.section || (l.isPantry ? 'check_kitchen' : 'to_buy'),
+              checked: Boolean(l.defaultSelected),
+              outlierFlag: l.outlierFlag,
+              outlierNote: l.outlierNote,
+              productId: l.product?.id,
+              packCount: l.packCount,
+              unitPricePaise: l.product?.unitPricePaise,
+            })),
+            outlierWarnings: seedBackup.cardData.outlierWarnings,
+            allergenNotice: seedBackup.cardData.allergenNotice,
+          }).catch(() => undefined);
+          if (planMeta) {
+            cardData = {
+              ...seedBackup.cardData,
+              planId: planMeta.planId,
+              planVersion: planMeta.version,
+            };
+            sessionStateUpdate = {
+              ...(seedBackup.sessionStateUpdate || sessionState),
+              activePlanId: planMeta.planId,
+              activePlanVersion: planMeta.version,
+            };
+          }
+        }
+        emit('ready', 'Ready');
+        return {
+          content: seedBackup.content,
+          source: seedBackup.source,
+          modelUsed: seedBackup.modelUsed || 'seed_backup',
+          toolCalls: seedBackup.toolCalls || [],
+          cardType: seedBackup.cardType,
+          cardData,
+          rehydrateSpec: seedBackup.rehydrateSpec,
+          resourceType: seedBackup.resourceType,
+          resourceId: seedBackup.resourceId,
+          sessionStateUpdate,
+          messageHash,
+        };
+      }
+    }
+
     // ── Layer 6: Degraded Mode (Real catalog keyword search + clear notice) ───
     emit('checking_stock', 'Checking stock');
     const degraded = await DegradedSearchService.search(trimmed);
@@ -289,6 +366,12 @@ export class AiOrchestratorService {
       }
     }
     const diet = intent.constraints?.diet || textConstraints.diet || undefined;
+    if (diet === 'jain') {
+      excludeSet.add('onion');
+      excludeSet.add('pyaz');
+      excludeSet.add('garlic');
+      excludeSet.add('lahsun');
+    }
     const budgetPaise =
       (intent.constraints?.budgetRupees && intent.constraints.budgetRupees > 0
         ? Math.round(intent.constraints.budgetRupees * 100)
@@ -562,10 +645,15 @@ export class AiOrchestratorService {
     const dishKey = RecipePlannerService.normalizeDishQuery(dishTitle);
 
     let plan: ResolvedRecipePlan | null = null;
+    const useLlmItems = source === 'gemini' && intent.items.length > 0;
     if (dishesList.length >= 2) {
-      plan = await RecipePlannerService.combineDishesFromLibrary(dishesList);
+      plan = await RecipePlannerService.combineDishesFromLibrary(dishesList, {
+        llmFirstOnly: useLlmItems,
+      });
     } else {
-      plan = await RecipePlannerService.findInLibrary(dishKey);
+      plan = await RecipePlannerService.findInLibrary(dishKey, {
+        llmFirstOnly: useLlmItems,
+      });
     }
 
     if (!plan && intent.items.length > 0) {
@@ -590,12 +678,18 @@ export class AiOrchestratorService {
       };
     }
 
-    const bandMultipliers = await RecipePlannerService.ensureBandCheckForRecipe(
-      plan.dishKey,
-      servings,
-      plan.ingredients,
-      plan.bandChecks
-    );
+    const [bandMultipliers, userDoc] = await Promise.all([
+      RecipePlannerService.ensureBandCheckForRecipe(
+        plan.dishKey,
+        servings,
+        plan.ingredients,
+        plan.bandChecks
+      ),
+      UserModel.findById(userId)
+        .select('pantryStaples')
+        .lean()
+        .catch(() => null),
+    ]);
     const match = await CatalogMatcherService.matchRecipeToCatalog(
       plan.dishKey,
       plan.dishName,
@@ -604,8 +698,9 @@ export class AiOrchestratorService {
       {
         servingsBase: plan.servingsBase,
         excludedKeys: finalExcludedKeys,
-        diet: guard.diet,
         bandMultipliers,
+        userPantryKeys: userDoc?.pantryStaples || [],
+        userId,
       }
     );
 
@@ -639,7 +734,7 @@ export class AiOrchestratorService {
           role: l.role,
         }),
       role: l.role,
-      section: l.isPantry ? 'check_kitchen' : 'to_buy',
+      section: l.section || (l.isPantry ? 'check_kitchen' : 'to_buy'),
       checked: l.defaultSelected,
       outlierFlag: l.outlierFlag,
       outlierNote: l.outlierNote,

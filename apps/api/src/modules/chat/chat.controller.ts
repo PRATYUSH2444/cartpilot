@@ -8,6 +8,8 @@ import {
   RecalculateCardInput,
   AddCardToCartInput,
   MessageFeedbackInput,
+  PantryHaveInput,
+  ReportRecipeInput,
 } from './chat.schema.js';
 
 export class ChatController {
@@ -137,6 +139,30 @@ export class ChatController {
     const input = req.body as AddCardToCartInput;
 
     const result = await ChatService.addCardItemsToCart(sessionId, req.user!.id, input);
+
+    res.status(200).json({
+      success: true,
+      data: result,
+    });
+  }
+
+  public async setPantryHave(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const sessionId = req.params.id as string;
+    const input = req.body as PantryHaveInput;
+
+    const result = await ChatService.setUserPantryHave(sessionId, req.user!.id, input);
+
+    res.status(200).json({
+      success: true,
+      data: result,
+    });
+  }
+
+  public async reportRecipe(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const sessionId = req.params.id as string;
+    const input = req.body as ReportRecipeInput;
+
+    const result = await ChatService.reportRecipeFromSession(sessionId, req.user!.id, input);
 
     res.status(200).json({
       success: true,

@@ -41,9 +41,15 @@ interface AIShopScreenProps {
   onUpdateQuantity: (productId: string, quantity: number) => void;
   onAddProposedItems: (
     items: Array<{ productId: string; quantity: number }>,
-    messageId?: string
+    messageId?: string,
+    meta?: { planId?: string; planVersion?: number }
   ) => void | Promise<void>;
   onRecalculateCard?: (params: RecalculateParams) => Promise<void> | void;
+  onMarkAlreadyHave?: (
+    ingredientKey: string,
+    haveIt: boolean,
+    messageId?: string
+  ) => Promise<void> | void;
   onFeedback?: (messageId: string, rating: 'up' | 'down') => void;
   onClearCart?: () => void;
   onInitiateCheckout?: () => void;
@@ -102,6 +108,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
   onUpdateQuantity,
   onAddProposedItems,
   onRecalculateCard,
+  onMarkAlreadyHave,
   onFeedback,
   onClearCart,
   onInitiateCheckout,
@@ -288,6 +295,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                 }}
                 onAddAllToCart={onAddProposedItems}
                 onRecalculate={onRecalculateCard}
+                onMarkAlreadyHave={onMarkAlreadyHave}
                 cartItems={cart?.items}
                 onUpdateQuantity={onUpdateQuantity}
               />
