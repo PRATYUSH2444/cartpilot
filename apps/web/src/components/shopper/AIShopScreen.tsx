@@ -1,4 +1,5 @@
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useRef, useEffect, useState, useCallback } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import {
   Menu,
   Plus,
@@ -14,15 +15,18 @@ import {
   Trash2,
   ThumbsUp,
   ThumbsDown,
+  ShoppingCart,
+  Check,
 } from 'lucide-react';
 import { ChatMessage, LampStatus, CartData } from '../../types';
-import { ItemsCard, RecalculateParams } from '../cards/ItemsCard';
+import { ItemsCard, RecalculateParams, RecipeCardLiveSummary } from '../cards/ItemsCard';
 import { CartCard } from '../cards/CartCard';
 import { ApprovalCard } from '../cards/ApprovalCard';
 import { OrderCard } from '../cards/OrderCard';
 import { AddressCard } from '../cards/AddressCard';
 import { ReviewCard, ReviewCardData, ReviewStockIssue } from '../cards/ReviewCard';
 import { PaymentCard } from '../cards/PaymentCard';
+import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
 
 interface AIShopScreenProps {
   messages: ChatMessage[];
@@ -176,7 +180,111 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
 
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
   const [usedChips, setUsedChips] = useState<string[]>([]);
+  const [confirmClearChat, setConfirmClearChat] = useState(false);
+  const [cardSummaries, setCardSummaries] = useState<Record<string, RecipeCardLiveSummary>>({});
+  const [visibleCardIds, setVisibleCardIds] = useState<string[]>([]);
+  const [stickyAddState, setStickyAddState] = useState<'idle' | 'loading' | 'added' | 'error'>(
+    'idle'
+  );
+  const summaryTriggersRef = useRef<Record<string, () => Promise<boolean>>>({});
   const isNearBottomRef = useRef(true);
+
+  const handleCardSummaryChange = useCallback((summary: RecipeCardLiveSummary) => {
+    summaryTriggersRef.current[summary.messageId] = summary.triggerBulkAdd;
+    setCardSummaries((prev) => {
+      const existing = prev[summary.messageId];
+      const nextItemsKey = summary.itemsToBulkAdd
+        .map((i) => `${i.productId}:${i.quantity}`)
+        .join(',');
+      const prevItemsKey = existing
+        ? existing.itemsToBulkAdd.map((i) => `${i.productId}:${i.quantity}`).join(',')
+        : '';
+      if (
+        existing &&
+        existing.selectedCount === summary.selectedCount &&
+        existing.totalIngredientsCount === summary.totalIngredientsCount &&
+        existing.totalSelectedPaise === summary.totalSelectedPaise &&
+        existing.isBusy === summary.isBusy &&
+        existing.dishName === summary.dishName &&
+        prevItemsKey === nextItemsKey
+      ) {
+        return prev;
+      }
+      return { ...prev, [summary.messageId]: summary };
+    });
+  }, []);
+
+  useEffect(() => {
+    if (messages.length === 0) {
+      setConfirmClearChat(false);
+      setCardSummaries({});
+      setVisibleCardIds([]);
+      setStickyAddState('idle');
+      summaryTriggersRef.current = {};
+    }
+  }, [messages.length]);
+
+  // Track which recipe cards are currently inside the viewport of messagesContainerRef
+  useEffect(() => {
+    const root = messagesContainerRef.current;
+    if (!root || typeof IntersectionObserver === 'undefined') {
+      setVisibleCardIds([]);
+      return;
+    }
+
+    const targets = Array.from(root.querySelectorAll<HTMLElement>('[data-recipe-card-id]'));
+    if (targets.length === 0) {
+      setVisibleCardIds([]);
+      return;
+    }
+
+    const visibleSet = new Set<string>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const id = (entry.target as HTMLElement).dataset.recipeCardId;
+          if (!id) continue;
+          if (entry.isIntersecting) {
+            visibleSet.add(id);
+          } else {
+            visibleSet.delete(id);
+          }
+        }
+        // Maintain document message order so the newest visible card controls the sticky bar
+        const ordered = messages.map((m) => m.id).filter((id) => visibleSet.has(id));
+        setVisibleCardIds(ordered);
+      },
+      {
+        root,
+        threshold: 0.05,
+        rootMargin: '-24px 0px -24px 0px',
+      }
+    );
+
+    targets.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [messages]);
+
+  const activeStickyCardId =
+    visibleCardIds.length > 0 ? visibleCardIds[visibleCardIds.length - 1] : null;
+  const activeStickyCard = activeStickyCardId ? cardSummaries[activeStickyCardId] || null : null;
+
+  useEffect(() => {
+    setStickyAddState('idle');
+  }, [activeStickyCardId, activeStickyCard?.selectedCount, activeStickyCard?.totalSelectedPaise]);
+
+  const handleStickyAdd = async () => {
+    if (!activeStickyCardId || stickyAddState === 'loading') return;
+    const trigger = summaryTriggersRef.current[activeStickyCardId];
+    if (!trigger) return;
+    setStickyAddState('loading');
+    try {
+      const ok = await trigger();
+      setStickyAddState(ok ? 'added' : 'error');
+    } catch {
+      setStickyAddState('error');
+    }
+  };
 
   const handleScroll = () => {
     const el = messagesContainerRef.current;
@@ -259,27 +367,29 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
       >
         {!isUser &&
           (isFirstInAssistantRun ? (
-            <div className="w-7.5 h-7.5 rounded-xl bg-gradient-to-tr from-emerald-700 to-emerald-600 flex items-center justify-center flex-shrink-0 text-white shadow-2xs mt-0.5 ring-1 ring-emerald-600/20">
-              <Leaf className="w-3.5 h-3.5 fill-white/20" />
+            <div className="w-7 h-7 rounded-[10px] bg-[--brand-btn-bg] flex items-center justify-center shrink-0 text-white mt-0.5">
+              <Leaf className="w-3.5 h-3.5" />
             </div>
           ) : (
-            <div className="w-7.5 h-7.5 flex-shrink-0" />
+            <div className="w-7 h-7 shrink-0" aria-hidden="true" />
           ))}
 
         <div
-          className={`flex flex-col gap-2 ${isUser ? 'items-end' : 'items-start'} max-w-[85%] sm:max-w-[78%]`}
+          className={`flex flex-col gap-2 min-w-0 ${
+            isUser ? 'items-end max-w-[84%] sm:max-w-[78%]' : 'items-start flex-1 w-full max-w-full'
+          }`}
         >
           {msg.isError ? (
-            <div className="px-4 py-3 text-sm leading-relaxed rounded-[18px] rounded-bl-xs border border-rose-200 dark:border-rose-900/40 bg-rose-50/80 dark:bg-rose-950/20 text-rose-900 dark:text-rose-200 shadow-xs">
+            <div className="w-full px-4 py-3 text-[14px] leading-relaxed rounded-[16px] border border-[--danger]/30 bg-[--danger]/10 text-[--ink]">
               <div className="flex items-start gap-2.5">
-                <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 mt-0.5 flex-shrink-0" />
+                <AlertCircle className="w-4 h-4 text-[--danger] mt-0.5 shrink-0" />
                 <div className="space-y-2">
-                  <p className="text-xs sm:text-sm font-medium">{msg.content}</p>
+                  <p className="text-[14px] font-medium">{msg.content}</p>
                   {msg.retryText && (
                     <button
                       type="button"
                       onClick={() => onSendMessage(msg.retryText!)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors cursor-pointer shadow-xs"
+                      className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[12px] bg-[--danger] hover:opacity-90 text-white text-[13px] font-semibold transition-opacity cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>Retry</span>
@@ -289,14 +399,9 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
               </div>
             </div>
           ) : (
-            msg.content && (
-              <div
-                className={`px-4 py-2.5 sm:py-3 text-[13.5px] sm:text-sm leading-relaxed whitespace-pre-wrap ${
-                  isUser
-                    ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 rounded-[18px] rounded-br-xs shadow-2xs font-medium'
-                    : 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 rounded-[18px] rounded-bl-xs border border-stone-200/80 dark:border-stone-800 shadow-2xs'
-                }`}
-              >
+            msg.content &&
+            (isUser ? (
+              <div className="px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap rounded-[20px] rounded-br-[6px] bg-[--ink] text-[--bg] font-medium">
                 <p>
                   {msg.content.split(/(\*\*[^*]+\*\*)/g).map((part, idx) =>
                     part.startsWith('**') && part.endsWith('**') ? (
@@ -308,10 +413,24 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                     )
                   )}
                 </p>
+              </div>
+            ) : (
+              <div className="w-full text-[15px] leading-relaxed text-[--ink] whitespace-pre-wrap pt-0.5">
+                <p>
+                  {msg.content.split(/(\*\*[^*]+\*\*)/g).map((part, idx) =>
+                    part.startsWith('**') && part.endsWith('**') ? (
+                      <strong key={idx} className="font-semibold text-[--ink]">
+                        {part.slice(2, -2)}
+                      </strong>
+                    ) : (
+                      <React.Fragment key={idx}>{part}</React.Fragment>
+                    )
+                  )}
+                </p>
 
-                {/* Tool Calls audit badge */}
+                {/* Tool Calls audit tag */}
                 {msg.toolCalls && msg.toolCalls.length > 0 && (
-                  <div className="mt-2 pt-2 border-t border-stone-200/60 dark:border-stone-800 space-y-1">
+                  <div className="mt-2 flex flex-wrap gap-1.5">
                     {msg.toolCalls.map((tc, idx) => {
                       const label =
                         tc.toolName === 'resolveRecipe'
@@ -324,9 +443,9 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                       return (
                         <div
                           key={idx}
-                          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[var(--r-sm)] bg-[var(--surface-2)] text-[var(--mut)] text-[11px] font-medium mr-1 border border-[var(--line)]"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[--surface] text-[--mut] text-[12px] font-medium border border-[--line]"
                         >
-                          <Sparkles className="w-3 h-3" />
+                          <Sparkles className="w-3 h-3 text-[--brand]" />
                           <span>{label}</span>
                         </div>
                       );
@@ -334,7 +453,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                   </div>
                 )}
               </div>
-            )
+            ))
           )}
 
           {/* Cards attached to Agent Message */}
@@ -355,6 +474,9 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                 onMarkAlreadyHave={onMarkAlreadyHave}
                 cartItems={cart?.items}
                 onUpdateQuantity={onUpdateQuantity}
+                isStickyActive={activeStickyCardId === msg.id}
+                onSummaryChange={handleCardSummaryChange}
+                onOpenCartDrawer={onOpenCartDrawer}
               />
             </div>
           )}
@@ -496,9 +618,9 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
             </div>
           )}
 
-          <div className="flex items-center gap-3 px-1">
+          <div className="flex items-center gap-3 px-0.5">
             {showTimestamp && (
-              <span className="text-[10px] text-[--mut] select-none font-sans">
+              <span className="text-[12px] text-[--mut] select-none font-sans">
                 {msg.timestamp}
               </span>
             )}
@@ -508,21 +630,21 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                   type="button"
                   onClick={() => onFeedback(msg.id, 'up')}
                   aria-label="Helpful reply"
-                  className={`p-1 rounded hover:bg-[var(--surface-2)] transition-colors cursor-pointer ${
-                    msg.feedback?.rating === 'up' ? 'text-emerald-500' : 'text-[var(--mut)]'
+                  className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-[10px] hover:bg-[--surface] transition-colors cursor-pointer ${
+                    msg.feedback?.rating === 'up' ? 'text-[--brand]' : 'text-[--mut]'
                   }`}
                 >
-                  <ThumbsUp className="w-3 h-3" />
+                  <ThumbsUp className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => onFeedback(msg.id, 'down')}
                   aria-label="Unhelpful reply"
-                  className={`p-1 rounded hover:bg-[var(--surface-2)] transition-colors cursor-pointer ${
-                    msg.feedback?.rating === 'down' ? 'text-rose-500' : 'text-[var(--mut)]'
+                  className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-[10px] hover:bg-[--surface] transition-colors cursor-pointer ${
+                    msg.feedback?.rating === 'down' ? 'text-[--danger]' : 'text-[--mut]'
                   }`}
                 >
-                  <ThumbsDown className="w-3 h-3" />
+                  <ThumbsDown className="w-3.5 h-3.5" />
                 </button>
               </div>
             )}
@@ -533,85 +655,131 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
   };
 
   const visiblePromptChips = PROMPT_CHIPS.filter((q) => !usedChips.includes(q));
+  const shouldShowChips =
+    visiblePromptChips.length > 0 && composerText.trim().length === 0 && !activeStickyCard;
 
   return (
-    <div className="flex-1 flex flex-col h-full min-h-0 bg-[var(--bg)] text-[var(--ink)] relative overflow-hidden">
-      {/* Top Bar */}
-      <div className="h-14 flex items-center justify-between px-4 border-b border-[var(--line)] bg-[var(--surface)] shrink-0 z-20">
-        <div className="flex items-center gap-2.5">
+    <div className="flex-1 flex flex-col h-full min-h-0 bg-[--bg] text-[--ink] relative overflow-hidden">
+      {/* Compact Sticky Header (56px) */}
+      <div className="h-14 flex items-center justify-between px-4 border-b border-[--line] bg-[--surface] shrink-0 z-20">
+        <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={onOpenDrawer}
-            className="min-h-[44px] min-w-[44px] -ml-2 rounded-[var(--r-md)] text-[var(--mut)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)] transition-colors cursor-pointer flex items-center justify-center"
+            className="min-h-[44px] min-w-[44px] -ml-2 rounded-[12px] text-[--mut] hover:text-[--ink] hover:bg-[--surface-2] transition-colors cursor-pointer flex items-center justify-center shrink-0"
             aria-label="Open conversations"
           >
             <Menu className="w-5 h-5" />
           </button>
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-[var(--r-sm)] bg-[var(--brand-btn-bg)] text-[var(--brand-btn-ink)] flex items-center justify-center">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-[12px] bg-[--brand-btn-bg] text-white flex items-center justify-center shrink-0">
               <Leaf className="w-4 h-4" />
             </div>
-            <div>
-              <h2 className="font-semibold text-sm leading-tight">CartPilot AI</h2>
-              <p className="text-xs text-[var(--mut)]">Smart grocery assistant</p>
+            <div className="min-w-0">
+              <h2 className="font-semibold text-[15px] leading-tight truncate">CartPilot AI</h2>
+              <p className="text-[12px] text-[--mut] truncate">Smart grocery assistant</p>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 shrink-0">
           {onClearChat && messages.length > 0 && (
             <button
               type="button"
-              onClick={onClearChat}
-              className="min-h-[40px] px-2.5 rounded-[var(--r-md)] bg-[var(--surface-2)] hover:bg-[var(--line)] text-[var(--mut)] hover:text-[var(--ink)] border border-[var(--line)] font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+              onClick={() => setConfirmClearChat((v) => !v)}
+              className={`min-h-[44px] min-w-[44px] px-2.5 rounded-[12px] text-[13px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                confirmClearChat
+                  ? 'bg-[--surface-2] text-[--ink] border border-[--line]'
+                  : 'text-[--mut] hover:text-[--ink] hover:bg-[--surface-2]'
+              }`}
               aria-label="Clear chat"
+              aria-expanded={confirmClearChat}
             >
-              <Trash2 className="w-3.5 h-3.5" />
+              <Trash2 className="w-4 h-4" />
               <span className="hidden sm:inline">Clear</span>
             </button>
           )}
           <button
             type="button"
             onClick={onNewChat}
-            className="min-h-[44px] px-3 rounded-[var(--r-md)] bg-[var(--surface-2)] hover:bg-[var(--line)] text-[var(--ink)] border border-[var(--line)] font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="min-h-[44px] px-3 rounded-[12px] bg-[--surface-2] hover:bg-[--line] text-[--ink] border border-[--line] font-semibold text-[13px] flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span className="hidden sm:inline">New chat</span>
+            <span>New chat</span>
           </button>
         </div>
       </div>
 
-      {/* ── Messages Canvas ────────────────────────────────────────────────── */}
+      {/* Inline Clear Confirmation Bar */}
+      <AnimatePresence>
+        {confirmClearChat && onClearChat && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className="overflow-hidden border-b border-[--line] bg-[--surface-2] z-20 shrink-0"
+            role="alertdialog"
+            aria-label="Confirm clear chat"
+          >
+            <div className="max-w-[720px] mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
+              <span className="text-[13px] font-medium text-[--ink]">Clear this chat?</span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearChat(false)}
+                  className="min-h-[36px] px-3 rounded-[10px] border border-[--line] bg-[--surface] text-[13px] font-semibold text-[--ink-2] hover:text-[--ink] cursor-pointer transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmClearChat(false);
+                    onClearChat();
+                  }}
+                  className="min-h-[36px] px-3 rounded-[10px] bg-[--danger] text-white text-[13px] font-semibold hover:opacity-90 cursor-pointer transition-opacity"
+                >
+                  Clear chat
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ── Messages Canvas (max-w-720px) ──────────────────────────────────── */}
       <div
         ref={messagesContainerRef}
         onScroll={handleScroll}
-        className="flex-1 min-h-0 overflow-y-auto overscroll-contain overflow-x-hidden px-3.5 sm:px-4 py-3.5 sm:py-4 space-y-4 relative"
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain overflow-x-hidden px-4 py-4 space-y-5 relative"
         role="log"
         aria-live="polite"
       >
         {messages.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full max-w-sm mx-auto text-center py-8 space-y-5">
-            <div className="w-14 h-14 rounded-2xl bg-stone-100 dark:bg-stone-850 text-stone-800 dark:text-stone-200 flex items-center justify-center border border-stone-200 dark:border-stone-800 shadow-2xs">
-              <Sparkles className="w-7 h-7" />
+          <div className="flex flex-col items-center justify-center h-full max-w-md mx-auto text-center py-8 space-y-5">
+            <div className="w-12 h-12 rounded-[16px] bg-[--surface] border border-[--line] text-[--brand] flex items-center justify-center">
+              <Sparkles className="w-6 h-6" />
             </div>
-            <div className="space-y-1">
-              <h3 className="font-heading font-bold text-lg sm:text-xl text-stone-900 dark:text-white">
+            <div className="space-y-1.5">
+              <h3 className="font-bold text-[20px] leading-snug text-[--ink]">
                 How can CartPilot help you today?
               </h3>
-              <p className="text-xs text-stone-500 dark:text-stone-400 max-w-xs mx-auto">
-                Ask for custom meal plans, recipes, or grocery shopping within your budget.
+              <p className="text-[14px] text-[--mut] max-w-xs mx-auto">
+                Ask for any dish, grocery list, or weekly staples and pick exact packs to add.
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 w-full pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full pt-1">
               {EXAMPLE_PROMPTS.map((p) => (
                 <button
                   key={p.label}
+                  type="button"
                   onClick={() => onSendMessage(p.prompt)}
-                  className="flex items-start gap-2 p-2.5 sm:p-3 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 hover:border-stone-400 dark:hover:border-stone-600 text-left transition-all cursor-pointer shadow-2xs group"
+                  className="min-h-[52px] flex items-center gap-3 p-3 rounded-[16px] bg-[--surface] border border-[--line] hover:border-[--brand]/50 text-left transition-colors cursor-pointer"
                 >
-                  <span className="text-base">{p.emoji}</span>
-                  <span className="text-[11px] font-semibold text-stone-700 dark:text-stone-300 group-hover:text-stone-900 dark:group-hover:text-white line-clamp-2">
+                  <span className="text-[18px] shrink-0">{p.emoji}</span>
+                  <span className="text-[13px] font-semibold text-[--ink-2] leading-snug">
                     {p.label}
                   </span>
                 </button>
@@ -619,18 +787,44 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
             </div>
           </div>
         ) : (
-          <div className="max-w-[760px] mx-auto w-full space-y-4">
+          <div className="max-w-[720px] mx-auto w-full space-y-5">
             {messages.map(renderMessageContent)}
 
             {isLoading && (
-              <div className="flex gap-2.5 items-start">
-                <div className="w-7.5 h-7.5 rounded-xl bg-gradient-to-tr from-emerald-700 to-emerald-600 flex items-center justify-center text-white mt-0.5 shadow-2xs flex-shrink-0">
-                  <Leaf className="w-3.5 h-3.5 fill-white/20" />
+              <div className="flex gap-3 items-start">
+                <div className="w-7 h-7 rounded-[10px] bg-[--brand-btn-bg] flex items-center justify-center text-white mt-0.5 shrink-0">
+                  <Leaf className="w-3.5 h-3.5" />
                 </div>
-                <div className="px-4 py-2.5 bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 rounded-[18px] rounded-bl-xs shadow-2xs">
-                  <div className="flex items-center gap-2 text-xs text-stone-500 dark:text-stone-400">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600 dark:text-emerald-400" />
+                <div className="flex-1 min-w-0 space-y-2.5">
+                  <div className="flex items-center gap-2 text-[14px] text-[--mut] pt-0.5">
+                    <Loader2 className="w-4 h-4 animate-spin text-[--brand] shrink-0" />
                     <span>{progressLabel ? `${progressLabel}…` : 'Planning your groceries…'}</span>
+                  </div>
+
+                  {/* Recipe-card-shaped calm skeleton matching ItemsCard */}
+                  <div
+                    className="w-full rounded-[20px] bg-[--surface] border border-[--line] p-4 space-y-3"
+                    aria-hidden="true"
+                  >
+                    <div className="flex items-center justify-between pb-3 border-b border-[--line]">
+                      <div className="space-y-2 flex-1">
+                        <div className="h-4 w-40 rounded-[8px] bg-[--surface-2] motion-safe:animate-pulse" />
+                        <div className="h-3 w-28 rounded-[8px] bg-[--surface-2] motion-safe:animate-pulse" />
+                      </div>
+                      <div className="h-6 w-14 rounded-full bg-[--surface-2] motion-safe:animate-pulse" />
+                    </div>
+                    {[0, 1, 2].map((row) => (
+                      <div key={row} className="flex items-center justify-between gap-3 py-1.5">
+                        <div className="flex items-center gap-3 flex-1">
+                          <div className="w-5 h-5 rounded-[6px] bg-[--surface-2] shrink-0" />
+                          <div className="space-y-1.5 flex-1">
+                            <div className="h-3.5 w-32 rounded-[6px] bg-[--surface-2] motion-safe:animate-pulse" />
+                            <div className="h-3 w-24 rounded-[6px] bg-[--surface-2] motion-safe:animate-pulse" />
+                          </div>
+                        </div>
+                        <div className="h-8 w-20 rounded-[12px] bg-[--surface-2] motion-safe:animate-pulse shrink-0" />
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -644,98 +838,175 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
           <button
             type="button"
             onClick={() => scrollToBottom(true)}
-            className="sticky bottom-3 ml-auto mr-2 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 text-xs font-semibold text-stone-800 dark:text-stone-200 shadow-md hover:bg-stone-100 dark:hover:bg-stone-850 transition-all cursor-pointer z-20"
+            className="sticky bottom-3 ml-auto mr-2 flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-full bg-[--surface] border border-[--line] text-[13px] font-semibold text-[--ink] shadow-md hover:bg-[--surface-2] transition-colors cursor-pointer z-20"
             aria-label="Jump to latest message"
           >
-            <span className="w-1.5 h-1.5 rounded-full bg-stone-900 dark:bg-stone-100 animate-pulse" />
+            <span className="w-1.5 h-1.5 rounded-full bg-[--brand] animate-pulse" />
             <span>Jump to latest</span>
-            <ArrowDown className="w-3.5 h-3.5 text-stone-400" />
+            <ArrowDown className="w-3.5 h-3.5 text-[--mut]" />
           </button>
         )}
       </div>
 
-      {/* Floating Cart Bar for < 1100px */}
-      {Boolean(cart && cart.items && cart.items.length > 0 && onOpenCartDrawer) && (
-        <div className="min-[1100px]:hidden px-4 pt-1.5 pb-0.5 shrink-0 z-20 max-w-[760px] mx-auto w-full">
-          <button
-            type="button"
-            onClick={onOpenCartDrawer}
-            className="w-full min-h-[48px] flex items-center justify-between px-4 py-2.5 rounded-[var(--r-lg)] bg-[var(--brand-btn-bg)] hover:bg-[var(--brand-hover)] text-[var(--brand-btn-ink)] transition-colors cursor-pointer"
+      {/* ── Sticky Recipe Cart Bar OR Mobile Fallback Cart Bar ──────────────── */}
+      <AnimatePresence>
+        {activeStickyCard ? (
+          <motion.div
+            key="sticky-recipe-bar"
+            initial={{ y: 12, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 12, opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="border-t border-[--line] bg-[--surface] px-4 py-2.5 shrink-0 z-20"
           >
-            <div className="flex items-center gap-2.5">
-              <span className="text-sm font-semibold tabular-nums">
-                {(() => {
-                  const count = cart!.itemCount || cart!.items.reduce((s, i) => s + i.quantity, 0);
-                  const formattedTotal =
-                    cart!.pricing?.formatted?.total ||
-                    `₹${(
-                      cart!.items.reduce(
-                        (s, i) => s + (i.itemTotalPaise || i.pricePaise * i.quantity),
-                        0
-                      ) / 100
-                    ).toFixed(2)}`;
-                  return `${count} ${count === 1 ? 'item' : 'items'} · ${formattedTotal}`;
-                })()}
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 text-sm font-semibold">
-              <span>View cart</span>
-              <ArrowRight className="w-4 h-4" />
-            </div>
-          </button>
-        </div>
-      )}
+            <div className="max-w-[720px] mx-auto w-full flex items-center justify-between gap-3">
+              <div className="min-w-0" aria-live="polite">
+                <p className="text-[12px] text-[--mut] font-medium tabular-nums truncate">
+                  {activeStickyCard.selectedCount === 0
+                    ? `${activeStickyCard.dishName} · 0 selected`
+                    : `${activeStickyCard.selectedCount} selected`}
+                </p>
+                <motion.p
+                  key={activeStickyCard.totalSelectedPaise}
+                  initial={{ opacity: 0.7 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: 0.16 }}
+                  className="text-[18px] leading-tight font-bold text-[--ink] tabular-nums"
+                >
+                  {formatRupeesFromPaise(activeStickyCard.totalSelectedPaise, 2)}
+                </motion.p>
+              </div>
 
-      {/* Composer Bar */}
+              {stickyAddState === 'added' && onOpenCartDrawer ? (
+                <button
+                  type="button"
+                  onClick={onOpenCartDrawer}
+                  className="min-h-[44px] px-4 rounded-[12px] bg-[--brand-btn-bg] hover:bg-[--brand-hover] text-white text-[14px] font-semibold inline-flex items-center gap-2 shrink-0 cursor-pointer transition-colors"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>Added · View cart</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void handleStickyAdd()}
+                  disabled={
+                    stickyAddState === 'loading' ||
+                    activeStickyCard.isBusy ||
+                    activeStickyCard.selectedCount === 0
+                  }
+                  className="min-h-[44px] px-4 rounded-[12px] bg-[--brand-btn-bg] hover:bg-[--brand-hover] disabled:bg-[--surface-2] disabled:text-[--mut] text-white text-[14px] font-semibold inline-flex items-center gap-2 shrink-0 transition-colors cursor-pointer disabled:cursor-not-allowed"
+                >
+                  {stickyAddState === 'loading' || activeStickyCard.isBusy ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Adding…</span>
+                    </>
+                  ) : stickyAddState === 'error' ? (
+                    <span>Try again</span>
+                  ) : (
+                    <>
+                      <ShoppingCart className="w-4 h-4" />
+                      <span>
+                        {activeStickyCard.selectedCount === 0 ? 'Select items' : 'Add to cart'}
+                      </span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+          </motion.div>
+        ) : (
+          Boolean(cart && cart.items && cart.items.length > 0 && onOpenCartDrawer) && (
+            <div className="min-[1100px]:hidden px-4 pt-2 pb-0.5 shrink-0 z-20 max-w-[720px] mx-auto w-full">
+              <button
+                type="button"
+                onClick={onOpenCartDrawer}
+                className="w-full min-h-[48px] flex items-center justify-between px-4 py-2.5 rounded-[16px] bg-[--brand-btn-bg] hover:bg-[--brand-hover] text-white transition-colors cursor-pointer"
+              >
+                <span className="text-[14px] font-semibold tabular-nums">
+                  {(() => {
+                    const count =
+                      cart!.itemCount || cart!.items.reduce((s, i) => s + i.quantity, 0);
+                    const formattedTotal =
+                      cart!.pricing?.formatted?.total ||
+                      formatRupeesFromPaise(
+                        cart!.items.reduce(
+                          (s, i) => s + (i.itemTotalPaise || i.pricePaise * i.quantity),
+                          0
+                        ),
+                        2
+                      );
+                    return `${count} ${count === 1 ? 'item' : 'items'} · ${formattedTotal}`;
+                  })()}
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-[14px] font-semibold">
+                  <span>View cart</span>
+                  <ArrowRight className="w-4 h-4" />
+                </span>
+              </button>
+            </div>
+          )
+        )}
+      </AnimatePresence>
+
+      {/* ── Composer Bar ───────────────────────────────────────────────────── */}
       <div
-        className={`bg-[var(--surface)] border-t border-[var(--line)] px-3 sm:px-4 pt-2.5 ${
+        className={`bg-[--surface] border-t border-[--line] px-4 pt-2.5 ${
           isKeyboardOpen
             ? 'pb-2.5'
             : 'pb-[calc(var(--bottom-nav-h,64px)+env(safe-area-inset-bottom,0px)+8px)]'
         } md:pb-3 shrink-0 z-20`}
       >
-        <div className="max-w-[760px] mx-auto space-y-2">
-          {/* Quick suggestion prompt chips (hide on click) */}
-          {visiblePromptChips.length > 0 && (
-            <div
-              className="flex gap-1.5 overflow-x-auto pb-0.5 no-scrollbar"
-              style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
-            >
-              {visiblePromptChips.map((q) => (
-                <button
-                  key={q}
-                  onClick={() => handleChipClick(q)}
-                  className="flex-shrink-0 px-3 py-1 rounded-full bg-stone-100 dark:bg-zinc-900 hover:bg-stone-200 dark:hover:bg-zinc-800 text-stone-700 dark:text-zinc-200 border border-stone-200/80 dark:border-zinc-800 text-xs font-medium transition-all cursor-pointer shadow-2xs active:scale-95"
-                >
-                  {q}
-                </button>
-              ))}
+        <div className="max-w-[720px] mx-auto space-y-2.5">
+          {/* Quick suggestion chips with right-edge fade (hidden while typing or when sticky bar is active) */}
+          {shouldShowChips && (
+            <div className="relative">
+              <div
+                className="flex gap-2 overflow-x-auto pb-0.5 pr-8 no-scrollbar"
+                style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+              >
+                {visiblePromptChips.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => handleChipClick(q)}
+                    className="shrink-0 min-h-[36px] px-3.5 py-1.5 rounded-full bg-[--surface-2] hover:bg-[--line] text-[--ink-2] hover:text-[--ink] border border-[--line] text-[13px] font-medium transition-colors cursor-pointer"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+              <div
+                className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[--surface] to-transparent"
+                aria-hidden="true"
+              />
             </div>
           )}
 
-          <div className="flex items-end gap-2">
-            <div className="flex-1 relative">
-              <textarea
-                ref={composerRef}
-                rows={1}
-                maxLength={300}
-                value={composerText}
-                onChange={(e) => setComposerText(e.target.value)}
-                onKeyDown={handleKeyDown}
-                placeholder="Ask for groceries, dishes, or recipes…"
-                className="w-full resize-none rounded-2xl bg-stone-100/90 dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 px-4 py-2.5 text-[14px] text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 dark:focus:ring-emerald-500/30 h-[44px] min-h-[44px] max-h-28 leading-[22px] font-sans box-border transition-all"
-              />
-              {composerText.length > 240 && (
-                <span className="absolute right-3 bottom-2 text-[10px] text-amber-500 font-medium tabular-nums">
-                  {composerText.length}/300
-                </span>
-              )}
-            </div>
+          {/* Single rounded input container with integrated send/stop action */}
+          <div className="relative flex items-end gap-2 rounded-[20px] bg-[--surface-2]/70 border border-[--line] focus-within:border-[--brand] pl-4 pr-1.5 py-1.5 transition-colors">
+            <textarea
+              ref={composerRef}
+              rows={1}
+              maxLength={300}
+              value={composerText}
+              onChange={(e) => setComposerText(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="Ask for groceries, dishes, or recipes…"
+              className="flex-1 resize-none bg-transparent py-2 text-[15px] text-[--ink] placeholder:text-[--mut] focus:outline-none min-h-[40px] max-h-28 leading-[22px] font-sans"
+            />
+            {composerText.length > 240 && (
+              <span className="self-center text-[12px] text-[--warn] font-medium tabular-nums pr-1">
+                {composerText.length}/300
+              </span>
+            )}
 
             {isLoading ? (
               <button
+                type="button"
                 onClick={onStopGeneration}
-                className="w-12 h-11 sm:w-12 sm:h-12 rounded-2xl bg-stone-900 hover:bg-black text-white dark:bg-zinc-100 dark:text-zinc-900 flex items-center justify-center transition-all cursor-pointer flex-shrink-0 shadow-sm active:scale-95"
+                className="w-10 h-10 rounded-[14px] bg-[--ink] text-[--bg] hover:opacity-90 flex items-center justify-center transition-opacity cursor-pointer shrink-0"
                 title="Stop generation"
                 aria-label="Stop generation"
               >
@@ -743,6 +1014,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
               </button>
             ) : (
               <button
+                type="button"
                 onClick={() => {
                   if (composerText.trim()) {
                     onSendMessage(composerText);
@@ -752,15 +1024,15 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                   }
                 }}
                 disabled={!composerText.trim()}
-                className={`w-12 h-11 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center transition-all duration-200 flex-shrink-0 cursor-pointer shadow-sm active:scale-95 ${
+                className={`w-10 h-10 rounded-[14px] flex items-center justify-center transition-colors shrink-0 ${
                   composerText.trim()
-                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/30 ring-2 ring-emerald-500/30'
-                    : 'bg-stone-200/80 dark:bg-zinc-800 text-stone-400 dark:text-zinc-600 cursor-not-allowed opacity-60'
+                    ? 'bg-[--brand-btn-bg] hover:bg-[--brand-hover] text-white cursor-pointer'
+                    : 'bg-[--surface] text-[--mut] border border-[--line] opacity-60 cursor-not-allowed'
                 }`}
                 title="Send message"
                 aria-label="Send message"
               >
-                <Send className="w-5.5 h-5.5 stroke-[2.4px] ml-0.5" />
+                <Send className="w-4 h-4" />
               </button>
             )}
           </div>

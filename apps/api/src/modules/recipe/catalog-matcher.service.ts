@@ -545,6 +545,28 @@ export class CatalogMatcherService {
 
       // Step 3b: Text / Fuzzy match across product names
       if (candidates.length === 0) {
+        const NON_DISCRIMINATING_TOKENS = new Set([
+          'green',
+          'red',
+          'white',
+          'black',
+          'yellow',
+          'fresh',
+          'organic',
+          'whole',
+          'pure',
+          'raw',
+          'desi',
+          'farm',
+          'natural',
+          'premium',
+          'mirch',
+          'powder',
+          'leaves',
+          'seeds',
+          'seed',
+          'paste',
+        ]);
         const tokens = Array.from(
           new Set(`${normKey} ${normName}`.split(' ').filter((t) => t.length >= 3))
         );
@@ -555,8 +577,10 @@ export class CatalogMatcherService {
             let score = 0;
             if (pNorm.includes(normKey) || pNorm.includes(normName)) score += 100;
             for (const t of tokens) {
-              if (pNorm.includes(t)) score += 30;
-              else {
+              const isGeneric = NON_DISCRIMINATING_TOKENS.has(t);
+              if (pNorm.includes(t)) {
+                score += isGeneric ? 5 : 30;
+              } else if (!isGeneric) {
                 for (const pw of pWords) {
                   if (Math.abs(pw.length - t.length) <= 2 && levenshtein(pw, t) <= 1) {
                     score += 20;

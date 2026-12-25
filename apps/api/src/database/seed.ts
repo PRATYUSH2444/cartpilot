@@ -30,7 +30,7 @@ import { CouponService } from '../modules/coupons/coupon.service.js';
 import { env } from '../config/env.config.js';
 import { logger } from '../common/logging/logger.js';
 
-function inferIngredientKeys(name: string, aliases: string[] = []): string[] {
+export function inferIngredientKeys(name: string, aliases: string[] = []): string[] {
   const combined = [name, ...aliases].join(' ').toLowerCase();
   const keys = new Set<string>();
 
@@ -56,7 +56,14 @@ function inferIngredientKeys(name: string, aliases: string[] = []): string[] {
   if (combined.includes('ginger') || combined.includes('adrak')) keys.add('ginger');
   if (combined.includes('garlic') || combined.includes('lahsun')) keys.add('garlic');
   if (combined.includes('turmeric') || combined.includes('haldi')) keys.add('turmeric');
-  if (combined.includes('chilli') || combined.includes('mirch')) keys.add('green_chilli');
+  const isCapsicum = combined.includes('capsicum') || combined.includes('shimla');
+  if (
+    !isCapsicum &&
+    !combined.includes('powder') &&
+    (combined.includes('chilli') || /\b(?:hari\s+)?mirch\b|\bmirchi\b/.test(combined))
+  ) {
+    keys.add('green_chilli');
+  }
   if (combined.includes('chilli powder') || combined.includes('lal mirch'))
     keys.add('chilli_powder');
   if (combined.includes('coriander') || combined.includes('dhania')) keys.add('coriander');

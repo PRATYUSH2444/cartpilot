@@ -60,8 +60,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 {isActive && (
                   <motion.span
                     layoutId="bottom-nav-pill"
-                    transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                    className="absolute inset-0 rounded-full bg-[var(--brand-soft)]"
+                    transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                    className="absolute inset-0 rounded-full bg-[var(--brand-soft)] ring-1 ring-[var(--brand)]/25"
                     aria-hidden="true"
                   />
                 )}
@@ -72,10 +72,10 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 {badge > 0 && (
                   <motion.span
                     key={badge}
-                    initial={{ scale: 0.7 }}
+                    initial={{ scale: 0.8 }}
                     animate={{ scale: 1 }}
-                    transition={{ type: 'spring', stiffness: 520, damping: 24 }}
-                    className="absolute -top-0.5 -right-0.5 z-20 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--brand-btn-bg)] text-[var(--brand-btn-ink)] text-[10px] font-semibold tabular-nums flex items-center justify-center"
+                    transition={{ duration: 0.16 }}
+                    className="absolute -top-0.5 -right-0.5 z-20 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--brand-btn-bg)] text-[var(--brand-btn-ink)] text-[12px] leading-none font-semibold tabular-nums flex items-center justify-center"
                   >
                     {badge > 99 ? '99+' : badge}
                   </motion.span>
@@ -88,7 +88,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                   />
                 )}
               </div>
-              <span className="text-[11px] leading-none whitespace-nowrap truncate max-w-full">
+              <span className="text-[12px] leading-tight whitespace-nowrap truncate max-w-full">
                 {item.label}
               </span>
             </button>

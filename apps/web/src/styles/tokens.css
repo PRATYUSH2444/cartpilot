@@ -99,20 +99,20 @@
 }
 
 .dark {
-  /* Dark Theme — Neutral Charcoal Surfaces + Saturated Discipline Roles (WCAG AA) */
-  --bg: #0c0d10;
-  --surface: #15171c;
-  --surface-2: #1f222a;
-  --ink: #f8fafc;
-  --ink-2: #d4d8e0;
-  --mut: #9ca3af;
-  --line: #272b34;
+  /* Dark Theme — Calm Neutral-Pine Surfaces + Disciplined Green Accents (WCAG AA) */
+  --bg: #0c0f0e;
+  --surface: #151a18;
+  --surface-2: #1d2421;
+  --ink: #f3f6f4;
+  --ink-2: #d6dfda;
+  --mut: #a3aea9;
+  --line: #2a332f;
 
-  --brand: #10b981;
-  --brand-hover: #059669;
-  --brand-btn-bg: #05855a;
+  --brand: #34d399;
+  --brand-hover: #065f46;
+  --brand-btn-bg: #047857;
   --brand-btn-ink: #ffffff;
-  --brand-soft: rgba(16, 185, 129, 0.16);
+  --brand-soft: rgba(52, 211, 153, 0.14);
   --on-brand: #ffffff;
 
   --offer: #fb7185;

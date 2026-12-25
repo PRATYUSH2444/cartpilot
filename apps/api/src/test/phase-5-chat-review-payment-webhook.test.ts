@@ -8,6 +8,8 @@ import { InventoryItemModel } from '../modules/inventory/inventory-item.model.js
 import { ChatSessionModel } from '../modules/chat/chat-session.model.js';
 import { ChatMessageModel } from '../modules/chat/chat-message.model.js';
 import { OrderModel } from '../modules/orders/order.model.js';
+import { inferIngredientKeys } from '../database/seed.js';
+import { CatalogMatcherService } from '../modules/recipe/catalog-matcher.service.js';
 
 const app = createApp();
 
@@ -391,5 +393,40 @@ describe('Phase 5: In-Chat Review Live Diffs, Checkout, Razorpay Verify & Webhoo
       { approvalStatus: { $exists: false } },
       { $set: { approvalStatus: 'APPROVED' } }
     );
+  });
+
+  it('P5-05: prevents capsicum or chilli powder from matching Green Chillies via generic tokens', async () => {
+    const capsicumKeys = inferIngredientKeys('Fresh Green Capsicum (Shimla Mirch)', [
+      'shimla mirch',
+      'bell pepper',
+    ]);
+    expect(capsicumKeys).not.toContain('green_chilli');
+
+    const chilliPowderKeys = inferIngredientKeys('Kashmiri Red Chilli Powder', ['lal mirch']);
+    expect(chilliPowderKeys).toContain('chilli_powder');
+    expect(chilliPowderKeys).not.toContain('green_chilli');
+
+    // When Capsicum is inactive/absent from catalog, Green Capsicum must NOT fall back to Green Chillies
+    await ProductModel.updateMany(
+      { name: { $regex: /capsicum|shimla/i } },
+      { $set: { isActive: false } }
+    );
+    try {
+      const result = await CatalogMatcherService.matchProductList([
+        {
+          canonicalName: 'Green Capsicum (Shimla Mirch)',
+          quantity: 60,
+          unit: 'g',
+        },
+      ]);
+      expect(result.lines).toHaveLength(1);
+      expect(result.lines[0]?.status).toBe('NOT_IN_CATALOG');
+      expect(result.lines[0]?.product?.name || '').not.toMatch(/chilli/i);
+    } finally {
+      await ProductModel.updateMany(
+        { name: { $regex: /capsicum|shimla/i } },
+        { $set: { isActive: true } }
+      );
+    }
   });
 });

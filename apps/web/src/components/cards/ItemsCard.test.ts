@@ -50,7 +50,7 @@ describe('ItemsCard (text-first recipe grocery card)', () => {
               subtotalPaise: 3000,
               product: {
                 id: 'prod_onion',
-                name: 'Red Onions',
+                name: 'Mother Dairy Red Onions',
                 packageSize: 500,
                 packageUnit: 'G',
                 unitPricePaise: 3000,
@@ -99,30 +99,80 @@ describe('ItemsCard (text-first recipe grocery card)', () => {
         },
         onAddToCart: vi.fn(),
         onAddAllToCart: vi.fn(),
+        onMarkAlreadyHave: vi.fn(),
       })
     );
 
-    // Zero product/ingredient images
-    expect(html).not.toContain('<img');
-    expect(html).not.toContain('/products/paneer.jpg');
+    // Optional thumbnail rendered only when imageUrl exists
+    expect(html).toContain('<img');
+    expect(html).toContain('/products/paneer.jpg');
 
     // Full untruncated dish title and informational servings summary (no servings stepper)
     expect(html).toContain('Paneer Bhurji');
-    expect(html).toContain('2 servings · 4 ingredients · 2 selected');
+    expect(html).toContain('2 servings, 2 of 4 selected');
     expect(html).not.toContain('Decrease servings');
     expect(html).not.toContain('Increase servings');
 
-    // Recipe quantity vs pack size + per-ingredient quantity controls
-    expect(html).toContain('200 g required · 200 G pack');
+    // Recipe quantity vs pack size + redundant product name omitted while distinct brand name shown
+    expect(html).toContain('Need 200 g · 200 g pack');
+    expect(html).not.toContain('(Fresh Malai Paneer)');
+    expect(html).toContain('(Mother Dairy Red Onions)');
+    expect(html).not.toContain('1 × ₹90');
+
+    // Per-ingredient quantity controls + quiet Already have button
     expect(html).toContain('Decrease Paneer quantity');
     expect(html).toContain('Increase Paneer quantity');
     expect(html).toContain('Decrease Onion quantity');
     expect(html).toContain('Increase Onion quantity');
+    expect(html).toContain('Already have');
 
     // Separated collapsible sections & accurate selected total (₹90 + ₹30 = ₹120.00)
     expect(html).toContain('Pantry Staples (1)');
     expect(html).toContain('Not in Store (1)');
     expect(html).toContain('₹120.00');
     expect(html).toContain('Add Selected Items to Cart');
+  });
+
+  it('omits thumbnail when imageUrl is absent and shows unit price multiplier when quantity > 1', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(ItemsCard, {
+        cardData: {
+          dishKey: 'aloo_pyaz',
+          dishName: 'Aloo Pyaz',
+          servings: 2,
+          lines: [
+            {
+              ingredientKey: 'potato',
+              ingredientName: 'Potato',
+              role: 'core',
+              section: 'to_buy',
+              isPantry: false,
+              defaultSelected: true,
+              requiredAmount: 2000,
+              requiredUnit: 'g',
+              kitchenDisplay: '2 kg',
+              status: 'IN_STOCK',
+              packCount: 2,
+              subtotalPaise: 7000,
+              product: {
+                id: 'prod_potato',
+                name: 'Fresh Potatoes (Aloo)',
+                packageSize: 1000,
+                packageUnit: 'G',
+                unitPricePaise: 3500,
+                availableStock: 10,
+              },
+            },
+          ],
+        },
+        onAddToCart: vi.fn(),
+        onAddAllToCart: vi.fn(),
+        onMarkAlreadyHave: vi.fn(),
+      })
+    );
+
+    expect(html).not.toContain('<img');
+    expect(html).toContain('Need 2 kg · 1000 g pack · 2 × ₹35');
+    expect(html).toContain('₹70.00');
   });
 });
