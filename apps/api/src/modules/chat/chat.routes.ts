@@ -15,6 +15,10 @@ import {
   AppendCardSchema,
   PantryHaveSchema,
   ReportRecipeSchema,
+  SelectChatAddressSchema,
+  ProceedAddressSchema,
+  GuestRecalculateCardSchema,
+  GuestAddCardToCartSchema,
 } from './chat.schema.js';
 
 export const chatRouter = Router();
@@ -26,6 +30,36 @@ const chatTurnRateLimiter = createRateLimiter({
   message: 'Too many assistant requests in a minute. Please wait a moment.',
   errorCode: 'CHAT_RATE_LIMITED',
 });
+
+const guestChatRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 20,
+  keyGenerator: (req) => `guest-chat:${String(req.headers['x-guest-token'] || req.ip || 'anon')}`,
+  message: 'Too many assistant requests. Please sign in or wait a moment.',
+  errorCode: 'CHAT_RATE_LIMITED',
+});
+
+chatRouter.get('/guest/session', (req, res, next) =>
+  chatController.getGuestSession(req, res).catch(next)
+);
+chatRouter.post(
+  '/guest/messages',
+  guestChatRateLimiter,
+  validateBody(SendMessageSchema),
+  (req, res, next) => chatController.sendGuestMessage(req, res).catch(next)
+);
+chatRouter.post(
+  '/guest/recalculate',
+  guestChatRateLimiter,
+  validateBody(GuestRecalculateCardSchema),
+  (req, res, next) => chatController.recalculateGuestCard(req, res).catch(next)
+);
+chatRouter.post(
+  '/guest/add-to-cart',
+  guestChatRateLimiter,
+  validateBody(GuestAddCardToCartSchema),
+  (req, res, next) => chatController.addGuestCardToCart(req, res).catch(next)
+);
 
 chatRouter.post(
   '/sessions',
@@ -122,6 +156,24 @@ chatRouter.post(
   validateParams(SessionIdParamSchema),
   validateBody(ReportRecipeSchema),
   (req, res, next) => chatController.reportRecipe(req, res).catch(next)
+);
+
+chatRouter.post(
+  '/sessions/:id/proceed-address',
+  authenticate,
+  requireRole('CUSTOMER', 'ADMIN'),
+  validateParams(SessionIdParamSchema),
+  validateBody(ProceedAddressSchema),
+  (req, res, next) => chatController.openAddressStep(req, res).catch(next)
+);
+
+chatRouter.post(
+  '/sessions/:id/address',
+  authenticate,
+  requireRole('CUSTOMER', 'ADMIN'),
+  validateParams(SessionIdParamSchema),
+  validateBody(SelectChatAddressSchema),
+  (req, res, next) => chatController.selectChatAddress(req, res).catch(next)
 );
 
 chatRouter.delete(

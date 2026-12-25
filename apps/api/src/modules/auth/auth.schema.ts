@@ -46,6 +46,11 @@ export const phoneOtpLoginSchema = z.object({
     .trim()
     .regex(/^\d{6}$/, 'Please enter a valid 6-digit verification code'),
   name: z.string().optional(),
+  guestToken: z.string().trim().min(12).max(96).optional(),
+});
+
+export const mergeGuestSchema = z.object({
+  guestToken: z.string().trim().min(12).max(96),
 });
 
 export const forgotPasswordSchema = z.object({

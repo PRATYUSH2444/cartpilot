@@ -10,7 +10,8 @@ export type CartStatus = 'ACTIVE' | 'CONVERTED' | 'ABANDONED';
 
 export interface ICart extends Document {
   _id: mongoose.Types.ObjectId;
-  userId: mongoose.Types.ObjectId;
+  userId?: mongoose.Types.ObjectId;
+  guestToken?: string;
   items: ICartItem[];
   version: number;
   status: CartStatus;
@@ -49,7 +50,13 @@ const CartSchema = new Schema<ICart>(
     userId: {
       type: Schema.Types.ObjectId,
       ref: 'User',
-      required: true,
+      required: false,
+      index: true,
+    },
+    guestToken: {
+      type: String,
+      required: false,
+      trim: true,
       index: true,
     },
     items: {
@@ -82,10 +89,27 @@ const CartSchema = new Schema<ICart>(
   }
 );
 
-// Only one ACTIVE cart per user at any given time (strictly unique partial index)
+CartSchema.pre('validate', function () {
+  if (!this.userId && !this.guestToken) {
+    throw new Error('Cart must belong to either userId or guestToken');
+  }
+});
+
+// Only one ACTIVE cart per user or guestToken at any given time
 CartSchema.index(
   { userId: 1, status: 1 },
-  { unique: true, partialFilterExpression: { status: 'ACTIVE' } }
+  {
+    unique: true,
+    partialFilterExpression: { status: 'ACTIVE', userId: { $type: 'objectId' } },
+  }
+);
+
+CartSchema.index(
+  { guestToken: 1, status: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { status: 'ACTIVE', guestToken: { $type: 'string' } },
+  }
 );
 
 // Index for user cart queries and updates

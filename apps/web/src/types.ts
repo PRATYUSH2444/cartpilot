@@ -305,6 +305,8 @@ export interface ChatMessage {
     | 'rules'
     | 'items'
     | 'cart'
+    | 'address'
+    | 'review'
     | 'approval'
     | 'payment'
     | 'order'

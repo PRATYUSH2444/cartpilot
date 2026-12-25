@@ -15,7 +15,13 @@ import {
   AddCardToCartInput,
   PantryHaveInput,
   ReportRecipeInput,
+  SelectChatAddressInput,
+  ProceedAddressInput,
+  GuestRecalculateCardInput,
+  GuestAddCardToCartInput,
 } from './chat.schema.js';
+import { AddressService } from '../users/address.service.js';
+import { MapsService } from '../location/maps.service.js';
 import { MandateModel } from '../mandates/mandate.model.js';
 import { OrderModel } from '../orders/order.model.js';
 import { PaymentModel } from '../payments/payment.model.js';
@@ -41,6 +47,18 @@ export interface SendMessageResponse {
 }
 
 export class ChatService {
+  private static assertOwner(session: IChatSession, userId: string): void {
+    if (!session.userId || session.userId.toString() !== userId) {
+      throw new ForbiddenError('You do not have access to this chat session');
+    }
+  }
+
+  private static assertGuestOwner(session: IChatSession, guestToken: string): void {
+    if (!session.guestToken || session.guestToken !== guestToken) {
+      throw new ForbiddenError('You do not have access to this guest chat session');
+    }
+  }
+
   /**
    * Creates a new conversational shopping session for the user.
    */
@@ -111,9 +129,7 @@ export class ChatService {
       throw new NotFoundError('Chat session not found');
     }
 
-    if (session.userId.toString() !== userId) {
-      throw new ForbiddenError('You do not have access to this chat session');
-    }
+    this.assertOwner(session, userId);
 
     if (updates.title !== undefined) {
       session.title = updates.title.trim();
@@ -140,9 +156,7 @@ export class ChatService {
       throw new NotFoundError('Chat session not found');
     }
 
-    if (session.userId.toString() !== userId) {
-      throw new ForbiddenError('You do not have access to this chat session');
-    }
+    this.assertOwner(session, userId);
 
     await ChatMessageModel.deleteMany({ sessionId: session._id });
     await ChatSessionModel.findByIdAndDelete(session._id);
@@ -164,9 +178,7 @@ export class ChatService {
       throw new NotFoundError('Chat session not found');
     }
 
-    if (session.userId.toString() !== userId) {
-      throw new ForbiddenError('You do not have access to this chat session');
-    }
+    this.assertOwner(session, userId);
 
     const messages = await ChatMessageModel.find({ sessionId: session._id })
       .sort({ createdAt: 1 })
@@ -352,6 +364,69 @@ export class ChatService {
       }
     }
 
+    if (session.activeState?.stage === 'ADDRESS') {
+      const addressCard = await ChatRouterService.buildAddressCardData({
+        userId,
+        selectedAddressId: session.activeState.selectedAddressId,
+        selectedDeliverySlot: session.activeState.selectedDeliverySlot,
+      }).catch(() => null);
+      if (addressCard) {
+        for (let idx = messages.length - 1; idx >= 0; idx--) {
+          if (messages[idx]?.cardType === 'address') {
+            messages[idx]!.cardData = {
+              ...(messages[idx]!.cardData || {}),
+              ...addressCard,
+            };
+            break;
+          }
+        }
+      }
+    }
+
+    return {
+      session,
+      messages: messages as any,
+    };
+  }
+
+  /**
+   * Opens or gets the active guest chat session scoped strictly to guestToken.
+   */
+  public static async getOrCreateGuestSession(guestToken: string): Promise<ChatSessionDetails> {
+    const cleanGuest = guestToken.trim();
+    if (!cleanGuest || cleanGuest.length < 12) {
+      throw new BadRequestError('Valid guestToken is required');
+    }
+
+    let session = await ChatSessionModel.findOne({ guestToken: cleanGuest }).sort({
+      updatedAt: -1,
+    });
+    if (!session) {
+      session = await ChatSessionModel.create({
+        guestToken: cleanGuest,
+        title: 'Guest Grocery Session',
+      });
+      await ChatMessageModel.create({
+        sessionId: session._id,
+        guestToken: cleanGuest,
+        sender: 'AGENT',
+        content:
+          "I'm CartPilot. Tell me what you want to cook or need—plan freely and verify your phone when ready to order.",
+        cardType: 'rules',
+        cardData: {
+          autoApproveUpToPaise: 30000,
+          maxOrderAmountPaise: 100000,
+          perOrderCapPaise: 100000,
+          dailyBudgetPaise: 150000,
+          dailyCapPaise: 150000,
+          requireExplicitApproval: false,
+        },
+      });
+    }
+
+    const messages = await ChatMessageModel.find({ sessionId: session._id })
+      .sort({ createdAt: 1 })
+      .lean();
     return {
       session,
       messages: messages as any,
@@ -371,32 +446,68 @@ export class ChatService {
       throw new BadRequestError('Invalid session ID format');
     }
 
-    const userObjectId = new mongoose.Types.ObjectId(userId);
-
     const session = await ChatSessionModel.findById(sessionId);
     if (!session) {
       throw new NotFoundError('Chat session not found');
     }
 
-    if (session.userId.toString() !== userId) {
-      throw new ForbiddenError('You do not have access to this chat session');
+    this.assertOwner(session, userId);
+
+    return this.executeMessageTurn(session, { userId }, content, onProgress);
+  }
+
+  public static async sendGuestMessage(
+    guestToken: string,
+    content: string,
+    sessionId?: string
+  ): Promise<SendMessageResponse & { sessionId: string }> {
+    const cleanGuest = guestToken.trim();
+    if (!cleanGuest || cleanGuest.length < 12) {
+      throw new BadRequestError('Valid guestToken is required');
+    }
+    let session: IChatSession | null =
+      sessionId && mongoose.Types.ObjectId.isValid(sessionId)
+        ? await ChatSessionModel.findById(sessionId)
+        : null;
+    if (session) {
+      this.assertGuestOwner(session, cleanGuest);
+    } else {
+      const details = await this.getOrCreateGuestSession(cleanGuest);
+      session = details.session;
     }
 
-    // 1. Save User Message
+    const res = await this.executeMessageTurn(session, { guestToken: cleanGuest }, content);
+    return {
+      ...res,
+      sessionId: session._id.toString(),
+    };
+  }
+
+  private static async executeMessageTurn(
+    session: IChatSession,
+    owner: { userId?: string; guestToken?: string },
+    content: string,
+    onProgress?: (stage: AiProgressStage, label: string) => void
+  ): Promise<SendMessageResponse> {
+    const isGuest = Boolean(owner.guestToken) || !owner.userId;
+    const userObjectId = owner.userId ? new mongoose.Types.ObjectId(owner.userId) : undefined;
+    const sessionId = session._id.toString();
+
     const userMessage = await ChatMessageModel.create({
       sessionId: session._id,
-      userId: userObjectId,
+      ...(userObjectId ? { userId: userObjectId } : { guestToken: owner.guestToken }),
       sender: 'USER',
       content: content.trim(),
     });
 
-    // 2. Update session title if still default
-    if (session.title === 'New Grocery Shopping Session') {
+    if (
+      session.title === 'New Grocery Shopping Session' ||
+      session.title === 'Guest Grocery Session'
+    ) {
       const summaryTitle = content.length > 32 ? content.substring(0, 32) + '...' : content;
       session.title = summaryTitle;
     }
 
-    // 3. Ensure activeState continuity from latest items card if session.activeState lacks it
     const rawActiveState = session.activeState
       ? typeof (session.activeState as any).toObject === 'function'
         ? (session.activeState as any).toObject()
@@ -422,10 +533,10 @@ export class ChatService {
       }
     }
 
-    // 4. Execute 6-layer grounded orchestrator (Guard -> Rule Router -> Dish Library -> ai_cache -> Gemini NLU -> Degraded)
     const wsRealtime = RealtimeService.getInstance();
     const result = await AiOrchestratorService.processUserMessage({
-      userId,
+      userId: owner.userId,
+      guestToken: owner.guestToken,
       sessionId,
       text: content,
       sessionState: baseState,
@@ -433,7 +544,9 @@ export class ChatService {
       lastMessageAt: session.lastMessageAt,
       onProgress: (stage, label) => {
         onProgress?.(stage, label);
-        wsRealtime.emitToUser(userId, 'ai:progress', { sessionId, stage, label });
+        if (!isGuest && owner.userId) {
+          wsRealtime.emitToUser(owner.userId, 'ai:progress', { sessionId, stage, label });
+        }
       },
     });
 
@@ -458,7 +571,7 @@ export class ChatService {
 
     const agentMessage = await ChatMessageModel.create({
       sessionId: session._id,
-      userId: userObjectId,
+      ...(userObjectId ? { userId: userObjectId } : { guestToken: owner.guestToken }),
       sender: 'AGENT',
       content: result.content,
       source: result.source,
@@ -471,10 +584,12 @@ export class ChatService {
       resourceId: result.resourceId ? new mongoose.Types.ObjectId(result.resourceId) : undefined,
     });
 
-    wsRealtime.emitToUser(userId, 'chat:updated', {
-      sessionId,
-      messageId: agentMessage._id.toString(),
-    });
+    if (!isGuest && owner.userId) {
+      wsRealtime.emitToUser(owner.userId, 'chat:updated', {
+        sessionId,
+        messageId: agentMessage._id.toString(),
+      });
+    }
 
     return {
       userMessage,
@@ -482,30 +597,49 @@ export class ChatService {
     };
   }
 
+  public static async recalculateCard(
+    sessionId: string,
+    userId: string,
+    input: RecalculateCardInput
+  ) {
+    if (!mongoose.Types.ObjectId.isValid(sessionId)) {
+      throw new BadRequestError('Invalid session ID format');
+    }
+    const session = await ChatSessionModel.findById(sessionId);
+    if (!session) throw new NotFoundError('Chat session not found');
+    this.assertOwner(session, userId);
+    return this.executeRecalculateCard(session, { userId }, input);
+  }
+
+  public static async recalculateGuestCard(guestToken: string, input: GuestRecalculateCardInput) {
+    const cleanGuest = guestToken.trim();
+    if (!cleanGuest || cleanGuest.length < 12) {
+      throw new BadRequestError('Valid guestToken is required');
+    }
+    const session =
+      input.sessionId && mongoose.Types.ObjectId.isValid(input.sessionId)
+        ? await ChatSessionModel.findById(input.sessionId)
+        : await ChatSessionModel.findOne({ guestToken: cleanGuest }).sort({ updatedAt: -1 });
+    if (!session) throw new NotFoundError('Guest chat session not found');
+    this.assertGuestOwner(session, cleanGuest);
+    return this.executeRecalculateCard(session, { guestToken: cleanGuest }, input);
+  }
+
   /**
    * Authoritatively recalculates a recipe card (servings, pantry toggle, substitute override, exclusions)
    * directly against MongoDB recipes + catalog stock (0 LLM tokens).
    */
-  public static async recalculateCard(
-    sessionId: string,
-    userId: string,
+  private static async executeRecalculateCard(
+    session: IChatSession,
+    owner: { userId?: string; guestToken?: string },
     input: RecalculateCardInput
   ): Promise<{
     cardData: Record<string, any>;
     rehydrateSpec: ICardRehydrateSpec;
     messageId?: string;
   }> {
-    if (!mongoose.Types.ObjectId.isValid(sessionId)) {
-      throw new BadRequestError('Invalid session ID format');
-    }
-
-    const session = await ChatSessionModel.findById(sessionId);
-    if (!session) {
-      throw new NotFoundError('Chat session not found');
-    }
-    if (session.userId.toString() !== userId) {
-      throw new ForbiddenError('You do not have access to this chat session');
-    }
+    const isGuest = Boolean(owner.guestToken) || !owner.userId;
+    const sessionId = session._id.toString();
 
     const recipe = await RecipePlannerService.findInLibrary(input.dishKey);
     if (!recipe) {
@@ -519,10 +653,12 @@ export class ChatService {
         recipe.ingredients,
         recipe.bandChecks
       ),
-      UserModel.findById(userId)
-        .select('pantryStaples')
-        .lean()
-        .catch(() => null),
+      isGuest
+        ? Promise.resolve(null)
+        : UserModel.findById(owner.userId)
+            .select('pantryStaples')
+            .lean()
+            .catch(() => null),
     ]);
 
     const match = await CatalogMatcherService.matchRecipeToCatalog(
@@ -537,14 +673,14 @@ export class ChatService {
         includePantryByDefault: Boolean(input.includePantry),
         bandMultipliers,
         userPantryKeys: userDoc?.pantryStaples || [],
-        userId,
+        ...(isGuest ? {} : { userId: owner.userId }),
       }
     );
 
     const planMeta = await RecipePlannerService.savePlanVersion({
       planId: session.activePlanId,
       sessionId,
-      userId,
+      ...(isGuest ? { guestToken: owner.guestToken } : { userId: owner.userId }),
       stage: 'PLANNING',
       intent: 'modify',
       dishes: [recipe.dishName],
@@ -608,7 +744,9 @@ export class ChatService {
         {
           _id: new mongoose.Types.ObjectId(input.messageId),
           sessionId: session._id,
-          userId: new mongoose.Types.ObjectId(userId),
+          ...(isGuest
+            ? { guestToken: owner.guestToken }
+            : { userId: new mongoose.Types.ObjectId(owner.userId) }),
         },
         {
           $set: {
@@ -620,7 +758,9 @@ export class ChatService {
       );
     }
 
-    RealtimeService.getInstance().emitToUser(userId, 'chat:updated', { sessionId });
+    if (!isGuest && owner.userId) {
+      RealtimeService.getInstance().emitToUser(owner.userId, 'chat:updated', { sessionId });
+    }
 
     return {
       cardData,
@@ -629,13 +769,45 @@ export class ChatService {
     };
   }
 
+  public static async addCardItemsToCart(
+    sessionId: string,
+    userId: string,
+    input: AddCardToCartInput
+  ) {
+    if (!mongoose.Types.ObjectId.isValid(sessionId)) {
+      throw new BadRequestError('Invalid session ID format');
+    }
+    const session = await ChatSessionModel.findById(sessionId);
+    if (!session) throw new NotFoundError('Chat session not found');
+    this.assertOwner(session, userId);
+    return this.executeAddCardItemsToCart(session, { userId }, input);
+  }
+
+  public static async addGuestCardItemsToCart(guestToken: string, input: GuestAddCardToCartInput) {
+    const cleanGuest = guestToken.trim();
+    if (!cleanGuest || cleanGuest.length < 12) {
+      throw new BadRequestError('Valid guestToken is required');
+    }
+    let session: IChatSession | null =
+      input.sessionId && mongoose.Types.ObjectId.isValid(input.sessionId)
+        ? await ChatSessionModel.findById(input.sessionId)
+        : await ChatSessionModel.findOne({ guestToken: cleanGuest }).sort({ updatedAt: -1 });
+    if (!session) {
+      const details = await this.getOrCreateGuestSession(cleanGuest);
+      session = details.session;
+    } else {
+      this.assertGuestOwner(session, cleanGuest);
+    }
+    return this.executeAddCardItemsToCart(session, { guestToken: cleanGuest }, input);
+  }
+
   /**
    * Adds selected card items to the active cart using transactional CartService.
    * Captures previousQuantities per product so the UI can cleanly Undo the bulk add.
    */
-  public static async addCardItemsToCart(
-    sessionId: string,
-    userId: string,
+  private static async executeAddCardItemsToCart(
+    session: IChatSession,
+    owner: { userId?: string; guestToken?: string },
     input: AddCardToCartInput
   ): Promise<{
     cart: Awaited<ReturnType<typeof CartService.getOrCreateActiveCart>>;
@@ -643,20 +815,8 @@ export class ChatService {
     skipped: Array<{ productId: string; reason: string }>;
     previousQuantities: Record<string, number>;
   }> {
-    if (!mongoose.Types.ObjectId.isValid(sessionId)) {
-      throw new BadRequestError('Invalid session ID format');
-    }
+    const isGuest = Boolean(owner.guestToken) || !owner.userId;
 
-    const session = await ChatSessionModel.findById(sessionId);
-    if (!session) {
-      throw new NotFoundError('Chat session not found');
-    }
-    if (session.userId.toString() !== userId) {
-      throw new ForbiddenError('You do not have access to this chat session');
-    }
-
-    // Stale Card Protection: reject additions from superseded plan cards so shoppers
-    // always review & add from the latest serving/exclusion update.
     if (
       input.planId &&
       input.planVersion &&
@@ -681,7 +841,9 @@ export class ChatService {
       );
     }
 
-    const initialCart = await CartService.getOrCreateActiveCart(userId);
+    const initialCart = isGuest
+      ? await CartService.getOrCreateGuestCart(owner.guestToken!)
+      : await CartService.getOrCreateActiveCart(owner.userId!);
     const prevQtyMap = new Map<string, number>(
       initialCart.items.map((it) => [it.productId.toString(), it.quantity])
     );
@@ -694,7 +856,11 @@ export class ChatService {
       const prevQty = prevQtyMap.get(item.productId) || 0;
       previousQuantities[item.productId] = prevQty;
       try {
-        await CartService.addItem(userId, item.productId, item.quantity);
+        if (isGuest) {
+          await CartService.addGuestItem(owner.guestToken!, item.productId, item.quantity);
+        } else {
+          await CartService.addItem(owner.userId!, item.productId, item.quantity);
+        }
         added.push({
           productId: item.productId,
           quantity: item.quantity,
@@ -708,12 +874,17 @@ export class ChatService {
       }
     }
 
-    const finalCart = await CartService.getOrCreateActiveCart(userId);
-    RealtimeService.getInstance().emitCartUpdated(userId, finalCart);
+    const finalCart = isGuest
+      ? await CartService.getOrCreateGuestCart(owner.guestToken!)
+      : await CartService.getOrCreateActiveCart(owner.userId!);
+    if (!isGuest && owner.userId) {
+      RealtimeService.getInstance().emitCartUpdated(owner.userId, finalCart);
+    }
 
     if (added.length > 0) {
       session.activeState = {
         ...(session.activeState ? (session.activeState as any) : {}),
+        stage: 'CART',
         lastItemIds: added.map((a) => a.productId),
       };
       session.updatedAt = new Date();
@@ -735,6 +906,233 @@ export class ChatService {
   }
 
   /**
+   * Transitions the active chat session to the ADDRESS stage and appends an interactive address card.
+   */
+  public static async openAddressStep(
+    sessionId: string,
+    userId: string,
+    input?: ProceedAddressInput
+  ): Promise<{ message: IChatMessage; cardData: Record<string, any> }> {
+    if (!mongoose.Types.ObjectId.isValid(sessionId)) {
+      throw new BadRequestError('Invalid session ID format');
+    }
+    const session = await ChatSessionModel.findById(sessionId);
+    if (!session) throw new NotFoundError('Chat session not found');
+    this.assertOwner(session, userId);
+
+    const cart = await CartService.getOrCreateActiveCart(userId);
+    if (cart.items.length === 0) {
+      throw new BadRequestError(
+        'Your cart is empty. Add items before selecting a delivery address.'
+      );
+    }
+
+    const cardData = await ChatRouterService.buildAddressCardData({
+      userId,
+      pincodeQuery: input?.pincode,
+      lat: input?.lat,
+      lng: input?.lng,
+      selectedAddressId: session.activeState?.selectedAddressId,
+      selectedDeliverySlot: session.activeState?.selectedDeliverySlot,
+    });
+
+    session.activeState = {
+      ...(session.activeState ? (session.activeState as any) : {}),
+      stage: 'ADDRESS',
+    };
+    session.updatedAt = new Date();
+    await session.save();
+
+    if (session.activePlanId && session.activePlanVersion) {
+      await PlanModel.updateOne(
+        { planId: session.activePlanId, version: session.activePlanVersion },
+        { $set: { stage: 'ADDRESS' } }
+      ).catch(() => {});
+    }
+
+    const message = await ChatMessageModel.create({
+      sessionId: session._id,
+      userId: new mongoose.Types.ObjectId(userId),
+      sender: 'AGENT',
+      content: `Choose a delivery address and next-day delivery slot (${cart.itemCount} items, ${cart.pricing.formatted.total}):`,
+      source: 'router',
+      cardType: 'address',
+      cardData,
+    });
+
+    RealtimeService.getInstance().emitToUser(userId, 'chat:updated', {
+      sessionId,
+      messageId: message._id.toString(),
+    });
+
+    return { message, cardData };
+  }
+
+  /**
+   * Confirms or creates a serviceable delivery address & slot directly inside the active chat session.
+   */
+  public static async selectChatAddress(
+    sessionId: string,
+    userId: string,
+    input: SelectChatAddressInput
+  ): Promise<{
+    address?: any;
+    deliverySlot: string;
+    cardData: Record<string, any>;
+    stage: 'ADDRESS';
+  }> {
+    if (!mongoose.Types.ObjectId.isValid(sessionId)) {
+      throw new BadRequestError('Invalid session ID format');
+    }
+    const session = await ChatSessionModel.findById(sessionId);
+    if (!session) throw new NotFoundError('Chat session not found');
+    this.assertOwner(session, userId);
+
+    let chosenAddress: any = undefined;
+    if (input.newAddress) {
+      const user = await UserModel.findById(userId).select('name phone').lean();
+      chosenAddress = await AddressService.createAddress(userId, {
+        fullName: input.newAddress.fullName || user?.name || 'CartPilot Shopper',
+        phone: input.newAddress.phone || user?.phone || '',
+        houseFlat: input.newAddress.houseFlat,
+        apartmentStreet: input.newAddress.apartmentStreet,
+        areaLocality: input.newAddress.areaLocality,
+        landmark: input.newAddress.landmark,
+        city: input.newAddress.city,
+        state: input.newAddress.state,
+        pincode: input.newAddress.pincode,
+        addressType: input.newAddress.addressType || 'HOME',
+        latitude: input.newAddress.latitude,
+        longitude: input.newAddress.longitude,
+        isDefault: true,
+      });
+    } else if (input.addressId) {
+      chosenAddress = await AddressService.getAddressById(input.addressId, userId);
+    }
+
+    if (chosenAddress) {
+      const check = await MapsService.checkServiceability(
+        chosenAddress.latitude,
+        chosenAddress.longitude,
+        chosenAddress.pincode
+      );
+      if (!check.isServiceable) {
+        throw new BadRequestError(
+          check.message ||
+            `Delivery is not available yet for PIN ${chosenAddress.pincode}. Please choose another address.`
+        );
+      }
+    }
+
+    const slotLabel =
+      input.deliverySlot?.trim() ||
+      session.activeState?.selectedDeliverySlot ||
+      'Morning 6:00 AM - 10:00 AM';
+
+    const cardData = await ChatRouterService.buildAddressCardData({
+      userId,
+      pincodeQuery: input.pincode,
+      lat: input.lat,
+      lng: input.lng,
+      selectedAddressId: chosenAddress?._id?.toString() || session.activeState?.selectedAddressId,
+      selectedDeliverySlot: slotLabel,
+    });
+    const finalCardData = {
+      ...cardData,
+      confirmed: Boolean(chosenAddress),
+    };
+
+    session.activeState = {
+      ...(session.activeState ? (session.activeState as any) : {}),
+      stage: 'ADDRESS',
+      ...(chosenAddress?._id ? { selectedAddressId: chosenAddress._id.toString() } : {}),
+      selectedDeliverySlot: slotLabel,
+    };
+    session.updatedAt = new Date();
+    await session.save();
+
+    if (session.activePlanId && session.activePlanVersion) {
+      await PlanModel.updateOne(
+        { planId: session.activePlanId, version: session.activePlanVersion },
+        { $set: { stage: 'ADDRESS' } }
+      ).catch(() => {});
+    }
+
+    if (input.messageId && mongoose.Types.ObjectId.isValid(input.messageId)) {
+      await ChatMessageModel.findOneAndUpdate(
+        {
+          _id: new mongoose.Types.ObjectId(input.messageId),
+          sessionId: session._id,
+          userId: new mongoose.Types.ObjectId(userId),
+        },
+        { $set: { cardData: finalCardData } }
+      ).catch(() => {});
+    }
+
+    RealtimeService.getInstance().emitToUser(userId, 'chat:updated', { sessionId });
+
+    return {
+      ...(chosenAddress ? { address: chosenAddress } : {}),
+      deliverySlot: slotLabel,
+      cardData: finalCardData,
+      stage: 'ADDRESS',
+    };
+  }
+
+  /**
+   * Merges guest cart, guest plans, and guest chat sessions into an authenticated customer account.
+   * Idempotent across repeated calls.
+   */
+  public static async mergeGuestContextToUser(
+    guestToken: string,
+    userId: string
+  ): Promise<{
+    mergedItemsCount: number;
+    migratedSessionsCount: number;
+    migratedPlansCount: number;
+    cart: Awaited<ReturnType<typeof CartService.getOrCreateActiveCart>>;
+  }> {
+    const cleanGuest = guestToken?.trim();
+    if (!cleanGuest || cleanGuest.length < 12) {
+      return {
+        mergedItemsCount: 0,
+        migratedSessionsCount: 0,
+        migratedPlansCount: 0,
+        cart: await CartService.getOrCreateActiveCart(userId),
+      };
+    }
+
+    const userObjectId = new mongoose.Types.ObjectId(userId);
+    const [cartMerge, sessionsRes, _messagesRes, plansRes] = await Promise.all([
+      CartService.mergeGuestCartToUser(cleanGuest, userId),
+      ChatSessionModel.updateMany(
+        { guestToken: cleanGuest },
+        { $set: { userId: userObjectId }, $unset: { guestToken: 1 } }
+      ),
+      ChatMessageModel.updateMany(
+        { guestToken: cleanGuest },
+        { $set: { userId: userObjectId }, $unset: { guestToken: 1 } }
+      ),
+      PlanModel.updateMany(
+        { guestToken: cleanGuest },
+        { $set: { userId: userObjectId }, $unset: { guestToken: 1 } }
+      ),
+    ]);
+
+    void _messagesRes;
+    if (cartMerge.mergedItemsCount > 0) {
+      RealtimeService.getInstance().emitCartUpdated(userId, cartMerge.cart);
+    }
+
+    return {
+      mergedItemsCount: cartMerge.mergedItemsCount,
+      migratedSessionsCount: sessionsRes.modifiedCount || 0,
+      migratedPlansCount: plansRes.modifiedCount || 0,
+      cart: cartMerge.cart,
+    };
+  }
+
+  /**
    * Saves a consented shopper kitchen staple ("I already have this") and updates the active card message.
    */
   public static async setUserPantryHave(
@@ -747,9 +1145,7 @@ export class ChatService {
     }
     const session = await ChatSessionModel.findById(sessionId);
     if (!session) throw new NotFoundError('Chat session not found');
-    if (session.userId.toString() !== userId) {
-      throw new ForbiddenError('You do not have access to this chat session');
-    }
+    this.assertOwner(session, userId);
 
     const cleanKey = input.ingredientKey.trim().toLowerCase().replace(/\s+/g, '_');
     const updatedUser = await UserModel.findByIdAndUpdate(
@@ -809,9 +1205,7 @@ export class ChatService {
     }
     const session = await ChatSessionModel.findById(sessionId).select('userId').lean();
     if (!session) throw new NotFoundError('Chat session not found');
-    if (session.userId.toString() !== userId) {
-      throw new ForbiddenError('You do not have access to this chat session');
-    }
+    this.assertOwner(session, userId);
 
     const res = await RecipePlannerService.reportRecipeIssue(
       input.dishKey.trim().toLowerCase(),
@@ -837,9 +1231,7 @@ export class ChatService {
     if (!session) {
       throw new NotFoundError('Chat session not found');
     }
-    if (session.userId.toString() !== userId) {
-      throw new ForbiddenError('You do not have access to this chat session');
-    }
+    this.assertOwner(session, userId);
 
     await ChatMessageModel.deleteMany({ sessionId: session._id });
     session.activeState = undefined;
@@ -869,7 +1261,7 @@ export class ChatService {
     if (!msg) {
       throw new NotFoundError('Chat message not found');
     }
-    if (msg.userId.toString() !== userId) {
+    if (!msg.userId || msg.userId.toString() !== userId) {
       throw new ForbiddenError('You do not have access to this message');
     }
 
@@ -1027,7 +1419,7 @@ export class ChatService {
       if (!cart) {
         throw new NotFoundError(`Cart with ID ${resourceId} does not exist`);
       }
-      if (cart.userId.toString() !== userId) {
+      if (!cart.userId || cart.userId.toString() !== userId) {
         throw new ForbiddenError("Access denied: card belongs to another user's cart");
       }
       const builtCart = await CartService.buildCartResponse(cart);

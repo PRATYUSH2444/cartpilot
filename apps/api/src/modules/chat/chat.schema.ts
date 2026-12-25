@@ -78,6 +78,56 @@ export const AppendCardSchema = z.object({
   content: z.string().trim().max(1000).optional(),
 });
 
+export const SelectChatAddressSchema = z.object({
+  addressId: z.string().regex(OBJECT_ID_REGEX, 'Invalid addressId format').optional(),
+  deliverySlot: z.string().trim().max(80).optional(),
+  pincode: z
+    .string()
+    .trim()
+    .regex(/^[1-9][0-9]{5}$/, 'Valid 6-digit PIN required')
+    .optional(),
+  lat: z.number().min(-90).max(90).optional(),
+  lng: z.number().min(-180).max(180).optional(),
+  newAddress: z
+    .object({
+      fullName: z.string().trim().max(120).optional(),
+      phone: z.string().trim().max(24).optional(),
+      houseFlat: z.string().trim().min(1).max(120),
+      apartmentStreet: z.string().trim().min(2).max(160),
+      areaLocality: z.string().trim().min(2).max(160),
+      landmark: z.string().trim().max(120).optional(),
+      city: z.string().trim().min(2).max(120),
+      state: z.string().trim().min(2).max(120),
+      pincode: z
+        .string()
+        .trim()
+        .regex(/^[1-9][0-9]{5}$/, 'Valid 6-digit PIN required'),
+      addressType: z.enum(['HOME', 'WORK', 'OTHER']).optional().default('HOME'),
+      latitude: z.number().min(-90).max(90).optional(),
+      longitude: z.number().min(-180).max(180).optional(),
+    })
+    .optional(),
+  messageId: z.string().regex(OBJECT_ID_REGEX).optional(),
+});
+
+export const ProceedAddressSchema = z.object({
+  pincode: z
+    .string()
+    .trim()
+    .regex(/^[1-9][0-9]{5}$/)
+    .optional(),
+  lat: z.number().min(-90).max(90).optional(),
+  lng: z.number().min(-180).max(180).optional(),
+});
+
+export const GuestRecalculateCardSchema = RecalculateCardSchema.extend({
+  sessionId: z.string().regex(OBJECT_ID_REGEX).optional(),
+});
+
+export const GuestAddCardToCartSchema = AddCardToCartSchema.extend({
+  sessionId: z.string().regex(OBJECT_ID_REGEX).optional(),
+});
+
 export type CreateSessionInput = z.infer<typeof CreateSessionSchema>;
 export type UpdateSessionInput = z.infer<typeof UpdateSessionSchema>;
 export type SendMessageInput = z.infer<typeof SendMessageSchema>;
@@ -87,3 +137,7 @@ export type MessageFeedbackInput = z.infer<typeof MessageFeedbackSchema>;
 export type AppendCardInput = z.infer<typeof AppendCardSchema>;
 export type PantryHaveInput = z.infer<typeof PantryHaveSchema>;
 export type ReportRecipeInput = z.infer<typeof ReportRecipeSchema>;
+export type SelectChatAddressInput = z.infer<typeof SelectChatAddressSchema>;
+export type ProceedAddressInput = z.infer<typeof ProceedAddressSchema>;
+export type GuestRecalculateCardInput = z.infer<typeof GuestRecalculateCardSchema>;
+export type GuestAddCardToCartInput = z.infer<typeof GuestAddCardToCartSchema>;

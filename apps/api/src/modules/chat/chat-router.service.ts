@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { CatalogMatcherService, CatalogMatchResult } from '../recipe/catalog-matcher.service.js';
 import { RecipePlannerService } from '../recipe/recipe-planner.service.js';
 import { CanonicalIngredientModel } from '../recipe/canonical-ingredient.model.js';
@@ -5,6 +6,9 @@ import { CartService } from '../cart/cart.service.js';
 import { OrderModel } from '../orders/order.model.js';
 import { ProductModel } from '../catalog/product.model.js';
 import { UserModel } from '../users/user.model.js';
+import { AddressService } from '../users/address.service.js';
+import { LocationService } from '../location/location.service.js';
+import { MapsService } from '../location/maps.service.js';
 import { logger } from '../../common/logging/logger.js';
 import { reorderFromHistoryTool, suggestSubstitutesTool } from '../agent/tools/tool-definitions.js';
 import { AiUsageService } from '../ai/ai-usage.service.js';
@@ -187,6 +191,138 @@ export class ChatRouterService {
     };
   }
 
+  public static async buildAddressCardData(params: {
+    userId?: string;
+    guestToken?: string;
+    pincodeQuery?: string;
+    lat?: number;
+    lng?: number;
+    selectedAddressId?: string;
+    selectedDeliverySlot?: string;
+  }): Promise<Record<string, any>> {
+    const isGuest =
+      !params.userId ||
+      Boolean(params.guestToken) ||
+      !mongoose.Types.ObjectId.isValid(params.userId || '');
+    const cart = params.guestToken
+      ? await CartService.getOrCreateGuestCart(params.guestToken)
+      : await CartService.getOrCreateActiveCart(params.userId!);
+    const settings = await LocationService.getSettings();
+    const deliverySlots = settings.deliverySlots || [];
+    const defaultSlot =
+      params.selectedDeliverySlot || deliverySlots[0]?.label || 'Morning 6:00 AM - 10:00 AM';
+
+    if (isGuest) {
+      let pinCheck: any = undefined;
+      if (params.pincodeQuery || (params.lat !== undefined && params.lng !== undefined)) {
+        const res = await LocationService.resolveLocation({
+          pincode: params.pincodeQuery,
+          lat: params.lat,
+          lng: params.lng,
+          source: params.pincodeQuery ? 'manual' : 'gps',
+        }).catch(() => null);
+        if (res) {
+          pinCheck = {
+            pincode: res.location.pincode,
+            locality: res.location.locality,
+            city: res.location.city,
+            state: res.location.state,
+            isServiceable: res.serviceability.isServiceable,
+            message: res.serviceability.message,
+          };
+        }
+      }
+      return {
+        stage: 'ADDRESS',
+        requiresLogin: true,
+        addresses: [],
+        deliverySlots,
+        selectedDeliverySlot: defaultSlot,
+        itemCount: cart.itemCount,
+        cartTotalFormatted: cart.pricing.formatted.total,
+        ...(pinCheck ? { pinCheck } : {}),
+      };
+    }
+
+    const saved = await AddressService.getUserAddresses(params.userId!);
+    const addresses = await Promise.all(
+      saved.map(async (addr) => {
+        const check: any = await MapsService.checkServiceability(
+          addr.latitude,
+          addr.longitude,
+          addr.pincode
+        ).catch(() => ({
+          isServiceable: addr.isServiceable !== false,
+          storeName: undefined,
+          distanceKm: undefined,
+          message: addr.isServiceable ? 'Serviceable' : 'Outside delivery zone',
+        }));
+        return {
+          _id: addr._id.toString(),
+          fullName: addr.fullName,
+          phone: addr.phone,
+          houseFlat: addr.houseFlat,
+          apartmentStreet: addr.apartmentStreet,
+          areaLocality: addr.areaLocality,
+          landmark: addr.landmark,
+          city: addr.city,
+          state: addr.state,
+          pincode: addr.pincode,
+          addressType: addr.addressType,
+          latitude: addr.latitude,
+          longitude: addr.longitude,
+          isDefault: addr.isDefault,
+          isServiceable: Boolean(check.isServiceable),
+          storeName: check.storeName || check.nearestStore?.name,
+          distanceKm: check.distanceKm,
+          serviceMessage: check.message,
+        };
+      })
+    );
+
+    const activeSelected =
+      addresses.find((a) => a._id === params.selectedAddressId && a.isServiceable) ||
+      addresses.find((a) => a.isDefault && a.isServiceable) ||
+      addresses[0];
+
+    let pinCheck: any = undefined;
+    if (params.pincodeQuery || (params.lat !== undefined && params.lng !== undefined)) {
+      const res = await LocationService.resolveLocation({
+        pincode: params.pincodeQuery,
+        lat: params.lat,
+        lng: params.lng,
+        userId: params.userId,
+        source: params.pincodeQuery ? 'manual' : 'gps',
+      }).catch(() => null);
+      if (res) {
+        pinCheck = {
+          pincode: res.location.pincode,
+          locality: res.location.locality,
+          city: res.location.city,
+          state: res.location.state,
+          lat: res.location.lat,
+          lng: res.location.lng,
+          isServiceable: res.serviceability.isServiceable,
+          storeName: res.serviceability.storeName,
+          distanceKm: res.serviceability.distanceKm,
+          message: res.serviceability.message,
+        };
+      }
+    }
+
+    return {
+      stage: 'ADDRESS',
+      requiresLogin: false,
+      addresses,
+      selectedAddressId: activeSelected?._id,
+      selectedDeliverySlot: defaultSlot,
+      deliverySlots,
+      itemCount: cart.itemCount,
+      cartTotalFormatted: cart.pricing.formatted.total,
+      ...(pinCheck ? { pinCheck } : {}),
+    };
+  }
+
   /**
    * Layers 1–3 Deterministic & Library Router (Strictly 0 LLM Tokens).
    */
@@ -194,10 +330,15 @@ export class ChatRouterService {
     userId: string,
     rawText: string,
     activeState: IChatActiveState = {},
-    options?: { llmOnline?: boolean }
+    options?: { llmOnline?: boolean; guestToken?: string }
   ): Promise<RouterResult> {
     const trimmed = normalizeInput(rawText);
     const lower = trimmed.toLowerCase();
+    const isGuest = Boolean(options?.guestToken) || !mongoose.Types.ObjectId.isValid(userId);
+    const loadCart = () =>
+      options?.guestToken
+        ? CartService.getOrCreateGuestCart(options.guestToken)
+        : CartService.getOrCreateActiveCart(userId);
 
     // ── 0. Prompt Injection & Out-of-Scope Guard (0 tokens) ──────────────────
     if (INJECTION_PATTERNS.some((p) => p.test(lower))) {
@@ -280,7 +421,7 @@ export class ChatRouterService {
         lower
       )
     ) {
-      const cart = await CartService.getOrCreateActiveCart(userId);
+      const cart = await loadCart();
       await AiUsageService.recordEvent('router_hit');
       return {
         handled: true,
@@ -296,28 +437,43 @@ export class ChatRouterService {
       };
     }
 
+    const pinCheckMatch = lower.match(
+      /(?:check\s+pincode|serviceable\s+(?:at|in|for)?|deliver\s+to(?:\s+pincode)?)\s*(\b[1-9][0-9]{5}\b)?/i
+    );
     if (
-      /^(checkout|proceed\s+to\s+checkout|checkout\s+karo|place\s+(?:my\s+)?order|pay\s+now|order\s+karna\s+hai)$/i.test(
+      /^(checkout|proceed\s+to\s+checkout|checkout\s+karo|place\s+(?:my\s+)?order|pay\s+now|order\s+karna\s+hai|select\s+address|change\s+address|delivery\s+address|choose\s+address|choose\s+slot)$/i.test(
         lower
-      )
+      ) ||
+      Boolean(pinCheckMatch?.[1])
     ) {
-      const cart = await CartService.getOrCreateActiveCart(userId);
+      const cart = await loadCart();
       await AiUsageService.recordEvent('router_hit');
-      if (cart.items.length === 0) {
+      if (cart.items.length === 0 && !pinCheckMatch?.[1]) {
         return {
           handled: true,
           source: 'router',
           content: 'Your cart is empty. Add items or ask for a dish first before checkout.',
         };
       }
+      const addressCard = await this.buildAddressCardData({
+        userId: isGuest ? undefined : userId,
+        guestToken: options?.guestToken,
+        pincodeQuery: pinCheckMatch?.[1],
+        selectedAddressId: activeState.selectedAddressId,
+        selectedDeliverySlot: activeState.selectedDeliverySlot,
+      });
       return {
         handled: true,
         source: 'router',
-        content: `Your cart (${cart.itemCount} items, ${cart.pricing.formatted.total}) is ready. Tap Proceed to checkout below to pick your delivery slot and confirm payment.`,
-        cardType: 'cart',
-        cardData: cart as any,
-        resourceType: 'cart',
-        resourceId: cart.id,
+        content: isGuest
+          ? `Your cart (${cart.itemCount} items, ${cart.pricing.formatted.total}) is ready. Verify your +91 mobile number below to select a delivery address.`
+          : `Select a delivery address and next-day slot for your cart (${cart.itemCount} items, ${cart.pricing.formatted.total}):`,
+        cardType: 'address',
+        cardData: addressCard,
+        sessionStateUpdate: {
+          ...activeState,
+          stage: 'ADDRESS',
+        },
       };
     }
 
@@ -328,6 +484,13 @@ export class ChatRouterService {
       )
     ) {
       await AiUsageService.recordEvent('router_hit');
+      if (isGuest) {
+        return {
+          handled: true,
+          source: 'router',
+          content: 'Sign in with your +91 mobile number to check or track your orders.',
+        };
+      }
       const latestOrder = await OrderModel.findOne({ userId }).sort({ createdAt: -1 }).lean();
       if (!latestOrder) {
         return {
@@ -360,6 +523,13 @@ export class ChatRouterService {
       /(?:reorder|repeat\s+(?:my\s+)?(?:last\s+)?order|buy\s+again|pichla\s+order)/i.test(lower)
     ) {
       await AiUsageService.recordEvent('router_hit');
+      if (isGuest) {
+        return {
+          handled: true,
+          source: 'router',
+          content: 'Sign in with your +91 mobile number to repeat your past orders.',
+        };
+      }
       const reorderResult = await reorderFromHistoryTool.execute({}, { userId });
       if (!reorderResult.found) {
         return {
@@ -869,10 +1039,12 @@ export class ChatRouterService {
           libraryDish.bandChecks
         );
         const [userDoc] = await Promise.all([
-          UserModel.findById(userId)
-            .select('pantryStaples')
-            .lean()
-            .catch(() => null),
+          isGuest
+            ? Promise.resolve(null)
+            : UserModel.findById(userId)
+                .select('pantryStaples')
+                .lean()
+                .catch(() => null),
         ]);
         const effectiveExcludes = Array.from(
           new Set([
@@ -890,7 +1062,7 @@ export class ChatRouterService {
             excludedKeys: effectiveExcludes,
             bandMultipliers,
             userPantryKeys: userDoc?.pantryStaples || [],
-            userId,
+            ...(isGuest ? {} : { userId }),
           }
         );
 

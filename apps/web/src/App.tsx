@@ -165,32 +165,11 @@ export function App() {
                       }
                     />
 
-                    {/* Role-Specific Workspaces */}
+                    {/* Role-Specific Workspaces (Shopper allows optional pre-login browse & AI planning) */}
                     <Route path="/shop" element={<Navigate to="/shopper" replace />} />
-                    <Route
-                      path="/shopper"
-                      element={
-                        <ProtectedRoute allowedRoles={['CUSTOMER']}>
-                          <ShopperWorkspace />
-                        </ProtectedRoute>
-                      }
-                    />
-                    <Route
-                      path="/product/:productId"
-                      element={
-                        <ProtectedRoute allowedRoles={['CUSTOMER']}>
-                          <ShopperWorkspace />
-                        </ProtectedRoute>
-                      }
-                    />
-                    <Route
-                      path="/shopper/assistant"
-                      element={
-                        <ProtectedRoute allowedRoles={['CUSTOMER']}>
-                          <ShopperWorkspace />
-                        </ProtectedRoute>
-                      }
-                    />
+                    <Route path="/shopper" element={<ShopperWorkspace />} />
+                    <Route path="/product/:productId" element={<ShopperWorkspace />} />
+                    <Route path="/shopper/assistant" element={<ShopperWorkspace />} />
 
                     <Route
                       path="/supplier"

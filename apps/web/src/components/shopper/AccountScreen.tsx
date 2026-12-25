@@ -55,6 +55,7 @@ interface AccountScreenProps {
   onOpenNotifications?: () => void;
   unreadNotificationsCount?: number;
   onOpenCoupons?: () => void;
+  onOpenLogin?: () => void;
   onLogout: () => void;
   isDark: boolean;
   onToggleTheme: () => void;
@@ -74,6 +75,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
   onOpenWallet,
   onOpenNotifications,
   unreadNotificationsCount = 0,
+  onOpenLogin,
   onLogout,
   isDark,
   onToggleTheme,
@@ -204,8 +206,18 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
               </button>
 
               <div className="min-w-0">
-                <h2 className="text-base font-semibold leading-snug truncate">{primaryIdentity}</h2>
-                {realName ? (
+                <h2 className="text-base font-semibold leading-snug truncate">
+                  {user ? primaryIdentity : 'Guest shopper'}
+                </h2>
+                {!user && onOpenLogin ? (
+                  <button
+                    type="button"
+                    onClick={onOpenLogin}
+                    className="text-xs font-semibold text-[var(--brand)] hover:underline cursor-pointer mt-0.5 inline-block"
+                  >
+                    Sign in with +91 mobile &rarr;
+                  </button>
+                ) : realName ? (
                   formattedPhone && (
                     <p className="text-xs text-[var(--mut)] mt-0.5 tabular-nums">
                       {formattedPhone}
@@ -344,16 +356,26 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
           />
         </Card>
 
-        {/* Log out */}
+        {/* Sign in / Log out */}
         <Card padding="none" className="overflow-hidden">
-          <ListRow
-            title="Log out"
-            danger
-            leftIcon={<LogOut className="w-4 h-4" />}
-            onClick={onLogout}
-            showChevron={false}
-            testId="account-row-logout"
-          />
+          {!user && onOpenLogin ? (
+            <ListRow
+              title="Sign in with +91 mobile"
+              leftIcon={<LogOut className="w-4 h-4" />}
+              onClick={onOpenLogin}
+              showChevron={false}
+              testId="account-row-login"
+            />
+          ) : (
+            <ListRow
+              title="Log out"
+              danger
+              leftIcon={<LogOut className="w-4 h-4" />}
+              onClick={onLogout}
+              showChevron={false}
+              testId="account-row-logout"
+            />
+          )}
         </Card>
       </div>
 

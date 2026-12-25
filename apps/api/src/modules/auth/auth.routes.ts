@@ -16,6 +16,7 @@ import {
   sendPhoneOtp,
   verifyPhoneOtp,
   loginWithPhoneOtp,
+  mergeGuest,
   sendEmailVerification,
   verifyEmail,
   adminLogin,
@@ -43,6 +44,7 @@ import {
   phoneOtpSendSchema,
   phoneOtpVerifySchema,
   phoneOtpLoginSchema,
+  mergeGuestSchema,
   adminLoginSchema,
   adminMfaVerifySchema,
 } from './auth.schema.js';
@@ -93,6 +95,7 @@ authRouter.post(
   validate(phoneOtpLoginSchema),
   loginWithPhoneOtp
 );
+authRouter.post('/merge-guest', authenticate, validate(mergeGuestSchema), mergeGuest);
 
 // Master Admin Security Gate & MFA Guard Flow
 authRouter.get('/admin/status', getMasterAdminStatus);

@@ -1,4 +1,5 @@
 import mongoose, { Schema, Document, Model } from 'mongoose';
+import type { PlanStage } from '../recipe/plan.model.js';
 
 export interface IChatPreferences {
   diet?: 'any' | 'veg' | 'vegan' | 'jain' | 'non_veg';
@@ -13,6 +14,9 @@ export interface IChatActiveState {
   servings?: number;
   activePlanId?: string;
   activePlanVersion?: number;
+  stage?: PlanStage;
+  selectedAddressId?: string;
+  selectedDeliverySlot?: string;
   lastItemIds?: string[];
   excludedIngredientKeys?: string[];
   clarificationPending?: 'servings' | 'dish' | null;
@@ -21,7 +25,8 @@ export interface IChatActiveState {
 
 export interface IChatSession extends Document {
   _id: mongoose.Types.ObjectId;
-  userId: mongoose.Types.ObjectId;
+  userId?: mongoose.Types.ObjectId;
+  guestToken?: string;
   title: string;
   isArchived: boolean;
   activePlanId?: string;
@@ -51,6 +56,12 @@ const ChatActiveStateSchema = new Schema<IChatActiveState>(
     servings: { type: Number, min: 1, max: 50 },
     activePlanId: { type: String, trim: true },
     activePlanVersion: { type: Number, min: 1 },
+    stage: {
+      type: String,
+      enum: ['PLANNING', 'CART', 'ADDRESS', 'REVIEW', 'PAYMENT', 'TRACKING', 'SUPPORT'],
+    },
+    selectedAddressId: { type: String, trim: true },
+    selectedDeliverySlot: { type: String, trim: true },
     lastItemIds: { type: [String], default: undefined },
     excludedIngredientKeys: { type: [String], default: undefined },
     clarificationPending: { type: String, enum: ['servings', 'dish', null], default: null },
@@ -64,7 +75,13 @@ const ChatSessionSchema = new Schema<IChatSession>(
     userId: {
       type: Schema.Types.ObjectId,
       ref: 'User',
-      required: true,
+      required: false,
+      index: true,
+    },
+    guestToken: {
+      type: String,
+      required: false,
+      trim: true,
       index: true,
     },
     title: {
@@ -112,9 +129,16 @@ const ChatSessionSchema = new Schema<IChatSession>(
   }
 );
 
+ChatSessionSchema.pre('validate', function () {
+  if (!this.userId && !this.guestToken) {
+    throw new Error('ChatSession must belong to either userId or guestToken');
+  }
+});
+
 ChatSessionSchema.index({ userId: 1, createdAt: -1 });
 ChatSessionSchema.index({ userId: 1, updatedAt: -1 });
 ChatSessionSchema.index({ userId: 1, isArchived: 1 });
+ChatSessionSchema.index({ guestToken: 1, updatedAt: -1 });
 
 export const ChatSessionModel: Model<IChatSession> =
   mongoose.models.ChatSession || mongoose.model<IChatSession>('ChatSession', ChatSessionSchema);

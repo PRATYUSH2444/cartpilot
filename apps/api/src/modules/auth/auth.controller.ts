@@ -397,11 +397,22 @@ export async function loginWithPhoneOtp(
   next: NextFunction
 ): Promise<void> {
   try {
-    const { phone, code, name } = req.body;
+    const { phone, code, name, guestToken } = req.body;
+    const headerGuest =
+      typeof req.headers['x-guest-token'] === 'string' ? req.headers['x-guest-token'].trim() : '';
+    const effectiveGuest = guestToken || headerGuest;
     const context = getClientContext(req);
     const { OtpService } = await import('./otp.service.js');
     const result = await OtpService.verifyLoginOtp(phone, code, name, context);
     setRefreshCookie(res, result.refreshToken, result.user.role);
+
+    let mergedGuest: any = undefined;
+    if (effectiveGuest && effectiveGuest.length >= 12) {
+      const { ChatService } = await import('../chat/chat.service.js');
+      mergedGuest = await ChatService.mergeGuestContextToUser(effectiveGuest, result.user.id).catch(
+        () => undefined
+      );
+    }
 
     res.status(200).json({
       success: true,
@@ -409,8 +420,30 @@ export async function loginWithPhoneOtp(
         user: result.user,
         accessToken: result.accessToken,
         refreshToken: result.refreshToken,
+        ...(mergedGuest ? { mergedGuest } : {}),
       },
     });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function mergeGuest(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    if (!req.user) {
+      res.status(401).json({ success: false, error: { code: 'UNAUTHORIZED' } });
+      return;
+    }
+    const headerGuest =
+      typeof req.headers['x-guest-token'] === 'string' ? req.headers['x-guest-token'].trim() : '';
+    const guestToken = (req.body?.guestToken || headerGuest || '').trim();
+    const { ChatService } = await import('../chat/chat.service.js');
+    const mergedGuest = await ChatService.mergeGuestContextToUser(guestToken, req.user.id);
+    res.status(200).json({ success: true, data: mergedGuest });
   } catch (error) {
     next(error);
   }

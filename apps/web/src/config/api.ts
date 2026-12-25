@@ -110,3 +110,37 @@ export function triggerSafeChunkReload(): boolean {
   window.location.reload();
   return true;
 }
+
+const GUEST_TOKEN_KEY = 'cartpilot_guest_token';
+const GUEST_SESSION_ID_KEY = 'cartpilot_guest_session_id';
+
+export function getExistingGuestToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(GUEST_TOKEN_KEY);
+    return raw && raw.length >= 12 ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export function getOrCreateGuestToken(): string {
+  const existing = getExistingGuestToken();
+  if (existing) return existing;
+  const generated =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? `guest_${crypto.randomUUID().replace(/-/g, '')}`
+      : `guest_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+  try {
+    localStorage.setItem(GUEST_TOKEN_KEY, generated);
+  } catch {}
+  return generated;
+}
+
+export function clearGuestToken(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem(GUEST_TOKEN_KEY);
+    localStorage.removeItem(GUEST_SESSION_ID_KEY);
+  } catch {}
+}

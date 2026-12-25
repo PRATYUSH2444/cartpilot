@@ -11,7 +11,23 @@ import {
 
 export const cartRouter = Router();
 
-// All cart operations require authenticated CUSTOMER role
+// Pre-login guest cart endpoints (strictly scoped via validated x-guest-token)
+cartRouter.get('/guest', CartController.getGuestCart);
+cartRouter.post('/guest/items', validateBody(AddCartItemSchema), CartController.addGuestItem);
+cartRouter.patch(
+  '/guest/items/:productId',
+  validateParams(ProductIdParamSchema),
+  validateBody(UpdateCartItemSchema),
+  CartController.updateGuestItemQuantity
+);
+cartRouter.delete(
+  '/guest/items/:productId',
+  validateParams(ProductIdParamSchema),
+  CartController.removeGuestItem
+);
+cartRouter.delete('/guest', CartController.clearGuestCart);
+
+// All standard cart operations require authenticated CUSTOMER role
 cartRouter.use(requireAuth, requireRole('CUSTOMER'));
 
 cartRouter.get('/', CartController.getCart);

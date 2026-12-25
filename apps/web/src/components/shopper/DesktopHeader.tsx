@@ -35,6 +35,7 @@ interface DesktopHeaderProps {
   onOpenRules: () => void;
   onOpenOrders: () => void;
   onOpenProfile: () => void;
+  onOpenLogin?: () => void;
   onLogout: () => void;
   userInitial?: string;
   userName?: string;
@@ -60,6 +61,7 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
   onOpenRules,
   onOpenOrders,
   onOpenProfile,
+  onOpenLogin,
   onLogout,
   userInitial = 'U',
   userName,
@@ -250,97 +252,107 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
             )}
           </button>
 
-          <div className="relative" ref={profileMenuRef}>
+          {!cleanUserName && onOpenLogin ? (
             <button
               type="button"
-              data-testid="header-profile-btn"
-              onClick={() => setIsProfileMenuOpen((v) => !v)}
-              aria-label="Open account menu"
-              aria-expanded={isProfileMenuOpen}
-              className="min-w-[44px] min-h-[44px] rounded-full bg-[var(--surface-2)] border border-[var(--line)] text-[var(--ink)] text-xs font-semibold flex items-center justify-center overflow-hidden cursor-pointer hover:border-[var(--mut)] transition-colors"
+              onClick={onOpenLogin}
+              className="min-h-[40px] px-3.5 rounded-[var(--r-md)] bg-[var(--brand-btn-bg)] text-[var(--brand-btn-ink)] text-xs font-semibold hover:opacity-90 cursor-pointer"
             >
-              {avatarUrl ? (
-                <img
-                  src={avatarUrl}
-                  alt={cleanUserName || 'Account'}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                userInitial
-              )}
+              Sign in
             </button>
+          ) : (
+            <div className="relative" ref={profileMenuRef}>
+              <button
+                type="button"
+                data-testid="header-profile-btn"
+                onClick={() => setIsProfileMenuOpen((v) => !v)}
+                aria-label="Open account menu"
+                aria-expanded={isProfileMenuOpen}
+                className="min-w-[44px] min-h-[44px] rounded-full bg-[var(--surface-2)] border border-[var(--line)] text-[var(--ink)] text-xs font-semibold flex items-center justify-center overflow-hidden cursor-pointer hover:border-[var(--mut)] transition-colors"
+              >
+                {avatarUrl ? (
+                  <img
+                    src={avatarUrl}
+                    alt={cleanUserName || 'Account'}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  userInitial
+                )}
+              </button>
 
-            {isProfileMenuOpen && (
-              <div className="absolute right-0 top-12 w-60 rounded-[var(--r-lg)] bg-[var(--surface)] border border-[var(--line)] shadow-[var(--shadow-lg)] py-1.5 z-50">
-                <div className="px-3.5 py-2.5 border-b border-[var(--line)]">
-                  <p className="text-sm font-semibold text-[var(--ink)] truncate">
-                    {cleanUserName || 'My Account'}
-                  </p>
-                </div>
+              {isProfileMenuOpen && (
+                <div className="absolute right-0 top-12 w-60 rounded-[var(--r-lg)] bg-[var(--surface)] border border-[var(--line)] shadow-[var(--shadow-lg)] py-1.5 z-50">
+                  <div className="px-3.5 py-2.5 border-b border-[var(--line)]">
+                    <p className="text-sm font-semibold text-[var(--ink)] truncate">
+                      {cleanUserName || 'My Account'}
+                    </p>
+                  </div>
 
-                <div className="py-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsProfileMenuOpen(false);
-                      onSelectTab('account');
-                    }}
-                    className="w-full min-h-[44px] px-3.5 flex items-center gap-2.5 text-sm text-[var(--ink)] hover:bg-[var(--surface-2)] cursor-pointer"
-                  >
-                    <User className="w-4 h-4 text-[var(--mut)]" />
-                    <span>Account &amp; Appearance</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsProfileMenuOpen(false);
-                      onOpenProfile();
-                    }}
-                    className="w-full min-h-[44px] px-3.5 flex items-center gap-2.5 text-sm text-[var(--ink)] hover:bg-[var(--surface-2)] cursor-pointer"
-                  >
-                    <User className="w-4 h-4 text-[var(--mut)]" />
-                    <span>Edit Profile</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsProfileMenuOpen(false);
-                      onOpenOrders();
-                    }}
-                    className="w-full min-h-[44px] px-3.5 flex items-center gap-2.5 text-sm text-[var(--ink)] hover:bg-[var(--surface-2)] cursor-pointer"
-                  >
-                    <Package className="w-4 h-4 text-[var(--mut)]" />
-                    <span>Orders</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsProfileMenuOpen(false);
-                      onOpenRules();
-                    }}
-                    className="w-full min-h-[44px] px-3.5 flex items-center gap-2.5 text-sm text-[var(--ink)] hover:bg-[var(--surface-2)] cursor-pointer"
-                  >
-                    <Shield className="w-4 h-4 text-[var(--mut)]" />
-                    <span>Spending limits</span>
-                  </button>
-                </div>
+                  <div className="py-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsProfileMenuOpen(false);
+                        onSelectTab('account');
+                      }}
+                      className="w-full min-h-[44px] px-3.5 flex items-center gap-2.5 text-sm text-[var(--ink)] hover:bg-[var(--surface-2)] cursor-pointer"
+                    >
+                      <User className="w-4 h-4 text-[var(--mut)]" />
+                      <span>Account &amp; Appearance</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsProfileMenuOpen(false);
+                        onOpenProfile();
+                      }}
+                      className="w-full min-h-[44px] px-3.5 flex items-center gap-2.5 text-sm text-[var(--ink)] hover:bg-[var(--surface-2)] cursor-pointer"
+                    >
+                      <User className="w-4 h-4 text-[var(--mut)]" />
+                      <span>Edit Profile</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsProfileMenuOpen(false);
+                        onOpenOrders();
+                      }}
+                      className="w-full min-h-[44px] px-3.5 flex items-center gap-2.5 text-sm text-[var(--ink)] hover:bg-[var(--surface-2)] cursor-pointer"
+                    >
+                      <Package className="w-4 h-4 text-[var(--mut)]" />
+                      <span>Orders</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsProfileMenuOpen(false);
+                        onOpenRules();
+                      }}
+                      className="w-full min-h-[44px] px-3.5 flex items-center gap-2.5 text-sm text-[var(--ink)] hover:bg-[var(--surface-2)] cursor-pointer"
+                    >
+                      <Shield className="w-4 h-4 text-[var(--mut)]" />
+                      <span>Spending limits</span>
+                    </button>
+                  </div>
 
-                <div className="pt-1 border-t border-[var(--line)]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsProfileMenuOpen(false);
-                      onLogout();
-                    }}
-                    className="w-full min-h-[44px] px-3.5 flex items-center gap-2.5 text-sm font-medium text-[var(--danger)] hover:bg-[var(--danger-soft)] cursor-pointer"
-                  >
-                    <LogOut className="w-4 h-4" />
-                    <span>Log out</span>
-                  </button>
+                  <div className="pt-1 border-t border-[var(--line)]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsProfileMenuOpen(false);
+                        onLogout();
+                      }}
+                      className="w-full min-h-[44px] px-3.5 flex items-center gap-2.5 text-sm font-medium text-[var(--danger)] hover:bg-[var(--danger-soft)] cursor-pointer"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      <span>Log out</span>
+                    </button>
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </header>

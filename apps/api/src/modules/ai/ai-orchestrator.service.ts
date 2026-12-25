@@ -45,7 +45,8 @@ export class AiOrchestratorService {
   }
 
   public static async processUserMessage(params: {
-    userId: string;
+    userId?: string;
+    guestToken?: string;
     sessionId?: string;
     text: string;
     sessionState?: IChatActiveState;
@@ -55,6 +56,7 @@ export class AiOrchestratorService {
   }): Promise<OrchestrationResult> {
     const {
       userId,
+      guestToken,
       sessionId,
       text,
       sessionState = {},
@@ -62,6 +64,8 @@ export class AiOrchestratorService {
       lastMessageAt,
       onProgress,
     } = params;
+    const isGuest = !userId || Boolean(guestToken);
+    const actorKey = userId || `guest:${guestToken || 'anon'}`;
     const trimmed = text.trim();
     const messageHash = this.hashMessage(trimmed);
 
@@ -110,7 +114,7 @@ export class AiOrchestratorService {
       };
     }
 
-    const userBudget = await AiUsageService.checkUserDailyBudget(userId);
+    const userBudget = await AiUsageService.checkUserDailyBudget(actorKey);
     if (!userBudget.allowed) {
       await AiUsageService.recordEvent('guard_blocked');
       return {
@@ -127,8 +131,9 @@ export class AiOrchestratorService {
     // When live LLM is available, static 147 seeds do NOT intercept before Gemini;
     // already LLM-learned dishes saved in MongoDB still resolve instantly at 0 tokens!
     const llmOnline = Boolean(GeminiNluService.getActiveApiKey());
-    const routed: RouterResult = await ChatRouterService.route(userId, trimmed, sessionState, {
+    const routed: RouterResult = await ChatRouterService.route(actorKey, trimmed, sessionState, {
       llmOnline,
+      ...(guestToken ? { guestToken } : {}),
     });
     if (routed.handled) {
       emit('checking_stock', 'Checking stock');
@@ -146,7 +151,7 @@ export class AiOrchestratorService {
               ? sessionState.activePlanId
               : undefined,
           sessionId,
-          userId,
+          ...(isGuest ? { guestToken } : { userId }),
           stage: 'PLANNING',
           intent: routed.rehydrateSpec?.kind === 'dish' ? 'plan' : 'list',
           dishes: routed.cardData.dishName ? [String(routed.cardData.dishName)] : [],
@@ -214,6 +219,7 @@ export class AiOrchestratorService {
       emit('checking_stock', 'Checking stock');
       const executed = await this.executeParsedIntent({
         userId,
+        guestToken,
         sessionId,
         rawText: trimmed,
         intent: cacheLookup.parsedIntent,
@@ -235,7 +241,7 @@ export class AiOrchestratorService {
         servings: sessionState.servings || null,
         lastItemIdsCount: sessionState.lastItemIds?.length || 0,
       },
-      userId
+      actorKey
     );
 
     if (geminiResult.ok) {
@@ -247,6 +253,7 @@ export class AiOrchestratorService {
       emit('checking_stock', 'Checking stock');
       const executed = await this.executeParsedIntent({
         userId,
+        guestToken,
         sessionId,
         rawText: trimmed,
         intent: geminiResult.intent,
@@ -262,8 +269,9 @@ export class AiOrchestratorService {
 
     // ── Backup Seed Library (only if live LLM was down/rate-limited) ───────
     if (llmOnline) {
-      const seedBackup = await ChatRouterService.route(userId, trimmed, sessionState, {
+      const seedBackup = await ChatRouterService.route(actorKey, trimmed, sessionState, {
         llmOnline: false,
+        ...(guestToken ? { guestToken } : {}),
       });
       if (seedBackup.handled) {
         emit('checking_stock', 'Checking stock');
@@ -275,7 +283,7 @@ export class AiOrchestratorService {
             : [];
           const planMeta = await RecipePlannerService.savePlanVersion({
             sessionId,
-            userId,
+            ...(isGuest ? { guestToken } : { userId }),
             stage: 'PLANNING',
             intent: 'plan',
             dishes: seedBackup.cardData.dishName ? [String(seedBackup.cardData.dishName)] : [],
@@ -390,7 +398,8 @@ export class AiOrchestratorService {
   }
 
   private static async executeParsedIntent(params: {
-    userId: string;
+    userId?: string;
+    guestToken?: string;
     sessionId?: string;
     rawText?: string;
     intent: ParsedAiIntent;
@@ -402,6 +411,7 @@ export class AiOrchestratorService {
   }): Promise<OrchestrationResult> {
     const {
       userId,
+      guestToken,
       sessionId,
       rawText = '',
       intent,
@@ -410,6 +420,7 @@ export class AiOrchestratorService {
       sessionState,
       messageHash,
     } = params;
+    const isGuest = !userId || Boolean(guestToken);
     const guard = this.buildGuardConstraints(intent, rawText, sessionState);
 
     if (intent.intent === 'out_of_scope') {
@@ -462,11 +473,13 @@ export class AiOrchestratorService {
         const match = await CatalogMatcherService.matchProductList(intent.items);
         const firstAvail = match.lines.find((l) => l.product && l.status !== 'OUT_OF_STOCK');
         if (match.lines.length === 1 && firstAvail?.product) {
-          const cart = await CartService.addItem(
-            userId,
-            firstAvail.product.id,
-            firstAvail.packCount
-          );
+          const cart = isGuest
+            ? await CartService.addGuestItem(
+                guestToken!,
+                firstAvail.product.id,
+                firstAvail.packCount
+              )
+            : await CartService.addItem(userId!, firstAvail.product.id, firstAvail.packCount);
           return {
             content: `Added **${firstAvail.product.name} × ${firstAvail.packCount}** to your cart (${cart.pricing.formatted.total}).`,
             source,
@@ -503,7 +516,9 @@ export class AiOrchestratorService {
         };
       }
 
-      const cart = await CartService.getOrCreateActiveCart(userId);
+      const cart = isGuest
+        ? await CartService.getOrCreateGuestCart(guestToken!)
+        : await CartService.getOrCreateActiveCart(userId!);
       return {
         content:
           cart.items.length > 0
@@ -521,6 +536,15 @@ export class AiOrchestratorService {
     }
 
     if (intent.intent === 'order_help' || intent.intent === 'support') {
+      if (isGuest) {
+        return {
+          content: 'Sign in with your +91 mobile number to view or track your orders.',
+          source,
+          modelUsed,
+          toolCalls: [],
+          messageHash,
+        };
+      }
       const latestOrder = await OrderModel.findOne({ userId }).sort({ createdAt: -1 }).lean();
       if (!latestOrder) {
         return {
@@ -561,7 +585,7 @@ export class AiOrchestratorService {
       const planMeta = await RecipePlannerService.savePlanVersion({
         planId: sessionState.activePlanId,
         sessionId,
-        userId,
+        ...(isGuest ? { guestToken } : { userId }),
         stage: 'PLANNING',
         intent: intent.intent,
         dishes: [],
@@ -685,10 +709,12 @@ export class AiOrchestratorService {
         plan.ingredients,
         plan.bandChecks
       ),
-      UserModel.findById(userId)
-        .select('pantryStaples dietaryPreferences')
-        .lean()
-        .catch(() => null),
+      isGuest
+        ? Promise.resolve(null)
+        : UserModel.findById(userId)
+            .select('pantryStaples dietaryPreferences')
+            .lean()
+            .catch(() => null),
     ]);
     const legacyCategoryTokens = new Set([
       'vegetarian',
@@ -717,7 +743,7 @@ export class AiOrchestratorService {
         excludedKeys: mergedExcludedKeys,
         bandMultipliers,
         userPantryKeys: userDoc?.pantryStaples || [],
-        userId,
+        ...(isGuest ? {} : { userId }),
       }
     );
 
@@ -763,7 +789,7 @@ export class AiOrchestratorService {
     const planMeta = await RecipePlannerService.savePlanVersion({
       planId: intent.intent === 'modify' ? sessionState.activePlanId : undefined,
       sessionId,
-      userId,
+      ...(isGuest ? { guestToken } : { userId }),
       stage: 'PLANNING',
       intent: intent.intent,
       dishes: dishesList,

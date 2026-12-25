@@ -9,6 +9,8 @@ export type ChatCardType =
   | 'rules'
   | 'items'
   | 'cart'
+  | 'address'
+  | 'review'
   | 'approval'
   | 'payment'
   | 'order'
@@ -37,7 +39,8 @@ export interface IMessageFeedback {
 export interface IChatMessage extends Document {
   _id: mongoose.Types.ObjectId;
   sessionId: mongoose.Types.ObjectId;
-  userId: mongoose.Types.ObjectId;
+  userId?: mongoose.Types.ObjectId;
+  guestToken?: string;
   sender: MessageSender;
   content: string;
   source?: MessageSource;
@@ -71,7 +74,13 @@ const ChatMessageSchema = new Schema<IChatMessage>(
     userId: {
       type: Schema.Types.ObjectId,
       ref: 'User',
-      required: true,
+      required: false,
+      index: true,
+    },
+    guestToken: {
+      type: String,
+      required: false,
+      trim: true,
       index: true,
     },
     sender: {
@@ -103,6 +112,8 @@ const ChatMessageSchema = new Schema<IChatMessage>(
         'rules',
         'items',
         'cart',
+        'address',
+        'review',
         'approval',
         'payment',
         'order',

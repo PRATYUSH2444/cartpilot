@@ -22,6 +22,7 @@ import { ItemsCard, RecalculateParams } from '../cards/ItemsCard';
 import { CartCard } from '../cards/CartCard';
 import { ApprovalCard } from '../cards/ApprovalCard';
 import { OrderCard } from '../cards/OrderCard';
+import { AddressCard } from '../cards/AddressCard';
 import { useVoiceSearch } from '../../hooks/useVoiceSearch';
 
 interface AIShopScreenProps {
@@ -53,6 +54,29 @@ interface AIShopScreenProps {
   onFeedback?: (messageId: string, rating: 'up' | 'down') => void;
   onClearCart?: () => void;
   onInitiateCheckout?: () => void;
+  onProceedToAddress?: () => void;
+  onConfirmChatAddress?: (payload: {
+    addressId?: string;
+    newAddress?: {
+      fullName?: string;
+      phone?: string;
+      houseFlat: string;
+      apartmentStreet: string;
+      areaLocality: string;
+      landmark?: string;
+      city: string;
+      state: string;
+      pincode: string;
+      addressType?: 'HOME' | 'WORK' | 'OTHER';
+      latitude?: number;
+      longitude?: number;
+    };
+    deliverySlot: string;
+    messageId?: string;
+  }) => Promise<void>;
+  onDetectLiveLocation?: () => Promise<any>;
+  isAuthenticated?: boolean;
+  onRequireLogin?: () => void;
   onTrackOrder?: (order: any) => void;
   onApproveSpending?: (approvalId: string) => void;
   onRejectSpending?: (approvalId: string) => void;
@@ -112,6 +136,11 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
   onFeedback,
   onClearCart,
   onInitiateCheckout,
+  onProceedToAddress,
+  onConfirmChatAddress,
+  onDetectLiveLocation,
+  isAuthenticated = true,
+  onRequireLogin,
   onTrackOrder,
   onApproveSpending,
   onRejectSpending,
@@ -334,10 +363,28 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                 onUpdateQuantity={onUpdateQuantity}
                 onRemoveItem={(id) => onUpdateQuantity(id, 0)}
                 onClearCart={onClearCart ?? (() => {})}
-                onInitiateCheckout={onInitiateCheckout ?? onOpenCartDrawer ?? (() => {})}
+                onInitiateCheckout={
+                  onProceedToAddress ?? onInitiateCheckout ?? onOpenCartDrawer ?? (() => {})
+                }
+                checkoutLabel={onProceedToAddress ? 'Select delivery address' : undefined}
                 lampStatus={lampStatus}
                 lampReasonCode={lampReasonCode}
                 lampReasonText={lampReasonText}
+                isLoading={isLoading}
+              />
+            </div>
+          )}
+
+          {Boolean(msg.cardType === 'address' && msg.cardData) && (
+            <div className="w-full">
+              <AddressCard
+                messageId={msg.id}
+                cardData={msg.cardData as any}
+                isAuthenticated={isAuthenticated}
+                onRequireLogin={onRequireLogin ?? (() => {})}
+                onConfirmAddress={onConfirmChatAddress ?? (async () => {})}
+                onDetectLiveLocation={onDetectLiveLocation}
+                onContinueToCheckout={onInitiateCheckout}
                 isLoading={isLoading}
               />
             </div>

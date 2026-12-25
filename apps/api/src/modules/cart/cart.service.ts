@@ -3,8 +3,10 @@ import { CartModel, ICart } from './cart.model.js';
 import { ProductModel, IProduct } from '../catalog/product.model.js';
 import { MerchantModel } from '../merchants/merchant.model.js';
 import { PricingService, CalculatedPricing } from '../pricing/pricing.service.js';
-import { AppError, NotFoundError } from '../../common/errors/app-error.js';
+import { AppError, BadRequestError, NotFoundError } from '../../common/errors/app-error.js';
 import { approvalService } from '../approvals/approval.service.js';
+
+export type CartOwner = { userId: string } | { guestToken: string };
 
 export interface PopulatedCartItem {
   variantId?: string;
@@ -37,6 +39,7 @@ export interface CartDeliveryEstimate {
 export interface CartResponse {
   id: string;
   userId: string;
+  guestToken?: string;
   version: number;
   status: string;
   items: PopulatedCartItem[];
@@ -47,6 +50,34 @@ export interface CartResponse {
 }
 
 export class CartService {
+  private static buildOwnerQuery(owner: CartOwner): Record<string, any> {
+    if ('userId' in owner) {
+      return { userId: new mongoose.Types.ObjectId(owner.userId), status: 'ACTIVE' };
+    }
+    const cleanGuest = owner.guestToken.trim();
+    if (!cleanGuest || cleanGuest.length < 8) {
+      throw new BadRequestError('Valid guestToken is required');
+    }
+    return { guestToken: cleanGuest, status: 'ACTIVE' };
+  }
+
+  private static buildCreateDoc(owner: CartOwner): Record<string, any> {
+    if ('userId' in owner) {
+      return {
+        userId: new mongoose.Types.ObjectId(owner.userId),
+        items: [],
+        version: 1,
+        status: 'ACTIVE',
+      };
+    }
+    return {
+      guestToken: owner.guestToken.trim(),
+      items: [],
+      version: 1,
+      status: 'ACTIVE',
+    };
+  }
+
   /**
    * Internal helper to normalize and deduplicate cart items by productId.
    * Merges duplicate entries and ensures strictly unique productIds.
@@ -83,20 +114,17 @@ export class CartService {
     return false;
   }
 
-  /**
-   * Retrieves or creates an active cart for the specified user and computes authoritative pricing.
-   */
-  public static async getOrCreateActiveCart(userId: string): Promise<CartResponse> {
-    const userObjectId = new mongoose.Types.ObjectId(userId);
+  public static async getOrCreateActiveCartForOwner(owner: CartOwner): Promise<CartResponse> {
+    const query = this.buildOwnerQuery(owner);
 
-    let cart = await CartModel.findOne({ userId: userObjectId, status: 'ACTIVE' });
+    let cart = await CartModel.findOne(query);
     if (!cart) {
-      cart = await CartModel.create({
-        userId: userObjectId,
-        items: [],
-        version: 1,
-        status: 'ACTIVE',
-      });
+      try {
+        cart = await CartModel.create(this.buildCreateDoc(owner));
+      } catch {
+        cart = await CartModel.findOne(query);
+        if (!cart) throw new NotFoundError('Active cart not found');
+      }
     } else {
       const wasNormalized = this.normalizeCartItems(cart);
       if (wasNormalized) {
@@ -109,28 +137,36 @@ export class CartService {
   }
 
   /**
-   * Executes an optimistic-locked read-compute-CAS mutation against the user's active cart
+   * Retrieves or creates an active cart for the specified user and computes authoritative pricing.
+   */
+  public static async getOrCreateActiveCart(userId: string): Promise<CartResponse> {
+    return this.getOrCreateActiveCartForOwner({ userId });
+  }
+
+  public static async getOrCreateGuestCart(guestToken: string): Promise<CartResponse> {
+    return this.getOrCreateActiveCartForOwner({ guestToken });
+  }
+
+  /**
+   * Executes an optimistic-locked read-compute-CAS mutation against an owner's active cart
    * with bounded retries so concurrent requests never overwrite each other or skip versions.
    */
   private static async mutateCartAtomically(
-    userId: string,
+    ownerOrUserId: CartOwner | string,
     mutator: (cart: ICart) => Promise<{ items?: ICart['items']; deliveryNote?: string } | void>
   ): Promise<ICart> {
-    const userObjectId = new mongoose.Types.ObjectId(userId);
+    const owner: CartOwner =
+      typeof ownerOrUserId === 'string' ? { userId: ownerOrUserId } : ownerOrUserId;
+    const query = this.buildOwnerQuery(owner);
     const MAX_ATTEMPTS = 6;
 
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-      let cart = await CartModel.findOne({ userId: userObjectId, status: 'ACTIVE' });
+      let cart = await CartModel.findOne(query);
       if (!cart) {
         try {
-          cart = await CartModel.create({
-            userId: userObjectId,
-            items: [],
-            version: 1,
-            status: 'ACTIVE',
-          });
+          cart = await CartModel.create(this.buildCreateDoc(owner));
         } catch {
-          cart = await CartModel.findOne({ userId: userObjectId, status: 'ACTIVE' });
+          cart = await CartModel.findOne(query);
           if (!cart) throw new NotFoundError('Active cart not found');
         }
       }
@@ -164,11 +200,8 @@ export class CartService {
     );
   }
 
-  /**
-   * Adds an item to the user's active cart. Atomic stock safety & monotonic version increment.
-   */
-  public static async addItem(
-    userId: string,
+  public static async addItemForOwner(
+    owner: CartOwner,
     productId: string,
     quantity: number
   ): Promise<CartResponse> {
@@ -179,7 +212,7 @@ export class CartService {
       throw new NotFoundError('Product not found or is currently unavailable');
     }
 
-    const updatedCart = await this.mutateCartAtomically(userId, async (cart) => {
+    const updatedCart = await this.mutateCartAtomically(owner, async (cart) => {
       const existingIndex = cart.items.findIndex((item) => item.productId.equals(productObjectId));
       const existingItem = existingIndex > -1 ? cart.items[existingIndex] : undefined;
       const existingQty = existingItem ? existingItem.quantity : 0;
@@ -206,24 +239,35 @@ export class CartService {
       }
     });
 
-    await approvalService.invalidateApprovalsForCart(updatedCart._id.toString());
+    if ('userId' in owner) {
+      await approvalService.invalidateApprovalsForCart(updatedCart._id.toString());
+    }
     return this.buildCartResponse(updatedCart);
   }
 
-  /**
-   * Updates the quantity of a specific product in the cart.
-   * If quantity is 0, the item is removed.
-   */
-  public static async updateItemQuantity(
+  public static async addItem(
     userId: string,
     productId: string,
     quantity: number
   ): Promise<CartResponse> {
+    return this.addItemForOwner({ userId }, productId, quantity);
+  }
+
+  public static async addGuestItem(
+    guestToken: string,
+    productId: string,
+    quantity: number
+  ): Promise<CartResponse> {
+    return this.addItemForOwner({ guestToken }, productId, quantity);
+  }
+
+  public static async updateItemQuantityForOwner(
+    owner: CartOwner,
+    productId: string,
+    quantity: number
+  ): Promise<CartResponse> {
     const productObjectId = new mongoose.Types.ObjectId(productId);
-    const existingCartCheck = await CartModel.findOne({
-      userId: new mongoose.Types.ObjectId(userId),
-      status: 'ACTIVE',
-    }).lean();
+    const existingCartCheck = await CartModel.findOne(this.buildOwnerQuery(owner)).lean();
     if (!existingCartCheck) {
       throw new NotFoundError('Active cart not found');
     }
@@ -234,7 +278,7 @@ export class CartService {
       throw new NotFoundError('Product not found or unavailable');
     }
 
-    const updatedCart = await this.mutateCartAtomically(userId, async (cart) => {
+    const updatedCart = await this.mutateCartAtomically(owner, async (cart) => {
       if (quantity <= 0) {
         cart.items = cart.items.filter((item) => !item.productId.equals(productObjectId)) as any;
         return;
@@ -261,62 +305,171 @@ export class CartService {
       }
     });
 
-    await approvalService.invalidateApprovalsForCart(updatedCart._id.toString());
+    if ('userId' in owner) {
+      await approvalService.invalidateApprovalsForCart(updatedCart._id.toString());
+    }
     return this.buildCartResponse(updatedCart);
   }
 
-  /**
-   * Removes a specific item from the cart idempotently.
-   */
-  public static async removeItem(userId: string, productId: string): Promise<CartResponse> {
+  public static async updateItemQuantity(
+    userId: string,
+    productId: string,
+    quantity: number
+  ): Promise<CartResponse> {
+    return this.updateItemQuantityForOwner({ userId }, productId, quantity);
+  }
+
+  public static async updateGuestItemQuantity(
+    guestToken: string,
+    productId: string,
+    quantity: number
+  ): Promise<CartResponse> {
+    return this.updateItemQuantityForOwner({ guestToken }, productId, quantity);
+  }
+
+  public static async removeItemForOwner(
+    owner: CartOwner,
+    productId: string
+  ): Promise<CartResponse> {
     const productObjectId = new mongoose.Types.ObjectId(productId);
-    const existingCartCheck = await CartModel.findOne({
-      userId: new mongoose.Types.ObjectId(userId),
-      status: 'ACTIVE',
-    }).lean();
+    const existingCartCheck = await CartModel.findOne(this.buildOwnerQuery(owner)).lean();
     if (!existingCartCheck) {
       throw new NotFoundError('Active cart not found');
     }
 
-    const updatedCart = await this.mutateCartAtomically(userId, async (cart) => {
+    const updatedCart = await this.mutateCartAtomically(owner, async (cart) => {
       cart.items = cart.items.filter((item) => !item.productId.equals(productObjectId)) as any;
     });
 
-    await approvalService.invalidateApprovalsForCart(updatedCart._id.toString());
+    if ('userId' in owner) {
+      await approvalService.invalidateApprovalsForCart(updatedCart._id.toString());
+    }
     return this.buildCartResponse(updatedCart);
   }
 
-  /**
-   * Clears all items in the active cart.
-   */
-  public static async clearCart(userId: string): Promise<CartResponse> {
-    const existingCartCheck = await CartModel.findOne({
-      userId: new mongoose.Types.ObjectId(userId),
-      status: 'ACTIVE',
-    }).lean();
+  public static async removeItem(userId: string, productId: string): Promise<CartResponse> {
+    return this.removeItemForOwner({ userId }, productId);
+  }
+
+  public static async removeGuestItem(
+    guestToken: string,
+    productId: string
+  ): Promise<CartResponse> {
+    return this.removeItemForOwner({ guestToken }, productId);
+  }
+
+  public static async clearCartForOwner(owner: CartOwner): Promise<CartResponse> {
+    const existingCartCheck = await CartModel.findOne(this.buildOwnerQuery(owner)).lean();
     if (!existingCartCheck) {
-      return this.getOrCreateActiveCart(userId);
+      return this.getOrCreateActiveCartForOwner(owner);
     }
 
-    const updatedCart = await this.mutateCartAtomically(userId, async (cart) => {
+    const updatedCart = await this.mutateCartAtomically(owner, async (cart) => {
       cart.items = [] as any;
     });
 
-    await approvalService.invalidateApprovalsForCart(updatedCart._id.toString());
+    if ('userId' in owner) {
+      await approvalService.invalidateApprovalsForCart(updatedCart._id.toString());
+    }
     return this.buildCartResponse(updatedCart);
   }
 
-  /**
-   * Updates the shopper delivery note on the active cart.
-   */
+  public static async clearCart(userId: string): Promise<CartResponse> {
+    return this.clearCartForOwner({ userId });
+  }
+
+  public static async clearGuestCart(guestToken: string): Promise<CartResponse> {
+    return this.clearCartForOwner({ guestToken });
+  }
+
   public static async updateDeliveryNote(
     userId: string,
     deliveryNote: string
   ): Promise<CartResponse> {
-    const updatedCart = await this.mutateCartAtomically(userId, async () => ({
+    const updatedCart = await this.mutateCartAtomically({ userId }, async () => ({
       deliveryNote: deliveryNote.trim(),
     }));
     return this.buildCartResponse(updatedCart);
+  }
+
+  /**
+   * Atomically claims a guest active cart (idempotent across double calls) and merges its quantities
+   * safely into the logged-in customer's active cart capped at live availableStock.
+   */
+  public static async mergeGuestCartToUser(
+    guestToken: string,
+    userId: string
+  ): Promise<{ mergedItemsCount: number; cart: CartResponse }> {
+    const cleanGuest = guestToken?.trim();
+    if (!cleanGuest) {
+      return {
+        mergedItemsCount: 0,
+        cart: await this.getOrCreateActiveCart(userId),
+      };
+    }
+
+    const claimedGuestCart = await CartModel.findOneAndUpdate(
+      { guestToken: cleanGuest, status: 'ACTIVE' },
+      { $set: { status: 'CONVERTED' } },
+      { returnDocument: 'before' }
+    );
+
+    if (!claimedGuestCart || !claimedGuestCart.items || claimedGuestCart.items.length === 0) {
+      return {
+        mergedItemsCount: 0,
+        cart: await this.getOrCreateActiveCart(userId),
+      };
+    }
+
+    const guestProductIds = claimedGuestCart.items.map((i) => i.productId);
+    const liveProducts = await ProductModel.find({
+      _id: { $in: guestProductIds },
+      isActive: true,
+    }).lean();
+    const stockByProdId = new Map<string, number>();
+    for (const p of liveProducts) {
+      stockByProdId.set(p._id.toString(), Math.max(0, p.availableStock || 0));
+    }
+
+    let mergedItemsCount = 0;
+    const updatedCart = await this.mutateCartAtomically({ userId }, async (userCart) => {
+      for (const guestItem of claimedGuestCart.items) {
+        const pid = guestItem.productId.toString();
+        const availableStock = stockByProdId.get(pid) ?? 0;
+        if (availableStock <= 0) continue;
+
+        const existing = userCart.items.find((it) => it.productId.toString() === pid);
+        if (existing) {
+          const nextQty = Math.min(availableStock, existing.quantity + guestItem.quantity);
+          if (nextQty > existing.quantity) {
+            mergedItemsCount += nextQty - existing.quantity;
+          }
+          existing.quantity = nextQty;
+          existing.addedAt = new Date();
+        } else {
+          const addQty = Math.min(availableStock, guestItem.quantity);
+          if (addQty > 0) {
+            mergedItemsCount += addQty;
+            userCart.items.push({
+              productId: guestItem.productId,
+              quantity: addQty,
+              addedAt: guestItem.addedAt || new Date(),
+            });
+          }
+        }
+      }
+
+      if (claimedGuestCart.deliveryNote && !userCart.deliveryNote) {
+        return { deliveryNote: claimedGuestCart.deliveryNote };
+      }
+      return;
+    });
+
+    await approvalService.invalidateApprovalsForCart(updatedCart._id.toString());
+    return {
+      mergedItemsCount,
+      cart: await this.buildCartResponse(updatedCart),
+    };
   }
 
   /**
@@ -364,11 +517,14 @@ export class CartService {
       // Non-blocking fallback
     }
 
+    const ownerId = cart.userId ? cart.userId.toString() : cart.guestToken || '';
+
     if (cart.items.length === 0) {
       const pricing = PricingService.calculate([]);
       return {
         id: cart._id.toString(),
-        userId: cart.userId.toString(),
+        userId: ownerId,
+        ...(cart.guestToken ? { guestToken: cart.guestToken } : {}),
         version: cart.version,
         status: cart.status,
         items: [],
@@ -423,7 +579,8 @@ export class CartService {
 
     return {
       id: cart._id.toString(),
-      userId: cart.userId.toString(),
+      userId: ownerId,
+      ...(cart.guestToken ? { guestToken: cart.guestToken } : {}),
       version: cart.version,
       status: cart.status,
       items: populatedItems,

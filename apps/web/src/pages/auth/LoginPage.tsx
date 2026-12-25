@@ -492,6 +492,16 @@ export const LoginPage: React.FC = () => {
                   >
                     Continue
                   </Button>
+
+                  <div className="pt-1 text-center">
+                    <Link
+                      to="/shopper"
+                      className="text-xs font-semibold text-[var(--brand)] hover:underline inline-flex items-center gap-1 min-h-[36px]"
+                    >
+                      <span>Browse store &amp; AI planner first</span>
+                      <span aria-hidden="true">&rarr;</span>
+                    </Link>
+                  </div>
                 </form>
               ) : (
                 <div className="space-y-5">

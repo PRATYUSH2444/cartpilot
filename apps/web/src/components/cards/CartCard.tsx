@@ -11,6 +11,7 @@ interface CartCardProps {
   onRemoveItem: (productId: string) => void;
   onClearCart: () => void;
   onInitiateCheckout: () => void;
+  checkoutLabel?: string;
   onUpdateDeliveryNote?: (note: string) => void;
   lampStatus: LampStatus;
   lampReasonCode?: string;
@@ -24,6 +25,7 @@ export const CartCard: React.FC<CartCardProps> = ({
   onRemoveItem,
   onClearCart,
   onInitiateCheckout,
+  checkoutLabel = 'Proceed to checkout',
   onUpdateDeliveryNote,
   lampStatus,
   lampReasonCode,
@@ -216,7 +218,7 @@ export const CartCard: React.FC<CartCardProps> = ({
           variant={lampStatus === 'stop' ? 'danger' : 'primary'}
           className="w-full"
         >
-          <span>Proceed to checkout</span>
+          <span>{checkoutLabel}</span>
           <ArrowRight className="w-4 h-4" />
         </Button>
       )}

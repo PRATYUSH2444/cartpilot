@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
-import { API_BASE } from '../config/api';
+import { API_BASE, getExistingGuestToken, clearGuestToken } from '../config/api';
 
 export type UserRole = 'CUSTOMER' | 'MERCHANT' | 'ADMIN' | 'OMS_OPERATOR';
 
@@ -619,14 +619,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const loginWithPhoneOtp = async (phone: string, code: string, name?: string) => {
     try {
+      const guestToken = getExistingGuestToken();
       const res = await fetch(`${API_BASE}/auth/phone/login`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(guestToken ? { 'x-guest-token': guestToken } : {}),
+        },
         credentials: 'include',
-        body: JSON.stringify({ phone, code, name }),
+        body: JSON.stringify({
+          phone,
+          code,
+          name,
+          ...(guestToken ? { guestToken } : {}),
+        }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
+        clearGuestToken();
         const accessToken = data.data.accessToken;
         const cleanEmail = data.data.user.email || '';
         const hasRealEmail = Boolean(cleanEmail.trim());
