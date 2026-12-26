@@ -364,3 +364,174 @@ export function playNotificationBeep(volumePercent = 65): void {
     setTimeout(() => ctx.close().catch(() => {}), 300);
   } catch {}
 }
+
+export interface OmsResolvedProductRef {
+  productId: string;
+  name: string;
+  packLabel: string;
+  category: string;
+  lowStockThreshold: number;
+}
+
+export interface NormalizedOmsInventoryItem {
+  rowKey: string;
+  productId: string;
+  name: string;
+  packLabel: string;
+  category: string;
+  supplierName: string;
+  binLocation: string;
+  onHand: number;
+  reserved: number;
+  available: number;
+  lowStockThreshold: number;
+  isLowStock: boolean;
+  primaryBatchNumber: string;
+  primaryBatchExpiry: string;
+  batchCount: number;
+  raw: any;
+}
+
+export interface NormalizedOmsLedgerEntry {
+  rowKey: string;
+  timestamp: string;
+  type: string;
+  productName: string;
+  packLabel: string;
+  batchNumber: string;
+  delta: number;
+  onHandBefore?: number;
+  onHandAfter?: number;
+  reason: string;
+}
+
+export interface NormalizedOmsShipmentLine {
+  productId: string;
+  name: string;
+  packLabel: string;
+  qty: number;
+  binLocation: string;
+}
+
+export function resolveOmsProductRef(record: any): OmsResolvedProductRef {
+  const prodObj =
+    record?.productId && typeof record.productId === 'object' ? record.productId : null;
+  const productId =
+    typeof record?.productId === 'string'
+      ? record.productId
+      : prodObj?._id
+        ? String(prodObj._id)
+        : '';
+
+  const explicitName =
+    typeof record?.productName === 'string'
+      ? record.productName
+      : typeof record?.name === 'string'
+        ? record.name
+        : '';
+
+  const name =
+    explicitName.trim() ||
+    (typeof prodObj?.name === 'string' ? prodObj.name.trim() : '') ||
+    (productId ? `SKU-${productId.slice(-6).toUpperCase()}` : 'Unnamed SKU');
+
+  const size = prodObj?.packageSize ?? record?.packageSize;
+  const unit = prodObj?.packageUnit ?? record?.packageUnit;
+  const packLabel =
+    size !== undefined && size !== null && unit ? `${size} ${String(unit).toUpperCase()}` : '';
+
+  const category =
+    typeof prodObj?.category === 'string'
+      ? prodObj.category.replace(/_/g, ' ')
+      : typeof record?.category === 'string'
+        ? record.category.replace(/_/g, ' ')
+        : '';
+
+  const rawThreshold = prodObj?.lowStockThreshold ?? record?.reorderThreshold;
+  const lowStockThreshold =
+    typeof rawThreshold === 'number' && Number.isFinite(rawThreshold) ? rawThreshold : 10;
+
+  return { productId, name, packLabel, category, lowStockThreshold };
+}
+
+export function normalizeOmsInventoryItem(item: any, index = 0): NormalizedOmsInventoryItem {
+  const prod = resolveOmsProductRef(item);
+  const onHand = Number(item?.onHand ?? 0);
+  const reserved = Number(item?.reserved ?? item?.reservedUnits ?? 0);
+  const available = Number(
+    item?.available ?? item?.availableUnits ?? Math.max(0, onHand - reserved)
+  );
+  const batches = Array.isArray(item?.batches) ? item.batches : [];
+  const primaryBatch = batches[0] || null;
+  const binLocation = String(
+    item?.defaultBinLocation || item?.binLocation || primaryBatch?.binLocation || 'A1-01'
+  );
+  const supplierName =
+    typeof item?.supplierName === 'string'
+      ? item.supplierName
+      : typeof item?.supplierId === 'object' && typeof item.supplierId?.businessName === 'string'
+        ? item.supplierId.businessName
+        : '';
+
+  return {
+    rowKey: String(item?._id || prod.productId || `inv_${index}`),
+    productId: prod.productId,
+    name: prod.name,
+    packLabel: prod.packLabel,
+    category: prod.category,
+    supplierName,
+    binLocation,
+    onHand,
+    reserved,
+    available,
+    lowStockThreshold: prod.lowStockThreshold,
+    isLowStock: available <= prod.lowStockThreshold,
+    primaryBatchNumber:
+      typeof primaryBatch?.batchNumber === 'string' ? primaryBatch.batchNumber : '',
+    primaryBatchExpiry: primaryBatch?.expiryDate ? String(primaryBatch.expiryDate) : '',
+    batchCount: batches.length,
+    raw: item,
+  };
+}
+
+export function normalizeOmsLedgerEntry(entry: any, index = 0): NormalizedOmsLedgerEntry {
+  const prod = resolveOmsProductRef(entry);
+  const delta = Number(entry?.quantityDelta ?? entry?.delta ?? 0);
+  return {
+    rowKey: String(entry?._id || `ledger_${index}`),
+    timestamp: String(entry?.createdAt || entry?.timestamp || ''),
+    type: String(entry?.type || entry?.eventType || 'MOVEMENT'),
+    productName: prod.name,
+    packLabel: prod.packLabel,
+    batchNumber: typeof entry?.batchNumber === 'string' ? entry.batchNumber : '',
+    delta: Number.isFinite(delta) ? delta : 0,
+    onHandBefore:
+      typeof entry?.onHandBefore === 'number' && Number.isFinite(entry.onHandBefore)
+        ? entry.onHandBefore
+        : undefined,
+    onHandAfter:
+      typeof entry?.onHandAfter === 'number' && Number.isFinite(entry.onHandAfter)
+        ? entry.onHandAfter
+        : undefined,
+    reason: typeof entry?.reason === 'string' && entry.reason.trim() ? entry.reason : '—',
+  };
+}
+
+export function normalizeOmsShipmentLine(line: any): NormalizedOmsShipmentLine {
+  const prod = resolveOmsProductRef(line);
+  const qty = Number(
+    line?.submittedQty ??
+      line?.receivedQty ??
+      line?.dispatchedQuantity ??
+      line?.requestedQuantity ??
+      line?.quantity ??
+      0
+  );
+  return {
+    productId: prod.productId,
+    name: prod.name,
+    packLabel: prod.packLabel,
+    qty: Number.isFinite(qty) ? qty : 0,
+    binLocation: String(line?.binLocation || 'A1-01'),
+  };
+}

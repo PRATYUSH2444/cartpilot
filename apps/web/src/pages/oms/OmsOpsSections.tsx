@@ -22,12 +22,16 @@ import {
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
 import {
+  NormalizedOmsInventoryItem,
   OmsOrder,
   OmsStoreOption,
   formatCurrencyPaiseExact,
   formatIstDateOnly,
   formatIstTimestamp,
   getDisplayCustomerName,
+  normalizeOmsInventoryItem,
+  normalizeOmsLedgerEntry,
+  normalizeOmsShipmentLine,
   playNotificationBeep,
 } from './oms.types';
 import { OmsEmptyState, OmsSkeletonRows, OmsSlaChip, OmsStatusBadge } from './oms.ui';
@@ -46,55 +50,64 @@ export const OmsInventoryView: React.FC<{
   const [shipments, setShipments] = useState<any[]>([]);
   const [ledger, setLedger] = useState<any[]>([]);
   const [search, setSearch] = useState('');
+  const [lowStockOnly, setLowStockOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
+      const encodedStore = encodeURIComponent(effectiveStoreId);
       if (subTab === 'stock') {
-        const res = await authFetch(
-          `${API_BASE}/inventory/stock?storeId=${encodeURIComponent(effectiveStoreId)}`
-        );
+        const res = await authFetch(`${API_BASE}/inventory/stock?storeId=${encodedStore}`);
+        const d = await res.json().catch(() => null);
         if (res.ok) {
-          const d = await res.json();
-          setStockItems(d.data || []);
+          setStockItems(Array.isArray(d?.data) ? d.data : []);
+        } else {
+          onNotify('error', d?.error?.message || 'Unable to load store shelf stock');
         }
       } else if (subTab === 'inbound') {
-        const res = await authFetch(`${API_BASE}/supply/admin/shipments`);
+        const res = await authFetch(`${API_BASE}/supply/admin/shipments?storeId=${encodedStore}`);
+        const d = await res.json().catch(() => null);
         if (res.ok) {
-          const d = await res.json();
-          setShipments(d.data || []);
+          setShipments(Array.isArray(d?.data) ? d.data : []);
+        } else {
+          onNotify('error', d?.error?.message || 'Unable to load inbound GRN shipments');
         }
       } else {
-        const res = await authFetch(
-          `${API_BASE}/inventory/ledger?storeId=${encodeURIComponent(effectiveStoreId)}`
-        );
+        const res = await authFetch(`${API_BASE}/inventory/ledger?storeId=${encodedStore}`);
+        const d = await res.json().catch(() => null);
         if (res.ok) {
-          const d = await res.json();
-          setLedger(d.data || []);
+          setLedger(Array.isArray(d?.data) ? d.data : []);
+        } else {
+          onNotify('error', d?.error?.message || 'Unable to load stock movement ledger');
         }
       }
+    } catch {
+      onNotify('error', 'Connection error while syncing Dark Store inventory');
     } finally {
       setLoading(false);
     }
-  }, [subTab, effectiveStoreId, authFetch]);
+  }, [subTab, effectiveStoreId, authFetch, onNotify]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
 
-  const adjustStock = async (item: any, delta: number, reason: string) => {
-    setBusyId(`${item.productId}_${delta}`);
+  const adjustStock = async (item: NormalizedOmsInventoryItem, delta: number, reason: string) => {
+    if (!item.productId) {
+      onNotify('error', 'Missing product reference for this SKU row');
+      return;
+    }
+    const actionKey = `${item.productId}_${delta}`;
+    setBusyId(actionKey);
     try {
-      const pid =
-        typeof item.productId === 'string' ? item.productId : item.productId?._id || item.productId;
       const res = await authFetch(`${API_BASE}/inventory/adjust`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           storeId: effectiveStoreId,
-          productId: pid,
+          productId: item.productId,
           quantityDelta: delta,
           type: delta >= 0 ? 'ADJUSTED' : 'DAMAGED',
           reason,
@@ -105,10 +118,7 @@ export const OmsInventoryView: React.FC<{
         onNotify('error', d?.error?.message || 'Stock adjustment failed');
         return;
       }
-      onNotify(
-        'success',
-        `Adjusted ${item.name || item.productName || 'SKU'} by ${delta > 0 ? `+${delta}` : delta}`
-      );
+      onNotify('success', `Adjusted ${item.name} by ${delta > 0 ? `+${delta}` : delta}`);
       loadData();
     } finally {
       setBusyId(null);
@@ -145,21 +155,19 @@ export const OmsInventoryView: React.FC<{
       const body =
         action === 'receive'
           ? {
-              lines: (shipment.items || []).map((i: any) => {
-                const pid =
-                  typeof i.productId === 'string' ? i.productId : i.productId?._id || i.productId;
-                const qty = Number(
-                  i.submittedQty ?? i.dispatchedQuantity ?? i.requestedQuantity ?? i.quantity ?? 0
-                );
-                return {
-                  productId: pid,
-                  receivedQty: qty,
-                  acceptedQty: qty,
-                  rejectedQty: 0,
-                  binLocation: i.binLocation || 'A1-01',
-                  batchNumber: i.batchNumber,
-                };
-              }),
+              lines: (shipment.items || [])
+                .map((i: any) => {
+                  const line = normalizeOmsShipmentLine(i);
+                  return {
+                    productId: line.productId,
+                    receivedQty: line.qty,
+                    acceptedQty: line.qty,
+                    rejectedQty: 0,
+                    binLocation: line.binLocation,
+                    batchNumber: typeof i?.batchNumber === 'string' ? i.batchNumber : undefined,
+                  };
+                })
+                .filter((line: { productId: string }) => Boolean(line.productId)),
             }
           : {};
       const res = await authFetch(url, {
@@ -182,23 +190,41 @@ export const OmsInventoryView: React.FC<{
     }
   };
 
-  const filteredStock = stockItems.filter((i) => {
+  const normalizedStock = stockItems.map((row, idx) => normalizeOmsInventoryItem(row, idx));
+  const totalSellableUnits = normalizedStock.reduce((sum, item) => sum + item.available, 0);
+  const totalReservedUnits = normalizedStock.reduce((sum, item) => sum + item.reserved, 0);
+  const lowStockCount = normalizedStock.filter((item) => item.isLowStock).length;
+
+  const filteredStock = normalizedStock.filter((item) => {
+    if (lowStockOnly && !item.isLowStock) return false;
     if (!search.trim()) return true;
     const q = search.toLowerCase();
     return (
-      String(i.productName || i.name || '')
-        .toLowerCase()
-        .includes(q) ||
-      String(i.binLocation || '')
-        .toLowerCase()
-        .includes(q)
+      item.name.toLowerCase().includes(q) ||
+      item.packLabel.toLowerCase().includes(q) ||
+      item.category.toLowerCase().includes(q) ||
+      item.binLocation.toLowerCase().includes(q) ||
+      item.primaryBatchNumber.toLowerCase().includes(q)
+    );
+  });
+
+  const normalizedLedger = ledger.map((entry, idx) => normalizeOmsLedgerEntry(entry, idx));
+  const filteredLedger = normalizedLedger.filter((entry) => {
+    if (!search.trim()) return true;
+    const q = search.toLowerCase();
+    return (
+      entry.productName.toLowerCase().includes(q) ||
+      entry.type.toLowerCase().includes(q) ||
+      entry.batchNumber.toLowerCase().includes(q) ||
+      entry.reason.toLowerCase().includes(q)
     );
   });
 
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div className="p-0.5 rounded-lg border border-[var(--oms-line)] bg-[var(--oms-surface)] inline-flex items-center">
+      {/* Toolbar */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 shrink-0">
+        <div className="p-0.5 rounded-lg border border-[var(--oms-line)] bg-[var(--oms-surface)] inline-flex items-center overflow-x-auto max-w-full">
           {[
             { id: 'stock', label: 'Shelf Stock & FEFO' },
             { id: 'inbound', label: 'Inbound Supply (GRN)' },
@@ -207,8 +233,8 @@ export const OmsInventoryView: React.FC<{
             <button
               key={t.id}
               type="button"
-              onClick={() => setSubTab(t.id as any)}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer ${
+              onClick={() => setSubTab(t.id as 'stock' | 'inbound' | 'ledger')}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
                 subTab === t.id
                   ? 'bg-[var(--oms-accent)] text-[var(--oms-accent-ink)]'
                   : 'text-[var(--oms-muted)] hover:text-[var(--oms-ink)]'
@@ -219,39 +245,87 @@ export const OmsInventoryView: React.FC<{
           ))}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {(subTab === 'stock' || subTab === 'ledger') && (
+            <div className="relative flex-1 sm:flex-initial min-w-[180px]">
+              <Search className="w-3.5 h-3.5 text-[var(--oms-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={
+                  subTab === 'stock'
+                    ? 'Filter SKU, bin, or batch...'
+                    : 'Filter SKU, type, or reason...'
+                }
+                className="w-full sm:w-56 pl-8 pr-3 py-1.5 rounded-lg border border-[var(--oms-line)] bg-[var(--oms-surface)] text-xs text-[var(--oms-ink)] placeholder:text-[var(--oms-muted)] focus:outline-none focus:border-[var(--oms-ink)]"
+              />
+            </div>
+          )}
           {subTab === 'stock' && (
-            <>
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-[var(--oms-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Filter SKU or bin..."
-                  className="pl-8 pr-3 py-1.5 rounded-lg border border-[var(--oms-line)] bg-[var(--oms-surface)] text-xs"
-                />
-              </div>
-              <button
-                type="button"
-                disabled={busyId === 'SWEEP'}
-                onClick={sweepExpired}
-                className="px-2.5 py-1.5 rounded-lg border border-[var(--oms-line)] bg-[var(--oms-surface)] hover:bg-[var(--oms-surface-2)] text-xs font-semibold cursor-pointer"
-              >
-                {busyId === 'SWEEP' ? 'Sweeping...' : 'Sweep Expired'}
-              </button>
-            </>
+            <button
+              type="button"
+              disabled={busyId === 'SWEEP'}
+              onClick={sweepExpired}
+              className="px-2.5 py-1.5 rounded-lg border border-[var(--oms-line)] bg-[var(--oms-surface)] hover:bg-[var(--oms-surface-2)] text-xs font-semibold cursor-pointer disabled:opacity-50"
+            >
+              {busyId === 'SWEEP' ? 'Sweeping...' : 'Sweep Expired'}
+            </button>
           )}
           <button
             type="button"
             onClick={loadData}
             className="p-1.5 rounded-lg border border-[var(--oms-line)] bg-[var(--oms-surface)] hover:bg-[var(--oms-surface-2)] cursor-pointer"
-            title="Refresh"
+            title="Refresh inventory"
+            aria-label="Refresh inventory"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
       </div>
+
+      {/* Store Stock Health Summary Strip */}
+      {subTab === 'stock' && !loading && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0">
+          <div className="rounded-xl border border-[var(--oms-line)] bg-[var(--oms-surface)] px-3 py-2.5">
+            <div className="text-[11px] font-medium text-[var(--oms-muted)]">Hub SKUs</div>
+            <div className="text-base font-bold font-mono oms-tabular text-[var(--oms-ink)]">
+              {normalizedStock.length}
+            </div>
+          </div>
+          <div className="rounded-xl border border-[var(--oms-line)] bg-[var(--oms-surface)] px-3 py-2.5">
+            <div className="text-[11px] font-medium text-[var(--oms-muted)]">Sellable Units</div>
+            <div className="text-base font-bold font-mono oms-tabular text-[var(--oms-ok)]">
+              {totalSellableUnits}
+            </div>
+          </div>
+          <div className="rounded-xl border border-[var(--oms-line)] bg-[var(--oms-surface)] px-3 py-2.5">
+            <div className="text-[11px] font-medium text-[var(--oms-muted)]">Reserved Orders</div>
+            <div className="text-base font-bold font-mono oms-tabular text-[var(--oms-warn)]">
+              {totalReservedUnits}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setLowStockOnly((v) => !v)}
+            className={`text-left rounded-xl border px-3 py-2.5 cursor-pointer transition-colors ${
+              lowStockOnly
+                ? 'border-[var(--oms-late)] bg-[var(--oms-late-bg)]'
+                : 'border-[var(--oms-line)] bg-[var(--oms-surface)] hover:bg-[var(--oms-surface-2)]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-[var(--oms-muted)]">
+              <span>Low / Out Stock</span>
+              {lowStockOnly && (
+                <span className="text-[10px] font-semibold text-[var(--oms-late)]">Filtered</span>
+              )}
+            </div>
+            <div className="text-base font-bold font-mono oms-tabular text-[var(--oms-late)]">
+              {lowStockCount}
+            </div>
+          </button>
+        </div>
+      )}
 
       <div className="flex-1 min-h-0 oms-scroll">
         {loading ? (
@@ -260,77 +334,184 @@ export const OmsInventoryView: React.FC<{
           filteredStock.length === 0 ? (
             <OmsEmptyState
               icon={<Boxes className="w-5 h-5" />}
-              title="No inventory SKUs found"
-              description="Dark store SKU stock records will appear here."
+              title={lowStockOnly ? 'No low-stock SKUs' : 'No inventory SKUs found'}
+              description={
+                lowStockOnly
+                  ? 'Every tracked SKU in this Dark Store is above its reorder threshold.'
+                  : 'Dark store SKU stock records will appear here.'
+              }
             />
           ) : (
-            <div className="rounded-xl border border-[var(--oms-line)] bg-[var(--oms-surface)] overflow-hidden">
-              <table className="w-full border-collapse text-left text-xs">
-                <thead className="bg-[var(--oms-surface-2)] border-b border-[var(--oms-line)] text-[11px] font-semibold uppercase tracking-wider text-[var(--oms-muted)]">
-                  <tr>
-                    <th className="py-2.5 px-3">SKU</th>
-                    <th className="py-2.5 px-3">Bin</th>
-                    <th className="py-2.5 px-3 text-right">Available</th>
-                    <th className="py-2.5 px-3 text-right">Reserved</th>
-                    <th className="py-2.5 px-3 text-right">Reorder At</th>
-                    <th className="py-2.5 px-3 text-right">Quick Adjust</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--oms-line)]">
-                  {filteredStock.map((item) => {
-                    const available = item.availableUnits ?? 0;
-                    const reserved = item.reservedUnits ?? 0;
-                    const low = available <= (item.reorderThreshold || 5);
-                    return (
-                      <tr key={item._id || item.productId} className="hover:bg-[var(--oms-canvas)]">
-                        <td className="py-2 px-3">
-                          <div className="font-semibold text-[var(--oms-ink)]">
-                            {item.productName || item.name || item.productId}
-                          </div>
-                          {item.batches?.[0]?.batchNumber && (
-                            <div className="text-[10px] font-mono text-[var(--oms-muted)]">
-                              FEFO Batch: {item.batches[0].batchNumber}
-                            </div>
+            <>
+              {/* Mobile Responsive Cards (< md) */}
+              <div className="md:hidden space-y-2.5">
+                {filteredStock.map((item) => (
+                  <div
+                    key={item.rowKey}
+                    className="rounded-xl border border-[var(--oms-line)] bg-[var(--oms-surface)] p-3 space-y-2.5 text-xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[var(--oms-ink)] leading-snug">
+                          {item.name}
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--oms-muted)]">
+                          {item.packLabel && (
+                            <span className="px-1.5 py-0.5 rounded bg-[var(--oms-surface-2)] font-mono text-[10px]">
+                              {item.packLabel}
+                            </span>
                           )}
-                        </td>
-                        <td className="py-2 px-3 font-mono">{item.binLocation || 'A-01'}</td>
-                        <td className="py-2 px-3 text-right font-mono font-bold oms-tabular">
-                          <span className={low ? 'text-[var(--oms-late)]' : 'text-[var(--oms-ok)]'}>
-                            {available}
-                          </span>
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono oms-tabular text-[var(--oms-muted)]">
-                          {reserved}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono oms-tabular text-[var(--oms-muted)]">
-                          {item.reorderThreshold ?? 5}
-                        </td>
-                        <td className="py-2 px-3 text-right">
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              disabled={busyId === `${item.productId}_-1` || available <= 0}
-                              onClick={() => adjustStock(item, -1, 'Damaged / wastage write-off')}
-                              className="px-2 py-1 rounded border border-[var(--oms-line)] hover:bg-[var(--oms-late-bg)] hover:text-[var(--oms-late)] font-mono cursor-pointer disabled:opacity-40"
-                            >
-                              -1
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busyId === `${item.productId}_5`}
-                              onClick={() => adjustStock(item, 5, 'Manual shelf replenishment')}
-                              className="px-2 py-1 rounded border border-[var(--oms-line)] hover:bg-[var(--oms-ok-bg)] hover:text-[var(--oms-ok)] font-mono cursor-pointer"
-                            >
-                              +5
-                            </button>
-                          </div>
-                        </td>
+                          <span className="font-mono">Bin {item.binLocation}</span>
+                          {item.primaryBatchNumber && (
+                            <span className="font-mono truncate max-w-[160px]">
+                              • {item.primaryBatchNumber}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <span
+                        className={`shrink-0 px-2 py-0.5 rounded-full font-mono text-[11px] font-bold oms-tabular ${
+                          item.isLowStock
+                            ? 'bg-[var(--oms-late-bg)] text-[var(--oms-late)]'
+                            : 'bg-[var(--oms-ok-bg)] text-[var(--oms-ok)]'
+                        }`}
+                      >
+                        {item.available} avail
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-[var(--oms-line)] gap-2">
+                      <div className="flex items-center gap-3 text-[11px] text-[var(--oms-muted)] font-mono oms-tabular">
+                        <span>Hand {item.onHand}</span>
+                        <span>Res {item.reserved}</span>
+                        <span>Min {item.lowStockThreshold}</span>
+                      </div>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={
+                            !item.productId ||
+                            busyId === `${item.productId}_-1` ||
+                            item.available <= 0
+                          }
+                          onClick={() => adjustStock(item, -1, 'Damaged / wastage write-off')}
+                          className="h-8 px-2.5 rounded-lg border border-[var(--oms-line)] hover:bg-[var(--oms-late-bg)] hover:text-[var(--oms-late)] font-mono font-semibold cursor-pointer disabled:opacity-40"
+                        >
+                          -1
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!item.productId || busyId === `${item.productId}_5`}
+                          onClick={() => adjustStock(item, 5, 'Manual shelf replenishment')}
+                          className="h-8 px-2.5 rounded-lg border border-[var(--oms-line)] hover:bg-[var(--oms-ok-bg)] hover:text-[var(--oms-ok)] font-mono font-semibold cursor-pointer disabled:opacity-40"
+                        >
+                          +5
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop / Tablet Table (md+) */}
+              <div className="hidden md:block rounded-xl border border-[var(--oms-line)] bg-[var(--oms-surface)] overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead className="bg-[var(--oms-surface-2)] border-b border-[var(--oms-line)] text-[11px] font-semibold uppercase tracking-wider text-[var(--oms-muted)]">
+                      <tr>
+                        <th className="py-2.5 px-3">SKU &amp; FEFO Batch</th>
+                        <th className="py-2.5 px-3">Bin</th>
+                        <th className="py-2.5 px-3 text-right">Sellable</th>
+                        <th className="py-2.5 px-3 text-right">Reserved</th>
+                        <th className="py-2.5 px-3 text-right">On Hand</th>
+                        <th className="py-2.5 px-3 text-right">Reorder At</th>
+                        <th className="py-2.5 px-3 text-right">Quick Adjust</th>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--oms-line)]">
+                      {filteredStock.map((item) => (
+                        <tr key={item.rowKey} className="hover:bg-[var(--oms-canvas)]">
+                          <td className="py-2.5 px-3">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-semibold text-[var(--oms-ink)]">
+                                {item.name}
+                              </span>
+                              {item.packLabel && (
+                                <span className="px-1.5 py-0.5 rounded bg-[var(--oms-surface-2)] text-[10px] font-mono text-[var(--oms-muted)]">
+                                  {item.packLabel}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] font-mono text-[var(--oms-muted)] mt-0.5">
+                              {item.primaryBatchNumber
+                                ? `FEFO Batch: ${item.primaryBatchNumber}${
+                                    item.primaryBatchExpiry
+                                      ? ` · Exp ${formatIstDateOnly(item.primaryBatchExpiry)}`
+                                      : ''
+                                  }`
+                                : item.category || 'No active FEFO batch'}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3 font-mono whitespace-nowrap">
+                            {item.binLocation}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono font-bold oms-tabular">
+                            <span
+                              className={
+                                item.isLowStock ? 'text-[var(--oms-late)]' : 'text-[var(--oms-ok)]'
+                              }
+                            >
+                              {item.available}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono oms-tabular text-[var(--oms-muted)]">
+                            {item.reserved}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono oms-tabular text-[var(--oms-muted)]">
+                            {item.onHand}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono oms-tabular text-[var(--oms-muted)]">
+                            {item.lowStockThreshold}
+                          </td>
+                          <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={
+                                  !item.productId ||
+                                  busyId === `${item.productId}_-1` ||
+                                  item.available <= 0
+                                }
+                                onClick={() => adjustStock(item, -1, 'Damaged / wastage write-off')}
+                                className="px-2 py-1 rounded border border-[var(--oms-line)] hover:bg-[var(--oms-late-bg)] hover:text-[var(--oms-late)] font-mono cursor-pointer disabled:opacity-40"
+                              >
+                                -1
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!item.productId || busyId === `${item.productId}_5`}
+                                onClick={() => adjustStock(item, 5, 'Manual shelf replenishment')}
+                                className="px-2 py-1 rounded border border-[var(--oms-line)] hover:bg-[var(--oms-ok-bg)] hover:text-[var(--oms-ok)] font-mono cursor-pointer disabled:opacity-40"
+                              >
+                                +5
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!item.productId || busyId === `${item.productId}_10`}
+                                onClick={() => adjustStock(item, 10, 'Bulk shelf replenishment')}
+                                className="px-2 py-1 rounded border border-[var(--oms-line)] hover:bg-[var(--oms-ok-bg)] hover:text-[var(--oms-ok)] font-mono cursor-pointer disabled:opacity-40"
+                              >
+                                +10
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
           )
         ) : subTab === 'inbound' ? (
           shipments.length === 0 ? (
@@ -341,107 +522,167 @@ export const OmsInventoryView: React.FC<{
             />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {shipments.map((s) => (
-                <div
-                  key={s._id}
-                  className="rounded-xl border border-[var(--oms-line)] bg-[var(--oms-surface)] p-4 space-y-2.5"
-                >
-                  <div className="flex items-center justify-between border-b border-[var(--oms-line)] pb-2">
-                    <div>
-                      <div className="font-mono text-xs font-bold">
-                        {s.shipmentNumber || (s._id ? String(s._id).slice(-8) : 'GRN')}
+              {shipments.map((s) => {
+                const supplierLabel =
+                  typeof s.supplierId === 'object' && typeof s.supplierId?.businessName === 'string'
+                    ? s.supplierId.businessName
+                    : '';
+                return (
+                  <div
+                    key={s._id}
+                    className="rounded-xl border border-[var(--oms-line)] bg-[var(--oms-surface)] p-4 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between border-b border-[var(--oms-line)] pb-2">
+                      <div className="min-w-0">
+                        <div className="font-mono text-xs font-bold">
+                          {s.shipmentNumber || (s._id ? String(s._id).slice(-8) : 'GRN')}
+                        </div>
+                        <div className="text-[11px] text-[var(--oms-muted)] truncate">
+                          {supplierLabel ? `${supplierLabel} · ` : ''}
+                          Store: {s.storeId || effectiveStoreId}
+                        </div>
                       </div>
-                      <div className="text-[11px] text-[var(--oms-muted)]">
-                        Store: {s.storeId || effectiveStoreId}
-                      </div>
+                      <OmsStatusBadge status={s.status} compact />
                     </div>
-                    <OmsStatusBadge status={s.status} compact />
+                    <div className="space-y-1 text-xs">
+                      {(s.items || []).map((rawItem: any, idx: number) => {
+                        const line = normalizeOmsShipmentLine(rawItem);
+                        return (
+                          <div key={line.productId || idx} className="flex justify-between gap-2">
+                            <span className="truncate">
+                              {line.name}
+                              {line.packLabel ? ` (${line.packLabel})` : ''}
+                            </span>
+                            <span className="font-mono font-bold shrink-0">x{line.qty}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div className="pt-2 border-t border-[var(--oms-line)] flex justify-end gap-2">
+                      {s.status === 'SENT' && (
+                        <button
+                          type="button"
+                          disabled={busyId === s._id}
+                          onClick={() => handleGrnAction(s, 'start')}
+                          className="px-3 py-1.5 rounded-lg border border-[var(--oms-line)] hover:bg-[var(--oms-surface-2)] text-xs font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          Start Receiving
+                        </button>
+                      )}
+                      {(s.status === 'RECEIVING' || s.status === 'SENT') && (
+                        <button
+                          type="button"
+                          disabled={busyId === s._id}
+                          onClick={() => handleGrnAction(s, 'receive')}
+                          className="px-3 py-1.5 rounded-lg bg-[var(--oms-ok)] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          {busyId === s._id ? 'Receiving...' : 'Receive GRN to Stock'}
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div className="space-y-1 text-xs">
-                    {(s.items || []).map((i: any, idx: number) => (
-                      <div key={idx} className="flex justify-between">
-                        <span className="truncate">{i.productName || i.name || i.productId}</span>
-                        <span className="font-mono font-bold">
-                          x
-                          {i.submittedQty ??
-                            i.receivedQty ??
-                            i.dispatchedQuantity ??
-                            i.requestedQuantity ??
-                            i.quantity ??
-                            0}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="pt-2 border-t border-[var(--oms-line)] flex justify-end gap-2">
-                    {s.status === 'SENT' && (
-                      <button
-                        type="button"
-                        disabled={busyId === s._id}
-                        onClick={() => handleGrnAction(s, 'start')}
-                        className="px-3 py-1.5 rounded-lg border border-[var(--oms-line)] hover:bg-[var(--oms-surface-2)] text-xs font-semibold cursor-pointer"
-                      >
-                        Start Receiving
-                      </button>
-                    )}
-                    {(s.status === 'RECEIVING' || s.status === 'SENT') && (
-                      <button
-                        type="button"
-                        disabled={busyId === s._id}
-                        onClick={() => handleGrnAction(s, 'receive')}
-                        className="px-3 py-1.5 rounded-lg bg-[var(--oms-ok)] text-white text-xs font-semibold cursor-pointer"
-                      >
-                        {busyId === s._id ? 'Receiving...' : 'Receive GRN to Stock'}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )
-        ) : ledger.length === 0 ? (
+        ) : filteredLedger.length === 0 ? (
           <OmsEmptyState
             icon={<History className="w-5 h-5" />}
             title="No inventory movements recorded yet"
             description="Stock reservations, GRN receipts, and shelf adjustments are logged here."
           />
         ) : (
-          <div className="rounded-xl border border-[var(--oms-line)] bg-[var(--oms-surface)] overflow-hidden">
-            <table className="w-full border-collapse text-left text-xs">
-              <thead className="bg-[var(--oms-surface-2)] border-b border-[var(--oms-line)] text-[11px] font-semibold uppercase tracking-wider text-[var(--oms-muted)]">
-                <tr>
-                  <th className="py-2 px-3">Timestamp</th>
-                  <th className="py-2 px-3">Type</th>
-                  <th className="py-2 px-3">SKU / Ref</th>
-                  <th className="py-2 px-3 text-right">Delta</th>
-                  <th className="py-2 px-3">Reason</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--oms-line)]">
-                {ledger.slice(0, 60).map((entry: any, idx: number) => (
-                  <tr key={entry._id || idx}>
-                    <td className="py-2 px-3 whitespace-nowrap text-[var(--oms-muted)]">
-                      {formatIstTimestamp(entry.createdAt || entry.timestamp)}
-                    </td>
-                    <td className="py-2 px-3 font-mono font-semibold">
-                      {entry.type || entry.eventType}
-                    </td>
-                    <td className="py-2 px-3 font-mono">{entry.productName || entry.productId}</td>
-                    <td
-                      className={`py-2 px-3 text-right font-mono font-bold ${
-                        (entry.delta ?? 0) >= 0 ? 'text-[var(--oms-ok)]' : 'text-[var(--oms-late)]'
+          <>
+            {/* Mobile Ledger Cards (< md) */}
+            <div className="md:hidden space-y-2">
+              {filteredLedger.slice(0, 60).map((entry) => (
+                <div
+                  key={entry.rowKey}
+                  className="rounded-xl border border-[var(--oms-line)] bg-[var(--oms-surface)] p-3 space-y-1.5 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="px-2 py-0.5 rounded bg-[var(--oms-surface-2)] font-mono text-[10px] font-semibold">
+                      {entry.type}
+                    </span>
+                    <span
+                      className={`font-mono font-bold oms-tabular ${
+                        entry.delta >= 0 ? 'text-[var(--oms-ok)]' : 'text-[var(--oms-late)]'
                       }`}
                     >
-                      {(entry.delta ?? 0) >= 0 ? `+${entry.delta ?? 0}` : entry.delta}
-                    </td>
-                    <td className="py-2 px-3 text-[var(--oms-muted)] truncate max-w-[260px]">
-                      {entry.reason || '—'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                      {entry.delta >= 0 ? `+${entry.delta}` : entry.delta}
+                    </span>
+                  </div>
+                  <div className="font-semibold text-[var(--oms-ink)]">
+                    {entry.productName}
+                    {entry.packLabel ? ` · ${entry.packLabel}` : ''}
+                  </div>
+                  <div className="text-[11px] text-[var(--oms-muted)]">{entry.reason}</div>
+                  <div className="flex items-center justify-between text-[10px] font-mono text-[var(--oms-muted)] pt-1 border-t border-[var(--oms-line)]">
+                    <span>{formatIstTimestamp(entry.timestamp)}</span>
+                    {entry.onHandBefore !== undefined && entry.onHandAfter !== undefined && (
+                      <span>
+                        Hand: {entry.onHandBefore} → {entry.onHandAfter}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Ledger Table (md+) */}
+            <div className="hidden md:block rounded-xl border border-[var(--oms-line)] bg-[var(--oms-surface)] overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead className="bg-[var(--oms-surface-2)] border-b border-[var(--oms-line)] text-[11px] font-semibold uppercase tracking-wider text-[var(--oms-muted)]">
+                    <tr>
+                      <th className="py-2.5 px-3">Timestamp</th>
+                      <th className="py-2.5 px-3">Type</th>
+                      <th className="py-2.5 px-3">SKU &amp; Batch</th>
+                      <th className="py-2.5 px-3 text-right">Qty Δ</th>
+                      <th className="py-2.5 px-3 text-right">On Hand</th>
+                      <th className="py-2.5 px-3">Reason</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--oms-line)]">
+                    {filteredLedger.slice(0, 60).map((entry) => (
+                      <tr key={entry.rowKey} className="hover:bg-[var(--oms-canvas)]">
+                        <td className="py-2.5 px-3 whitespace-nowrap text-[var(--oms-muted)]">
+                          {formatIstTimestamp(entry.timestamp)}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono font-semibold">{entry.type}</td>
+                        <td className="py-2.5 px-3">
+                          <div className="font-semibold text-[var(--oms-ink)]">
+                            {entry.productName}
+                            {entry.packLabel ? ` (${entry.packLabel})` : ''}
+                          </div>
+                          {entry.batchNumber && (
+                            <div className="text-[10px] font-mono text-[var(--oms-muted)]">
+                              Batch: {entry.batchNumber}
+                            </div>
+                          )}
+                        </td>
+                        <td
+                          className={`py-2.5 px-3 text-right font-mono font-bold oms-tabular ${
+                            entry.delta >= 0 ? 'text-[var(--oms-ok)]' : 'text-[var(--oms-late)]'
+                          }`}
+                        >
+                          {entry.delta >= 0 ? `+${entry.delta}` : entry.delta}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono oms-tabular text-[var(--oms-muted)] whitespace-nowrap">
+                          {entry.onHandBefore !== undefined && entry.onHandAfter !== undefined
+                            ? `${entry.onHandBefore} → ${entry.onHandAfter}`
+                            : '—'}
+                        </td>
+                        <td className="py-2.5 px-3 text-[var(--oms-muted)] truncate max-w-[260px]">
+                          {entry.reason}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
         )}
       </div>
     </div>
