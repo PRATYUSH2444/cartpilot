@@ -12,6 +12,7 @@ export interface BottomSheetProps {
   children: React.ReactNode;
   footer?: React.ReactNode;
   maxWidthClass?: string;
+  zIndexClass?: string;
   testId?: string;
 }
 
@@ -23,6 +24,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   children,
   footer,
   maxWidthClass = 'sm:max-w-md',
+  zIndexClass,
   testId,
 }) => {
   useScrollLock(open);
@@ -35,12 +37,13 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[1000] bg-black/65" />
+        <Dialog.Overlay className={cn('fixed inset-0 bg-black/65', zIndexClass || 'z-[1000]')} />
         <Dialog.Content
           data-testid={testId}
           aria-describedby={undefined}
           className={cn(
-            'fixed left-1/2 bottom-0 sm:bottom-auto sm:top-1/2 -translate-x-1/2 sm:-translate-y-1/2 z-[1001]',
+            'fixed left-1/2 bottom-0 sm:bottom-auto sm:top-1/2 -translate-x-1/2 sm:-translate-y-1/2',
+            zIndexClass || 'z-[1001]',
             'w-full bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)]',
             'rounded-t-[var(--r-xl)] sm:rounded-[var(--r-xl)] shadow-[var(--shadow-lg)]',
             'flex flex-col max-h-[88dvh] overflow-hidden focus:outline-none',

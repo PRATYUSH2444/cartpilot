@@ -1,5 +1,5 @@
 import { ProductModel, IProduct } from '../catalog/product.model.js';
-import { InventoryItemModel } from '../inventory/inventory-item.model.js';
+import { InventoryService } from '../inventory/inventory.service.js';
 import { CanonicalIngredientModel, ICanonicalIngredient } from './canonical-ingredient.model.js';
 import { DemandLogModel } from './demand-log.model.js';
 import {
@@ -351,25 +351,19 @@ export class CatalogMatcherService {
       approvalStatus: { $nin: ['PENDING', 'REJECTED'] },
     };
 
-    const [canonicalDocs, rawProducts, storeInvRows] = await Promise.all([
+    const [canonicalDocs, rawProducts] = await Promise.all([
       CanonicalIngredientModel.find().lean() as unknown as Promise<ICanonicalIngredient[]>,
       ProductModel.find(productQuery)
         .sort({ availableStock: -1, pricePaise: 1 })
         .lean() as unknown as Promise<IProduct[]>,
-      options?.storeId
-        ? InventoryItemModel.find({ storeId: options.storeId })
-            .select('productId onHand reserved')
-            .lean()
-        : Promise.resolve([]),
     ]);
 
-    const invStockMap = new Map<string, number>();
-    for (const inv of storeInvRows) {
-      invStockMap.set(
-        inv.productId.toString(),
-        Math.max(0, (inv.onHand || 0) - (inv.reserved || 0))
-      );
-    }
+    const invStockMap = options?.storeId
+      ? await InventoryService.getStoreSellableStockMap(
+          options.storeId,
+          rawProducts.map((p) => p._id)
+        )
+      : new Map<string, number>();
 
     const products: IProduct[] = rawProducts.map((p) => {
       const storeAvail = invStockMap.get(p._id.toString());

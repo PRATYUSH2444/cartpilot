@@ -103,7 +103,37 @@ export function toFriendlyError(input: unknown, fallback: string = DEFAULT_FALLB
     return 'Too many incorrect tries for now. Please wait 15 minutes before trying again.';
   }
 
-  // 4. Rate limits
+  // 4. Stock / inventory availability errors (never show raw store IDs or "Requested: X, Available: Y")
+  const reserveStockMatch = text.match(
+    /insufficient stock for\s+"([^"]+)"(?:\s+at store\s+[^\s.]+)?\.?\s*requested:\s*(\d+),?\s*available:\s*(\d+)/i
+  );
+  if (reserveStockMatch) {
+    const [, itemName, , availStr] = reserveStockMatch;
+    const avail = Number(availStr);
+    if (avail <= 0) {
+      return `${itemName} is out of stock at your nearby store right now. Remove it or pick it up locally to continue.`;
+    }
+    return `Only ${avail} ${avail === 1 ? 'pack' : 'packs'} of ${itemName} available at your nearby store.`;
+  }
+
+  const cartStockMatch = text.match(
+    /requested quantity\s*\(\d+\)\s*exceeds available stock\s*\((\d+)\)\s*for\s+(.+)/i
+  );
+  if (cartStockMatch) {
+    const [, availStr, rawItemName] = cartStockMatch;
+    const avail = Number(availStr);
+    const cleanName = (rawItemName || 'This item').replace(/\.$/, '').trim();
+    if (avail <= 0) {
+      return `${cleanName} is out of stock at your nearby store right now.`;
+    }
+    return `Only ${avail} ${avail === 1 ? 'pack' : 'packs'} of ${cleanName} available right now.`;
+  }
+
+  if (code === 'INSUFFICIENT_STOCK' || /insufficient stock/i.test(text)) {
+    return 'Some items are out of stock at your nearby store. Please review your cart before placing the order.';
+  }
+
+  // 4b. Rate limits
   if (code === 'OTP_PHONE_RATE_LIMIT_EXCEEDED' || code === 'OTP_IP_RATE_LIMIT_EXCEEDED') {
     return "You've requested several codes recently. Check your SMS inbox or try again in a little while.";
   }

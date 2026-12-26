@@ -14,7 +14,7 @@ export const UnserviceableModal: React.FC<UnserviceableModalProps> = ({
   locality,
 }) => {
   return (
-    <BottomSheet open={isOpen} onClose={onClose} maxWidthClass="sm:max-w-sm">
+    <BottomSheet open={isOpen} onClose={onClose} maxWidthClass="sm:max-w-sm" zIndexClass="z-[1150]">
       <div className="py-4 text-center space-y-4">
         <div className="w-14 h-14 mx-auto rounded-full bg-[--brand-soft] text-[--brand] flex items-center justify-center">
           <MapPinOff className="w-7 h-7" />

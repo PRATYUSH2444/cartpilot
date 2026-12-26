@@ -177,4 +177,70 @@ describe('ItemsCard (text-first recipe grocery card)', () => {
     expect(html).toContain('Need 2 kg · 1000 g pack · 2 × ₹35');
     expect(html).toContain('₹70');
   });
+
+  it('routes OUT_OF_STOCK items with no in-stock swaps into Not in store (buy from a local shop)', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(ItemsCard, {
+        cardData: {
+          dishKey: 'paneer_bhurji',
+          dishName: 'Paneer Bhurji',
+          servings: 2,
+          lines: [
+            {
+              ingredientKey: 'paneer',
+              ingredientName: 'Paneer',
+              role: 'core',
+              section: 'to_buy',
+              isPantry: false,
+              defaultSelected: false,
+              requiredAmount: 200,
+              requiredUnit: 'g',
+              kitchenDisplay: '200 g',
+              status: 'OUT_OF_STOCK',
+              packCount: 0,
+              subtotalPaise: 0,
+              product: {
+                id: 'prod_paneer_oos',
+                name: 'Fresh Malai Paneer',
+                packageSize: 200,
+                packageUnit: 'G',
+                unitPricePaise: 9000,
+                availableStock: 0,
+              },
+              alternatives: [],
+            },
+            {
+              ingredientKey: 'onion',
+              ingredientName: 'Onion',
+              role: 'core',
+              section: 'to_buy',
+              isPantry: false,
+              defaultSelected: true,
+              requiredAmount: 150,
+              requiredUnit: 'g',
+              kitchenDisplay: '150 g',
+              status: 'IN_STOCK',
+              packCount: 1,
+              subtotalPaise: 3000,
+              product: {
+                id: 'prod_onion',
+                name: 'Red Onions',
+                packageSize: 500,
+                packageUnit: 'G',
+                unitPricePaise: 3000,
+                availableStock: 8,
+              },
+            },
+          ],
+        },
+        onAddToCart: vi.fn(),
+        onAddAllToCart: vi.fn(),
+      })
+    );
+
+    expect(html).toContain('Not in store (1)');
+    expect(html).toContain('Paneer: buy from a local shop');
+    expect(html).toContain('1 selected');
+    expect(html).toContain('₹30.00');
+  });
 });

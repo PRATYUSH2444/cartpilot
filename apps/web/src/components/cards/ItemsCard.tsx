@@ -834,7 +834,12 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
     const unavail: NormalizedIngredient[] = [];
 
     for (const it of normalizedItems) {
-      if (it.status === 'NOT_IN_CATALOG' || !it.productId) {
+      const hasInStockAlternative = it.alternatives.some((alt) => alt.availableStock > 0);
+      if (
+        it.status === 'NOT_IN_CATALOG' ||
+        !it.productId ||
+        (it.status === 'OUT_OF_STOCK' && !hasInStockAlternative)
+      ) {
         unavail.push(it);
       } else if (it.isPantry || (it.section === 'check_kitchen' && !it.alreadyInKitchen)) {
         pantry.push(it);
@@ -1129,7 +1134,9 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
                         ? ` · Need ${u.requiredAmount} ${u.requiredUnit}`
                         : ''}
                   </span>
-                  <span className="text-[12px] text-[--mut] shrink-0">Local shop</span>
+                  <span className="text-[12px] text-[--mut] shrink-0">
+                    {u.status === 'OUT_OF_STOCK' ? 'Out at hub · Local shop' : 'Local shop'}
+                  </span>
                 </div>
               ))}
             </div>

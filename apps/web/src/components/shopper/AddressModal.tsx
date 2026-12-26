@@ -580,7 +580,7 @@ export const AddressModal: React.FC<AddressModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="address-modal-title"
-        className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/65"
+        className="fixed inset-0 z-[1100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/65"
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}

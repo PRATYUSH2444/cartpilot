@@ -5,6 +5,7 @@ import { MerchantModel } from '../merchants/merchant.model.js';
 import { PricingService, CalculatedPricing } from '../pricing/pricing.service.js';
 import { AppError, BadRequestError, NotFoundError } from '../../common/errors/app-error.js';
 import { approvalService } from '../approvals/approval.service.js';
+import { InventoryService } from '../inventory/inventory.service.js';
 
 export type CartOwner = { userId: string } | { guestToken: string };
 
@@ -114,7 +115,10 @@ export class CartService {
     return false;
   }
 
-  public static async getOrCreateActiveCartForOwner(owner: CartOwner): Promise<CartResponse> {
+  public static async getOrCreateActiveCartForOwner(
+    owner: CartOwner,
+    storeId?: string
+  ): Promise<CartResponse> {
     const query = this.buildOwnerQuery(owner);
 
     let cart = await CartModel.findOne(query);
@@ -133,18 +137,24 @@ export class CartService {
       }
     }
 
-    return this.buildCartResponse(cart);
+    return this.buildCartResponse(cart, storeId);
   }
 
   /**
    * Retrieves or creates an active cart for the specified user and computes authoritative pricing.
    */
-  public static async getOrCreateActiveCart(userId: string): Promise<CartResponse> {
-    return this.getOrCreateActiveCartForOwner({ userId });
+  public static async getOrCreateActiveCart(
+    userId: string,
+    storeId?: string
+  ): Promise<CartResponse> {
+    return this.getOrCreateActiveCartForOwner({ userId }, storeId);
   }
 
-  public static async getOrCreateGuestCart(guestToken: string): Promise<CartResponse> {
-    return this.getOrCreateActiveCartForOwner({ guestToken });
+  public static async getOrCreateGuestCart(
+    guestToken: string,
+    storeId?: string
+  ): Promise<CartResponse> {
+    return this.getOrCreateActiveCartForOwner({ guestToken }, storeId);
   }
 
   /**
@@ -203,7 +213,8 @@ export class CartService {
   public static async addItemForOwner(
     owner: CartOwner,
     productId: string,
-    quantity: number
+    quantity: number,
+    storeId?: string
   ): Promise<CartResponse> {
     const productObjectId = new mongoose.Types.ObjectId(productId);
 
@@ -212,18 +223,30 @@ export class CartService {
       throw new NotFoundError('Product not found or is currently unavailable');
     }
 
+    const effectiveAvailableStock = await InventoryService.getStoreProductAvailability(
+      storeId,
+      product._id,
+      product.availableStock
+    );
+
     const updatedCart = await this.mutateCartAtomically(owner, async (cart) => {
       const existingIndex = cart.items.findIndex((item) => item.productId.equals(productObjectId));
       const existingItem = existingIndex > -1 ? cart.items[existingIndex] : undefined;
       const existingQty = existingItem ? existingItem.quantity : 0;
       const requestedTotalQty = existingQty + quantity;
 
-      if (requestedTotalQty > product.availableStock) {
+      if (requestedTotalQty > effectiveAvailableStock) {
         throw new AppError(
           'INSUFFICIENT_STOCK',
-          `Requested quantity (${requestedTotalQty}) exceeds available stock (${product.availableStock}) for ${product.name}`,
+          `Requested quantity (${requestedTotalQty}) exceeds available stock (${effectiveAvailableStock}) for ${product.name}`,
           409,
-          { availableStock: product.availableStock, requestedQuantity: requestedTotalQty }
+          {
+            productId: product._id.toString(),
+            productName: product.name,
+            ...(storeId ? { storeId } : {}),
+            availableStock: effectiveAvailableStock,
+            requestedQuantity: requestedTotalQty,
+          }
         );
       }
 
@@ -242,29 +265,32 @@ export class CartService {
     if ('userId' in owner) {
       await approvalService.invalidateApprovalsForCart(updatedCart._id.toString());
     }
-    return this.buildCartResponse(updatedCart);
+    return this.buildCartResponse(updatedCart, storeId);
   }
 
   public static async addItem(
     userId: string,
     productId: string,
-    quantity: number
+    quantity: number,
+    storeId?: string
   ): Promise<CartResponse> {
-    return this.addItemForOwner({ userId }, productId, quantity);
+    return this.addItemForOwner({ userId }, productId, quantity, storeId);
   }
 
   public static async addGuestItem(
     guestToken: string,
     productId: string,
-    quantity: number
+    quantity: number,
+    storeId?: string
   ): Promise<CartResponse> {
-    return this.addItemForOwner({ guestToken }, productId, quantity);
+    return this.addItemForOwner({ guestToken }, productId, quantity, storeId);
   }
 
   public static async updateItemQuantityForOwner(
     owner: CartOwner,
     productId: string,
-    quantity: number
+    quantity: number,
+    storeId?: string
   ): Promise<CartResponse> {
     const productObjectId = new mongoose.Types.ObjectId(productId);
     const existingCartCheck = await CartModel.findOne(this.buildOwnerQuery(owner)).lean();
@@ -278,18 +304,32 @@ export class CartService {
       throw new NotFoundError('Product not found or unavailable');
     }
 
+    const effectiveAvailableStock = product
+      ? await InventoryService.getStoreProductAvailability(
+          storeId,
+          product._id,
+          product.availableStock
+        )
+      : 0;
+
     const updatedCart = await this.mutateCartAtomically(owner, async (cart) => {
       if (quantity <= 0) {
         cart.items = cart.items.filter((item) => !item.productId.equals(productObjectId)) as any;
         return;
       }
 
-      if (product && quantity > product.availableStock) {
+      if (product && quantity > effectiveAvailableStock) {
         throw new AppError(
           'INSUFFICIENT_STOCK',
-          `Requested quantity (${quantity}) exceeds available stock (${product.availableStock}) for ${product.name}`,
+          `Requested quantity (${quantity}) exceeds available stock (${effectiveAvailableStock}) for ${product.name}`,
           409,
-          { availableStock: product.availableStock, requestedQuantity: quantity }
+          {
+            productId: product._id.toString(),
+            productName: product.name,
+            ...(storeId ? { storeId } : {}),
+            availableStock: effectiveAvailableStock,
+            requestedQuantity: quantity,
+          }
         );
       }
 
@@ -308,28 +348,31 @@ export class CartService {
     if ('userId' in owner) {
       await approvalService.invalidateApprovalsForCart(updatedCart._id.toString());
     }
-    return this.buildCartResponse(updatedCart);
+    return this.buildCartResponse(updatedCart, storeId);
   }
 
   public static async updateItemQuantity(
     userId: string,
     productId: string,
-    quantity: number
+    quantity: number,
+    storeId?: string
   ): Promise<CartResponse> {
-    return this.updateItemQuantityForOwner({ userId }, productId, quantity);
+    return this.updateItemQuantityForOwner({ userId }, productId, quantity, storeId);
   }
 
   public static async updateGuestItemQuantity(
     guestToken: string,
     productId: string,
-    quantity: number
+    quantity: number,
+    storeId?: string
   ): Promise<CartResponse> {
-    return this.updateItemQuantityForOwner({ guestToken }, productId, quantity);
+    return this.updateItemQuantityForOwner({ guestToken }, productId, quantity, storeId);
   }
 
   public static async removeItemForOwner(
     owner: CartOwner,
-    productId: string
+    productId: string,
+    storeId?: string
   ): Promise<CartResponse> {
     const productObjectId = new mongoose.Types.ObjectId(productId);
     const existingCartCheck = await CartModel.findOne(this.buildOwnerQuery(owner)).lean();
@@ -344,24 +387,29 @@ export class CartService {
     if ('userId' in owner) {
       await approvalService.invalidateApprovalsForCart(updatedCart._id.toString());
     }
-    return this.buildCartResponse(updatedCart);
+    return this.buildCartResponse(updatedCart, storeId);
   }
 
-  public static async removeItem(userId: string, productId: string): Promise<CartResponse> {
-    return this.removeItemForOwner({ userId }, productId);
+  public static async removeItem(
+    userId: string,
+    productId: string,
+    storeId?: string
+  ): Promise<CartResponse> {
+    return this.removeItemForOwner({ userId }, productId, storeId);
   }
 
   public static async removeGuestItem(
     guestToken: string,
-    productId: string
+    productId: string,
+    storeId?: string
   ): Promise<CartResponse> {
-    return this.removeItemForOwner({ guestToken }, productId);
+    return this.removeItemForOwner({ guestToken }, productId, storeId);
   }
 
-  public static async clearCartForOwner(owner: CartOwner): Promise<CartResponse> {
+  public static async clearCartForOwner(owner: CartOwner, storeId?: string): Promise<CartResponse> {
     const existingCartCheck = await CartModel.findOne(this.buildOwnerQuery(owner)).lean();
     if (!existingCartCheck) {
-      return this.getOrCreateActiveCartForOwner(owner);
+      return this.getOrCreateActiveCartForOwner(owner, storeId);
     }
 
     const updatedCart = await this.mutateCartAtomically(owner, async (cart) => {
@@ -371,25 +419,26 @@ export class CartService {
     if ('userId' in owner) {
       await approvalService.invalidateApprovalsForCart(updatedCart._id.toString());
     }
-    return this.buildCartResponse(updatedCart);
+    return this.buildCartResponse(updatedCart, storeId);
   }
 
-  public static async clearCart(userId: string): Promise<CartResponse> {
-    return this.clearCartForOwner({ userId });
+  public static async clearCart(userId: string, storeId?: string): Promise<CartResponse> {
+    return this.clearCartForOwner({ userId }, storeId);
   }
 
-  public static async clearGuestCart(guestToken: string): Promise<CartResponse> {
-    return this.clearCartForOwner({ guestToken });
+  public static async clearGuestCart(guestToken: string, storeId?: string): Promise<CartResponse> {
+    return this.clearCartForOwner({ guestToken }, storeId);
   }
 
   public static async updateDeliveryNote(
     userId: string,
-    deliveryNote: string
+    deliveryNote: string,
+    storeId?: string
   ): Promise<CartResponse> {
     const updatedCart = await this.mutateCartAtomically({ userId }, async () => ({
       deliveryNote: deliveryNote.trim(),
     }));
-    return this.buildCartResponse(updatedCart);
+    return this.buildCartResponse(updatedCart, storeId);
   }
 
   /**
@@ -475,12 +524,16 @@ export class CartService {
   /**
    * Helper that populates product details and applies authoritative pure server pricing.
    */
-  public static async buildCartResponse(cart: ICart): Promise<CartResponse> {
+  public static async buildCartResponse(cart: ICart, storeId?: string): Promise<CartResponse> {
     this.normalizeCartItems(cart);
 
     const productIds = cart.items.map((i) => i.productId);
-    const products =
-      productIds.length > 0 ? await ProductModel.find({ _id: { $in: productIds } }) : [];
+    const [products, storeStockMap] = await Promise.all([
+      productIds.length > 0 ? ProductModel.find({ _id: { $in: productIds } }) : Promise.resolve([]),
+      storeId && productIds.length > 0
+        ? InventoryService.getStoreSellableStockMap(storeId, productIds)
+        : Promise.resolve(new Map<string, number>()),
+    ]);
 
     // Real-time merchant delivery estimate lookup
     let deliveryEstimate: CartDeliveryEstimate = {
@@ -546,6 +599,8 @@ export class CartService {
     for (const cartItem of cart.items) {
       const prod = productMap.get(cartItem.productId.toString());
       if (prod && prod.isActive) {
+        const storeAvail = storeStockMap.get(prod._id.toString());
+        const effectiveStock = storeAvail !== undefined ? storeAvail : prod.availableStock;
         const itemTotalPaise = prod.pricePaise * cartItem.quantity;
         populatedItems.push({
           variantId: undefined,
@@ -557,7 +612,7 @@ export class CartService {
           unitPricePaise: prod.pricePaise,
           packageSize: prod.packageSize,
           packageUnit: prod.packageUnit,
-          availableStock: prod.availableStock,
+          availableStock: effectiveStock,
           imageUrl: prod.imageUrl,
           quantity: cartItem.quantity,
           itemTotalPaise,

@@ -10,6 +10,8 @@ import { ChatMessageModel } from '../modules/chat/chat-message.model.js';
 import { OrderModel } from '../modules/orders/order.model.js';
 import { inferIngredientKeys } from '../database/seed.js';
 import { CatalogMatcherService } from '../modules/recipe/catalog-matcher.service.js';
+import { CatalogService } from '../modules/catalog/catalog.service.js';
+import { CartService } from '../modules/cart/cart.service.js';
 
 const app = createApp();
 
@@ -427,6 +429,92 @@ describe('Phase 5: In-Chat Review Live Diffs, Checkout, Razorpay Verify & Webhoo
         { name: { $regex: /capsicum|shimla/i } },
         { $set: { isActive: true } }
       );
+    }
+  });
+
+  it('P5-06: enforces Dark Store scoped stock across Catalog, Recipe Matcher, and Cart for store_patna_01', async () => {
+    const paneerProd = await ProductModel.findOne({
+      slug: 'fresh-malai-paneer-200g',
+      isActive: true,
+    }).lean();
+    expect(paneerProd).toBeTruthy();
+    const pid = paneerProd!._id;
+
+    // Ensure another hub holds stock while store_patna_01 has 0 sellable units
+    await InventoryItemModel.findOneAndUpdate(
+      { storeId: 'store_hub_01', productId: pid },
+      { $set: { onHand: 12, reserved: 0 } },
+      { upsert: true }
+    );
+    const prevPatnaInv = await InventoryItemModel.findOne({
+      storeId: 'store_patna_01',
+      productId: pid,
+    }).lean();
+    await InventoryItemModel.findOneAndUpdate(
+      { storeId: 'store_patna_01', productId: pid },
+      { $set: { onHand: 0, reserved: 0 } },
+      { upsert: true }
+    );
+    // Zero out family pack at store_patna_01 too so no paneer alternative has Patna stock
+    const famPaneer = await ProductModel.findOne({ slug: 'fresh-malai-paneer-500g' }).lean();
+    const prevFamPatna = famPaneer
+      ? await InventoryItemModel.findOne({
+          storeId: 'store_patna_01',
+          productId: famPaneer._id,
+        }).lean()
+      : null;
+    if (famPaneer) {
+      await InventoryItemModel.findOneAndUpdate(
+        { storeId: 'store_patna_01', productId: famPaneer._id },
+        { $set: { onHand: 0, reserved: 0 } },
+        { upsert: true }
+      );
+    }
+
+    try {
+      // 1. Catalog search scoped to store_patna_01 reports 0 availableStock (never global)
+      const patnaCat = await CatalogService.searchCatalog({
+        query: 'Fresh Malai Paneer',
+        storeId: 'store_patna_01',
+        page: 1,
+        limit: 10,
+      });
+      const patna200 = patnaCat.products.find((p) => p._id.toString() === pid.toString());
+      expect(patna200?.availableStock).toBe(0);
+
+      // 2. AI CatalogMatcherService scoped to store_patna_01 marks Paneer OUT_OF_STOCK
+      const matchRes = await CatalogMatcherService.matchProductList(
+        [{ canonicalName: 'Fresh Malai Paneer', quantity: 1, unit: 'piece' }],
+        { storeId: 'store_patna_01' }
+      );
+      expect(matchRes.lines[0]?.status).toBe('OUT_OF_STOCK');
+
+      // 3. CartService rejects adding 0-stock store_patna_01 item upfront (never deferred to Checkout!)
+      await expect(
+        CartService.addItem(userId, pid.toString(), 1, 'store_patna_01')
+      ).rejects.toMatchObject({ code: 'INSUFFICIENT_STOCK' });
+    } finally {
+      if (prevPatnaInv) {
+        await InventoryItemModel.updateOne(
+          { _id: prevPatnaInv._id },
+          { $set: { onHand: prevPatnaInv.onHand, reserved: prevPatnaInv.reserved } }
+        );
+      } else {
+        await InventoryItemModel.deleteOne({ storeId: 'store_patna_01', productId: pid });
+      }
+      if (famPaneer) {
+        if (prevFamPatna) {
+          await InventoryItemModel.updateOne(
+            { _id: prevFamPatna._id },
+            { $set: { onHand: prevFamPatna.onHand, reserved: prevFamPatna.reserved } }
+          );
+        } else {
+          await InventoryItemModel.deleteOne({
+            storeId: 'store_patna_01',
+            productId: famPaneer._id,
+          });
+        }
+      }
     }
   });
 });

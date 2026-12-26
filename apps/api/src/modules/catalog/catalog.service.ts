@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { ProductModel, IProduct } from './product.model.js';
 import { ProductSearchQuery } from './catalog.schema.js';
 import { NotFoundError, BadRequestError } from '../../common/errors/app-error.js';
+import { InventoryService } from '../inventory/inventory.service.js';
 
 export interface CatalogSearchResult {
   products: IProduct[];
@@ -55,7 +56,7 @@ export class CatalogService {
       }
     }
 
-    if (params.inStockOnly) {
+    if (params.inStockOnly && !params.storeId) {
       filter.availableStock = { $gt: 0 };
     }
 
@@ -71,6 +72,36 @@ export class CatalogService {
     const page = params.page || 1;
     const limit = params.limit || 20;
     const skip = (page - 1) * limit;
+
+    if (params.storeId) {
+      const allMatched = await ProductModel.find(filter)
+        .populate('merchantId', 'businessName slug rating')
+        .sort({ name: 1 })
+        .lean();
+
+      const stockMap = await InventoryService.getStoreSellableStockMap(
+        params.storeId,
+        allMatched.map((p) => p._id)
+      );
+
+      let enriched = allMatched.map((p) => {
+        const storeAvail = stockMap.get(p._id.toString());
+        return storeAvail !== undefined ? { ...p, availableStock: storeAvail } : p;
+      });
+
+      if (params.inStockOnly) {
+        enriched = enriched.filter((p) => (p.availableStock ?? 0) > 0);
+      }
+
+      const paged = enriched.slice(skip, skip + limit);
+      return {
+        products: paged as unknown as IProduct[],
+        total: enriched.length,
+        page,
+        limit,
+        totalPages: Math.ceil(enriched.length / limit),
+      };
+    }
 
     const [products, total] = await Promise.all([
       ProductModel.find(filter)
@@ -91,7 +122,7 @@ export class CatalogService {
     };
   }
 
-  static async getProductById(id: string): Promise<IProduct> {
+  static async getProductById(id: string, storeId?: string): Promise<IProduct> {
     if (!mongoose.Types.ObjectId.isValid(id)) {
       throw new BadRequestError('Invalid product ID format');
     }
@@ -104,6 +135,15 @@ export class CatalogService {
 
     if (!product) {
       throw new NotFoundError('Product not found or inactive');
+    }
+
+    if (storeId) {
+      const avail = await InventoryService.getStoreProductAvailability(
+        storeId,
+        product._id,
+        product.availableStock
+      );
+      product.availableStock = avail;
     }
 
     return product;

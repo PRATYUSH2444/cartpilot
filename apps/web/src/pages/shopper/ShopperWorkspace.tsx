@@ -122,16 +122,55 @@ export const ShopperWorkspace: React.FC = () => {
   const [products, setProducts] = useState<Product[]>([]);
   const [mandate, setMandate] = useState<MandateData | null>(null);
 
+  const [policyEval, setPolicyEval] = useState<PolicyEvaluation | null>(null);
+  const {
+    selectedAddress,
+    selectAddress,
+    isAddressModalOpen,
+    openAddressModal,
+    closeAddressModal,
+    serviceability,
+    currentLocation,
+    isCelebrationBannerVisible,
+    dismissCelebrationBanner,
+    detectCurrentLocation,
+    refreshAddresses,
+  } = useLocation();
+  const activeStoreId = serviceability?.storeId || '';
+  const activeStoreIdRef = useRef<string>(activeStoreId);
+  useEffect(() => {
+    activeStoreIdRef.current = activeStoreId;
+  }, [activeStoreId]);
+
+  const storeHeaders = useCallback((extra?: Record<string, string>): Record<string, string> => {
+    return {
+      ...(activeStoreIdRef.current ? { 'x-store-id': activeStoreIdRef.current } : {}),
+      ...(extra || {}),
+    };
+  }, []);
+
+  const storeAuthFetch = useCallback(
+    (url: string, init: RequestInit = {}) => {
+      const headers = new Headers(init.headers);
+      if (activeStoreIdRef.current && !headers.has('x-store-id')) {
+        headers.set('x-store-id', activeStoreIdRef.current);
+      }
+      return authFetch(url, { ...init, headers });
+    },
+    [authFetch]
+  );
+
   const catalogQuery = useQuery<Product[]>({
-    queryKey: ['catalog', Boolean(token)],
+    queryKey: ['catalog', Boolean(token), activeStoreId],
     enabled: true,
     retry: 3,
     retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 6000),
     staleTime: 30_000,
     queryFn: async () => {
-      const res = token
-        ? await authFetch(`${API_BASE}/catalog?limit=100`)
-        : await fetch(`${API_BASE}/catalog?limit=100`);
+      const url = `${API_BASE}/catalog?limit=100${
+        activeStoreId ? `&storeId=${encodeURIComponent(activeStoreId)}` : ''
+      }`;
+      const res = token ? await storeAuthFetch(url) : await fetch(url);
       if (!res.ok) {
         const errJson = await res.json().catch(() => null);
         throw new Error(errJson?.error?.message || `Catalog unavailable (${res.status})`);
@@ -168,20 +207,6 @@ export const ShopperWorkspace: React.FC = () => {
   const handleRetryProducts = useCallback(() => {
     void catalogQuery.refetch();
   }, [catalogQuery]);
-  const [policyEval, setPolicyEval] = useState<PolicyEvaluation | null>(null);
-  const {
-    selectedAddress,
-    selectAddress,
-    isAddressModalOpen,
-    openAddressModal,
-    closeAddressModal,
-    serviceability,
-    currentLocation,
-    isCelebrationBannerVisible,
-    dismissCelebrationBanner,
-    detectCurrentLocation,
-    refreshAddresses,
-  } = useLocation();
   const pendingPostLoginRef = useRef<'CHECKOUT' | 'ADDRESS_IN_CHAT' | null>(null);
 
   const [isExploringPreview, setIsExploringPreview] = useState(false);
@@ -1173,7 +1198,7 @@ export const ShopperWorkspace: React.FC = () => {
       if (!token) {
         try {
           const guestToken = getOrCreateGuestToken();
-          const guestHeaders = { 'x-guest-token': guestToken };
+          const guestHeaders = storeHeaders({ 'x-guest-token': guestToken });
           const [cartRes, guestSessRes] = await Promise.all([
             fetch(`${API_BASE}/cart/guest`, { headers: guestHeaders }),
             fetch(`${API_BASE}/chat/guest/session`, { headers: guestHeaders }),
@@ -1232,7 +1257,7 @@ export const ShopperWorkspace: React.FC = () => {
 
       try {
         const [cartRes, mandateRes, orderRes] = await Promise.all([
-          authFetch(`${API_BASE}/cart`),
+          storeAuthFetch(`${API_BASE}/cart`),
           authFetch(`${API_BASE}/mandate`),
           authFetch(`${API_BASE}/orders`),
         ]);
@@ -1358,7 +1383,7 @@ export const ShopperWorkspace: React.FC = () => {
         if (session && !cancelled && !hasUserMessagedRef.current) {
           setActiveChatSessionId(session._id);
           localStorage.setItem('cartpilot_active_session_id', session._id);
-          const detailRes = await authFetch(`${API_BASE}/chat/sessions/${session._id}`);
+          const detailRes = await storeAuthFetch(`${API_BASE}/chat/sessions/${session._id}`);
           if (detailRes.ok && !cancelled && !hasUserMessagedRef.current) {
             const dData = await detailRes.json();
             if (Array.isArray(dData.data?.messages)) {
@@ -1418,7 +1443,7 @@ export const ShopperWorkspace: React.FC = () => {
     async (sessionId: string) => {
       if (!sessionId) return;
       try {
-        const res = await authFetch(`${API_BASE}/chat/sessions/${sessionId}`);
+        const res = await storeAuthFetch(`${API_BASE}/chat/sessions/${sessionId}`);
         if (res.ok) {
           const dData = await res.json();
           if (dData.data?.messages) {
@@ -1577,20 +1602,20 @@ export const ShopperWorkspace: React.FC = () => {
         }
 
         const guestToken = !token ? getOrCreateGuestToken() : null;
-        const cartHeaders: Record<string, string> = {
+        const cartHeaders: Record<string, string> = storeHeaders({
           'Content-Type': 'application/json',
           ...(guestToken ? { 'x-guest-token': guestToken } : {}),
-        };
+        });
         const cartEndpoint = token ? `${API_BASE}/cart/items` : `${API_BASE}/cart/guest/items`;
         const doFetch = (url: string, init: RequestInit) =>
-          token ? authFetch(url, init) : fetch(url, init);
+          token ? storeAuthFetch(url, init) : fetch(url, init);
 
         try {
           let res: Response;
           if (desiredQty <= 0) {
             res = await doFetch(`${cartEndpoint}/${productId}`, {
               method: 'DELETE',
-              headers: guestToken ? { 'x-guest-token': guestToken } : undefined,
+              headers: storeHeaders(guestToken ? { 'x-guest-token': guestToken } : undefined),
             });
           } else if (isConfirmedInCart) {
             res = await doFetch(`${cartEndpoint}/${productId}`, {
@@ -1802,10 +1827,10 @@ export const ShopperWorkspace: React.FC = () => {
     // 2. Background sync (guest or authenticated)
     try {
       const res = token
-        ? await authFetch(`${API_BASE}/cart`, { method: 'DELETE' })
+        ? await storeAuthFetch(`${API_BASE}/cart`, { method: 'DELETE' })
         : await fetch(`${API_BASE}/cart/guest`, {
             method: 'DELETE',
-            headers: { 'x-guest-token': getOrCreateGuestToken() },
+            headers: storeHeaders({ 'x-guest-token': getOrCreateGuestToken() }),
           });
       if (res.ok) {
         const data = await res.json();
@@ -1839,7 +1864,7 @@ export const ShopperWorkspace: React.FC = () => {
       if (sessionId || !token) {
         const guestToken = !token ? getOrCreateGuestToken() : null;
         const res = token
-          ? await authFetch(`${API_BASE}/chat/sessions/${sessionId}/add-to-cart`, {
+          ? await storeAuthFetch(`${API_BASE}/chat/sessions/${sessionId}/add-to-cart`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
@@ -1851,10 +1876,10 @@ export const ShopperWorkspace: React.FC = () => {
             })
           : await fetch(`${API_BASE}/chat/guest/add-to-cart`, {
               method: 'POST',
-              headers: {
+              headers: storeHeaders({
                 'Content-Type': 'application/json',
                 'x-guest-token': guestToken!,
-              },
+              }),
               body: JSON.stringify({
                 ...(sessionId ? { sessionId } : {}),
                 messageId,
@@ -1943,13 +1968,13 @@ export const ShopperWorkspace: React.FC = () => {
 
       // Fallback sequential addition
       for (const item of validItems) {
-        await authFetch(`${API_BASE}/cart/items`, {
+        await storeAuthFetch(`${API_BASE}/cart/items`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(item),
         });
       }
-      const cartRes = await authFetch(`${API_BASE}/cart`);
+      const cartRes = await storeAuthFetch(`${API_BASE}/cart`);
       if (cartRes.ok) {
         const cData = await cartRes.json();
         lastConfirmedCartRef.current = cData.data;
@@ -1968,17 +1993,17 @@ export const ShopperWorkspace: React.FC = () => {
     try {
       const res =
         token && activeChatSessionId
-          ? await authFetch(`${API_BASE}/chat/sessions/${activeChatSessionId}/recalculate`, {
+          ? await storeAuthFetch(`${API_BASE}/chat/sessions/${activeChatSessionId}/recalculate`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(params),
             })
           : await fetch(`${API_BASE}/chat/guest/recalculate`, {
               method: 'POST',
-              headers: {
+              headers: storeHeaders({
                 'Content-Type': 'application/json',
                 'x-guest-token': getOrCreateGuestToken(),
-              },
+              }),
               body: JSON.stringify({
                 ...params,
                 ...(activeChatSessionId ? { sessionId: activeChatSessionId } : {}),
@@ -2517,10 +2542,10 @@ export const ShopperWorkspace: React.FC = () => {
         const guestToken = getOrCreateGuestToken();
         const res = await fetch(`${API_BASE}/chat/guest/messages`, {
           method: 'POST',
-          headers: {
+          headers: storeHeaders({
             'Content-Type': 'application/json',
             'x-guest-token': guestToken,
-          },
+          }),
           body: JSON.stringify({
             content: trimmed,
             ...(activeChatSessionId ? { sessionId: activeChatSessionId } : {}),
@@ -2571,7 +2596,7 @@ export const ShopperWorkspace: React.FC = () => {
             ]);
             if (agentMessage.cardType === 'cart' || agentMessage.cardType === 'items') {
               const cartRes = await fetch(`${API_BASE}/cart/guest`, {
-                headers: { 'x-guest-token': guestToken },
+                headers: storeHeaders({ 'x-guest-token': guestToken }),
               });
               if (cartRes.ok) {
                 const cData = await cartRes.json();
@@ -2586,7 +2611,7 @@ export const ShopperWorkspace: React.FC = () => {
 
       let sessionId = sessionIdOverride || activeChatSessionId;
       if (!sessionId) {
-        const createRes = await authFetch(`${API_BASE}/chat/sessions`, {
+        const createRes = await storeAuthFetch(`${API_BASE}/chat/sessions`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ title: trimmed.slice(0, 30) }),
@@ -2606,7 +2631,7 @@ export const ShopperWorkspace: React.FC = () => {
       }
 
       if (sessionId) {
-        const res = await authFetch(`${API_BASE}/chat/sessions/${sessionId}/messages/stream`, {
+        const res = await storeAuthFetch(`${API_BASE}/chat/sessions/${sessionId}/messages/stream`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -2635,7 +2660,7 @@ export const ShopperWorkspace: React.FC = () => {
           ]);
 
           if (agentMessage.cardType === 'cart' || agentMessage.cardType === 'items') {
-            const cartRes = await authFetch(`${API_BASE}/cart`);
+            const cartRes = await storeAuthFetch(`${API_BASE}/cart`);
             if (cartRes.ok) {
               const cData = await cartRes.json();
               lastConfirmedCartRef.current = cData.data;
@@ -2945,6 +2970,63 @@ export const ShopperWorkspace: React.FC = () => {
       showBanner('error', 'Network error saving rating');
     }
   };
+
+  const refreshActiveCart = useCallback(async () => {
+    try {
+      const res = token
+        ? await storeAuthFetch(`${API_BASE}/cart`)
+        : await fetch(`${API_BASE}/cart/guest`, {
+            headers: storeHeaders({ 'x-guest-token': getOrCreateGuestToken() }),
+          });
+      if (res.ok) {
+        const json = await res.json();
+        lastConfirmedCartRef.current = json.data;
+        setCart(json.data);
+        if (token) await evaluatePolicy();
+      }
+    } catch {}
+  }, [token, storeAuthFetch, storeHeaders, evaluatePolicy]);
+
+  // Whenever resolved Dark Store changes (e.g. location/address switch), resync catalog, cart & chat stock live
+  const prevStoreIdRef = useRef<string>('');
+  useEffect(() => {
+    if (!activeStoreId) return;
+    if (prevStoreIdRef.current !== activeStoreId) {
+      prevStoreIdRef.current = activeStoreId;
+      void queryClient.invalidateQueries({ queryKey: ['catalog'] });
+      void refreshActiveCart();
+      if (token && activeChatSessionIdRef.current && !chatAbortControllerRef.current) {
+        void loadSessionMessages(activeChatSessionIdRef.current);
+      }
+    }
+  }, [activeStoreId, token, queryClient, refreshActiveCart, loadSessionMessages]);
+
+  const handleRemoveUnavailableFromCheckout = useCallback(
+    async (productIds: string[]) => {
+      if (productIds.length === 0) return;
+      for (const pid of productIds) {
+        handleRemoveItem(pid);
+        try {
+          const url = token
+            ? `${API_BASE}/cart/items/${pid}`
+            : `${API_BASE}/cart/guest/items/${pid}`;
+          const res = token
+            ? await storeAuthFetch(url, { method: 'DELETE' })
+            : await fetch(url, {
+                method: 'DELETE',
+                headers: storeHeaders({ 'x-guest-token': getOrCreateGuestToken() }),
+              });
+          if (res.ok) {
+            const d = await res.json();
+            lastConfirmedCartRef.current = d.data;
+            setCart(d.data);
+          }
+        } catch {}
+      }
+      if (token) await evaluatePolicy();
+    },
+    [token, handleRemoveItem, storeAuthFetch, storeHeaders, evaluatePolicy]
+  );
 
   useEffect(() => {
     const onTrack = (evt: Event) => {
@@ -3666,6 +3748,9 @@ export const ShopperWorkspace: React.FC = () => {
         selectedAddress={selectedAddress}
         onOpenAddressSelector={openAddressModal}
         onOrderSuccess={handleOrderSuccess}
+        onRemoveUnavailableItems={handleRemoveUnavailableFromCheckout}
+        onAdjustItemQuantity={handleUpdateQuantity}
+        onRefreshCart={refreshActiveCart}
         token={token}
         walletBalance={walletBalance}
         onDeductWallet={handleDeductWalletFunds}

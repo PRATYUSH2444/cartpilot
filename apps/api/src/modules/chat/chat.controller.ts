@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { AuthenticatedRequest } from '../../common/middleware/auth.js';
 import { BadRequestError } from '../../common/errors/app-error.js';
-import { extractGuestToken } from '../cart/cart.controller.js';
+import { extractGuestToken, extractStoreId } from '../cart/cart.controller.js';
 import { ChatService } from './chat.service.js';
 import {
   CreateSessionInput,
@@ -44,7 +44,8 @@ export class ChatController {
 
   public async getSession(req: AuthenticatedRequest, res: Response): Promise<void> {
     const sessionId = req.params.id as string;
-    const result = await ChatService.getSessionWithMessages(sessionId, req.user!.id);
+    const storeId = extractStoreId(req);
+    const result = await ChatService.getSessionWithMessages(sessionId, req.user!.id, storeId);
 
     res.status(200).json({
       success: true,
@@ -76,9 +77,16 @@ export class ChatController {
 
   public async sendMessage(req: AuthenticatedRequest, res: Response): Promise<void> {
     const sessionId = req.params.id as string;
+    const storeId = extractStoreId(req);
     const { content } = req.body as SendMessageInput;
 
-    const result = await ChatService.sendMessage(sessionId, req.user!.id, content);
+    const result = await ChatService.sendMessage(
+      sessionId,
+      req.user!.id,
+      content,
+      undefined,
+      storeId
+    );
 
     res.status(200).json({
       success: true,
@@ -88,6 +96,7 @@ export class ChatController {
 
   public async streamMessage(req: AuthenticatedRequest, res: Response): Promise<void> {
     const sessionId = req.params.id as string;
+    const storeId = extractStoreId(req);
     const { content } = req.body as SendMessageInput;
 
     res.setHeader('Content-Type', 'text/event-stream');
@@ -113,7 +122,8 @@ export class ChatController {
         content,
         (stage, label) => {
           writeEvent('progress', { stage, label });
-        }
+        },
+        storeId
       );
       writeEvent('done', { success: true, data: result });
     } catch (err: any) {
@@ -133,9 +143,10 @@ export class ChatController {
 
   public async recalculateCard(req: AuthenticatedRequest, res: Response): Promise<void> {
     const sessionId = req.params.id as string;
+    const storeId = extractStoreId(req);
     const input = req.body as RecalculateCardInput;
 
-    const result = await ChatService.recalculateCard(sessionId, req.user!.id, input);
+    const result = await ChatService.recalculateCard(sessionId, req.user!.id, input, storeId);
 
     res.status(200).json({
       success: true,
@@ -145,9 +156,10 @@ export class ChatController {
 
   public async addCardToCart(req: AuthenticatedRequest, res: Response): Promise<void> {
     const sessionId = req.params.id as string;
+    const storeId = extractStoreId(req);
     const input = req.body as AddCardToCartInput;
 
-    const result = await ChatService.addCardItemsToCart(sessionId, req.user!.id, input);
+    const result = await ChatService.addCardItemsToCart(sessionId, req.user!.id, input, storeId);
 
     res.status(200).json({
       success: true,
@@ -223,33 +235,37 @@ export class ChatController {
 
   public async getGuestSession(req: Request, res: Response): Promise<void> {
     const guestToken = extractGuestToken(req);
+    const storeId = extractStoreId(req);
     if (!guestToken) throw new BadRequestError('Valid x-guest-token header is required');
-    const result = await ChatService.getOrCreateGuestSession(guestToken);
+    const result = await ChatService.getOrCreateGuestSession(guestToken, storeId);
     res.status(200).json({ success: true, data: result });
   }
 
   public async sendGuestMessage(req: Request, res: Response): Promise<void> {
     const guestToken = extractGuestToken(req);
+    const storeId = extractStoreId(req);
     if (!guestToken) throw new BadRequestError('Valid x-guest-token header is required');
     const { content } = req.body as SendMessageInput;
     const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId : undefined;
-    const result = await ChatService.sendGuestMessage(guestToken, content, sessionId);
+    const result = await ChatService.sendGuestMessage(guestToken, content, sessionId, storeId);
     res.status(200).json({ success: true, data: result });
   }
 
   public async recalculateGuestCard(req: Request, res: Response): Promise<void> {
     const guestToken = extractGuestToken(req);
+    const storeId = extractStoreId(req);
     if (!guestToken) throw new BadRequestError('Valid x-guest-token header is required');
     const input = req.body as GuestRecalculateCardInput;
-    const result = await ChatService.recalculateGuestCard(guestToken, input);
+    const result = await ChatService.recalculateGuestCard(guestToken, input, storeId);
     res.status(200).json({ success: true, data: result });
   }
 
   public async addGuestCardToCart(req: Request, res: Response): Promise<void> {
     const guestToken = extractGuestToken(req);
+    const storeId = extractStoreId(req);
     if (!guestToken) throw new BadRequestError('Valid x-guest-token header is required');
     const input = req.body as GuestAddCardToCartInput;
-    const result = await ChatService.addGuestCardItemsToCart(guestToken, input);
+    const result = await ChatService.addGuestCardItemsToCart(guestToken, input, storeId);
     res.status(200).json({ success: true, data: result });
   }
 

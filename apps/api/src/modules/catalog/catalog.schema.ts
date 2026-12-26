@@ -30,6 +30,7 @@ export const productSearchSchema = z
     category: productCategoryEnum.optional(),
     merchantId: z.string().optional(),
     ingredientId: z.string().optional(),
+    storeId: z.string().trim().min(2).max(80).optional(),
     diet: z.enum(['any', 'veg', 'vegan', 'jain']).optional(),
     minPricePaise: z.coerce.number().min(0).optional(),
     maxPricePaise: z.coerce.number().min(0).optional(),

@@ -29,7 +29,8 @@ export async function searchCatalog(
 export async function getProduct(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { id } = req.params;
-    const product = await CatalogService.getProductById(id as string);
+    const rawStoreId = typeof req.query.storeId === 'string' ? req.query.storeId.trim() : undefined;
+    const product = await CatalogService.getProductById(id as string, rawStoreId || undefined);
 
     res.status(200).json({
       success: true,

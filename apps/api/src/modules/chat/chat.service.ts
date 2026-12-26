@@ -116,9 +116,20 @@ export class ChatService {
 
   private static async resolveSessionStoreId(
     session: IChatSession,
-    userId?: string
+    userId?: string,
+    storeIdOverride?: string
   ): Promise<string | undefined> {
     try {
+      if (storeIdOverride && storeIdOverride.trim()) {
+        const cleanOverride = storeIdOverride.trim();
+        const activeStore = await StoreModel.findOne({
+          storeId: cleanOverride,
+          status: 'active',
+        })
+          .select('storeId')
+          .lean();
+        if (activeStore?.storeId) return activeStore.storeId;
+      }
       if (
         userId &&
         session.activeState?.selectedAddressId &&
@@ -262,7 +273,8 @@ export class ChatService {
    */
   public static async getSessionWithMessages(
     sessionId: string,
-    userId: string
+    userId: string,
+    storeIdOverride?: string
   ): Promise<ChatSessionDetails> {
     if (!mongoose.Types.ObjectId.isValid(sessionId)) {
       throw new BadRequestError('Invalid session ID format');
@@ -279,7 +291,7 @@ export class ChatService {
       .sort({ createdAt: 1 })
       .lean();
 
-    const storeId = await this.resolveSessionStoreId(session, userId);
+    const storeId = await this.resolveSessionStoreId(session, userId, storeIdOverride);
 
     // Authoritatively rehydrate server-owned card data from real database resources
     for (const msg of messages) {
@@ -386,27 +398,16 @@ export class ChatService {
             Array.isArray(msg.rehydrateSpec.productIds) &&
             msg.rehydrateSpec.productIds.length > 0
           ) {
-            const [rawProducts, invRows] = await Promise.all([
+            const [rawProducts, invMap] = await Promise.all([
               ProductModel.find({
                 _id: { $in: msg.rehydrateSpec.productIds },
                 isActive: true,
                 approvalStatus: { $nin: ['PENDING', 'REJECTED'] },
               }).lean(),
               storeId
-                ? InventoryItemModel.find({
-                    storeId,
-                    productId: { $in: msg.rehydrateSpec.productIds },
-                  })
-                    .select('productId onHand reserved')
-                    .lean()
-                : Promise.resolve([]),
+                ? InventoryService.getStoreSellableStockMap(storeId, msg.rehydrateSpec.productIds)
+                : Promise.resolve(new Map<string, number>()),
             ]);
-            const invMap = new Map(
-              invRows.map((inv) => [
-                inv.productId.toString(),
-                Math.max(0, (inv.onHand || 0) - (inv.reserved || 0)),
-              ])
-            );
             const liveProducts = rawProducts.map((p) => {
               const sa = invMap.get(p._id.toString());
               return sa !== undefined ? { ...p, availableStock: sa } : p;
@@ -510,7 +511,10 @@ export class ChatService {
   /**
    * Opens or gets the active guest chat session scoped strictly to guestToken.
    */
-  public static async getOrCreateGuestSession(guestToken: string): Promise<ChatSessionDetails> {
+  public static async getOrCreateGuestSession(
+    guestToken: string,
+    storeIdOverride?: string
+  ): Promise<ChatSessionDetails> {
     const cleanGuest = guestToken.trim();
     if (!cleanGuest || cleanGuest.length < 12) {
       throw new BadRequestError('Valid guestToken is required');
@@ -545,6 +549,41 @@ export class ChatService {
     const messages = await ChatMessageModel.find({ sessionId: session._id })
       .sort({ createdAt: 1 })
       .lean();
+    const storeId = await this.resolveSessionStoreId(session, undefined, storeIdOverride);
+    if (storeId) {
+      for (const msg of messages) {
+        if (
+          msg.cardType === 'items' &&
+          msg.rehydrateSpec?.kind === 'dish' &&
+          msg.rehydrateSpec.dishKey
+        ) {
+          try {
+            const recipe = await RecipePlannerService.findInLibrary(msg.rehydrateSpec.dishKey);
+            if (recipe) {
+              const match = await CatalogMatcherService.matchRecipeToCatalog(
+                recipe.dishKey,
+                msg.rehydrateSpec.dishName || recipe.dishName,
+                recipe.ingredients,
+                msg.rehydrateSpec.servings || recipe.servingsBase || 4,
+                {
+                  servingsBase: recipe.servingsBase,
+                  excludedKeys: msg.rehydrateSpec.excludedKeys || [],
+                  overrides: msg.rehydrateSpec.overrides || {},
+                  includePantryByDefault: Boolean(msg.rehydrateSpec.includePantry),
+                  storeId,
+                }
+              );
+              msg.cardData = ChatRouterService.formatMatchCardData(match, {
+                excludedKeys: msg.rehydrateSpec.excludedKeys || [],
+                includePantry: Boolean(msg.rehydrateSpec.includePantry),
+              });
+            }
+          } catch (e) {
+            logger.warn({ err: e, msgId: msg._id }, 'Skipping guest card rehydrate');
+          }
+        }
+      }
+    }
     return {
       session,
       messages: messages as any,
@@ -558,7 +597,8 @@ export class ChatService {
     sessionId: string,
     userId: string,
     content: string,
-    onProgress?: (stage: AiProgressStage, label: string) => void
+    onProgress?: (stage: AiProgressStage, label: string) => void,
+    storeIdOverride?: string
   ): Promise<SendMessageResponse> {
     if (!mongoose.Types.ObjectId.isValid(sessionId)) {
       throw new BadRequestError('Invalid session ID format');
@@ -571,13 +611,14 @@ export class ChatService {
 
     this.assertOwner(session, userId);
 
-    return this.executeMessageTurn(session, { userId }, content, onProgress);
+    return this.executeMessageTurn(session, { userId }, content, onProgress, storeIdOverride);
   }
 
   public static async sendGuestMessage(
     guestToken: string,
     content: string,
-    sessionId?: string
+    sessionId?: string,
+    storeIdOverride?: string
   ): Promise<SendMessageResponse & { sessionId: string }> {
     const cleanGuest = guestToken.trim();
     if (!cleanGuest || cleanGuest.length < 12) {
@@ -590,11 +631,17 @@ export class ChatService {
     if (session) {
       this.assertGuestOwner(session, cleanGuest);
     } else {
-      const details = await this.getOrCreateGuestSession(cleanGuest);
+      const details = await this.getOrCreateGuestSession(cleanGuest, storeIdOverride);
       session = details.session;
     }
 
-    const res = await this.executeMessageTurn(session, { guestToken: cleanGuest }, content);
+    const res = await this.executeMessageTurn(
+      session,
+      { guestToken: cleanGuest },
+      content,
+      undefined,
+      storeIdOverride
+    );
     return {
       ...res,
       sessionId: session._id.toString(),
@@ -605,7 +652,8 @@ export class ChatService {
     session: IChatSession,
     owner: { userId?: string; guestToken?: string },
     content: string,
-    onProgress?: (stage: AiProgressStage, label: string) => void
+    onProgress?: (stage: AiProgressStage, label: string) => void,
+    storeIdOverride?: string
   ): Promise<SendMessageResponse> {
     const isGuest = Boolean(owner.guestToken) || !owner.userId;
     const userObjectId = owner.userId ? new mongoose.Types.ObjectId(owner.userId) : undefined;
@@ -652,7 +700,7 @@ export class ChatService {
     }
 
     const wsRealtime = RealtimeService.getInstance();
-    const storeId = await this.resolveSessionStoreId(session, owner.userId);
+    const storeId = await this.resolveSessionStoreId(session, owner.userId, storeIdOverride);
     const result = await AiOrchestratorService.processUserMessage({
       userId: owner.userId,
       guestToken: owner.guestToken,
@@ -720,7 +768,8 @@ export class ChatService {
   public static async recalculateCard(
     sessionId: string,
     userId: string,
-    input: RecalculateCardInput
+    input: RecalculateCardInput,
+    storeIdOverride?: string
   ) {
     if (!mongoose.Types.ObjectId.isValid(sessionId)) {
       throw new BadRequestError('Invalid session ID format');
@@ -728,10 +777,14 @@ export class ChatService {
     const session = await ChatSessionModel.findById(sessionId);
     if (!session) throw new NotFoundError('Chat session not found');
     this.assertOwner(session, userId);
-    return this.executeRecalculateCard(session, { userId }, input);
+    return this.executeRecalculateCard(session, { userId }, input, storeIdOverride);
   }
 
-  public static async recalculateGuestCard(guestToken: string, input: GuestRecalculateCardInput) {
+  public static async recalculateGuestCard(
+    guestToken: string,
+    input: GuestRecalculateCardInput,
+    storeIdOverride?: string
+  ) {
     const cleanGuest = guestToken.trim();
     if (!cleanGuest || cleanGuest.length < 12) {
       throw new BadRequestError('Valid guestToken is required');
@@ -742,7 +795,7 @@ export class ChatService {
         : await ChatSessionModel.findOne({ guestToken: cleanGuest }).sort({ updatedAt: -1 });
     if (!session) throw new NotFoundError('Guest chat session not found');
     this.assertGuestOwner(session, cleanGuest);
-    return this.executeRecalculateCard(session, { guestToken: cleanGuest }, input);
+    return this.executeRecalculateCard(session, { guestToken: cleanGuest }, input, storeIdOverride);
   }
 
   /**
@@ -752,7 +805,8 @@ export class ChatService {
   private static async executeRecalculateCard(
     session: IChatSession,
     owner: { userId?: string; guestToken?: string },
-    input: RecalculateCardInput
+    input: RecalculateCardInput,
+    storeIdOverride?: string
   ): Promise<{
     cardData: Record<string, any>;
     rehydrateSpec: ICardRehydrateSpec;
@@ -781,7 +835,7 @@ export class ChatService {
             .catch(() => null),
     ]);
 
-    const storeId = await this.resolveSessionStoreId(session, owner.userId);
+    const storeId = await this.resolveSessionStoreId(session, owner.userId, storeIdOverride);
     const match = await CatalogMatcherService.matchRecipeToCatalog(
       recipe.dishKey,
       input.dishName || recipe.dishName,
@@ -894,7 +948,8 @@ export class ChatService {
   public static async addCardItemsToCart(
     sessionId: string,
     userId: string,
-    input: AddCardToCartInput
+    input: AddCardToCartInput,
+    storeIdOverride?: string
   ) {
     if (!mongoose.Types.ObjectId.isValid(sessionId)) {
       throw new BadRequestError('Invalid session ID format');
@@ -902,10 +957,14 @@ export class ChatService {
     const session = await ChatSessionModel.findById(sessionId);
     if (!session) throw new NotFoundError('Chat session not found');
     this.assertOwner(session, userId);
-    return this.executeAddCardItemsToCart(session, { userId }, input);
+    return this.executeAddCardItemsToCart(session, { userId }, input, storeIdOverride);
   }
 
-  public static async addGuestCardItemsToCart(guestToken: string, input: GuestAddCardToCartInput) {
+  public static async addGuestCardItemsToCart(
+    guestToken: string,
+    input: GuestAddCardToCartInput,
+    storeIdOverride?: string
+  ) {
     const cleanGuest = guestToken.trim();
     if (!cleanGuest || cleanGuest.length < 12) {
       throw new BadRequestError('Valid guestToken is required');
@@ -915,12 +974,17 @@ export class ChatService {
         ? await ChatSessionModel.findById(input.sessionId)
         : await ChatSessionModel.findOne({ guestToken: cleanGuest }).sort({ updatedAt: -1 });
     if (!session) {
-      const details = await this.getOrCreateGuestSession(cleanGuest);
+      const details = await this.getOrCreateGuestSession(cleanGuest, storeIdOverride);
       session = details.session;
     } else {
       this.assertGuestOwner(session, cleanGuest);
     }
-    return this.executeAddCardItemsToCart(session, { guestToken: cleanGuest }, input);
+    return this.executeAddCardItemsToCart(
+      session,
+      { guestToken: cleanGuest },
+      input,
+      storeIdOverride
+    );
   }
 
   /**
@@ -930,7 +994,8 @@ export class ChatService {
   private static async executeAddCardItemsToCart(
     session: IChatSession,
     owner: { userId?: string; guestToken?: string },
-    input: AddCardToCartInput
+    input: AddCardToCartInput,
+    storeIdOverride?: string
   ): Promise<{
     cart: Awaited<ReturnType<typeof CartService.getOrCreateActiveCart>>;
     added: Array<{ productId: string; quantity: number; previousQty: number }>;
@@ -963,9 +1028,15 @@ export class ChatService {
       );
     }
 
+    const resolvedStoreId = await this.resolveSessionStoreId(
+      session,
+      owner.userId,
+      storeIdOverride
+    );
+
     const initialCart = isGuest
-      ? await CartService.getOrCreateGuestCart(owner.guestToken!)
-      : await CartService.getOrCreateActiveCart(owner.userId!);
+      ? await CartService.getOrCreateGuestCart(owner.guestToken!, resolvedStoreId)
+      : await CartService.getOrCreateActiveCart(owner.userId!, resolvedStoreId);
     const prevQtyMap = new Map<string, number>(
       initialCart.items.map((it) => [it.productId.toString(), it.quantity])
     );
@@ -979,9 +1050,14 @@ export class ChatService {
       previousQuantities[item.productId] = prevQty;
       try {
         if (isGuest) {
-          await CartService.addGuestItem(owner.guestToken!, item.productId, item.quantity);
+          await CartService.addGuestItem(
+            owner.guestToken!,
+            item.productId,
+            item.quantity,
+            resolvedStoreId
+          );
         } else {
-          await CartService.addItem(owner.userId!, item.productId, item.quantity);
+          await CartService.addItem(owner.userId!, item.productId, item.quantity, resolvedStoreId);
         }
         added.push({
           productId: item.productId,
@@ -997,8 +1073,8 @@ export class ChatService {
     }
 
     const finalCart = isGuest
-      ? await CartService.getOrCreateGuestCart(owner.guestToken!)
-      : await CartService.getOrCreateActiveCart(owner.userId!);
+      ? await CartService.getOrCreateGuestCart(owner.guestToken!, resolvedStoreId)
+      : await CartService.getOrCreateActiveCart(owner.userId!, resolvedStoreId);
     if (!isGuest && owner.userId) {
       RealtimeService.getInstance().emitCartUpdated(owner.userId, finalCart);
     }

@@ -209,6 +209,58 @@ export class InventoryService {
   }
 
   /**
+   * Resolves sellable stock (onHand - reserved) scoped to a single Dark Store for a batch of products.
+   * Mirrors `ensureStoreInventoryItem`: if any store already holds ledgered stock for a product and
+   * `storeId` has no inventory row, `storeId` is treated as having `0` units instead of leaking global stock.
+   */
+  public static async getStoreSellableStockMap(
+    storeId: string,
+    productIds: Array<string | mongoose.Types.ObjectId>
+  ): Promise<Map<string, number>> {
+    const objIds = productIds
+      .map((id) => (typeof id === 'string' ? id : id.toString()))
+      .filter((id) => mongoose.Types.ObjectId.isValid(id))
+      .map((id) => new mongoose.Types.ObjectId(id));
+
+    const result = new Map<string, number>();
+    if (!storeId || objIds.length === 0) return result;
+
+    const [storeRows, anyStoreProductIds] = await Promise.all([
+      InventoryItemModel.find({ storeId, productId: { $in: objIds } })
+        .select('productId onHand reserved')
+        .lean(),
+      InventoryItemModel.distinct('productId', { productId: { $in: objIds } }),
+    ]);
+
+    const anyStoreSet = new Set(anyStoreProductIds.map((id) => id.toString()));
+    for (const row of storeRows) {
+      result.set(row.productId.toString(), Math.max(0, (row.onHand || 0) - (row.reserved || 0)));
+    }
+    for (const pid of anyStoreSet) {
+      if (!result.has(pid)) {
+        result.set(pid, 0);
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Returns exact sellable units for a single product at `storeId`, falling back to `fallbackGlobalStock`
+   * only when no Dark Store inventory ledger rows exist yet for that product.
+   */
+  public static async getStoreProductAvailability(
+    storeId: string | undefined,
+    productId: string | mongoose.Types.ObjectId,
+    fallbackGlobalStock: number
+  ): Promise<number> {
+    if (!storeId) return Math.max(0, fallbackGlobalStock || 0);
+    const stockMap = await this.getStoreSellableStockMap(storeId, [productId]);
+    const key = typeof productId === 'string' ? productId : productId.toString();
+    const mapped = stockMap.get(key);
+    return mapped !== undefined ? mapped : Math.max(0, fallbackGlobalStock || 0);
+  }
+
+  /**
    * Blocks expired active batches from sale, increments `expired`, deducts `onHand`, and writes EXPIRED ledger entries.
    */
   public static async sweepExpiredBatches(storeId?: string, productId?: string): Promise<number> {
@@ -657,6 +709,7 @@ export class InventoryService {
             409,
             {
               productId: item.productId,
+              productName: product.name,
               storeId: resolvedStoreId,
               requested: item.quantity,
               available: storeAvailable,

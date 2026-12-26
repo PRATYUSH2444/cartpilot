@@ -39,6 +39,9 @@ interface CheckoutModalProps {
   selectedAddress: UserAddress | null;
   onOpenAddressSelector: () => void;
   onOrderSuccess: (order: OrderData) => void;
+  onRemoveUnavailableItems?: (productIds: string[]) => Promise<void> | void;
+  onAdjustItemQuantity?: (productId: string, quantity: number) => void;
+  onRefreshCart?: () => Promise<void> | void;
   token: string | null;
   walletBalance?: number;
   onDeductWallet?: (amountRupees: number) => void;
@@ -74,6 +77,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   selectedAddress,
   onOpenAddressSelector,
   onOrderSuccess,
+  onRemoveUnavailableItems,
+  onAdjustItemQuantity,
+  onRefreshCart,
   token,
   walletBalance = 0,
   onDeductWallet,
@@ -86,8 +92,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [deliveryInstructions, setDeliveryInstructions] = useState(cart?.deliveryNote || '');
   const [isItemsExpanded, setIsItemsExpanded] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isFixingStock, setIsFixingStock] = useState(false);
   const [processingStep, setProcessingStep] = useState<'idle' | 'authorizing' | 'approved'>('idle');
   const [error, setError] = useState<string | null>(null);
+  const [stockErrorAction, setStockErrorAction] = useState<{
+    productId: string;
+    productName: string;
+    available: number;
+  } | null>(null);
   const idempotencyKeyRef = React.useRef<string>('');
 
   const createAttemptKey = () => `ord_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
@@ -95,8 +107,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   React.useEffect(() => {
     if (isOpen) {
       idempotencyKeyRef.current = createAttemptKey();
+      setError(null);
+      setStockErrorAction(null);
     } else {
       idempotencyKeyRef.current = '';
+      setError(null);
+      setStockErrorAction(null);
     }
   }, [
     isOpen,
@@ -140,6 +156,43 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     couponDiscount: couponDiscountRupees,
     config: PRICING_CONFIG,
   });
+
+  const proactiveStockIssues = items
+    .filter(
+      (it) =>
+        typeof it.availableStock === 'number' &&
+        (it.availableStock <= 0 || it.quantity > it.availableStock)
+    )
+    .map((it) => ({
+      productId: it.productId,
+      name: it.name,
+      requested: it.quantity,
+      available: Math.max(0, it.availableStock ?? 0),
+    }));
+
+  const handleAutoFixStockIssues = async () => {
+    if (isFixingStock || proactiveStockIssues.length === 0) return;
+    setIsFixingStock(true);
+    try {
+      const toRemove = proactiveStockIssues.filter((i) => i.available <= 0).map((i) => i.productId);
+      const toAdjust = proactiveStockIssues.filter((i) => i.available > 0);
+      if (toRemove.length > 0 && onRemoveUnavailableItems) {
+        await onRemoveUnavailableItems(toRemove);
+      }
+      if (toAdjust.length > 0 && onAdjustItemQuantity) {
+        for (const item of toAdjust) {
+          onAdjustItemQuantity(item.productId, item.available);
+        }
+      }
+      if (onRefreshCart) {
+        await onRefreshCart();
+      }
+      setError(null);
+      setStockErrorAction(null);
+    } finally {
+      setIsFixingStock(false);
+    }
+  };
 
   const isWalletSufficient = walletBalance >= pricing.total;
   const fullSlotString = formatFullDeliverySlot(deliverySlot);
@@ -215,6 +268,20 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
       const data = await res.json();
       if (!res.ok) {
+        const errCode = data?.error?.code;
+        const details = data?.error?.details;
+        if (errCode === 'INSUFFICIENT_STOCK' || res.status === 409) {
+          if (details?.productId) {
+            setStockErrorAction({
+              productId: String(details.productId),
+              productName: String(details.productName || 'Item'),
+              available: Math.max(0, Number(details.available ?? details.availableStock ?? 0)),
+            });
+          }
+          if (onRefreshCart) {
+            void onRefreshCart();
+          }
+        }
         throw new Error(
           toFriendlyError(data, "Couldn't place your order right now. Please try again.")
         );
@@ -440,13 +507,84 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
           {/* Scrollable Body */}
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-4">
+            {proactiveStockIssues.length > 0 && (
+              <div
+                role="alert"
+                className="p-3.5 rounded-[var(--r-md)] bg-[var(--danger-soft)] border border-[var(--danger)]/25 text-[var(--danger)] text-xs space-y-2.5"
+              >
+                <div className="flex items-start gap-2 font-medium">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    {proactiveStockIssues.map((issue) => (
+                      <p key={issue.productId}>
+                        {issue.available <= 0
+                          ? `${issue.name} is out of stock at your selected store. Buy it locally or remove to continue.`
+                          : `Only ${issue.available} pack${issue.available === 1 ? '' : 's'} of ${issue.name} available at your selected store.`}
+                      </p>
+                    ))}
+                  </div>
+                </div>
+                {(onRemoveUnavailableItems || onAdjustItemQuantity) && (
+                  <button
+                    type="button"
+                    onClick={() => void handleAutoFixStockIssues()}
+                    disabled={isFixingStock}
+                    className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-[var(--surface)] border border-[var(--danger)]/35 text-[var(--ink)] font-semibold text-xs inline-flex items-center gap-1.5 hover:bg-[var(--surface-2)] cursor-pointer transition-colors disabled:opacity-50"
+                  >
+                    {isFixingStock && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>
+                      {proactiveStockIssues.every((i) => i.available <= 0)
+                        ? 'Remove unavailable & continue'
+                        : 'Update quantities & continue'}
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
+
             {error && (
               <div
                 role="alert"
-                className="p-3 rounded-[var(--r-md)] bg-[var(--danger-soft)] text-[var(--danger)] text-xs font-medium flex items-start gap-2"
+                className="p-3 rounded-[var(--r-md)] bg-[var(--danger-soft)] text-[var(--danger)] text-xs font-medium space-y-2"
               >
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{error}</span>
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{error}</span>
+                </div>
+                {stockErrorAction &&
+                  ((stockErrorAction.available <= 0 && onRemoveUnavailableItems) ||
+                    (stockErrorAction.available > 0 && onAdjustItemQuantity)) && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setIsFixingStock(true);
+                        try {
+                          if (stockErrorAction.available <= 0 && onRemoveUnavailableItems) {
+                            await onRemoveUnavailableItems([stockErrorAction.productId]);
+                          } else if (stockErrorAction.available > 0 && onAdjustItemQuantity) {
+                            onAdjustItemQuantity(
+                              stockErrorAction.productId,
+                              stockErrorAction.available
+                            );
+                          }
+                          if (onRefreshCart) await onRefreshCart();
+                          setError(null);
+                          setStockErrorAction(null);
+                        } finally {
+                          setIsFixingStock(false);
+                        }
+                      }}
+                      disabled={isFixingStock}
+                      className="min-h-[36px] px-3 py-1 rounded-full bg-[var(--surface)] border border-[var(--danger)]/35 text-[var(--ink)] font-semibold text-xs inline-flex items-center gap-1.5 hover:bg-[var(--surface-2)] cursor-pointer"
+                    >
+                      {isFixingStock && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>
+                        {stockErrorAction.available <= 0
+                          ? `Remove ${stockErrorAction.productName}`
+                          : `Set ${stockErrorAction.productName} to ${stockErrorAction.available}`}
+                      </span>
+                    </button>
+                  )}
               </div>
             )}
 
@@ -738,7 +876,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               onClick={handlePlaceOrder}
               disabled={
                 isProcessing ||
+                isFixingStock ||
+                proactiveStockIssues.length > 0 ||
                 !selectedAddress ||
+                (cart?.items?.length ?? 0) === 0 ||
                 (selectedMethod === 'WALLET' && !isWalletSufficient)
               }
               className="w-full min-h-[48px] px-4 rounded-[var(--r-md)] font-semibold text-sm flex items-center justify-center gap-2 bg-[var(--brand-btn-bg)] hover:bg-[var(--brand-hover)] text-[var(--brand-btn-ink)] disabled:opacity-50 transition-colors cursor-pointer"
