@@ -170,7 +170,7 @@ export const ShopperWorkspace: React.FC = () => {
       const url = `${API_BASE}/catalog?limit=100${
         activeStoreId ? `&storeId=${encodeURIComponent(activeStoreId)}` : ''
       }`;
-      const res = token ? await storeAuthFetch(url) : await fetch(url);
+      const res = token ? await authFetch(url) : await fetch(url);
       if (!res.ok) {
         const errJson = await res.json().catch(() => null);
         throw new Error(errJson?.error?.message || `Catalog unavailable (${res.status})`);

@@ -493,6 +493,20 @@ describe('Phase 5: In-Chat Review Live Diffs, Checkout, Razorpay Verify & Webhoo
       await expect(
         CartService.addItem(userId, pid.toString(), 1, 'store_patna_01')
       ).rejects.toMatchObject({ code: 'INSUFFICIENT_STOCK' });
+
+      // 4. CORS preflight permits x-store-id and x-guest-token across Cart and Catalog
+      const preflightRes = await request(app)
+        .options('/api/v1/cart')
+        .set('Origin', 'http://localhost:5173')
+        .set('Access-Control-Request-Method', 'GET')
+        .set(
+          'Access-Control-Request-Headers',
+          'authorization,content-type,x-store-id,x-guest-token'
+        );
+      expect(preflightRes.status).toBe(204);
+      expect(
+        String(preflightRes.headers['access-control-allow-headers'] || '').toLowerCase()
+      ).toContain('x-store-id');
     } finally {
       if (prevPatnaInv) {
         await InventoryItemModel.updateOne(

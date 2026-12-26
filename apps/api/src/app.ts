@@ -62,6 +62,7 @@ export function createApp(): Express {
       'x-csrf-token',
       'x-location-session',
       'x-guest-token',
+      'x-store-id',
       'X-Requested-With',
     ],
     exposedHeaders: [
