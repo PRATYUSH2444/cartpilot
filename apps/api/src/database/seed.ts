@@ -27,6 +27,7 @@ import {
   SEED_PRODUCTS_DESI_KIRANA,
 } from './seed-data.js';
 import { CouponService } from '../modules/coupons/coupon.service.js';
+import { InventoryService } from '../modules/inventory/inventory.service.js';
 import { env } from '../config/env.config.js';
 import { logger } from '../common/logging/logger.js';
 
@@ -1217,7 +1218,203 @@ export async function ensureOperationalBootstrap(): Promise<void> {
     );
   }
 
-  // 5. Idempotently repair stale/broken Unsplash product URLs on canonical catalog items
+  // 5. Ensure missing canonical catalog SKUs exist for seeded merchants without overwriting edits
+  const [freshGreensMerchant, desiKiranaMerchant] = await Promise.all([
+    MerchantModel.findOne({ slug: 'fresh-greens-organics' }).select('_id').lean(),
+    MerchantModel.findOne({ slug: 'desi-kirana-spices' }).select('_id').lean(),
+  ]);
+
+  const missingProductOps: mongoose.AnyBulkWriteOperation[] = [];
+  if (freshGreensMerchant?._id) {
+    for (const productData of SEED_PRODUCTS_FRESH_GREENS) {
+      const keys = inferIngredientKeys(productData.name, productData.aliases);
+      missingProductOps.push({
+        updateOne: {
+          filter: { slug: productData.slug },
+          update: {
+            $setOnInsert: {
+              ...productData,
+              merchantId: freshGreensMerchant._id,
+              ingredientKeys: keys,
+              isVegetarian: true,
+              isActive: true,
+              approvalStatus: 'APPROVED',
+            },
+          },
+          upsert: true,
+        },
+      });
+    }
+  }
+  if (desiKiranaMerchant?._id) {
+    for (const productData of SEED_PRODUCTS_DESI_KIRANA) {
+      const keys = inferIngredientKeys(productData.name, productData.aliases);
+      missingProductOps.push({
+        updateOne: {
+          filter: { slug: productData.slug },
+          update: {
+            $setOnInsert: {
+              ...productData,
+              merchantId: desiKiranaMerchant._id,
+              ingredientKeys: keys,
+              isVegetarian: true,
+              isActive: true,
+              approvalStatus: 'APPROVED',
+            },
+          },
+          upsert: true,
+        },
+      });
+    }
+  }
+
+  let newlyInsertedProductIds: mongoose.Types.ObjectId[] = [];
+  if (missingProductOps.length > 0) {
+    const bulkRes = await ProductModel.bulkWrite(missingProductOps, { ordered: false });
+    newlyInsertedProductIds = Object.values(bulkRes.upsertedIds || {}) as mongoose.Types.ObjectId[];
+    if (newlyInsertedProductIds.length > 0) {
+      logger.info(
+        { insertedCount: newlyInsertedProductIds.length },
+        '🛒 Backfilled missing canonical catalog SKUs'
+      );
+    }
+  }
+
+  // Non-destructively populate empty ingredientKeys on active products so AI matching works cleanly
+  const unkeyedProducts = await ProductModel.find({
+    isActive: true,
+    $or: [{ ingredientKeys: { $exists: false } }, { ingredientKeys: { $size: 0 } }],
+  })
+    .select('_id name aliases')
+    .lean();
+  if (unkeyedProducts.length > 0) {
+    await ProductModel.bulkWrite(
+      unkeyedProducts.map((p) => ({
+        updateOne: {
+          filter: { _id: p._id },
+          update: { $set: { ingredientKeys: inferIngredientKeys(p.name, p.aliases || []) } },
+        },
+      })),
+      { ordered: false }
+    );
+  }
+
+  // 5b. Initialize baseline FEFO inventory on newly added / uninitialized active Dark Stores
+  //     (strictly skips hubs that already hold batches or positive onHand/inTransit stock).
+  const activeStores = await StoreModel.find({ status: 'active' }).select('storeId').lean();
+  let totalBootstrappedStoreSkus = 0;
+  for (const s of activeStores) {
+    totalBootstrappedStoreSkus += await InventoryService.seedUninitializedStoreInventory(s.storeId);
+  }
+  if (totalBootstrappedStoreSkus > 0) {
+    logger.info(
+      { totalBootstrappedStoreSkus },
+      '🏪 Provisioned baseline Dark Store inventory for uninitialized active hubs'
+    );
+  }
+
+  // Provision brand-new $setOnInsert SKUs into already-initialized active hubs too
+  if (newlyInsertedProductIds.length > 0 && activeStores.length > 0) {
+    const newProds = await ProductModel.find({ _id: { $in: newlyInsertedProductIds } })
+      .select(
+        '_id slug merchantId category availableStock supplyPricePaise pricePaise shelfLifeDays'
+      )
+      .lean();
+    for (const s of activeStores) {
+      const existingNewInv = await InventoryItemModel.find({
+        storeId: s.storeId,
+        productId: { $in: newlyInsertedProductIds },
+      })
+        .select('productId')
+        .lean();
+      const existingNewSet = new Set(existingNewInv.map((r) => r.productId.toString()));
+      const newInvOps: mongoose.AnyBulkWriteOperation[] = [];
+      const newBatches: any[] = [];
+      const newLedgers: any[] = [];
+      const storeTag = s.storeId.replace(/^store_/, '').toUpperCase();
+
+      for (const prod of newProds) {
+        const pIdStr = prod._id.toString();
+        if (existingNewSet.has(pIdStr)) continue;
+        const qty = Math.min(60, Math.max(25, Number(prod.availableStock) || 40));
+        const unitSupplyPricePaise =
+          prod.supplyPricePaise ?? Math.max(100, Math.round((prod.pricePaise || 0) * 0.78));
+        const expiryDays = prod.shelfLifeDays || (prod.category === 'FRUITS_VEGETABLES' ? 5 : 14);
+        const binLoc = `${String(prod.category || 'A1').slice(0, 2)}-01`;
+        const batchNumber = `SEED-${storeTag}-${pIdStr.slice(-6).toUpperCase()}`;
+        const batchId = new mongoose.Types.ObjectId();
+
+        newInvOps.push({
+          updateOne: {
+            filter: { storeId: s.storeId, productId: prod._id },
+            update: {
+              $setOnInsert: {
+                storeId: s.storeId,
+                productId: prod._id,
+                supplierId: prod.merchantId,
+                onHand: qty,
+                reserved: 0,
+                damaged: 0,
+                expired: 0,
+                inTransit: 0,
+                returned: 0,
+                defaultBinLocation: binLoc,
+              },
+            },
+            upsert: true,
+          },
+        });
+        newBatches.push({
+          _id: batchId,
+          storeId: s.storeId,
+          productId: prod._id,
+          supplierId: prod.merchantId,
+          batchNumber,
+          binLocation: binLoc,
+          expiryDate: new Date(Date.now() + expiryDays * 24 * 60 * 60 * 1000),
+          unitSupplyPricePaise,
+          initialQty: qty,
+          qtyRemaining: qty,
+          damagedQty: 0,
+          status: 'ACTIVE',
+        });
+        newLedgers.push({
+          storeId: s.storeId,
+          productId: prod._id,
+          supplierId: prod.merchantId,
+          batchId,
+          batchNumber,
+          type: 'RECEIVED',
+          quantityDelta: qty,
+          reservedDelta: 0,
+          onHandBefore: 0,
+          onHandAfter: qty,
+          reservedBefore: 0,
+          reservedAfter: 0,
+          unitSupplyPricePaise,
+          actorId: 'SYSTEM',
+          actorRole: 'SYSTEM',
+          reason: `New canonical SKU baseline (${s.storeId})`,
+          referenceType: 'BASELINE',
+          referenceId: batchNumber,
+        });
+      }
+      if (newInvOps.length > 0) await InventoryItemModel.bulkWrite(newInvOps, { ordered: false });
+      if (newBatches.length > 0) {
+        await InventoryBatchModel.insertMany(newBatches, { ordered: false }).catch(() => undefined);
+      }
+      if (newLedgers.length > 0) {
+        await InventoryLedgerModel.insertMany(newLedgers, { ordered: false }).catch(
+          () => undefined
+        );
+      }
+    }
+    await Promise.all(
+      newlyInsertedProductIds.map((pid) => InventoryService.syncProductAggregateStock(pid))
+    );
+  }
+
+  // 5c. Idempotently repair stale/broken Unsplash product URLs on canonical catalog items
   await syncCatalogProductImages();
 
   // 6. Idempotently ensure canonical_ingredients and 100+ seeded recipes exist (without overwriting admin edits)
@@ -1231,7 +1428,10 @@ export async function ensureOperationalBootstrap(): Promise<void> {
 export async function ensureAiLibrarySeeded(
   overwriteSeeds = false
 ): Promise<{ canonicalCount: number; recipeSeedCount: number }> {
-  const products = await ProductModel.find({ isActive: true, approvalStatus: 'APPROVED' })
+  const products = await ProductModel.find({
+    isActive: true,
+    approvalStatus: { $nin: ['PENDING', 'REJECTED'] },
+  })
     .select('_id name slug category aliases ingredientKeys availableStock')
     .sort({ availableStock: -1 })
     .lean();

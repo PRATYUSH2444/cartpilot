@@ -1126,6 +1126,141 @@ export class InventoryService {
   // ──────────────────────────────────────────────────────────────────────────
   // Dark Store CRUD & Central Inventory Queries
   // ──────────────────────────────────────────────────────────────────────────
+  public static async seedUninitializedStoreInventory(storeId: string): Promise<number> {
+    const cleanStoreId = storeId.trim();
+    if (!cleanStoreId) return 0;
+
+    // Preserve any hub where Admin/OMS has already received batches or holds positive stock
+    const [batchCount, positiveItemCount] = await Promise.all([
+      InventoryBatchModel.countDocuments({ storeId: cleanStoreId }),
+      InventoryItemModel.countDocuments({
+        storeId: cleanStoreId,
+        $or: [{ onHand: { $gt: 0 } }, { inTransit: { $gt: 0 } }],
+      }),
+    ]);
+
+    if (batchCount > 0 || positiveItemCount > 0) {
+      return 0;
+    }
+
+    const products = await ProductModel.find({
+      isActive: true,
+      approvalStatus: { $nin: ['PENDING', 'REJECTED'] },
+    })
+      .select(
+        '_id slug merchantId category availableStock supplyPricePaise pricePaise shelfLifeDays'
+      )
+      .lean();
+
+    if (products.length === 0) {
+      return 0;
+    }
+
+    const existingRows = await InventoryItemModel.find({ storeId: cleanStoreId })
+      .select('productId onHand inTransit')
+      .lean();
+    const existingByPid = new Map(existingRows.map((r) => [r.productId.toString(), r]));
+
+    const itemBulkOps: mongoose.AnyBulkWriteOperation[] = [];
+    const batchesToInsert: any[] = [];
+    const ledgersToInsert: any[] = [];
+    const touchedProductIds: mongoose.Types.ObjectId[] = [];
+    const storeTag = cleanStoreId.replace(/^store_/, '').toUpperCase();
+
+    for (const prod of products) {
+      const pIdStr = prod._id.toString();
+      const existing = existingByPid.get(pIdStr);
+      if (existing && ((existing.onHand || 0) > 0 || (existing.inTransit || 0) > 0)) {
+        continue;
+      }
+
+      const qty = Math.min(60, Math.max(25, Number(prod.availableStock) || 35));
+      const unitSupplyPricePaise =
+        prod.supplyPricePaise ?? Math.max(100, Math.round((prod.pricePaise || 0) * 0.78));
+      const expiryDays = prod.shelfLifeDays || (prod.category === 'FRUITS_VEGETABLES' ? 5 : 14);
+      const binLoc = `${String(prod.category || 'A1').slice(0, 2)}-01`;
+      const batchNumber = `INIT-${storeTag}-${pIdStr.slice(-6).toUpperCase()}`;
+      const batchId = new mongoose.Types.ObjectId();
+
+      itemBulkOps.push({
+        updateOne: {
+          filter: { storeId: cleanStoreId, productId: prod._id },
+          update: {
+            $set: {
+              supplierId: prod.merchantId,
+              onHand: qty,
+              reserved: 0,
+              damaged: 0,
+              expired: 0,
+              inTransit: 0,
+              returned: 0,
+              defaultBinLocation: binLoc,
+            },
+          },
+          upsert: true,
+        },
+      });
+
+      batchesToInsert.push({
+        _id: batchId,
+        storeId: cleanStoreId,
+        productId: prod._id,
+        supplierId: prod.merchantId,
+        batchNumber,
+        binLocation: binLoc,
+        expiryDate: new Date(Date.now() + expiryDays * 24 * 60 * 60 * 1000),
+        unitSupplyPricePaise,
+        initialQty: qty,
+        qtyRemaining: qty,
+        damagedQty: 0,
+        status: 'ACTIVE',
+      });
+
+      ledgersToInsert.push({
+        storeId: cleanStoreId,
+        productId: prod._id,
+        supplierId: prod.merchantId,
+        batchId,
+        batchNumber,
+        type: 'RECEIVED',
+        quantityDelta: qty,
+        reservedDelta: 0,
+        onHandBefore: 0,
+        onHandAfter: qty,
+        reservedBefore: 0,
+        reservedAfter: 0,
+        unitSupplyPricePaise,
+        actorId: 'SYSTEM',
+        actorRole: 'SYSTEM',
+        reason: `Initial Dark Store inventory baseline (${cleanStoreId})`,
+        referenceType: 'BASELINE',
+        referenceId: batchNumber,
+      });
+
+      touchedProductIds.push(prod._id);
+    }
+
+    if (itemBulkOps.length > 0) {
+      await InventoryItemModel.bulkWrite(itemBulkOps, { ordered: false });
+    }
+    if (batchesToInsert.length > 0) {
+      await InventoryBatchModel.insertMany(batchesToInsert, { ordered: false }).catch(
+        () => undefined
+      );
+    }
+    if (ledgersToInsert.length > 0) {
+      await InventoryLedgerModel.insertMany(ledgersToInsert, { ordered: false }).catch(
+        () => undefined
+      );
+    }
+
+    if (touchedProductIds.length > 0) {
+      await Promise.all(touchedProductIds.map((pid) => this.syncProductAggregateStock(pid)));
+    }
+
+    return touchedProductIds.length;
+  }
+
   public static async listDarkStores() {
     return StoreModel.find({}).sort({ isDefault: -1, createdAt: 1 }).lean();
   }
@@ -1205,6 +1340,8 @@ export class InventoryService {
         );
       }
     }
+
+    await this.seedUninitializedStoreInventory(store.storeId);
 
     return store;
   }

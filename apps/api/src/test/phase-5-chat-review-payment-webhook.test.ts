@@ -5,10 +5,12 @@ import { createApp } from '../app.js';
 import { setupTestDatabase, teardownTestDatabase } from './setup.js';
 import { ProductModel } from '../modules/catalog/product.model.js';
 import { InventoryItemModel } from '../modules/inventory/inventory-item.model.js';
+import { InventoryBatchModel } from '../modules/inventory/inventory-batch.model.js';
 import { ChatSessionModel } from '../modules/chat/chat-session.model.js';
 import { ChatMessageModel } from '../modules/chat/chat-message.model.js';
 import { OrderModel } from '../modules/orders/order.model.js';
-import { inferIngredientKeys } from '../database/seed.js';
+import { ensureOperationalBootstrap, inferIngredientKeys } from '../database/seed.js';
+import { InventoryService } from '../modules/inventory/inventory.service.js';
 import { CatalogMatcherService } from '../modules/recipe/catalog-matcher.service.js';
 import { CatalogService } from '../modules/catalog/catalog.service.js';
 import { CartService } from '../modules/cart/cart.service.js';
@@ -528,6 +530,136 @@ describe('Phase 5: In-Chat Review Live Diffs, Checkout, Razorpay Verify & Webhoo
             productId: famPaneer._id,
           });
         }
+      }
+    }
+  });
+
+  it('P5-07: ensureOperationalBootstrap initializes zero-batch/0-stock hub (store_patna_01) & core staples (Capsicum + Salt) without overriding active hubs', async () => {
+    const capsicumProd = await ProductModel.findOne({ slug: 'fresh-green-capsicum-500g' }).lean();
+    const saltProd = await ProductModel.findOne({ slug: 'tata-salt-iodized-1kg' }).lean();
+    expect(capsicumProd).toBeTruthy();
+    expect(saltProd).toBeTruthy();
+
+    // Save existing state for restore
+    const prevPatnaItems = await InventoryItemModel.find({ storeId: 'store_patna_01' }).lean();
+    const prevPatnaBatches = await InventoryBatchModel.find({ storeId: 'store_patna_01' }).lean();
+    const paneerProd = await ProductModel.findOne({ slug: 'fresh-malai-paneer-200g' }).lean();
+    expect(paneerProd).toBeTruthy();
+    const ncrPaneerBefore = await InventoryItemModel.findOne({
+      storeId: 'store_ncr_01',
+      productId: paneerProd!._id,
+    }).lean();
+
+    try {
+      // Simulate live Atlas condition: Patna hub had 0-stock shell rows and zero batches,
+      // and Capsicum + Salt were missing from an older Atlas products collection.
+      await InventoryBatchModel.deleteMany({
+        $or: [
+          { storeId: 'store_patna_01' },
+          { productId: { $in: [capsicumProd!._id, saltProd!._id] } },
+        ],
+      });
+      await InventoryItemModel.deleteMany({
+        $or: [
+          { storeId: 'store_patna_01' },
+          { productId: { $in: [capsicumProd!._id, saltProd!._id] } },
+        ],
+      });
+      await ProductModel.deleteMany({ _id: { $in: [capsicumProd!._id, saltProd!._id] } });
+      await InventoryItemModel.create({
+        storeId: 'store_patna_01',
+        productId: paneerProd!._id,
+        supplierId: paneerProd!.merchantId,
+        onHand: 0,
+        reserved: 0,
+      });
+
+      // Simulate Admin customizing store_ncr_01 stock so we verify it is NEVER overwritten
+      await InventoryItemModel.updateOne(
+        { storeId: 'store_ncr_01', productId: paneerProd!._id },
+        { $set: { onHand: 17, reserved: 2 } }
+      );
+
+      await ensureOperationalBootstrap();
+
+      // Newly backfilled Capsicum & Salt must exist and be in stock at BOTH store_patna_01 and store_ncr_01
+      const restoredCapsicum = await ProductModel.findOne({
+        slug: 'fresh-green-capsicum-500g',
+      }).lean();
+      const restoredSalt = await ProductModel.findOne({ slug: 'tata-salt-iodized-1kg' }).lean();
+      expect(restoredCapsicum).toBeTruthy();
+      expect(restoredSalt).toBeTruthy();
+      const ncrCapsicumInv = await InventoryItemModel.findOne({
+        storeId: 'store_ncr_01',
+        productId: restoredCapsicum!._id,
+      }).lean();
+      expect((ncrCapsicumInv?.onHand || 0) - (ncrCapsicumInv?.reserved || 0)).toBeGreaterThan(0);
+
+      // store_patna_01 must now be initialized with active FEFO stock & batches
+      const patnaBatchesAfter = await InventoryBatchModel.countDocuments({
+        storeId: 'store_patna_01',
+        status: 'ACTIVE',
+      });
+      expect(patnaBatchesAfter).toBeGreaterThan(0);
+
+      // store_ncr_01 custom Admin/OMS stock must remain untouched
+      const ncrPaneerAfter = await InventoryItemModel.findOne({
+        storeId: 'store_ncr_01',
+        productId: paneerProd!._id,
+      }).lean();
+      expect(ncrPaneerAfter?.onHand).toBe(17);
+      expect(ncrPaneerAfter?.reserved).toBe(2);
+
+      // Paneer Bhurji recipe matching against store_patna_01 must now resolve Paneer, Capsicum, and Salt as IN_STOCK
+      const matchRes = await CatalogMatcherService.matchRecipeToCatalog(
+        'paneer_bhurji',
+        'Paneer Bhurji',
+        [
+          { key: 'paneer', name: 'Fresh Malai Paneer', qtyPerServing: 90, unit: 'g', role: 'core' },
+          {
+            key: 'capsicum',
+            name: 'Green Capsicum (Shimla Mirch)',
+            qtyPerServing: 30,
+            unit: 'g',
+            role: 'core',
+          },
+          {
+            key: 'salt',
+            name: 'Iodized Table Salt (Namak)',
+            qtyPerServing: 1,
+            unit: 'tsp',
+            role: 'pantry',
+          },
+        ],
+        2,
+        { storeId: 'store_patna_01', includePantryByDefault: false }
+      );
+
+      const paneerLine = matchRes.lines.find((l) => l.ingredientKey === 'paneer');
+      const capsicumLine = matchRes.lines.find((l) => l.ingredientKey === 'capsicum');
+      const saltLine = matchRes.lines.find((l) => l.ingredientKey === 'salt');
+      expect(paneerLine?.status).toBe('IN_STOCK');
+      expect(capsicumLine?.status).toBe('IN_STOCK');
+      expect(saltLine?.status).toBe('IN_STOCK');
+
+      // Calling seedUninitializedStoreInventory again on an already initialized hub returns 0 (idempotent)
+      const secondRunCount =
+        await InventoryService.seedUninitializedStoreInventory('store_patna_01');
+      expect(secondRunCount).toBe(0);
+    } finally {
+      await InventoryBatchModel.deleteMany({ storeId: 'store_patna_01' });
+      await InventoryItemModel.deleteMany({ storeId: 'store_patna_01' });
+      if (prevPatnaItems.length > 0) {
+        await InventoryItemModel.insertMany(prevPatnaItems);
+      }
+      if (prevPatnaBatches.length > 0) {
+        await InventoryBatchModel.insertMany(prevPatnaBatches);
+      }
+      if (ncrPaneerBefore) {
+        await InventoryItemModel.updateOne(
+          { _id: ncrPaneerBefore._id },
+          { $set: { onHand: ncrPaneerBefore.onHand, reserved: ncrPaneerBefore.reserved } }
+        );
       }
     }
   });
