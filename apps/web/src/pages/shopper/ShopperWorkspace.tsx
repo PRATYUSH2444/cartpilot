@@ -19,6 +19,8 @@ import {
   connectRealtimeSocket,
   safeCloseSocket,
   getOrCreateGuestToken,
+  isRealRazorpayKey,
+  loadRazorpayCheckoutScript,
 } from '../../config/api';
 import { BottomTabBar, TabKey } from '../../components/shopper/BottomTabBar';
 import { HomeScreen } from '../../components/shopper/HomeScreen';
@@ -2182,19 +2184,6 @@ export const ShopperWorkspace: React.FC = () => {
     toast.success('Delivery address & slot confirmed');
   };
 
-  const loadRazorpayCheckoutSdk = async (): Promise<boolean> => {
-    if (typeof window === 'undefined') return false;
-    if ((window as any).Razorpay) return true;
-    return new Promise((resolve) => {
-      const script = document.createElement('script');
-      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-      script.async = true;
-      script.onload = () => resolve(true);
-      script.onerror = () => resolve(false);
-      document.body.appendChild(script);
-    });
-  };
-
   const refreshPostOrderClientState = async () => {
     setAppliedCoupon(null);
     const [cartRes, ordersRes, walletRes] = await Promise.allSettled([
@@ -2341,39 +2330,51 @@ export const ShopperWorkspace: React.FC = () => {
     const keyId = String(cardData.keyId || '');
     if (!orderId || !razorpayOrderId) return;
 
-    if (method === 'RAZORPAY' && keyId.startsWith('rzp_live_')) {
-      const loaded = await loadRazorpayCheckoutSdk();
-      if (loaded) {
-        const rzp = new (window as any).Razorpay({
-          key: keyId,
-          amount: Number(cardData.amountPaise || 0),
-          currency: 'INR',
-          name: 'CartPilot',
-          description: `Order #${cardData.orderNumber || orderId.slice(-6).toUpperCase()}`,
-          order_id: razorpayOrderId,
-          prefill: {
-            name: user?.name || '',
-            email: user?.email && !user.email.endsWith('.local') ? user.email : '',
-            contact: user?.phone || '',
-          },
-          theme: { color: '#0B7A4B' },
-          handler: async (resp: any) => {
-            await handleVerifyChatPayment({
-              orderId,
-              razorpayOrderId: resp.razorpay_order_id || razorpayOrderId,
-              razorpayPaymentId: resp.razorpay_payment_id,
-              razorpaySignature: resp.razorpay_signature,
-            });
-          },
-          modal: {
-            ondismiss: () => {
-              toast.info("Checkout closed. If you paid, tap 'Already paid? Check status'.");
-            },
-          },
-        });
-        rzp.open();
+    if (method === 'RAZORPAY' && isRealRazorpayKey(keyId)) {
+      const loaded = await loadRazorpayCheckoutScript();
+      if (!loaded || !(window as any).Razorpay) {
+        toast.error(
+          "Razorpay payment window couldn't load. Please check your connection or use Wallet / Cash on Delivery."
+        );
         return;
       }
+      const rzp = new (window as any).Razorpay({
+        key: keyId,
+        amount: Number(cardData.amountPaise || 0),
+        currency: 'INR',
+        name: 'CartPilot',
+        description: `Order #${cardData.orderNumber || orderId.slice(-6).toUpperCase()}`,
+        order_id: razorpayOrderId,
+        prefill: {
+          name: user?.name || '',
+          email: user?.email && !user.email.endsWith('.local') ? user.email : '',
+          contact: user?.phone || '',
+        },
+        theme: { color: '#0B7A4B' },
+        handler: async (resp: any) => {
+          await handleVerifyChatPayment({
+            orderId,
+            razorpayOrderId: resp.razorpay_order_id || razorpayOrderId,
+            razorpayPaymentId: resp.razorpay_payment_id,
+            razorpaySignature: resp.razorpay_signature,
+          });
+        },
+        modal: {
+          ondismiss: () => {
+            toast.info("Checkout closed. If you paid, tap 'Already paid? Check status'.");
+          },
+        },
+      });
+      rzp.on('payment.failed', (resp: any) => {
+        toast.error(
+          toFriendlyError(
+            resp?.error?.description,
+            'Your payment did not go through. Please try again or switch payment method.'
+          )
+        );
+      });
+      rzp.open();
+      return;
     }
 
     await handleVerifyChatPayment({
@@ -2446,7 +2447,7 @@ export const ShopperWorkspace: React.FC = () => {
               payload.paymentMethod === 'WALLET' ? `wallet_${Date.now()}` : `cod_${Date.now()}`,
             razorpaySignature: 'simulated_test_signature',
           });
-        } else if (String(rzpData.keyId || '').startsWith('rzp_live_')) {
+        } else if (isRealRazorpayKey(rzpData.keyId)) {
           await handlePayChatOrder({
             orderId: String(createdOrder._id),
             orderNumber: createdOrder.orderNumber,

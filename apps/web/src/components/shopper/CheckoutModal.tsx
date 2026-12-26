@@ -19,7 +19,7 @@ import {
   Check,
 } from 'lucide-react';
 import { CartData, UserAddress, OrderData } from '../../types';
-import { API_BASE } from '../../config/api';
+import { API_BASE, isRealRazorpayKey, loadRazorpayCheckoutScript } from '../../config/api';
 import { useAuth } from '../../context/AuthContext';
 import {
   DELIVERY_SLOTS,
@@ -56,20 +56,6 @@ const QUICK_DELIVERY_INSTRUCTION_CHIPS = [
   'Call on arrival',
 ];
 
-const loadRazorpaySdk = (): Promise<boolean> => {
-  return new Promise((resolve) => {
-    if (typeof window === 'undefined') return resolve(false);
-    if ((window as any).Razorpay) return resolve(true);
-
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.async = true;
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
-};
-
 export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   isOpen,
   onClose,
@@ -101,8 +87,15 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     available: number;
   } | null>(null);
   const idempotencyKeyRef = React.useRef<string>('');
+  const errorAlertRef = React.useRef<HTMLDivElement | null>(null);
 
   const createAttemptKey = () => `ord_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
+
+  React.useEffect(() => {
+    if (error && errorAlertRef.current) {
+      errorAlertRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [error]);
 
   React.useEffect(() => {
     if (isOpen) {
@@ -227,6 +220,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
     setIsProcessing(true);
     setError(null);
+    let launchedExternalGateway = false;
 
     // Stable client-side idempotency key per checkout attempt prevents double orders on retry/double-tap
     if (!idempotencyKeyRef.current) {
@@ -296,6 +290,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         rzpPaymentId: string,
         rzpSig: string
       ) => {
+        setProcessingStep('authorizing');
         const verifyRes = await authFetch(`${API_BASE}/payments/verify`, {
           method: 'POST',
           headers: {
@@ -311,6 +306,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
         const verifyData = await verifyRes.json();
         if (!verifyRes.ok) {
+          idempotencyKeyRef.current = createAttemptKey();
           throw new Error(
             toFriendlyError(
               verifyData,
@@ -346,61 +342,80 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         onClose();
       };
 
-      const isLiveRazorpayKey = Boolean(razorpay?.keyId && razorpay.keyId.startsWith('rzp_live_'));
+      const usesRealRazorpay = isRealRazorpayKey(razorpay?.keyId);
 
       if (selectedMethod === 'RAZORPAY') {
-        if (isLiveRazorpayKey) {
-          // Live Production Gateway
-          const sdkLoaded = await loadRazorpaySdk();
-          if (sdkLoaded) {
-            const options = {
-              key: razorpay.keyId,
-              amount: razorpay.amountPaise || Math.round(pricing.total * 100),
-              currency: razorpay.currency || 'INR',
-              name: 'CartPilot',
-              description: `Order #${order?.orderNumber || (order?._id ? String(order._id).slice(-6).toUpperCase() : 'NEW')}`,
-              order_id: razorpay.orderId,
-              prefill: {
-                name: user?.name || '',
-                email: user?.email || '',
-                contact: user?.phone || '',
-              },
-              theme: {
-                color: '#10B981',
-              },
-              handler: async (response: any) => {
-                try {
-                  await completeOrderVerification(
-                    order._id,
-                    response.razorpay_order_id || razorpay.orderId,
-                    response.razorpay_payment_id,
-                    response.razorpay_signature
-                  );
-                } catch (vErr: any) {
-                  setError(
-                    toFriendlyError(vErr, "We couldn't confirm payment just yet. Please try again.")
-                  );
-                  setProcessingStep('idle');
-                } finally {
-                  setIsProcessing(false);
-                }
-              },
-              modal: {
-                ondismiss: () => {
-                  setIsProcessing(false);
-                  setProcessingStep('idle');
-                },
-              },
-            };
-            const rzp = new (window as any).Razorpay(options);
-            rzp.open();
-            return;
+        if (usesRealRazorpay) {
+          const sdkLoaded = await loadRazorpayCheckoutScript();
+          if (!sdkLoaded || !(window as any).Razorpay) {
+            idempotencyKeyRef.current = createAttemptKey();
+            throw new Error(
+              "Razorpay checkout window couldn't load. Please allow checkout.razorpay.com or use Wallet / Cash on Delivery."
+            );
           }
+
+          launchedExternalGateway = true;
+          setProcessingStep('idle');
+
+          const options = {
+            key: razorpay.keyId,
+            amount: razorpay.amountPaise || Math.round(pricing.total * 100),
+            currency: razorpay.currency || 'INR',
+            name: 'CartPilot',
+            description: `Order #${order?.orderNumber || (order?._id ? String(order._id).slice(-6).toUpperCase() : 'NEW')}`,
+            order_id: razorpay.orderId,
+            prefill: {
+              name: user?.name || '',
+              email: user?.email && !user.email.endsWith('.local') ? user.email : '',
+              contact: user?.phone || '',
+            },
+            theme: {
+              color: '#10B981',
+            },
+            handler: async (response: any) => {
+              try {
+                await completeOrderVerification(
+                  order._id,
+                  response.razorpay_order_id || razorpay.orderId,
+                  response.razorpay_payment_id,
+                  response.razorpay_signature
+                );
+              } catch (vErr: any) {
+                idempotencyKeyRef.current = createAttemptKey();
+                setError(
+                  toFriendlyError(vErr, "We couldn't confirm payment just yet. Please try again.")
+                );
+                setProcessingStep('idle');
+              } finally {
+                setIsProcessing(false);
+              }
+            },
+            modal: {
+              ondismiss: () => {
+                setIsProcessing(false);
+                setProcessingStep('idle');
+              },
+            },
+          };
+          const rzp = new (window as any).Razorpay(options);
+          rzp.on('payment.failed', (resp: any) => {
+            idempotencyKeyRef.current = createAttemptKey();
+            setError(
+              toFriendlyError(
+                resp?.error?.description,
+                'Your payment did not go through. Please try again or pick another method.'
+              )
+            );
+            setIsProcessing(false);
+            setProcessingStep('idle');
+          });
+          rzp.open();
+          return;
         }
 
-        // Test Mode & Demo Gateway (Ultra-reliable golden spinning coin, guaranteed order confirmation)
+        // Local dev / unit-test sandbox gateway (only when placeholder keys are in use)
         setProcessingStep('authorizing');
-        await new Promise((r) => setTimeout(r, 1600));
+        await new Promise((r) => setTimeout(r, 1200));
         await completeOrderVerification(
           order._id,
           razorpay?.orderId || `order_${Date.now()}`,
@@ -413,7 +428,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       // Wallet / COD flow
       if (selectedMethod === 'WALLET') {
         setProcessingStep('authorizing');
-        await new Promise((r) => setTimeout(r, 800));
+        await new Promise((r) => setTimeout(r, 600));
       }
 
       await completeOrderVerification(
@@ -423,10 +438,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         'simulated_test_signature'
       );
     } catch (err: any) {
+      idempotencyKeyRef.current = createAttemptKey();
       setProcessingStep('idle');
       setError(toFriendlyError(err, "Couldn't complete your order right now. Please try again."));
     } finally {
-      setIsProcessing(false);
+      if (!launchedExternalGateway) {
+        setIsProcessing(false);
+      }
     }
   };
 
@@ -544,6 +562,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
             {error && (
               <div
+                ref={errorAlertRef}
                 role="alert"
                 className="p-3 rounded-[var(--r-md)] bg-[var(--danger-soft)] text-[var(--danger)] text-xs font-medium space-y-2"
               >

@@ -205,6 +205,64 @@ describe('Phase 03 — Payments & Webhook Cryptographic Verification Tests', () 
     expect(res3.body.error.code).toBe('INVALID_WEBHOOK_SIGNATURE');
   });
 
+  it('POST /api/v1/checkout/initiate — allows retrying with same idempotencyKey after a FAILED payment', async () => {
+    await request(app).delete('/api/v1/cart').set('Authorization', `Bearer ${customerToken}`);
+    await request(app)
+      .post('/api/v1/cart/items')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({
+        productId: potatoProduct._id.toString(),
+        quantity: 1,
+      });
+
+    const retryKey = `retry_after_fail_${Date.now()}`;
+    const firstCheckout = await request(app)
+      .post('/api/v1/checkout/initiate')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({ idempotencyKey: retryKey });
+    expect(firstCheckout.status).toBe(201);
+    const failedOrderId = firstCheckout.body.data.order._id;
+
+    // Force failure on first payment verification
+    const failVerify = await request(app)
+      .post('/api/v1/payments/verify')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({
+        orderId: failedOrderId,
+        razorpayOrderId: firstCheckout.body.data.razorpay.orderId,
+        razorpayPaymentId: 'pay_bad_sig',
+        razorpaySignature: 'forged_sig',
+      });
+    expect(failVerify.status).toBe(400);
+
+    // Retry checkout with the exact same idempotencyKey: must create a fresh PENDING_PAYMENT order
+    const retryCheckout = await request(app)
+      .post('/api/v1/checkout/initiate')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({ idempotencyKey: retryKey });
+    expect(retryCheckout.status).toBe(201);
+    expect(retryCheckout.body.data.order._id).not.toBe(failedOrderId);
+    expect(retryCheckout.body.data.order.status).toBe('PENDING_PAYMENT');
+
+    const legitPayId = `pay_retry_${crypto.randomBytes(4).toString('hex')}`;
+    const validSig = crypto
+      .createHmac('sha256', env.RAZORPAY_KEY_SECRET)
+      .update(`${retryCheckout.body.data.razorpay.orderId}|${legitPayId}`)
+      .digest('hex');
+
+    const okVerify = await request(app)
+      .post('/api/v1/payments/verify')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({
+        orderId: retryCheckout.body.data.order._id,
+        razorpayOrderId: retryCheckout.body.data.razorpay.orderId,
+        razorpayPaymentId: legitPayId,
+        razorpaySignature: validSig,
+      });
+    expect(okVerify.status).toBe(200);
+    expect(okVerify.body.data.order.status).toBe('CONFIRMED');
+  });
+
   afterAll(async () => {
     await teardownTestDatabase();
   });

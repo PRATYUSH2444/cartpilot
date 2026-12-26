@@ -132,18 +132,25 @@ export class CheckoutService {
         idempotencyKeys: cleanIdempKey,
       });
       if (existingOrder) {
-        const existingPayment = existingOrder.paymentId
-          ? await PaymentModel.findById(existingOrder.paymentId).lean()
-          : await PaymentModel.findOne({ orderId: existingOrder._id }).lean();
-        return {
-          order: existingOrder,
-          razorpay: {
-            orderId: existingPayment?.gatewayOrderId || '',
-            amountPaise: existingPayment?.amountPaise ?? existingOrder.pricingSnapshot.totalPaise,
-            currency: existingPayment?.currency || 'INR',
-            keyId: env.RAZORPAY_KEY_ID,
-          },
-        };
+        if (existingOrder.status === 'FAILED' || existingOrder.status === 'CANCELLED') {
+          await OrderModel.updateOne(
+            { _id: existingOrder._id },
+            { $pull: { idempotencyKeys: cleanIdempKey } }
+          );
+        } else {
+          const existingPayment = existingOrder.paymentId
+            ? await PaymentModel.findById(existingOrder.paymentId).lean()
+            : await PaymentModel.findOne({ orderId: existingOrder._id }).lean();
+          return {
+            order: existingOrder,
+            razorpay: {
+              orderId: existingPayment?.gatewayOrderId || '',
+              amountPaise: existingPayment?.amountPaise ?? existingOrder.pricingSnapshot.totalPaise,
+              currency: existingPayment?.currency || 'INR',
+              keyId: env.RAZORPAY_KEY_ID,
+            },
+          };
+        }
       }
     }
 

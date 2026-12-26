@@ -11,7 +11,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { API_BASE } from '../../config/api';
+import { API_BASE, isRealRazorpayKey, loadRazorpayCheckoutScript } from '../../config/api';
 import { BottomSheet, Button, EmptyState } from '../ui';
 import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
 import { toFriendlyError } from '../../utils/friendlyError';
@@ -68,21 +68,6 @@ export const WalletModal: React.FC<WalletModalProps> = ({
   });
   const [transactions, setTransactions] = useState<WalletTransactionItem[]>([]);
   const [activeTab, setActiveTab] = useState<'topup' | 'history'>('topup');
-
-  const loadRazorpaySdk = (): Promise<boolean> => {
-    return new Promise((resolve) => {
-      if ((window as any).Razorpay) {
-        resolve(true);
-        return;
-      }
-      const script = document.createElement('script');
-      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-      script.async = true;
-      script.onload = () => resolve(true);
-      script.onerror = () => resolve(false);
-      document.body.appendChild(script);
-    });
-  };
 
   const fetchWalletData = useCallback(async () => {
     if (!token) return;
@@ -164,7 +149,7 @@ export const WalletModal: React.FC<WalletModalProps> = ({
       const intent = data.data;
       const { razorpayOrderId, amountPaise: serverPaise, keyId } = intent;
 
-      const sdkReady = await loadRazorpaySdk();
+      const sdkReady = await loadRazorpayCheckoutScript();
 
       const proceedVerification = async (paymentResponse: {
         razorpay_order_id: string;
@@ -211,12 +196,16 @@ export const WalletModal: React.FC<WalletModalProps> = ({
         }, 2200);
       };
 
-      if (
-        sdkReady &&
-        keyId &&
-        razorpayOrderId &&
-        !razorpayOrderId.startsWith('wallet_topup_sim_')
-      ) {
+      const usesRealRazorpay =
+        isRealRazorpayKey(keyId) && razorpayOrderId && !razorpayOrderId.startsWith('order_sim_');
+
+      if (usesRealRazorpay) {
+        if (!sdkReady || !(window as any).Razorpay) {
+          throw new Error(
+            "Razorpay checkout window couldn't load. Please allow checkout.razorpay.com and try again."
+          );
+        }
+
         const options = {
           key: keyId,
           amount: serverPaise || Math.round(amountToAdd * 100),
@@ -226,7 +215,7 @@ export const WalletModal: React.FC<WalletModalProps> = ({
           order_id: razorpayOrderId,
           prefill: {
             name: user?.name || '',
-            email: user?.email || '',
+            email: user?.email && !user.email.endsWith('.local') ? user.email : '',
             contact: user?.phone || '',
           },
           theme: {

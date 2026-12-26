@@ -7,6 +7,41 @@
  */
 export const API_BASE = (import.meta.env.VITE_API_URL as string) || '/api/v1';
 
+/**
+ * Returns true when Razorpay keyId represents a real Gateway key (Test `rzp_test_*` or Live `rzp_live_*`),
+ * excluding local dev/unit placeholders.
+ */
+export function isRealRazorpayKey(keyId?: string | null): boolean {
+  const clean = String(keyId || '').trim();
+  if (!clean || /placeholder/i.test(clean)) return false;
+  return clean.startsWith('rzp_live_') || clean.startsWith('rzp_test_');
+}
+
+export function loadRazorpayCheckoutScript(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (typeof window === 'undefined') return resolve(false);
+    if ((window as any).Razorpay) return resolve(true);
+
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+    );
+    if (existing) {
+      existing.addEventListener('load', () => resolve(Boolean((window as any).Razorpay)), {
+        once: true,
+      });
+      existing.addEventListener('error', () => resolve(false), { once: true });
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => resolve(Boolean((window as any).Razorpay));
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
 export function getRoleHomePath(role?: string): string {
   switch (role) {
     case 'MERCHANT':
