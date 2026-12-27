@@ -13,6 +13,14 @@ export interface ResolvedLocationPayload {
   serviceability: ServiceabilityInfo;
 }
 
+export interface ServiceHubSummary {
+  storeId: string;
+  name: string;
+  city: string;
+  isDefault: boolean;
+  samplePincodes: string[];
+}
+
 export interface WaitlistJoinPayload {
   phone: string;
   email?: string;
@@ -293,18 +301,23 @@ export class LocationService {
     enforcement: 'off' | 'report_only' | 'on';
     deliverySlots: any[];
     activeCities: string[];
+    hubs: ServiceHubSummary[];
     totalActiveAreas: number;
     deliveryModel: string;
   }> {
     const res = await fetch(`${API_BASE}/location/service-info`);
     const data = await res.json();
     if (res.ok && data.success) {
-      return data.data;
+      return {
+        ...data.data,
+        hubs: Array.isArray(data.data?.hubs) ? data.data.hubs : [],
+      };
     }
     return {
       enforcement: 'on',
       deliverySlots: [],
       activeCities: [],
+      hubs: [],
       totalActiveAreas: 0,
       deliveryModel: 'NEXT_DAY_SCHEDULED',
     };

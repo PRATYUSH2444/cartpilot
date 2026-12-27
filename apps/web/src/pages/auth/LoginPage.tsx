@@ -111,11 +111,13 @@ export const LoginPage: React.FC = () => {
   });
   const [isLoading, setIsLoading] = useState(false);
 
-  const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+  const fromState = (location.state as { from?: { pathname?: string; search?: string } } | null)
+    ?.from;
+  const from = fromState?.pathname ? `${fromState.pathname}${fromState.search || ''}` : undefined;
 
   const redirectAfterAuth = useCallback(
     (userRole: UserRole) => {
-      if (from && from !== '/login' && from !== '/register') {
+      if (from && !from.startsWith('/login') && !from.startsWith('/register')) {
         navigate(from, { replace: true });
         return;
       }

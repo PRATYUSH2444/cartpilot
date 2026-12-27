@@ -27,7 +27,7 @@ function canRoleVisitPath(role: UserRole, path: string): boolean {
     return (
       path.startsWith('/supplier') || path.startsWith('/merchant') || path === '/account-security'
     );
-  return path.startsWith('/shopper') || path === '/account-security';
+  return path.startsWith('/shopper') || path.startsWith('/shop') || path === '/account-security';
 }
 
 /**
@@ -54,10 +54,18 @@ export const PublicRoute: React.FC<PublicRouteProps> = ({ children }) => {
   }
 
   if (isAuthenticated && token && user) {
-    const from = (location.state as any)?.from?.pathname as string | undefined;
+    const fromState = (location.state as { from?: { pathname?: string; search?: string } } | null)
+      ?.from;
+    const fromPath = fromState?.pathname;
+    const fromFull = fromPath ? `${fromPath}${fromState?.search || ''}` : undefined;
     const roleHome = getRoleHomePath(user.role);
     const target =
-      from && !PUBLIC_AUTH_PATHS.has(from) && canRoleVisitPath(user.role, from) ? from : roleHome;
+      fromPath &&
+      fromFull &&
+      !PUBLIC_AUTH_PATHS.has(fromPath) &&
+      canRoleVisitPath(user.role, fromPath)
+        ? fromFull
+        : roleHome;
 
     // Erase the public authentication route from browser history so back button cannot re-enter
     if (typeof window !== 'undefined') {

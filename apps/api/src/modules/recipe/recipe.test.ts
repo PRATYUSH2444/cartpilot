@@ -130,4 +130,46 @@ describe('Phase 05 — Recipe-to-SKU Resolution Engine Integration Tests', () =>
     expect(chickenMissing.isVegetarianViolation).toBeUndefined();
     expect(res.body.data.matchedItems.length).toBeGreaterThan(0);
   });
+
+  it('GET /api/v1/recipe/public-preview — works publicly without auth, resolves real SKU prices, and scales servings', async () => {
+    const res2 = await request(app)
+      .get('/api/v1/recipe/public-preview')
+      .query({ dish: 'Paneer Bhurji', servings: '2' });
+
+    expect(res2.status).toBe(200);
+    expect(res2.body.success).toBe(true);
+    expect(res2.body.data.found).toBe(true);
+    expect(res2.body.data.servings).toBe(2);
+    expect(res2.body.data.lines.length).toBeGreaterThan(0);
+    expect(res2.body.data.storeId).toBeTruthy();
+
+    const res4 = await request(app)
+      .get('/api/v1/recipe/public-preview')
+      .query({ dish: 'Paneer Bhurji', servings: '4' });
+
+    expect(res4.status).toBe(200);
+    expect(res4.body.data.found).toBe(true);
+    expect(res4.body.data.servings).toBe(4);
+    expect(res4.body.data.totalAvailablePaise).toBeGreaterThanOrEqual(
+      res2.body.data.totalAvailablePaise
+    );
+  });
+
+  it('GET /api/v1/recipe/public-preview — returns honest not-found response for unknown dish without inventing prices', async () => {
+    const res = await request(app)
+      .get('/api/v1/recipe/public-preview')
+      .query({ dish: 'Unknown Galactic Soup', servings: '2' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.found).toBe(false);
+    expect(res.body.data.suggestions).toContain('Paneer bhurji');
+  });
+
+  it('GET /api/v1/location/service-info — exposes active hubs and pincode samples', async () => {
+    const res = await request(app).get('/api/v1/location/service-info');
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(Array.isArray(res.body.data.hubs)).toBe(true);
+  });
 });

@@ -1,3 +1,19 @@
+@font-face {
+  font-family: 'Bricolage Grotesque Variable';
+  src: url('/fonts/bricolage-grotesque-latin.woff2') format('woff2-variations');
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Instrument Sans Variable';
+  src: url('/fonts/instrument-sans-latin.woff2') format('woff2-variations');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   /* Typography */
   --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -149,4 +165,83 @@
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
   --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.65);
   --shadow-card: var(--shadow-sm);
+}
+
+/* ==========================================================================
+   Landing Page Scoped Design Tokens (Light / Dark / System)
+   Isolated under [data-landing-theme] so existing portals remain unchanged.
+   ========================================================================== */
+:root,
+[data-landing-theme='light'] {
+  --lp-font-heading:
+    'Bricolage Grotesque Variable', 'Bricolage Grotesque', 'Noto Sans Devanagari',
+    'Kohinoor Devanagari', system-ui, -apple-system, sans-serif;
+  --lp-font-body:
+    'Instrument Sans Variable', 'Instrument Sans', 'Noto Sans Devanagari', 'Kohinoor Devanagari',
+    system-ui, -apple-system, sans-serif;
+
+  --lp-bg: #f7f9fc;
+  --lp-surface: #ffffff;
+  --lp-surface-alt: #edf2fa;
+  --lp-text: #101828;
+  --lp-muted: #52607a;
+  --lp-primary: #1f4fd8;
+  --lp-primary-hover: #1841b8;
+  --lp-on-primary: #ffffff;
+  --lp-accent: #c62f28;
+  --lp-on-accent: #ffffff;
+  --lp-accent-soft: rgba(198, 47, 40, 0.1);
+  --lp-success: #0f7b46;
+  --lp-success-soft: rgba(15, 123, 70, 0.1);
+  --lp-error: #b42318;
+  --lp-error-soft: rgba(180, 35, 24, 0.1);
+  --lp-line: #dde3ee;
+  --lp-line-strong: #c5d0e3;
+  --lp-shadow-card: 0 14px 36px -12px rgba(16, 24, 40, 0.1), 0 2px 6px rgba(16, 24, 40, 0.04);
+}
+
+[data-landing-theme='dark'] {
+  --lp-bg: #0c111d;
+  --lp-surface: #151c2c;
+  --lp-surface-alt: #1e273d;
+  --lp-text: #edf1fa;
+  --lp-muted: #a6b2ca;
+  --lp-primary: #8aaeff;
+  --lp-primary-hover: #9ebdff;
+  --lp-on-primary: #0b1640;
+  --lp-accent: #ff7a6e;
+  --lp-on-accent: #2a0a07;
+  --lp-accent-soft: rgba(255, 122, 110, 0.14);
+  --lp-success: #4ed18a;
+  --lp-success-soft: rgba(78, 209, 138, 0.14);
+  --lp-error: #ff9c92;
+  --lp-error-soft: rgba(255, 156, 146, 0.14);
+  --lp-line: #27324a;
+  --lp-line-strong: #374667;
+  --lp-shadow-card: 0 18px 44px -12px rgba(4, 8, 18, 0.55), 0 2px 8px rgba(4, 8, 18, 0.35);
+}
+
+/* Isolated Morning / Evening Delivery Scene (never changes global page theme) */
+[data-delivery-scene='morning'] {
+  --scene-bg: #eef4ff;
+  --scene-surface: #ffffff;
+  --scene-text: #101828;
+  --scene-muted: #52607a;
+  --scene-border: #d0dcf5;
+  --scene-arc: rgba(31, 79, 216, 0.24);
+  --scene-horizon: #dbe7ff;
+  --scene-orb: #1f4fd8;
+  --scene-orb-ring: rgba(31, 79, 216, 0.16);
+}
+
+[data-delivery-scene='evening'] {
+  --scene-bg: #0f172a;
+  --scene-surface: #182238;
+  --scene-text: #edf1fa;
+  --scene-muted: #a6b2ca;
+  --scene-border: #2a3958;
+  --scene-arc: rgba(138, 174, 255, 0.28);
+  --scene-horizon: #131d33;
+  --scene-orb: #8aaeff;
+  --scene-orb-ring: rgba(138, 174, 255, 0.18);
 }

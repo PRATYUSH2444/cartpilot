@@ -1,5 +1,5 @@
 import React, { Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
 import { Toaster } from 'sonner';
@@ -49,8 +49,16 @@ const OmsWorkspace = lazyWithRetry(() =>
 const FieldRunnerPage = lazyWithRetry(() =>
   import('./pages/field/FieldRunnerPage').then((m) => ({ default: m.FieldRunnerPage }))
 );
+const LandingPage = lazyWithRetry(() =>
+  import('./pages/landing/LandingPage').then((m) => ({ default: m.LandingPage }))
+);
 
-// Root smart redirect based on session status and server-assigned role
+const ShopAliasRedirect: React.FC = () => {
+  const location = useLocation();
+  return <Navigate to={`/shopper${location.search}`} replace />;
+};
+
+// Public landing page for guests; keeps signed-in users routed straight to their workspace
 const RootRedirect: React.FC = () => {
   const { user, token, isLoading } = useAuth();
 
@@ -59,7 +67,7 @@ const RootRedirect: React.FC = () => {
   }
 
   if (!token || !user) {
-    return <Navigate to="/login" replace />;
+    return <LandingPage />;
   }
 
   return <Navigate to={getRoleHomePath(user.role)} replace />;
@@ -166,7 +174,7 @@ export function App() {
                     />
 
                     {/* Role-Specific Workspaces (Shopper allows optional pre-login browse & AI planning) */}
-                    <Route path="/shop" element={<Navigate to="/shopper" replace />} />
+                    <Route path="/shop" element={<ShopAliasRedirect />} />
                     <Route path="/shopper" element={<ShopperWorkspace />} />
                     <Route path="/product/:productId" element={<ShopperWorkspace />} />
                     <Route path="/shopper/assistant" element={<ShopperWorkspace />} />

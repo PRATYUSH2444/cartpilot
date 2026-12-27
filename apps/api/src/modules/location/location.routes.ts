@@ -10,7 +10,7 @@ import {
 } from '../../common/middleware/auth.js';
 import { validateBody, validateParams } from '../../common/middleware/validate.js';
 import { locationRateLimiter } from '../../common/middleware/rate-limiter.js';
-import { ServiceAreaModel } from './models.js';
+import { ServiceAreaModel, StoreModel } from './models.js';
 
 export const locationRouter = Router();
 
@@ -306,14 +306,38 @@ locationRouter.get(
   locationRateLimiter,
   async (_req: Request, res: Response, next: NextFunction) => {
     try {
-      const [settings, activeAreas] = await Promise.all([
+      const [settings, activeAreas, activeStores] = await Promise.all([
         LocationService.getSettings(),
         ServiceAreaModel.find({ status: 'active' })
-          .select('pincode city locality state type')
+          .select('pincode city locality state type storeId')
+          .lean(),
+        StoreModel.find({ status: 'active' })
+          .select('storeId name city serviceablePincodes isDefault')
+          .sort({ isDefault: -1, createdAt: 1 })
           .lean(),
       ]);
 
-      const activeCities = Array.from(new Set(activeAreas.map((a) => a.city))).filter(Boolean);
+      const activeCities = Array.from(
+        new Set([...activeAreas.map((a) => a.city), ...activeStores.map((s) => s.city)])
+      ).filter(Boolean);
+
+      const hubs = activeStores.map((store) => {
+        const areaPincodes = activeAreas
+          .filter((a) => a.storeId === store.storeId || a.city === store.city)
+          .map((a) => a.pincode);
+        const samplePincodes = Array.from(
+          new Set([...(store.serviceablePincodes || []), ...areaPincodes])
+        )
+          .filter(Boolean)
+          .slice(0, 6);
+        return {
+          storeId: store.storeId,
+          name: store.name,
+          city: store.city || '',
+          isDefault: Boolean(store.isDefault),
+          samplePincodes,
+        };
+      });
 
       res.status(200).json({
         success: true,
@@ -322,6 +346,7 @@ locationRouter.get(
           deliverySlots: settings.deliverySlots,
           minDemandDisplayThreshold: settings.minDemandDisplayThreshold,
           activeCities,
+          hubs,
           totalActiveAreas: activeAreas.length,
           deliveryModel: 'NEXT_DAY_SCHEDULED',
         },
