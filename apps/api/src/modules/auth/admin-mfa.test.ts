@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import request from 'supertest';
 import http from 'http';
 import bcrypt from 'bcryptjs';
@@ -6,6 +6,8 @@ import { createApp } from '../../app.js';
 import { setupTestDatabase, teardownTestDatabase } from '../../test/setup.js';
 import { UserModel } from '../users/user.model.js';
 import { auditService } from '../audit/audit.service.js';
+import { emailAdapter } from '../../integrations/email/email-adapter.js';
+import { env } from '../../config/env.config.js';
 
 describe('Milestone 4 — Master Admin Access & MFA Guard Integration Tests', () => {
   const app = createApp();
@@ -131,6 +133,29 @@ describe('Milestone 4 — Master Admin Access & MFA Guard Integration Tests', ()
 
       expect(eventsRes.status).toBe(200);
       expect(eventsRes.body.success).toBe(true);
+    });
+
+    it('POST /api/v1/auth/admin/login — returns 503 MFA_EMAIL_DELIVERY_FAILED in production if email carrier fails', async () => {
+      const prevNodeEnv = env.NODE_ENV;
+      const prevIsProd = env.isProduction;
+      (env as { NODE_ENV: string }).NODE_ENV = 'production';
+      (env as { isProduction: boolean }).isProduction = true;
+      const spy = vi.spyOn(emailAdapter, 'sendEmailVerification').mockResolvedValueOnce(false);
+      try {
+        const res = await request(app)
+          .post('/api/v1/auth/admin/login')
+          .set('Origin', env.CORS_ORIGIN.split(',')[0] || 'http://localhost:5173')
+          .send({
+            email: adminEmail,
+            password: adminPassword,
+          });
+        expect(res.status).toBe(503);
+        expect(res.body.error.code).toBe('MFA_EMAIL_DELIVERY_FAILED');
+      } finally {
+        spy.mockRestore();
+        (env as { NODE_ENV: string }).NODE_ENV = prevNodeEnv;
+        (env as { isProduction: boolean }).isProduction = prevIsProd;
+      }
     });
   });
 

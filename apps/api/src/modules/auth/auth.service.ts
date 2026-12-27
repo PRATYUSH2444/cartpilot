@@ -15,6 +15,7 @@ import { parseDeviceInfo } from '../../common/utils/device-parser.js';
 import { validatePasswordStrength } from '../../common/utils/password-validator.js';
 import { normalizeIndianPhone } from '@cartpilot/shared/phone';
 import {
+  AppError,
   BadRequestError,
   ConflictError,
   UnauthorizedError,
@@ -1214,9 +1215,21 @@ export class AuthService {
     });
 
     // Dispatch MFA verification code out-of-band via email
-    await emailAdapter.sendEmailVerification(user.email, rawMfaCode).catch((err) => {
+    let emailDelivered = false;
+    try {
+      emailDelivered = await emailAdapter.sendEmailVerification(user.email, rawMfaCode);
+    } catch (err) {
       logger.warn({ err, email: user.email }, 'Admin MFA email delivery warning');
-    });
+    }
+
+    if (env.isProduction && !emailDelivered) {
+      await OtpVerificationModel.deleteMany({ phone: user.email, purpose: 'ADMIN_MFA' });
+      throw new AppError(
+        'MFA_EMAIL_DELIVERY_FAILED',
+        `Unable to send the 6-digit verification code to ${user.email}. Ensure you are signing in with a real provisioned admin email (not @cartpilot.com) and your Render email provider allows delivery to it.`,
+        503
+      );
+    }
 
     const mfaToken = jwt.sign(
       {

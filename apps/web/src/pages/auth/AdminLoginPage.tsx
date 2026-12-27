@@ -26,7 +26,8 @@ export const AdminLoginPage: React.FC = () => {
   const { user, token, setSession } = useAuth() as any;
 
   const [step, setStep] = useState<'CREDENTIALS' | 'MFA'>('CREDENTIALS');
-  const [email, setEmail] = useState('admin@cartpilot.com');
+  const [email, setEmail] = useState(() => (import.meta.env.DEV ? 'admin@cartpilot.com' : ''));
+  const [mfaSentToEmail, setMfaSentToEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
@@ -35,6 +36,7 @@ export const AdminLoginPage: React.FC = () => {
   const [copiedPill, setCopiedPill] = useState(false);
   const [mfaCode, setMfaCode] = useState('');
   const [mfaCooldown, setMfaCooldown] = useState(300);
+  const [resendCooldown, setResendCooldown] = useState(0);
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -53,17 +55,25 @@ export const AdminLoginPage: React.FC = () => {
     return () => clearInterval(timer);
   }, [step, mfaCooldown]);
 
-  const handleCredentialsSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  useEffect(() => {
+    if (step !== 'MFA' || resendCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [step, resendCooldown]);
+
+  const requestAdminChallenge = async () => {
     setErrorMessage(null);
     setIsLoading(true);
 
     try {
+      const cleanEmail = email.trim();
       const res = await fetch(`${API_BASE}/auth/admin/login`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim(), password: password.trim() }),
+        body: JSON.stringify({ email: cleanEmail, password: password.trim() }),
       });
 
       const data = await res.json();
@@ -76,11 +86,13 @@ export const AdminLoginPage: React.FC = () => {
 
       if (data.data?.mfaRequired && data.data?.mfaToken) {
         setMfaToken(data.data.mfaToken);
+        setMfaSentToEmail(data.data.user?.email || cleanEmail);
         if (data.data.simulatedMfaCode) {
           setSimulatedMfaCode(data.data.simulatedMfaCode);
         }
         setStep('MFA');
         setMfaCooldown(data.data.expiresInSeconds || 300);
+        setResendCooldown(30);
         setMfaCode('');
       } else {
         setErrorMessage("Couldn't complete sign-in right now. Please try again.");
@@ -89,6 +101,11 @@ export const AdminLoginPage: React.FC = () => {
       setIsLoading(false);
       setErrorMessage(toFriendlyError('Cannot reach backend server.'));
     }
+  };
+
+  const handleCredentialsSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await requestAdminChallenge();
   };
 
   const handleMfaSubmit = async (codeToVerify?: string) => {
@@ -157,9 +174,14 @@ export const AdminLoginPage: React.FC = () => {
           <span className="text-xs font-semibold text-[--brand]">Admin sign in</span>
           <h1 className="font-bold text-2xl tracking-tight text-[--ink]">CartPilot Admin</h1>
           <p className="text-xs text-[--mut] max-w-xs">
-            {step === 'CREDENTIALS'
-              ? 'Sign in with your administrator email and password'
-              : 'Enter the 6-digit verification code sent to your email'}
+            {step === 'CREDENTIALS' ? (
+              'Sign in with your administrator email and password'
+            ) : (
+              <>
+                Enter the 6-digit verification code sent to{' '}
+                <strong className="text-[--ink]">{mfaSentToEmail || email}</strong>
+              </>
+            )}
           </p>
         </div>
 
@@ -185,7 +207,7 @@ export const AdminLoginPage: React.FC = () => {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@cartpilot.com"
+                  placeholder="your-admin-email@gmail.com"
                   required
                   className="w-full bg-transparent text-sm text-[--ink] placeholder:text-[--mut] focus:outline-none"
                 />
@@ -304,6 +326,17 @@ export const AdminLoginPage: React.FC = () => {
                 </>
               )}
             </Button>
+
+            <div className="flex items-center justify-center">
+              <button
+                type="button"
+                disabled={resendCooldown > 0 || isLoading}
+                onClick={() => void requestAdminChallenge()}
+                className="text-xs font-semibold text-[--brand] hover:underline disabled:text-[--mut] disabled:no-underline cursor-pointer disabled:cursor-not-allowed"
+              >
+                {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : 'Resend code'}
+              </button>
+            </div>
           </div>
         )}
 
