@@ -10,6 +10,7 @@ interface SplashScreenProps {
   isCatalogReady?: boolean;
   isAuthReady?: boolean;
   isLocationReady?: boolean;
+  rampDurationMs?: number;
   onComplete?: () => void;
 }
 
@@ -39,9 +40,11 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   isCatalogReady = true,
   isAuthReady = true,
   isLocationReady = true,
+  rampDurationMs = 1360,
   onComplete,
 }) => {
-  const [alreadyDone] = useState<boolean>(() => hasCompletedStartupSplash());
+  const isBrowser = typeof window !== 'undefined';
+  const [alreadyDone] = useState<boolean>(() => !isBrowser || hasCompletedStartupSplash());
   const [fontsReady, setFontsReady] = useState(false);
   const [wordmarkDone, setWordmarkDone] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
@@ -106,7 +109,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
     let frameId = 0;
 
     const tick = (now: number) => {
-      const elapsedRatio = Math.min(1, (now - (startTimeRef.current ?? now)) / 1360);
+      const elapsedRatio = Math.min(1, (now - (startTimeRef.current ?? now)) / rampDurationMs);
       const easeOut = 1 - Math.pow(1 - elapsedRatio, 2);
       const timeCeiling = Math.round(6 + easeOut * 94);
       const nextVal = Math.min(readinessCapRef.current, timeCeiling);
@@ -118,7 +121,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 
     frameId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(frameId);
-  }, [alreadyDone, isActive]);
+  }, [alreadyDone, isActive, rampDurationMs]);
 
   const readyToDismiss =
     !alreadyDone &&
