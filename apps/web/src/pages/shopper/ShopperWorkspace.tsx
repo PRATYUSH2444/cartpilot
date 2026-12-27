@@ -33,7 +33,7 @@ import { ConversationDrawer } from '../../components/shopper/ConversationDrawer'
 import { CheckoutModal } from '../../components/shopper/CheckoutModal';
 import { LiveTrackingModal } from '../../components/shopper/LiveTrackingModal';
 import { GlobalSearchModal } from '../../components/shopper/GlobalSearchModal';
-import { SplashScreen } from '../../components/shopper/SplashScreen';
+import { hasCompletedStartupSplash } from '../../components/loading/splashState';
 import { SmartCartPageTransition } from '../../components/loading';
 import { WelcomeSheet } from '../../components/shopper/WelcomeSheet';
 import { GuidedTour } from '../../components/shopper/GuidedTour';
@@ -307,13 +307,8 @@ export const ShopperWorkspace: React.FC = () => {
   const userWalletKey = user?.id ? `cartpilot_wallet_balance_${user.id}` : null;
 
   // Premium First-Run Flow State (Splash -> Welcome Sheet -> Guided Tour)
-  const [isSplashActive, setIsSplashActive] = useState<boolean>(() => {
-    try {
-      return sessionStorage.getItem('cartpilot_session_splash_seen') !== 'true';
-    } catch {
-      return false;
-    }
-  });
+  // Premium First-Run Flow (App Startup Splash -> Welcome Sheet -> Guided Tour)
+  const [isSplashActive, setIsSplashActive] = useState<boolean>(() => !hasCompletedStartupSplash());
   const [isWelcomeSheetOpen, setIsWelcomeSheetOpen] = useState(false);
   const [isTourOpen, setIsTourOpen] = useState(false);
 
@@ -327,6 +322,17 @@ export const ShopperWorkspace: React.FC = () => {
       }
     } catch {}
   }, [token, user?.id, userWelcomeKey, user?.name]);
+
+  useEffect(() => {
+    if (!isSplashActive) return;
+    if (hasCompletedStartupSplash()) {
+      handleSplashComplete();
+      return;
+    }
+    const onDone = () => handleSplashComplete();
+    window.addEventListener('smartcart:splash-complete', onDone);
+    return () => window.removeEventListener('smartcart:splash-complete', onDone);
+  }, [isSplashActive, handleSplashComplete]);
 
   const handleWelcomeComplete = useCallback(() => {
     setIsWelcomeSheetOpen(false);
@@ -4022,12 +4028,7 @@ export const ShopperWorkspace: React.FC = () => {
         onLogout={() => logout()}
       />
 
-      {/* ── Premium First-Run Flow: Splash -> Welcome Sheet -> Guided Tour ── */}
-      <SplashScreen
-        isCatalogReady={!isLoadingProducts}
-        onComplete={handleSplashComplete}
-      />
-
+      {/* ── Premium First-Run Flow: Welcome Sheet -> Guided Tour ── */}
       <WelcomeSheet
         isOpen={isWelcomeSheetOpen}
         onComplete={handleWelcomeComplete}

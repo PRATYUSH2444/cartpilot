@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { X, Package, RotateCcw, FileText, Receipt, Truck, Ban, Star, Loader2 } from 'lucide-react';
+import { X, Package, RotateCcw, FileText, Receipt, Truck, Ban, Star } from 'lucide-react';
 import { OrderData } from '../../types';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { InvoiceModal } from './InvoiceModal';
 import { Button, EmptyState } from '../ui';
+import { SmartCartButtonLoader } from '../loading';
 import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
 
 interface OrdersSheetProps {
@@ -310,10 +311,11 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
                               onClick={() => handleConfirmCancel(order._id)}
                               disabled={cancellingId === order._id}
                             >
-                              {cancellingId === order._id && (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              {cancellingId === order._id ? (
+                                <SmartCartButtonLoader label="Cancelling..." tone="onDark" />
+                              ) : (
+                                <span>Confirm cancel</span>
                               )}
-                              <span>Confirm cancel</span>
                             </Button>
                           </div>
                         </div>

@@ -7,12 +7,12 @@ import {
   CheckCircle2,
   Clock,
   AlertCircle,
-  Loader2,
   RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE, isRealRazorpayKey, loadRazorpayCheckoutScript } from '../../config/api';
 import { BottomSheet, Button, EmptyState } from '../ui';
+import { SmartCartButtonLoader } from '../loading';
 import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
 import { toFriendlyError } from '../../utils/friendlyError';
 
@@ -424,10 +424,7 @@ export const WalletModal: React.FC<WalletModalProps> = ({
               className="w-full"
             >
               {isProcessing ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Opening payment...</span>
-                </>
+                <SmartCartButtonLoader label="Opening payment..." tone="onDark" />
               ) : (
                 <>
                   <Plus className="w-4 h-4" />

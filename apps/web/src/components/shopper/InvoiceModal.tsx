@@ -8,7 +8,6 @@ import {
   ShieldCheck,
   CreditCard,
   Mail,
-  Loader2,
   AlertCircle,
 } from 'lucide-react';
 import { OrderData } from '../../types';
@@ -17,6 +16,7 @@ import { useAuth } from '../../context/AuthContext';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { SmartCartLogo } from '../BrandMark';
+import { SmartCartCircularLoader } from '../loading';
 
 interface InvoiceModalProps {
   isOpen: boolean;
@@ -312,7 +312,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   title="Send white-labeled Tax Invoice to verified email"
                 >
                   {emailState === 'sending' ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <SmartCartCircularLoader size="sm" tone="onDark" />
                   ) : emailState === 'sent' ? (
                     <Check className="w-3.5 h-3.5" />
                   ) : (

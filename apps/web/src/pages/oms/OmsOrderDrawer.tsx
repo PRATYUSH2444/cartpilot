@@ -10,7 +10,6 @@ import {
   EyeOff,
   FileText,
   History,
-  Loader2,
   MapPin,
   Minus,
   Package,
@@ -31,6 +30,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
+import { SmartCartCircularLoader } from '../../components/loading';
 import {
   OmsOrder,
   OmsPrintJob,
@@ -1526,7 +1526,7 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
               <div className="space-y-2.5">
                 {timelineLoading ? (
                   <div className="py-8 flex justify-center text-[var(--oms-muted)]">
-                    <Loader2 className="w-5 h-5 animate-spin" />
+                    <SmartCartCircularLoader size="md" label="Loading timeline..." />
                   </div>
                 ) : timeline.length === 0 ? (
                   <div className="p-6 text-center text-xs text-[var(--oms-muted)] border border-[var(--oms-line)] rounded-xl">

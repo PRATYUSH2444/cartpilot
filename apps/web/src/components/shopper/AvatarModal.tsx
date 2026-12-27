@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Camera, Upload, Trash2, Check, Loader2, AlertCircle } from 'lucide-react';
+import { Camera, Upload, Trash2, Check, AlertCircle } from 'lucide-react';
 import { BottomSheet, Button } from '../ui';
+import { SmartCartButtonLoader, SmartCartCircularLoader } from '../loading';
 
 interface AvatarModalProps {
   isOpen: boolean;
@@ -230,10 +231,7 @@ export const AvatarModal: React.FC<AvatarModalProps> = ({
           </Button>
           <Button onClick={handleSave} disabled={isSaving || isProcessing}>
             {isSaving ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Saving...</span>
-              </>
+              <SmartCartButtonLoader label="Saving..." tone="onDark" />
             ) : (
               <>
                 <Check className="w-4 h-4" />
@@ -285,7 +283,7 @@ export const AvatarModal: React.FC<AvatarModalProps> = ({
 
                 {isProcessing && (
                   <div className="absolute inset-0 bg-black/60 rounded-full flex items-center justify-center">
-                    <Loader2 className="w-6 h-6 animate-spin text-[--brand]" />
+                    <SmartCartCircularLoader size="md" tone="onDark" />
                   </div>
                 )}
               </div>

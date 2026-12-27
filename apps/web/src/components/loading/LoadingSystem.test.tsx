@@ -13,12 +13,17 @@ import {
 import { Button, ProductGridSkeleton } from '../ui';
 
 describe('SMARTCART loading UI system', () => {
-  it('renders 9 SVG stroke-drawing paths and exact supplied wordmark asset', () => {
+  it('renders 9 SVG vector-traced letter paths and exact supplied wordmark asset', () => {
     const html = renderToStaticMarkup(<SmartCartWordmarkAnimation />);
-    const pathMatches = html.match(/class="smartcart-stroke-glyph"/g) ?? [];
+    const pathMatches = html.match(/class="smartcart-glyph-path"/g) ?? [];
     expect(pathMatches).toHaveLength(9);
     expect(html).toContain('aria-label="SMARTCART"');
     expect(html).toContain('src="/assets/smartcart-wordmark.svg"');
+
+    const stage1 = renderToStaticMarkup(<SmartCartWordmarkAnimation stage={1} />);
+    const stage4 = renderToStaticMarkup(<SmartCartWordmarkAnimation stage={4} />);
+    expect(stage1).toContain('fill="#FFFFFF"');
+    expect(stage4).toContain('opacity-100');
   });
 
   it('renders SmartCartSplash with measured progress, #FFD500 brand surface, and 3 highlights', () => {

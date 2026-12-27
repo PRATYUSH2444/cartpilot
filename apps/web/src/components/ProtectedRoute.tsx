@@ -1,8 +1,9 @@
 import React, { useEffect } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth, UserRole } from '../context/AuthContext';
-import { ShieldCheck, Loader2 } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import { AccessDeniedPage } from '../pages/auth/AccessDeniedPage';
+import { SmartCartCircularLoader } from './loading';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -40,8 +41,8 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowe
           <p className="text-xs text-mut mb-4">
             Cryptographically validating token lifecycle & permissions...
           </p>
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-card border border-brd text-xs font-medium text-mut shadow-xs">
-            <Loader2 className="w-3.5 h-3.5 animate-spin text-acc" />
+          <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-full bg-card border border-brd text-xs font-medium text-mut shadow-xs">
+            <SmartCartCircularLoader size="sm" />
             <span>Connecting to SMARTCART Gateway</span>
           </div>
         </div>

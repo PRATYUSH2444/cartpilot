@@ -9,7 +9,6 @@ import {
   Phone,
   MapPin,
   AlertCircle,
-  Loader2,
   ArrowRight,
   Eye,
   EyeOff,
@@ -25,6 +24,7 @@ import {
 import { API_BASE } from '../../config/api';
 import { Button } from '../../components/ui';
 import { SmartCartLogo } from '../../components/BrandMark';
+import { SmartCartButtonLoader } from '../../components/loading';
 
 export const BecomeMerchantPage: React.FC = () => {
   const [storeName, setStoreName] = useState('');
@@ -485,10 +485,7 @@ export const BecomeMerchantPage: React.FC = () => {
 
             <Button type="submit" fullWidth disabled={isLoading}>
               {isLoading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Submitting...</span>
-                </>
+                <SmartCartButtonLoader label="Submitting..." tone="onDark" />
               ) : (
                 <>
                   <span>Submit application</span>

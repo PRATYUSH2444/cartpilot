@@ -3,7 +3,7 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
 import { Toaster } from 'sonner';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { isChunkLoadError, triggerSafeChunkReload } from './config/api';
 import { LocationProvider } from './context/LocationContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
@@ -19,7 +19,9 @@ import { BecomeMerchantPage } from './pages/auth/BecomeMerchantPage';
 import { AcceptStaffInvitePage } from './pages/auth/AcceptStaffInvitePage';
 import { AccountSecurityPage } from './pages/auth/AccountSecurityPage';
 import { NotFoundPage } from './pages/legal/NotFoundPage';
-import { SmartCartCircularLoader } from './components/loading';
+import { SmartCartCircularLoader, SmartCartSplash } from './components/loading';
+import { hasCompletedStartupSplash } from './components/loading/splashState';
+import { SplashScreen } from './components/shopper/SplashScreen';
 
 function lazyWithRetry<T extends React.ComponentType<object>>(
   factory: () => Promise<{ default: T }>
@@ -105,25 +107,33 @@ const queryClient = new QueryClient({
   },
 });
 
-export const AppPortalBundle: React.FC = () => {
-  return (
-    <ErrorBoundary fallbackTitle="Application Workspace Encountered an Error">
-      <MotionConfig reducedMotion="user">
-        <QueryClientProvider client={queryClient}>
-          <AuthProvider>
-            <LocationProvider>
-              <Toaster position="top-center" richColors closeButton />
-              <PortalSeoNoIndexGuard />
-              <SessionEndedModal />
+const PortalWorkspaceShell: React.FC = () => {
+  const { authStatus } = useAuth();
 
-              <Suspense
-                fallback={
-                  <div className="min-h-dvh flex items-center justify-center bg-[var(--bg)] text-[var(--ink)]">
-                    <SmartCartCircularLoader size="lg" label="Loading SMARTCART..." />
-                  </div>
-                }
-              >
-                <Routes>
+  return (
+    <>
+      <SplashScreen
+        isAuthReady={authStatus !== 'INITIALIZING'}
+        onComplete={() => {
+          try {
+            window.dispatchEvent(new CustomEvent('smartcart:splash-complete'));
+          } catch {
+            // ignore
+          }
+        }}
+      />
+      <Suspense
+        fallback={
+          hasCompletedStartupSplash() ? (
+            <div className="min-h-dvh flex items-center justify-center bg-[var(--bg)] text-[var(--ink)]">
+              <SmartCartCircularLoader size="lg" label="Loading page..." />
+            </div>
+          ) : (
+            <SmartCartSplash statusText="Setting up your smart shopping experience..." />
+          )
+        }
+      >
+        <Routes>
                   <Route
                     path="/login"
                     element={
@@ -224,8 +234,23 @@ export const AppPortalBundle: React.FC = () => {
                     }
                   />
                   <Route path="*" element={<NotFoundPage />} />
-                </Routes>
-              </Suspense>
+        </Routes>
+      </Suspense>
+    </>
+  );
+};
+
+export const AppPortalBundle: React.FC = () => {
+  return (
+    <ErrorBoundary fallbackTitle="Application Workspace Encountered an Error">
+      <MotionConfig reducedMotion="user">
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider>
+            <LocationProvider>
+              <Toaster position="top-center" richColors closeButton />
+              <PortalSeoNoIndexGuard />
+              <SessionEndedModal />
+              <PortalWorkspaceShell />
             </LocationProvider>
           </AuthProvider>
         </QueryClientProvider>

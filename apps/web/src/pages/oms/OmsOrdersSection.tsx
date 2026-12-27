@@ -8,7 +8,6 @@ import {
   FileText,
   Filter,
   List,
-  Loader2,
   Printer,
   RotateCcw,
   Square,
@@ -16,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
+import { SmartCartCircularLoader } from '../../components/loading';
 import {
   OmsOrder,
   OmsPrintJob,
@@ -703,7 +703,7 @@ export const OmsOrdersSection: React.FC<OmsOrdersSectionProps> = ({
                               className="px-2.5 py-1 rounded-md bg-[var(--oms-accent)] text-[var(--oms-accent-ink)] text-[11px] font-semibold hover:opacity-90 disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
                             >
                               {isBusy ? (
-                                <Loader2 className="w-3 h-3 animate-spin" />
+                                <SmartCartCircularLoader size="sm" />
                               ) : (
                                 <>
                                   <span>{nextAction.label}</span>

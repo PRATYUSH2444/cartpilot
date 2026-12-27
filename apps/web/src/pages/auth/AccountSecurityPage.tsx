@@ -12,12 +12,12 @@ import {
   EyeOff,
   CheckCircle2,
   AlertCircle,
-  Loader2,
   ArrowLeft,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE, getRoleHomePath } from '../../config/api';
 import { Button } from '../../components/ui';
+import { SmartCartButtonLoader, SmartCartCircularLoader } from '../../components/loading';
 
 interface SessionItem {
   id: string;
@@ -225,9 +225,8 @@ export const AccountSecurityPage: React.FC = () => {
             )}
 
             {isLoadingSessions ? (
-              <div className="py-8 flex items-center justify-center gap-2 text-xs text-[--mut]">
-                <Loader2 className="w-4 h-4 animate-spin text-[--brand]" />
-                <span>Loading sessions...</span>
+              <div className="py-8 flex items-center justify-center text-[--mut]">
+                <SmartCartCircularLoader size="md" label="Loading sessions..." />
               </div>
             ) : sessions.length === 0 ? (
               <p className="text-xs text-[--mut] py-4 text-center">No active sessions found.</p>
@@ -394,10 +393,7 @@ export const AccountSecurityPage: React.FC = () => {
 
               <Button type="submit" fullWidth disabled={isSubmittingPassword}>
                 {isSubmittingPassword ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Updating...</span>
-                  </>
+                  <SmartCartButtonLoader label="Updating..." tone="onDark" />
                 ) : (
                   <>
                     <ShieldCheck className="w-4 h-4" />

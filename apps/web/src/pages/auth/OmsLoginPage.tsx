@@ -8,7 +8,6 @@ import {
   Lock,
   ArrowRight,
   AlertCircle,
-  Loader2,
   Eye,
   EyeOff,
   Sun,
@@ -19,6 +18,7 @@ import {
   KeyRound,
 } from 'lucide-react';
 import { Button } from '../../components/ui';
+import { SmartCartButtonLoader } from '../../components/loading';
 import { SmartCartLogo } from '../../components/BrandMark';
 import { toFriendlyError } from '../../utils/friendlyError';
 
@@ -231,10 +231,7 @@ export const OmsLoginPage: React.FC = () => {
 
             <Button type="submit" fullWidth disabled={isLoading}>
               {isLoading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Signing in...</span>
-                </>
+                <SmartCartButtonLoader label="Signing in..." tone="onDark" />
               ) : (
                 <>
                   <span>Open Order Hub</span>

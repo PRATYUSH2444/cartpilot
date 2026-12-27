@@ -10,7 +10,6 @@ import {
   Edit2,
   AlertCircle,
   CheckCircle2,
-  Loader2,
   ArrowLeft,
   Navigation,
   Search,
@@ -25,6 +24,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useLocation } from '../../context/LocationContext';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
+import { SmartCartButtonLoader, SmartCartCircularLoader } from '../loading';
 import { getShopperDisplayName } from '../../utils/shopperDisplay';
 import { toFriendlyError } from '../../utils/friendlyError';
 
@@ -664,7 +664,7 @@ export const AddressModal: React.FC<AddressModalProps> = ({
                   />
                   {isSearching && (
                     <div className="absolute right-3.5 top-1/2 -translate-y-1/2">
-                      <Loader2 className="w-4 h-4 text-[--brand] animate-spin" />
+                      <SmartCartCircularLoader size="sm" />
                     </div>
                   )}
                   {searchQuery && !isSearching && (
@@ -717,7 +717,7 @@ export const AddressModal: React.FC<AddressModalProps> = ({
                   <div className="flex items-center gap-3">
                     <div className="w-9 h-9 rounded-[--r-sm] bg-white/15 flex items-center justify-center shrink-0">
                       {isDetectingLocation ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <SmartCartCircularLoader size="sm" tone="onDark" />
                       ) : (
                         <Crosshair className="w-4 h-4" />
                       )}
@@ -750,8 +750,7 @@ export const AddressModal: React.FC<AddressModalProps> = ({
 
                 {isLoading ? (
                   <div className="py-10 flex flex-col items-center justify-center gap-2 text-[--mut]">
-                    <Loader2 className="w-6 h-6 animate-spin text-[--brand]" />
-                    <span className="text-xs">Loading saved addresses...</span>
+                    <SmartCartCircularLoader size="md" label="Loading saved addresses..." />
                   </div>
                 ) : addresses.length === 0 ? (
                   <div className="py-8 text-center text-[--mut] border border-dashed border-[--line] rounded-[--r-lg] p-6 bg-[--bg]">
@@ -1050,7 +1049,7 @@ export const AddressModal: React.FC<AddressModalProps> = ({
                     />
                     {isCheckingPincode && (
                       <div className="absolute right-3.5 top-1/2 -translate-y-1/2">
-                        <Loader2 className="w-4 h-4 animate-spin text-[--brand]" />
+                        <SmartCartCircularLoader size="sm" />
                       </div>
                     )}
                   </div>
@@ -1193,10 +1192,7 @@ export const AddressModal: React.FC<AddressModalProps> = ({
                     className="min-h-[44px] px-6 rounded-[--r-md] text-xs font-semibold bg-[--brand] hover:opacity-95 text-[--on-brand] flex items-center gap-2 disabled:opacity-50 cursor-pointer"
                   >
                     {isSaving ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Saving...</span>
-                      </>
+                      <SmartCartButtonLoader label="Saving..." tone="onDark" />
                     ) : (
                       <span>Save address</span>
                     )}

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, Phone, Mail, MapPin, CheckCircle2, Receipt, Save, Loader2 } from 'lucide-react';
+import { ArrowLeft, Phone, Mail, MapPin, CheckCircle2, Receipt, Save } from 'lucide-react';
 import { OrderData } from './types';
+import { SmartCartCircularLoader } from '../loading';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { InvoiceModal } from '../shopper/InvoiceModal';
@@ -507,7 +508,7 @@ export const MerchantOrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
                     className="px-3.5 py-1.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
                     {isSavingNotes ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <SmartCartCircularLoader size="sm" tone="onDark" />
                     ) : (
                       <Save className="w-3.5 h-3.5" />
                     )}

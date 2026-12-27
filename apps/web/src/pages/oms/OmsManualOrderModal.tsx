@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   CheckCircle2,
-  Loader2,
   MapPin,
   Minus,
   Plus,
@@ -12,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
+import { SmartCartCircularLoader } from '../../components/loading';
 import { OmsOrder, OmsStoreOption, formatCurrencyPaiseExact } from './oms.types';
 
 interface OmsManualOrderModalProps {
@@ -523,7 +523,7 @@ export const OmsManualOrderModal: React.FC<OmsManualOrderModalProps> = ({
               <div className="rounded-xl border border-[var(--oms-line)] bg-[var(--oms-canvas)] p-3 space-y-1 shrink-0">
                 <div className="flex items-center justify-between text-[11px] text-[var(--oms-muted)]">
                   <span>Selected SKUs ({selectedItems.length})</span>
-                  {quoteLoading && <Loader2 className="w-3 h-3 animate-spin" />}
+                  {quoteLoading && <SmartCartCircularLoader size="sm" />}
                 </div>
                 {quote?.pricingSnapshot ? (
                   <>
@@ -578,7 +578,7 @@ export const OmsManualOrderModal: React.FC<OmsManualOrderModalProps> = ({
               className="px-4 py-2 rounded-lg bg-[var(--oms-accent)] text-[var(--oms-accent-ink)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
             >
               {submitting ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <SmartCartCircularLoader size="sm" tone="onDark" />
               ) : (
                 <ShoppingCart className="w-3.5 h-3.5" />
               )}

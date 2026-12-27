@@ -2,7 +2,7 @@ import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth, UserRole } from '../context/AuthContext';
 import { getRoleHomePath } from '../config/api';
-import { Loader2 } from 'lucide-react';
+import { SmartCartCircularLoader } from './loading';
 
 interface PublicRouteProps {
   children: React.ReactNode;
@@ -44,10 +44,9 @@ export const PublicRoute: React.FC<PublicRouteProps> = ({ children }) => {
 
   if (isLoading || authStatus === 'INITIALIZING') {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-stone-50 dark:bg-stone-950 p-4">
-        <div className="flex items-center gap-2.5 px-4 py-2 rounded-full bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 shadow-sm text-xs font-semibold text-stone-600 dark:text-stone-300">
-          <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
-          <span>Verifying session...</span>
+      <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] p-4">
+        <div className="flex items-center gap-2.5 px-4 py-2 rounded-full bg-[var(--surface)] border border-[var(--line)] shadow-sm text-xs font-semibold text-[var(--ink)]">
+          <SmartCartCircularLoader size="sm" label="Verifying session..." />
         </div>
       </div>
     );

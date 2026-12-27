@@ -12,13 +12,13 @@ import {
   Ban,
   Star,
   AlertCircle,
-  Loader2,
 } from 'lucide-react';
 import { OrderData } from '../../types';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { InvoiceModal } from './InvoiceModal';
 import { Button, EmptyState } from '../ui';
+import { SmartCartButtonLoader } from '../loading';
 import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
 
 interface LiveTrackingModalProps {
@@ -556,8 +556,11 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
                       onClick={handleConfirmCancel}
                       disabled={isCancelling}
                     >
-                      {isCancelling && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                      <span>Confirm cancel</span>
+                      {isCancelling ? (
+                        <SmartCartButtonLoader label="Cancelling..." tone="onDark" />
+                      ) : (
+                        <span>Confirm cancel</span>
+                      )}
                     </Button>
                   </div>
                 </div>

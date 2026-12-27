@@ -7,11 +7,11 @@ import {
   CheckCircle2,
   AlertTriangle,
   ArrowRight,
-  Loader2,
   Home,
   Briefcase,
 } from 'lucide-react';
 import { Button } from '../ui';
+import { SmartCartCircularLoader } from '../loading';
 
 export interface ChatAddressEntry {
   _id: string;
@@ -304,7 +304,7 @@ export const AddressCard: React.FC<AddressCardProps> = ({
             className="min-h-[36px] px-2.5 rounded-[--r-sm] border border-[--line] bg-[--bg] text-xs font-semibold text-[--brand] hover:border-[--brand] inline-flex items-center gap-1.5 cursor-pointer shrink-0"
           >
             {isDetecting ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <SmartCartCircularLoader size="sm" />
             ) : (
               <Navigation className="w-3.5 h-3.5" />
             )}

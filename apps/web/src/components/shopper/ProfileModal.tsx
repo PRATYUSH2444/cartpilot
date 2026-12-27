@@ -9,7 +9,6 @@ import {
   LogOut,
   CheckCircle2,
   AlertCircle,
-  Loader2,
   Mail,
   Phone,
   Calendar,
@@ -23,6 +22,7 @@ import { useAuth } from '../../context/AuthContext';
 import { AvatarModal } from './AvatarModal';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
+import { SmartCartCircularLoader } from '../loading';
 import { formatShopperPhone, getShopperDisplayName } from '../../utils/shopperDisplay';
 import { toFriendlyError } from '../../utils/friendlyError';
 
@@ -661,8 +661,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
             {isLoading ? (
               <div className="py-12 flex flex-col items-center justify-center gap-2 text-stone-400 dark:text-zinc-400">
-                <Loader2 className="w-6 h-6 animate-spin text-emerald-600 dark:text-emerald-400" />
-                <span className="text-xs">Loading profile data...</span>
+                <SmartCartCircularLoader size="md" label="Loading profile data..." />
               </div>
             ) : activeTab === 'PROFILE' ? (
               <form onSubmit={handleSaveProfile} className="space-y-4">
@@ -743,7 +742,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         disabled={isSendingEmailOtp}
                         className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:underline flex items-center gap-1 disabled:opacity-50 cursor-pointer transition-colors"
                       >
-                        {isSendingEmailOtp && <Loader2 className="w-3 h-3 animate-spin" />}
+                        {isSendingEmailOtp && <SmartCartCircularLoader size="sm" />}
                         Verify Email
                       </button>
                     ) : (
@@ -858,7 +857,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                           disabled={isVerifyingEmailOtp || emailOtpCode.trim().length !== 6}
                           className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50 transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
                         >
-                          {isVerifyingEmailOtp && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                          {isVerifyingEmailOtp && <SmartCartCircularLoader size="sm" tone="onDark" />}
                           Confirm & Verify
                         </button>
                         <button
@@ -910,7 +909,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         disabled={isSendingOtp}
                         className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:underline flex items-center gap-1 disabled:opacity-50 cursor-pointer transition-colors"
                       >
-                        {isSendingOtp && <Loader2 className="w-3 h-3 animate-spin" />}
+                        {isSendingOtp && <SmartCartCircularLoader size="sm" />}
                         Verify via OTP
                       </button>
                     ) : (
@@ -1020,7 +1019,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                           disabled={isVerifyingOtp || otpCode.trim().length !== 6}
                           className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50 transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
                         >
-                          {isVerifyingOtp && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                          {isVerifyingOtp && <SmartCartCircularLoader size="sm" tone="onDark" />}
                           Confirm & Verify
                         </button>
                         <button
@@ -1094,7 +1093,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     disabled={isSaving}
                     className="px-5 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-all flex items-center gap-1.5 shadow-sm disabled:opacity-50 cursor-pointer"
                   >
-                    {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+                    {isSaving ? <SmartCartCircularLoader size="sm" tone="onDark" /> : null}
                     Save Personal Details
                   </button>
                 </div>
@@ -1241,7 +1240,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     disabled={isSaving}
                     className="px-5 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-all flex items-center gap-1.5 shadow-sm disabled:opacity-50 cursor-pointer"
                   >
-                    {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+                    {isSaving ? <SmartCartCircularLoader size="sm" tone="onDark" /> : null}
                     Save Preferences
                   </button>
                 </div>
@@ -1313,7 +1312,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     disabled={isChangingPassword}
                     className="px-5 py-2.5 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white transition-all flex items-center gap-1.5 shadow-sm disabled:opacity-50 cursor-pointer"
                   >
-                    {isChangingPassword ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+                    {isChangingPassword ? <SmartCartCircularLoader size="sm" tone="onDark" /> : null}
                     Change Password & Revoke Old Sessions
                   </button>
                 </div>

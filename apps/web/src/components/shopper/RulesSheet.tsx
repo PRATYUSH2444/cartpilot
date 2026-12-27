@@ -7,7 +7,6 @@ import {
   Check,
   ShieldCheck,
   AlertCircle,
-  Loader2,
   Lock,
   Plus,
   Minus,
@@ -16,6 +15,7 @@ import { MandateData, CartData } from '../../types';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { ModalPortal } from '../common/ModalPortal';
 import { Button } from '../ui';
+import { SmartCartButtonLoader } from '../loading';
 import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
 import { toFriendlyError } from '../../utils/friendlyError';
 
@@ -364,10 +364,7 @@ export const RulesSheet: React.FC<RulesSheetProps> = ({
               className="flex-1"
             >
               {isSaving ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Saving...</span>
-                </>
+                <SmartCartButtonLoader label="Saving..." tone="onDark" />
               ) : (
                 <>
                   <ShieldCheck className="w-4 h-4" />

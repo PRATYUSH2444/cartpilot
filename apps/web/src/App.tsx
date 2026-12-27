@@ -39,8 +39,16 @@ export function App() {
           element={
             <Suspense
               fallback={
-                <div className="min-h-dvh flex items-center justify-center bg-[var(--bg,#F6F6F7)] text-sm text-[var(--mut,#5B626E)]">
-                  Loading SMARTCART...
+                <div
+                  role="status"
+                  aria-label="Loading SMARTCART"
+                  className="fixed inset-0 z-[2000] min-h-dvh w-full bg-[#FFD500] text-black flex flex-col items-center justify-center px-6"
+                >
+                  <img
+                    src="/assets/smartcart-wordmark.svg"
+                    alt="SMARTCART"
+                    className="w-[min(82vw,340px)] sm:w-[440px] object-contain"
+                  />
                 </div>
               }
             >

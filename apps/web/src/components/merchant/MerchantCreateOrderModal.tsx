@@ -15,13 +15,13 @@ import {
   Banknote,
   Check,
   AlertCircle,
-  Loader2,
 } from 'lucide-react';
 import { Product, OrderData } from './types';
 import { API_BASE } from '../../config/api';
 import { useAuth } from '../../context/AuthContext';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
+import { SmartCartButtonLoader } from '../loading';
 
 interface MerchantCreateOrderModalProps {
   isOpen: boolean;
@@ -640,10 +640,7 @@ export const MerchantCreateOrderModal: React.FC<MerchantCreateOrderModalProps> =
                 className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-bold shadow-md transition-all flex items-center gap-2 cursor-pointer"
               >
                 {isSubmitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Placing Order in Database...</span>
-                  </>
+                  <SmartCartButtonLoader label="Placing Order in Database..." tone="onDark" />
                 ) : (
                   <>
                     <Check className="w-4 h-4" />

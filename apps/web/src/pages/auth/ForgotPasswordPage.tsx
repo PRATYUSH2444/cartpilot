@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ShieldCheck, Mail, ArrowLeft, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+import { ShieldCheck, Mail, ArrowLeft, CheckCircle2, AlertCircle } from 'lucide-react';
 import { API_BASE } from '../../config/api';
 import { Button } from '../../components/ui';
+import { SmartCartButtonLoader } from '../../components/loading';
 
 export const ForgotPasswordPage: React.FC = () => {
   const [email, setEmail] = useState('');
@@ -114,10 +115,7 @@ export const ForgotPasswordPage: React.FC = () => {
 
             <Button type="submit" fullWidth disabled={isLoading}>
               {isLoading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Sending...</span>
-                </>
+                <SmartCartButtonLoader label="Sending..." tone="onDark" />
               ) : (
                 <span>Send reset link</span>
               )}

@@ -486,17 +486,30 @@ h4,
   }
 }
 
-@keyframes smartcart-stroke-draw {
+@keyframes smartcart-glyph-draw {
   0% {
-    stroke-dashoffset: var(--sc-dash, 240);
-    opacity: 0.25;
+    opacity: 0;
+    fill: transparent;
+    stroke: #ffffff;
+    stroke-dashoffset: 100;
   }
-  15% {
+  20% {
     opacity: 1;
+    fill: transparent;
+    stroke: #ffffff;
+    stroke-dashoffset: 58;
+  }
+  58% {
+    opacity: 1;
+    fill: rgba(255, 255, 255, 0.96);
+    stroke: #ffffff;
+    stroke-dashoffset: 0;
   }
   100% {
-    stroke-dashoffset: 0;
     opacity: 1;
+    fill: #000000;
+    stroke: transparent;
+    stroke-dashoffset: 0;
   }
 }
 
@@ -546,10 +559,13 @@ h4,
   animation: smartcart-spin 0.85s linear infinite;
 }
 
-.smartcart-stroke-glyph {
-  stroke-dasharray: var(--sc-dash, 240);
-  stroke-dashoffset: var(--sc-dash, 240);
-  animation: smartcart-stroke-draw 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+.smartcart-glyph-path {
+  opacity: 0;
+  fill: transparent;
+  stroke: #ffffff;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: smartcart-glyph-draw 0.66s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .smartcart-dot {
@@ -583,9 +599,11 @@ h4,
   .smartcart-page-enter {
     animation: none !important;
   }
-  .smartcart-stroke-glyph {
+  .smartcart-glyph-path {
     animation: none !important;
     stroke-dashoffset: 0 !important;
+    stroke: transparent !important;
+    fill: #000000 !important;
     opacity: 1 !important;
   }
 }

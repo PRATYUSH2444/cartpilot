@@ -6,13 +6,13 @@ import {
   Lock,
   ArrowRight,
   AlertCircle,
-  Loader2,
   CheckCircle2,
   Eye,
   EyeOff,
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
 import { Button } from '../../components/ui';
+import { SmartCartButtonLoader } from '../../components/loading';
 
 export const AcceptStaffInvitePage: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -164,10 +164,7 @@ export const AcceptStaffInvitePage: React.FC = () => {
 
           <Button type="submit" fullWidth disabled={isLoading || !token}>
             {isLoading ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Joining team...</span>
-              </>
+              <SmartCartButtonLoader label="Joining team..." tone="onDark" />
             ) : (
               <>
                 <span>Accept &amp; join store</span>

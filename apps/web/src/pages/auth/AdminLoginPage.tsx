@@ -8,13 +8,13 @@ import {
   ArrowRight,
   ArrowLeft,
   AlertCircle,
-  Loader2,
   Eye,
   EyeOff,
   Copy,
   CheckCircle2,
 } from 'lucide-react';
 import { Button, OtpInput } from '../../components/ui';
+import { SmartCartButtonLoader } from '../../components/loading';
 import { SmartCartLogo } from '../../components/BrandMark';
 import { toFriendlyError } from '../../utils/friendlyError';
 
@@ -232,10 +232,7 @@ export const AdminLoginPage: React.FC = () => {
 
             <Button type="submit" fullWidth disabled={isLoading || !password}>
               {isLoading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Sending verification code...</span>
-                </>
+                <SmartCartButtonLoader label="Sending verification code..." tone="onDark" />
               ) : (
                 <>
                   <span>Continue</span>
@@ -308,10 +305,7 @@ export const AdminLoginPage: React.FC = () => {
               disabled={mfaCode.length < 6 || isLoading}
             >
               {isLoading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Verifying...</span>
-                </>
+                <SmartCartButtonLoader label="Verifying..." tone="onDark" />
               ) : (
                 <>
                   <ShieldCheck className="w-4 h-4" />

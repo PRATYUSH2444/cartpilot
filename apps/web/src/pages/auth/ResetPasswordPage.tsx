@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Lock, ArrowLeft, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+import { Lock, ArrowLeft, CheckCircle2, AlertCircle } from 'lucide-react';
 import { API_BASE } from '../../config/api';
 import { Button } from '../../components/ui';
+import { SmartCartButtonLoader } from '../../components/loading';
 
 export const ResetPasswordPage: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -134,10 +135,7 @@ export const ResetPasswordPage: React.FC = () => {
 
             <Button type="submit" fullWidth disabled={isLoading || !token}>
               {isLoading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Updating...</span>
-                </>
+                <SmartCartButtonLoader label="Updating..." tone="onDark" />
               ) : (
                 <span>Update password</span>
               )}

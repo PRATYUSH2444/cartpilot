@@ -6,7 +6,6 @@ import {
   ArrowRight,
   Crosshair,
   Search,
-  Loader2,
   X,
   Home,
   Briefcase,
@@ -24,6 +23,7 @@ import { LocationService } from '../../services/LocationService';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { UserAddress } from '../../types';
+import { SmartCartButtonLoader, SmartCartCircularLoader } from '../loading';
 
 interface ComingSoonScreenProps {
   onExplorePreview?: () => void;
@@ -559,10 +559,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
                     className="w-full min-h-[48px] sm:min-h-[52px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white font-bold text-sm shadow-lg shadow-emerald-600/20 transition-all motion-reduce:transition-none flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-emerald-500"
                   >
                     {isSubmitting ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Saving...</span>
-                      </>
+                      <SmartCartButtonLoader label="Saving..." tone="onDark" />
                     ) : (
                       <>
                         <span>Notify me</span>
@@ -641,7 +638,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
                 >
                   <span className="flex items-center gap-2.5">
                     {isDetectingLocation ? (
-                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                      <SmartCartCircularLoader size="sm" tone="onDark" />
                     ) : (
                       <Crosshair className="w-4 h-4 shrink-0" />
                     )}
@@ -698,7 +695,9 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
                         className="w-full min-h-[44px] pl-9 pr-8 py-2 rounded-xl bg-[--surface-2] border border-[--line] text-[16px] text-[--ink] placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
                       />
                       {isSearchingPlaces && (
-                        <Loader2 className="w-4 h-4 animate-spin text-emerald-500 absolute right-3 top-1/2 -translate-y-1/2" />
+                        <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                          <SmartCartCircularLoader size="sm" />
+                        </div>
                       )}
                     </div>
                     {PINCODE_6_REGEX.test(searchQuery.trim()) && (

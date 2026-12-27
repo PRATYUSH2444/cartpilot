@@ -10,11 +10,11 @@ import {
   Store,
   RefreshCw,
   ArrowLeftRight,
-  Loader2,
   PackageCheck,
   RotateCcw,
   Sparkles,
 } from 'lucide-react';
+import { SmartCartButtonLoader, SmartCartCircularLoader } from '../loading';
 import { PopulatedCartItem } from '../../types';
 import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
 
@@ -315,7 +315,7 @@ const RecipeHeader: React.FC<{
     <div className="flex items-center gap-2 flex-wrap">
       <h3 className="text-[20px] leading-snug font-bold text-[--ink] break-words">{dishName}</h3>
       {isRecalculating && (
-        <Loader2 className="w-4 h-4 animate-spin text-[--brand] shrink-0" aria-label="Updating" />
+        <SmartCartCircularLoader size="sm" className="shrink-0" />
       )}
     </div>
     <p className="text-[13px] text-[--mut] tabular-nums mt-0.5">
@@ -1197,10 +1197,7 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
               className="w-full min-h-[44px] px-4 rounded-full bg-[--brand-btn-bg)] hover:bg-[--brand-hover] disabled:bg-[--surface-2] disabled:text-[--mut] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed"
             >
               {addStatus === 'loading' ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Adding…</span>
-                </>
+                <SmartCartButtonLoader label="Adding…" tone="onDark" />
               ) : (
                 <>
                   <ShoppingCart className="w-4 h-4" />

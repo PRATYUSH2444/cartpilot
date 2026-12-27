@@ -3,13 +3,13 @@ import {
   Plus,
   Trash2,
   X,
-  Loader2,
   ToggleLeft,
   ToggleRight,
   Sparkles,
   RefreshCw,
 } from 'lucide-react';
 import { CouponRecord } from './types';
+import { SmartCartCircularLoader } from '../loading';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { useAuth } from '../../context/AuthContext';
@@ -249,9 +249,8 @@ export const MerchantMarketingView: React.FC = () => {
 
       {/* Active Coupons Grid */}
       {isLoading ? (
-        <div className="py-12 flex items-center justify-center gap-2 text-xs text-slate-500">
-          <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
-          <span>Loading live campaigns...</span>
+        <div className="py-12 flex items-center justify-center text-slate-500">
+          <SmartCartCircularLoader size="md" label="Loading live campaigns..." />
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -511,7 +510,7 @@ export const MerchantMarketingView: React.FC = () => {
                     disabled={isSubmitting}
                     className="px-5 py-2 rounded-xl text-white bg-emerald-600 hover:bg-emerald-500 font-semibold cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
                   >
-                    {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    {isSubmitting && <SmartCartCircularLoader size="sm" tone="onDark" />}
                     <span>Publish Coupon</span>
                   </button>
                 </div>

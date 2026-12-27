@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Download, RefreshCw, Loader2, Wallet, CheckCircle2 } from 'lucide-react';
+import { Download, RefreshCw, Wallet, CheckCircle2 } from 'lucide-react';
 import { MerchantStoreData } from './types';
+import { SmartCartCircularLoader } from '../loading';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE } from '../../config/api';
 
@@ -130,7 +131,7 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({ store 
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50"
           >
             {isLoading ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <SmartCartCircularLoader size="sm" />
             ) : (
               <RefreshCw className="w-3.5 h-3.5" />
             )}

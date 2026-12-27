@@ -7,7 +7,6 @@ import {
   ClipboardCheck,
   DollarSign,
   ExternalLink,
-  Loader2,
   Package,
   PackageCheck,
   Printer,
@@ -16,6 +15,7 @@ import {
   Truck,
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
+import { SmartCartCircularLoader } from '../../components/loading';
 import {
   OmsOrder,
   OmsPrintJob,
@@ -790,7 +790,7 @@ export const OmsDispatchView: React.FC<SectionBaseProps> = ({
                       onClick={() => dispatchOrder(order)}
                       className="px-3 py-1.5 rounded-lg bg-[var(--oms-accent)] text-[var(--oms-accent-ink)] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                     >
-                      {busyId === order._id && <Loader2 className="w-3 h-3 animate-spin" />}
+                      {busyId === order._id && <SmartCartCircularLoader size="sm" />}
                       <span>Dispatch</span>
                     </button>
                   </div>

@@ -4,13 +4,13 @@ import {
   CheckCircle2,
   Clock,
   KeyRound,
-  Loader2,
   Lock,
   LogOut,
   PackageCheck,
   ShieldAlert,
   X,
 } from 'lucide-react';
+import { SmartCartCircularLoader } from '../../components/loading';
 import {
   OmsOrder,
   OmsPrintJob,
@@ -242,7 +242,7 @@ export const OmsConfirmDialog: React.FC<{
                 : 'bg-[var(--oms-accent)] text-[var(--oms-accent-ink)] hover:opacity-90'
             }`}
           >
-            {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            {busy && <SmartCartCircularLoader size="sm" tone={tone === 'danger' ? 'onDark' : 'default'} />}
             <span>{confirmLabel}</span>
           </button>
         </div>
@@ -332,7 +332,7 @@ export const OmsLockScreen: React.FC<{
             disabled={busy}
             className="w-full py-2 rounded-lg bg-[var(--oms-accent)] text-[var(--oms-accent-ink)] text-xs font-semibold hover:opacity-90 disabled:opacity-50 inline-flex items-center justify-center gap-2 cursor-pointer"
           >
-            {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            {busy && <SmartCartCircularLoader size="sm" tone="onDark" />}
             <span>Unlock Workstation</span>
           </button>
         </form>
