@@ -60,6 +60,13 @@ import { updateCartOptimistically, calculateOptimisticPricing } from '../../util
 import { getShopperDisplayName } from '../../utils/shopperDisplay';
 import { toFriendlyError } from '../../utils/friendlyError';
 import type { ReviewStockIssue } from '../../components/cards/ReviewCard';
+import {
+  applyThemePreference,
+  getStoredThemePreference,
+  saveThemePreference,
+  subscribeSystemThemeChange,
+  ThemePreference,
+} from '../../lib/theme';
 
 interface ServerChatMessage {
   _id: string;
@@ -79,28 +86,24 @@ export const ShopperWorkspace: React.FC = () => {
   const { token, user, logout, authFetch, setUserProfile } = useAuth();
   const queryClient = useQueryClient();
 
-  const [isDark, setIsDark] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem('cartpilot_theme');
-      if (saved) return saved === 'dark';
-    } catch {}
-    return typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
-  });
+  const [themePref, setThemePref] = useState<ThemePreference>(() => getStoredThemePreference());
+  const [isDark, setIsDark] = useState<boolean>(() => applyThemePreference(getStoredThemePreference()));
+
+  useEffect(() => {
+    setIsDark(applyThemePreference(themePref));
+    if (themePref !== 'system') return;
+    return subscribeSystemThemeChange(() => {
+      setIsDark(applyThemePreference('system'));
+    });
+  }, [themePref]);
 
   const toggleTheme = useCallback(() => {
-    setIsDark((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem('cartpilot_theme', next ? 'dark' : 'light');
-      } catch {}
-      if (next) {
-        document.documentElement.classList.add('dark');
-      } else {
-        document.documentElement.classList.remove('dark');
-      }
+    setThemePref((prev) => {
+      const next: ThemePreference = prev === 'dark' || (prev === 'system' && isDark) ? 'light' : 'dark';
+      setIsDark(saveThemePreference(next));
       return next;
     });
-  }, []);
+  }, [isDark]);
 
   // Active navigation tab
   const [activeMobileTab, setActiveMobileTab] = useState<TabKey>(() => {
@@ -401,6 +404,16 @@ export const ShopperWorkspace: React.FC = () => {
 
     if (!token || !user?.id) {
       setIsWelcomeSheetOpen(false);
+      setIsCheckoutModalOpen(false);
+      setIsLiveTrackingOpen(false);
+      setIsOrdersSheetOpen(false);
+      setIsRulesSheetOpen(false);
+      setIsProfileModalOpen(false);
+      setIsWalletOpen(false);
+      setIsNotificationsOpen(false);
+      setIsConversationDrawerOpen(false);
+      setAppliedCoupon(null);
+      setComposerText('');
       setWalletBalance(0);
       setIsWalletLoaded(false);
       setOrders([]);
@@ -1152,7 +1165,7 @@ export const ShopperWorkspace: React.FC = () => {
     reasonCode: string;
     reasonText: string;
   } => {
-    if (!cart || cart.items.length === 0) {
+    if (!cart?.items?.length) {
       return { status: 'none', reasonCode: 'EMPTY_CART', reasonText: 'Cart is empty.' };
     }
     if (policyEval) {
@@ -3417,7 +3430,7 @@ export const ShopperWorkspace: React.FC = () => {
           </div>
           <button
             onClick={dismissCelebrationBanner}
-            className="text-white hover:text-emerald-100 font-extrabold text-sm ml-4 cursor-pointer"
+            className="text-[var(--on-primary)] hover:opacity-75 font-bold text-sm ml-4 cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center"
           >
             ✕
           </button>
@@ -3875,7 +3888,7 @@ export const ShopperWorkspace: React.FC = () => {
                   setPendingSubstitutions((p) => p.filter((s) => s._id !== subId));
                 }
               }}
-              className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
+              className="flex-1 py-2 rounded-[var(--r-control)] bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--on-primary)] font-bold cursor-pointer"
             >
               Approve Substitute
             </button>
@@ -3891,7 +3904,7 @@ export const ShopperWorkspace: React.FC = () => {
                   setPendingSubstitutions((p) => p.filter((s) => s._id !== subId));
                 }
               }}
-              className="flex-1 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold cursor-pointer"
+              className="flex-1 py-2 rounded-[var(--r-control)] bg-[var(--error-soft)] text-[var(--error)] font-bold cursor-pointer"
             >
               Reject
             </button>

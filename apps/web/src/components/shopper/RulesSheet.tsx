@@ -206,14 +206,14 @@ export const RulesSheet: React.FC<RulesSheetProps> = ({
 
           {/* Body */}
           <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-5">
-            {cart && (cart.itemCount || cart.items.length) > 0 && (
+            {cart && (cart.itemCount || cart.items?.length || 0) > 0 && (
               <div className="p-3.5 rounded-[--r-md] bg-[--bg] border border-[--line] flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <div
                     className={`w-9 h-9 rounded-[--r-sm] flex items-center justify-center ${
                       isAutoApprovable
-                        ? 'bg-[--brand-soft] text-[--brand]'
-                        : 'bg-amber-500/10 text-[--warn]'
+                        ? 'bg-[var(--success-soft)] text-[var(--success)]'
+                        : 'bg-[var(--warn-soft)] text-[var(--warn)]'
                     }`}
                   >
                     {isAutoApprovable ? (

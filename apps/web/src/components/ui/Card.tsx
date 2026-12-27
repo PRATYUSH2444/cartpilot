@@ -3,6 +3,7 @@ import React from 'react';
 export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
   padding?: 'none' | 'sm' | 'md' | 'lg';
   subtle?: boolean;
+  floating?: boolean;
 }
 
 const PADDING_MAP = {
@@ -15,6 +16,7 @@ const PADDING_MAP = {
 export const Card: React.FC<CardProps> = ({
   padding = 'md',
   subtle = false,
+  floating = false,
   className = '',
   children,
   ...rest
@@ -22,8 +24,9 @@ export const Card: React.FC<CardProps> = ({
   return (
     <div
       className={[
-        'rounded-[var(--r-lg)] border border-[var(--line)]',
+        'rounded-[var(--r-card)] border border-[var(--line)]',
         subtle ? 'bg-[var(--surface-2)]' : 'bg-[var(--surface)]',
+        floating ? 'shadow-[var(--shadow-float)]' : '',
         PADDING_MAP[padding],
         className,
       ]

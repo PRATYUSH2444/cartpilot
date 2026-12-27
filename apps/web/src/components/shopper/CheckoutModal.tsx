@@ -606,13 +606,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             <div className="p-3.5 rounded-[var(--r-lg)] bg-[var(--surface-2)] border border-[var(--line)] space-y-1.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold flex items-center gap-1.5">
-                  <MapPin className="w-4 h-4 text-[var(--brand)]" />
+                  <MapPin className="w-4 h-4 text-[var(--info)]" />
                   <span>Delivery address</span>
                 </span>
                 <button
                   type="button"
                   onClick={onOpenAddressSelector}
-                  className="min-h-[36px] px-1 text-xs font-semibold text-[var(--brand)] hover:underline cursor-pointer"
+                  className="min-h-[36px] px-1 text-xs font-semibold text-[var(--info)] hover:underline cursor-pointer"
                 >
                   {selectedAddress ? 'Change' : 'Select address'}
                 </button>
@@ -634,7 +634,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   onClick={onOpenAddressSelector}
                   className="min-h-[44px] px-3 rounded-[var(--r-md)] bg-[var(--surface)] border border-[var(--line)] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
                 >
-                  <MapPin className="w-3.5 h-3.5 text-[var(--brand)]" />
+                  <MapPin className="w-3.5 h-3.5 text-[var(--info)]" />
                   <span>Choose delivery address</span>
                 </button>
               )}
@@ -659,7 +659,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       onClick={() => setDeliverySlot(slot.id)}
                       className={`min-h-[56px] flex items-center gap-2.5 p-3 rounded-[var(--r-md)] border cursor-pointer transition-colors ${
                         isSelected
-                          ? 'border-[var(--brand)] bg-[var(--brand-soft)]'
+                          ? 'border-[var(--info)] bg-[var(--info-soft)]'
                           : 'border-[var(--line)] bg-[var(--surface)] hover:border-[var(--mut)]/50'
                       }`}
                     >
@@ -668,11 +668,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                         name="deliverySlot"
                         checked={isSelected}
                         onChange={() => setDeliverySlot(slot.id)}
-                        className="accent-[var(--brand)] cursor-pointer"
+                        className="accent-[var(--info)] cursor-pointer"
                       />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <Icon className="w-3.5 h-3.5 text-[var(--brand)] shrink-0" />
+                          <Icon className="w-3.5 h-3.5 text-[var(--info)] shrink-0" />
                           <span className="text-xs font-semibold">{slot.label}</span>
                         </div>
                         <div className="text-xs text-[var(--mut)] tabular-nums mt-0.5">
@@ -856,7 +856,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 </div>
                 <div className="flex justify-between text-[var(--mut)]">
                   <span>Delivery fee</span>
-                  <span className="font-medium text-[var(--brand)] tabular-nums">
+                  <span
+                    className={`font-medium tabular-nums ${
+                      pricing.deliveryFee === 0 ? 'text-[var(--success)] font-semibold' : 'text-[var(--ink)]'
+                    }`}
+                  >
                     {pricing.deliveryFee === 0 ? 'FREE' : `₹${pricing.deliveryFee}`}
                   </span>
                 </div>
@@ -867,7 +871,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   </span>
                 </div>
                 {pricing.couponDiscount > 0 && (
-                  <div className="flex justify-between text-[var(--brand)] font-medium">
+                  <div className="flex justify-between text-[var(--offer)] font-medium">
                     <span>Coupon ({appliedCoupon?.code})</span>
                     <span className="tabular-nums">-₹{pricing.couponDiscount}</span>
                   </div>
@@ -899,7 +903,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               className="w-full min-h-[48px] px-4 rounded-[var(--r-md)] font-semibold text-sm flex items-center justify-center gap-2 bg-[var(--brand-btn-bg)] hover:bg-[var(--brand-hover)] text-[var(--brand-btn-ink)] disabled:opacity-50 transition-colors cursor-pointer"
             >
               {isProcessing ? (
-                <SmartCartButtonLoader label="Placing order…" tone="onDark" />
+                <SmartCartButtonLoader label="Placing order…" tone="onYellow" />
               ) : (
                 <>
                   <span>Place order · ₹{pricing.total}</span>

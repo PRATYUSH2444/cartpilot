@@ -497,7 +497,7 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
                   }
                 }}
                 placeholder="Filter items..."
-                className="w-full min-h-[40px] pl-9 pr-3 rounded-[var(--r-md)] bg-[var(--surface-2)] border border-[var(--line)] text-sm text-[var(--ink)] placeholder:text-[var(--mut)] focus:border-[var(--brand)] focus:outline-none"
+                className="w-full min-h-[40px] pl-9 pr-3 rounded-[var(--r-md)] bg-[var(--surface-2)] border border-[var(--line)] text-sm text-[var(--ink)] placeholder:text-[var(--mut)] focus:border-[var(--primary)] focus:outline-none"
               />
             </div>
 
@@ -509,7 +509,7 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
                 className="md:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-[var(--r-md)] text-[var(--ink)] hover:bg-[var(--surface-2)] cursor-pointer"
               >
                 <Heart
-                  className={`w-4 h-4 ${favorites.length > 0 ? 'fill-[#EF4444] text-[#EF4444]' : ''}`}
+                  className={`w-4 h-4 ${favorites.length > 0 ? 'fill-[var(--offer)] text-[var(--offer)]' : ''}`}
                 />
               </button>
             )}
@@ -546,14 +546,14 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
             onClick={() => setIsFilterSheetOpen(true)}
             className={`min-h-[36px] px-3 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
               activeFilterCount > 0
-                ? 'border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand)]'
+                ? 'border-[var(--header)] bg-[var(--header)] text-[var(--header-ink)]'
                 : 'border-[var(--line)] bg-[var(--surface)] text-[var(--ink)]'
             }`}
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
             <span>Filter &amp; Sort</span>
             {activeFilterCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-[var(--brand-btn-bg)] text-[var(--brand-btn-ink)] text-[10px]">
+              <span className="px-1.5 py-0.2 rounded-full bg-[var(--primary)] text-[var(--on-primary)] text-[10px]">
                 {activeFilterCount}
               </span>
             )}
@@ -564,7 +564,7 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
             onClick={() => setInStockOnly((v) => !v)}
             className={`min-h-[36px] px-3 rounded-full border text-xs font-medium whitespace-nowrap cursor-pointer ${
               inStockOnly
-                ? 'border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand)]'
+                ? 'border-[var(--header)] bg-[var(--header)] text-[var(--header-ink)]'
                 : 'border-[var(--line)] bg-[var(--surface)] text-[var(--ink)]'
             }`}
           >
@@ -627,13 +627,13 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
                 onClick={() => scrollToCategory(cat.id)}
                 className={`w-full min-h-[62px] px-1.5 md:px-3 py-2 flex flex-col md:flex-row items-center gap-1.5 md:gap-3 text-center md:text-left relative cursor-pointer transition-colors ${
                   isSelected
-                    ? 'bg-[var(--brand-soft)] text-[var(--brand)] font-semibold'
+                    ? 'bg-[var(--primary-soft)] text-[var(--primary-text)] font-semibold'
                     : 'text-[var(--mut)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)] font-medium'
                 }`}
               >
                 {isSelected && (
                   <span
-                    className="absolute left-0 top-2 bottom-2 w-[3.5px] rounded-r-full bg-[var(--brand)]"
+                    className="absolute left-0 top-2 bottom-2 w-[3.5px] rounded-r-full bg-[var(--primary)]"
                     aria-hidden="true"
                   />
                 )}
@@ -771,7 +771,7 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
                     onClick={() => setSortBy(opt)}
                     className={`min-h-[44px] px-3.5 rounded-[var(--r-md)] border flex items-center justify-between text-sm cursor-pointer ${
                       selected
-                        ? 'border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand)] font-semibold'
+                        ? 'border-[var(--header)] bg-[var(--header)] text-[var(--header-ink)] font-semibold'
                         : 'border-[var(--line)] bg-[var(--surface-2)] text-[var(--ink)]'
                     }`}
                   >
@@ -805,7 +805,7 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
                     onClick={() => setPriceBucket(b.id)}
                     className={`min-h-[38px] px-3.5 rounded-full border text-xs font-medium cursor-pointer ${
                       active
-                        ? 'border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand)] font-semibold'
+                        ? 'border-[var(--header)] bg-[var(--header)] text-[var(--header-ink)] font-semibold'
                         : 'border-[var(--line)] bg-[var(--surface-2)] text-[var(--ink)]'
                     }`}
                   >
@@ -828,7 +828,7 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
               onClick={() => setInStockOnly((v) => !v)}
               className={`w-11 h-6 rounded-full p-0.5 transition-colors flex items-center cursor-pointer ${
                 inStockOnly
-                  ? 'bg-[var(--brand-btn-bg)] justify-end'
+                  ? 'bg-[var(--primary)] justify-end'
                   : 'bg-[var(--line)] justify-start'
               }`}
             >

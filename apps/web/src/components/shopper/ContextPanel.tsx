@@ -95,10 +95,10 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
       {/* ── Top Header Bar ─────────────────────────────────────────────────── */}
       <div className="px-4 py-3 border-b border-brd flex items-center justify-between flex-shrink-0 bg-card">
         <div className="flex items-center gap-2">
-          <ShoppingBag className="w-4 h-4 text-[--brand]" />
+          <ShoppingBag className="w-4 h-4 text-[var(--primary-text)]" />
           <h3 className="font-heading font-bold text-sm text-ink">Cart</h3>
           {items.length > 0 && (
-            <span className="px-2 py-0.5 rounded-full bg-[--brand-soft] text-[--brand] font-sans text-[11px] font-bold border border-[--brand]/20">
+            <span className="px-2 py-0.5 rounded-full bg-[var(--primary-soft)] text-[var(--primary-text)] font-sans text-[11px] font-bold border border-[var(--primary)]/25">
               {cart?.itemCount || items.length} {items.length === 1 ? 'item' : 'items'}
             </span>
           )}
@@ -137,7 +137,7 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
             {onOpenBrowse && (
               <button
                 onClick={onOpenBrowse}
-                className="px-4 py-2 text-xs font-semibold rounded-xl bg-[--brand] text-white hover:opacity-90 transition-opacity cursor-pointer shadow-xs"
+                className="px-4 py-2 text-xs font-semibold rounded-[var(--r-control)] bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--on-primary)] transition-colors cursor-pointer"
               >
                 Browse Catalog
               </button>
@@ -147,7 +147,7 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
           items.map((item) => (
             <div
               key={item.productId}
-              className="p-2.5 rounded-xl bg-paper/60 border border-brd/80 flex items-center gap-2.5 hover:border-[--brand]/40 transition-colors"
+              className="p-2.5 rounded-xl bg-paper/60 border border-brd/80 flex items-center gap-2.5 hover:border-[var(--primary)]/40 transition-colors"
             >
               {/* 48px Product Thumbnail */}
               {item.imageUrl ? (
@@ -235,7 +235,7 @@ export const ContextPanel: React.FC<ContextPanelProps> = ({
           <button
             onClick={onInitiateCheckout}
             disabled={isLoading || items.length === 0}
-            className="w-full py-3 px-4 rounded-xl font-heading font-bold text-xs sm:text-sm flex items-center justify-center gap-2 bg-[--brand] hover:opacity-90 text-white shadow-md transition-all cursor-pointer min-h-[46px]"
+            className="w-full py-3 px-4 rounded-[var(--r-control)] font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--on-primary)] disabled:opacity-50 transition-colors cursor-pointer min-h-[46px]"
           >
             <span>Proceed to Checkout</span>
             <ArrowRight className="w-4 h-4" />

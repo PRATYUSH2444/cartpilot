@@ -22,7 +22,7 @@ export const StickyCartBar: React.FC<StickyCartBarProps> = ({ cart, onOpenCart }
       <button
         type="button"
         onClick={onOpenCart}
-        className="w-full min-h-[50px] px-4 py-2.5 rounded-[var(--r-lg)] bg-[var(--brand-btn-bg)] hover:bg-[var(--brand-hover)] text-[var(--brand-btn-ink)] flex items-center justify-between shadow-[var(--shadow-lg)] border border-white/15 transition-colors cursor-pointer active:scale-[0.99] pointer-events-auto"
+        className="w-full min-h-[52px] px-4 py-2.5 rounded-[var(--r-card)] bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--on-primary)] flex items-center justify-between shadow-[var(--shadow-float)] border border-black/10 transition-colors cursor-pointer active:scale-[0.99] pointer-events-auto"
         aria-label={`View cart with ${cart.itemCount} items, total ${cart.pricing.formatted.total}`}
       >
         <div className="flex items-center gap-2.5">

@@ -52,7 +52,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 'flex-1 min-w-0 min-h-[48px] flex flex-col items-center justify-center gap-0.5 py-1 relative',
                 'transition-colors cursor-pointer active:scale-95',
                 isActive
-                  ? 'text-[var(--brand)] font-semibold'
+                  ? 'text-[var(--primary-text)] font-semibold'
                   : 'text-[var(--mut)] hover:text-[var(--ink)] font-medium',
               ].join(' ')}
             >
@@ -61,7 +61,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                   <motion.span
                     layoutId="bottom-nav-pill"
                     transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                    className="absolute inset-0 rounded-full bg-[var(--brand-soft)] ring-1 ring-[var(--brand)]/25"
+                    className="absolute inset-0 rounded-full bg-[var(--primary-soft)] ring-1 ring-[var(--primary)]/30"
                     aria-hidden="true"
                   />
                 )}
@@ -75,7 +75,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                     initial={{ scale: 0.8 }}
                     animate={{ scale: 1 }}
                     transition={{ duration: 0.16 }}
-                    className="absolute -top-0.5 -right-0.5 z-20 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--brand-btn-bg)] text-[var(--brand-btn-ink)] text-[12px] leading-none font-semibold tabular-nums flex items-center justify-center"
+                    className="absolute -top-0.5 -right-0.5 z-20 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--primary)] text-[var(--on-primary)] text-[12px] leading-none font-bold tabular-nums flex items-center justify-center"
                   >
                     {badge > 99 ? '99+' : badge}
                   </motion.span>
@@ -83,7 +83,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 
                 {item.showDot && badge === 0 && (
                   <span
-                    className="absolute top-0.5 right-2 z-20 w-2 h-2 rounded-full bg-[var(--danger)]"
+                    className="absolute top-0.5 right-2 z-20 w-2 h-2 rounded-full bg-[var(--offer)]"
                     aria-hidden="true"
                   />
                 )}

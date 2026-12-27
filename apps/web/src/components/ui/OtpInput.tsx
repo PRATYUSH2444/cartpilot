@@ -79,23 +79,23 @@ export const OtpInput: React.FC<OtpInputProps> = ({
             <div
               key={idx}
               className={[
-                'min-h-[52px] sm:min-h-[56px] rounded-[var(--r-md)] border flex items-center justify-center',
-                'text-xl font-semibold tabular-nums bg-[var(--surface)] transition-colors',
+                'min-h-[52px] sm:min-h-[56px] rounded-[var(--r-control)] border flex items-center justify-center',
+                'text-lg font-semibold tabular-nums bg-[var(--surface)] transition-colors duration-150',
                 error
-                  ? 'border-[var(--danger)] text-[var(--danger)]'
+                  ? 'border-[var(--error)] text-[var(--error)]'
                   : isCurrent
-                    ? 'border-[var(--brand)] ring-2 ring-[var(--brand-soft)] text-[var(--ink)]'
+                    ? 'border-[var(--primary)] ring-2 ring-[var(--primary-soft)] text-[var(--ink)]'
                     : digit
-                      ? 'border-[var(--ink)]/30 text-[var(--ink)]'
+                      ? 'border-[var(--ink)]/35 text-[var(--ink)]'
                       : 'border-[var(--line)] text-[var(--ink)]',
-                disabled ? 'opacity-50' : '',
+                disabled ? 'opacity-50 bg-[var(--surface-2)]' : '',
               ]
                 .filter(Boolean)
                 .join(' ')}
             >
               {digit ||
                 (isCurrent ? (
-                  <span className="w-[2px] h-5 bg-[var(--brand)] animate-pulse rounded-full" />
+                  <span className="w-[2px] h-5 bg-[var(--primary)] animate-pulse rounded-full" />
                 ) : (
                   ''
                 ))}

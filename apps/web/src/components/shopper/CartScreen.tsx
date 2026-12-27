@@ -184,7 +184,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                     </div>
                     <div className="h-1.5 w-full rounded-full bg-[var(--surface-2)] overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-[var(--brand-btn-bg)] transition-all duration-300"
+                        className="h-full rounded-full bg-[var(--primary)] transition-all duration-300"
                         style={{ width: `${freeDeliveryProgressPct}%` }}
                       />
                     </div>
@@ -346,7 +346,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                     <span>Delivery fee</span>
                     <span className="font-medium text-[var(--ink)] tabular-nums">
                       {pricing.deliveryFee === 0 ? (
-                        <span className="text-[var(--brand)] font-semibold">FREE</span>
+                        <span className="text-[var(--success)] font-semibold">FREE</span>
                       ) : (
                         `₹${pricing.deliveryFee}`
                       )}
@@ -359,7 +359,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                     </span>
                   </div>
                   {pricing.couponDiscount > 0 && (
-                    <div className="flex justify-between text-[var(--brand)] font-medium">
+                    <div className="flex justify-between text-[var(--offer)] font-medium">
                       <span>Coupon ({appliedCoupon?.code})</span>
                       <span className="tabular-nums">-₹{pricing.couponDiscount}</span>
                     </div>

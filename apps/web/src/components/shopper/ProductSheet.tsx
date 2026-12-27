@@ -147,13 +147,13 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
             <span
               role="img"
               aria-label={product.isVegetarian ? 'Vegetarian' : 'Non-vegetarian'}
-              className={`absolute bottom-2.5 left-2.5 w-5 h-5 rounded-[4px] bg-[var(--surface)] border flex items-center justify-center shadow-xs ${
-                product.isVegetarian ? 'border-emerald-600' : 'border-red-600'
+              className={`absolute bottom-2.5 left-2.5 w-5 h-5 rounded-[4px] bg-[var(--surface)] border flex items-center justify-center ${
+                product.isVegetarian ? 'border-[var(--success)]' : 'border-[var(--error)]'
               }`}
             >
               <span
                 className={`w-2.5 h-2.5 rounded-full ${
-                  product.isVegetarian ? 'bg-emerald-600' : 'bg-red-600'
+                  product.isVegetarian ? 'bg-[var(--success)]' : 'bg-[var(--error)]'
                 }`}
               />
             </span>
@@ -170,10 +170,10 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
             }}
             aria-label={isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
             aria-pressed={isWishlisted}
-            className="absolute top-2.5 right-2.5 min-w-[44px] min-h-[44px] rounded-full bg-[var(--surface)] border border-[var(--line)] shadow-sm flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+            className="absolute top-2.5 right-2.5 min-w-[44px] min-h-[44px] rounded-full bg-[var(--surface)] border border-[var(--line)] shadow-[var(--shadow-float)] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
           >
             <Heart
-              className={`w-5 h-5 ${isWishlisted ? 'fill-[#EF4444] text-[#EF4444]' : 'text-[var(--ink)]'}`}
+              className={`w-5 h-5 ${isWishlisted ? 'fill-[var(--offer)] text-[var(--offer)]' : 'text-[var(--ink)]'}`}
             />
           </button>
         </div>
@@ -190,10 +190,10 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
               )}
             </div>
             <span
-              className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
+              className={`text-xs font-semibold px-2.5 py-1 rounded-[var(--r-control)] ${
                 isOutOfStock
-                  ? 'bg-[var(--danger-soft)] text-[var(--danger)]'
-                  : 'bg-[var(--ok-soft)] text-[var(--ok)]'
+                  ? 'bg-[var(--error-soft)] text-[var(--error)]'
+                  : 'bg-[var(--success-soft)] text-[var(--success)]'
               }`}
             >
               {isOutOfStock ? 'Out of stock' : `${product.availableStock} available`}

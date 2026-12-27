@@ -83,7 +83,7 @@ const HOME_TABS: HomeCategoryTab[] = [
     id: 'ALL',
     label: 'All',
     icon: LayoutGrid,
-    iconColorClass: 'text-[var(--brand)]',
+    iconColorClass: 'text-[var(--ink)]',
     tileBgVar: 'var(--surface-2)',
     previewImage: '/products/shimla-fresh-royal-apples-1kg.jpg',
   },
@@ -91,7 +91,7 @@ const HOME_TABS: HomeCategoryTab[] = [
     id: 'VEGETABLES',
     label: 'Vegetables',
     icon: Carrot,
-    iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+    iconColorClass: 'text-[var(--primary-text)]',
     tileBgVar: 'var(--tile-produce)',
     previewImage: '/products/baby-spinach-palak-250g.jpg',
   },
@@ -99,7 +99,7 @@ const HOME_TABS: HomeCategoryTab[] = [
     id: 'FRUITS',
     label: 'Fruits',
     icon: Apple,
-    iconColorClass: 'text-rose-600 dark:text-rose-400',
+    iconColorClass: 'text-[var(--offer)]',
     tileBgVar: 'var(--tile-fruits)',
     previewImage: '/products/shimla-fresh-royal-apples-1kg.jpg',
   },
@@ -107,7 +107,7 @@ const HOME_TABS: HomeCategoryTab[] = [
     id: 'DAIRY',
     label: 'Dairy & Eggs',
     icon: Milk,
-    iconColorClass: 'text-blue-600 dark:text-blue-400',
+    iconColorClass: 'text-[var(--info)]',
     tileBgVar: 'var(--tile-dairy)',
     previewImage: '/products/farm-fresh-cow-milk-1l.jpg',
   },
@@ -115,7 +115,7 @@ const HOME_TABS: HomeCategoryTab[] = [
     id: 'STAPLES',
     label: 'Atta & Dal',
     icon: Wheat,
-    iconColorClass: 'text-amber-700 dark:text-amber-400',
+    iconColorClass: 'text-[var(--warning)]',
     tileBgVar: 'var(--tile-staples)',
     previewImage: '/products/chakki-whole-wheat-atta-5kg.jpg',
   },
@@ -123,7 +123,7 @@ const HOME_TABS: HomeCategoryTab[] = [
     id: 'MASALA',
     label: 'Oil & Spices',
     icon: Flame,
-    iconColorClass: 'text-orange-600 dark:text-orange-400',
+    iconColorClass: 'text-[var(--primary-text)]',
     tileBgVar: 'var(--tile-spices)',
     previewImage: '/products/pure-desi-cow-ghee-500ml.jpg',
   },
@@ -131,7 +131,7 @@ const HOME_TABS: HomeCategoryTab[] = [
     id: 'BAKERY',
     label: 'Bakery',
     icon: Croissant,
-    iconColorClass: 'text-yellow-700 dark:text-yellow-400',
+    iconColorClass: 'text-[var(--warning)]',
     tileBgVar: 'var(--tile-bakery)',
     previewImage: '/products/whole-wheat-brown-bread-400g.jpg',
   },
@@ -139,7 +139,7 @@ const HOME_TABS: HomeCategoryTab[] = [
     id: 'SNACKS',
     label: 'Snacks',
     icon: Cookie,
-    iconColorClass: 'text-violet-600 dark:text-violet-400',
+    iconColorClass: 'text-[var(--primary-text)]',
     tileBgVar: 'var(--tile-snacks)',
     previewImage: '/products/california-almonds-badam-250g.jpg',
   },
@@ -147,7 +147,7 @@ const HOME_TABS: HomeCategoryTab[] = [
     id: 'BEVERAGES',
     label: 'Drinks',
     icon: Sparkles,
-    iconColorClass: 'text-cyan-600 dark:text-cyan-400',
+    iconColorClass: 'text-[var(--info)]',
     tileBgVar: 'var(--tile-care)',
     previewImage: '/products/tender-coconut-water-200ml.jpg',
   },
@@ -252,13 +252,10 @@ const EVERYDAY_CARE_TILES: CategoryGroupTile[] = [
 ];
 
 const TONE_BANNER_CLASSES: Record<CampaignHeroConfig['tone'], string> = {
-  offer:
-    'bg-gradient-to-r from-rose-600 to-orange-500 dark:from-rose-900 dark:to-orange-900 text-white border-transparent',
-  savings:
-    'bg-gradient-to-r from-amber-600 to-orange-600 dark:from-amber-900 dark:to-orange-900 text-white border-transparent',
-  info: 'bg-gradient-to-r from-blue-600 to-indigo-600 dark:from-blue-900 dark:to-indigo-900 text-white border-transparent',
-  brand:
-    'bg-gradient-to-r from-emerald-700 to-teal-600 dark:from-emerald-900 dark:to-teal-900 text-white border-transparent',
+  offer: 'bg-[var(--offer)] text-[var(--on-offer)] border-transparent',
+  savings: 'bg-[var(--header)] text-white border-transparent',
+  info: 'bg-[var(--info)] text-white dark:text-[#12100F] border-transparent',
+  brand: 'bg-[var(--header)] text-white border-transparent',
 };
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
@@ -418,7 +415,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const handleHeroAction = async (campaign: CampaignHeroConfig) => {
     if (campaign.couponCode) {
-      if (cart && cart.items.length > 0 && onApplyCoupon) {
+      if (cart?.items?.length && onApplyCoupon) {
         await onApplyCoupon(campaign.couponCode);
       } else if (onOpenCoupons) {
         onOpenCoupons();
@@ -434,8 +431,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   return (
     <div className="flex-1 w-full bg-[var(--bg)] text-[var(--ink)]">
-      {/* 1. Mobile Top Utility Row — scrolls away naturally on scroll */}
-      <div className="block md:hidden bg-[var(--surface)] px-4 pt-3 pb-1.5 space-y-1">
+      {/* 1. Mobile Top Charcoal Utility Row — scrolls away naturally on scroll */}
+      <div className="block md:hidden bg-[var(--header)] text-[var(--header-ink)] px-4 pt-3 pb-2 space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center min-w-0">
             <SmartCartLogo size="xs" />
@@ -447,9 +444,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 type="button"
                 onClick={onOpenWallet}
                 aria-label="Wallet"
-                className="min-h-[40px] px-2.5 rounded-full bg-[var(--savings-soft)] text-[var(--savings)] text-xs font-bold tabular-nums flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                className="min-h-[40px] px-2.5 rounded-full bg-white/10 text-white text-xs font-bold tabular-nums flex items-center gap-1 cursor-pointer whitespace-nowrap"
               >
-                <Wallet className="w-3.5 h-3.5" />
+                <Wallet className="w-3.5 h-3.5 text-[var(--primary)]" />
                 <span>{formatRupeesFromPaise(Math.round(walletBalance * 100))}</span>
               </button>
             )}
@@ -459,10 +456,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 type="button"
                 onClick={onOpenWishlist}
                 aria-label="Wishlist"
-                className="relative min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-[var(--ink)] hover:bg-[var(--surface-2)] cursor-pointer"
+                className="relative min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-white hover:bg-white/10 cursor-pointer"
               >
                 <Heart
-                  className={`w-4 h-4 ${favorites.length > 0 ? 'fill-[#EF4444] text-[#EF4444]' : ''}`}
+                  className={`w-4 h-4 ${favorites.length > 0 ? 'fill-[var(--offer)] text-[var(--offer)]' : ''}`}
                 />
               </button>
             )}
@@ -472,7 +469,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 type="button"
                 onClick={onOpenNotifications}
                 aria-label="Notifications"
-                className="relative min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-[var(--ink)] hover:bg-[var(--surface-2)] cursor-pointer"
+                className="relative min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-white hover:bg-white/10 cursor-pointer"
               >
                 <Bell className="w-4 h-4" />
                 {unreadNotificationsCount > 0 && (
@@ -487,7 +484,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               aria-label="Account"
               className="min-w-[40px] min-h-[40px] flex items-center justify-center cursor-pointer"
             >
-              <span className="w-8 h-8 rounded-full bg-[var(--surface-2)] border border-[var(--line)] text-xs font-bold flex items-center justify-center overflow-hidden">
+              <span className="w-8 h-8 rounded-full bg-white/15 border border-white/25 text-white text-xs font-bold flex items-center justify-center overflow-hidden">
                 {avatarUrl ? (
                   <img src={avatarUrl} alt="Account" className="w-full h-full object-cover" />
                 ) : (
@@ -504,11 +501,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             onClick={onOpenAddressModal}
             className="min-h-[32px] flex items-center gap-1 text-left min-w-0 flex-1 cursor-pointer"
           >
-            <MapPin className="w-3.5 h-3.5 text-[var(--brand)] shrink-0" />
-            <span className="text-xs font-semibold text-[var(--ink)] truncate">{areaLabel}</span>
-            <ChevronDown className="w-3.5 h-3.5 text-[var(--mut)] shrink-0" />
+            <MapPin className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
+            <span className="text-xs font-semibold text-white truncate">{areaLabel}</span>
+            <ChevronDown className="w-3.5 h-3.5 text-white/70 shrink-0" />
           </button>
-          <span className="px-2 py-0.5 rounded bg-[var(--info-soft)] text-[var(--info)] text-[10px] font-bold whitespace-nowrap shrink-0">
+          <span className="px-2 py-0.5 rounded-[var(--r-control)] bg-[var(--info-soft)] text-[var(--info)] text-xs font-semibold whitespace-nowrap shrink-0">
             Delivery tomorrow
           </span>
         </div>
@@ -616,21 +613,25 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </button>
         </div>
 
-        {/* Active Order Live Tracker Card */}
+        {/* Active Order Live Tracker Card (Blue = Information & Tracking) */}
         {activeOrder && (
-          <Card padding="sm" className="border-[var(--info)]/30 bg-[var(--info-soft)]/50">
+          <Card padding="sm" className="border-[var(--info)]/30 bg-[var(--info-soft)]">
             <div className="flex items-center justify-between gap-3 px-1">
               <div className="min-w-0">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--info)]">
+                <p className="text-xs font-bold uppercase tracking-wider text-[var(--info)]">
                   Live order status
                 </p>
                 <p className="text-sm font-semibold truncate mt-0.5 text-[var(--ink)]">
                   Order #{activeOrder.orderNumber} · {activeOrder.status.replace(/_/g, ' ')}
                 </p>
               </div>
-              <Button variant="primary" size="sm" onClick={() => onOpenTracking(activeOrder)}>
+              <button
+                type="button"
+                onClick={() => onOpenTracking(activeOrder)}
+                className="min-h-[44px] px-4 rounded-[var(--r-control)] bg-[var(--info)] text-white dark:text-[#12100F] text-sm font-semibold hover:opacity-90 cursor-pointer shrink-0 transition-opacity"
+              >
                 Track
-              </Button>
+              </button>
             </div>
           </Card>
         )}
@@ -708,19 +709,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                           className={`rounded-[var(--r-xl)] p-4 sm:p-5 flex items-center justify-between gap-4 min-h-[144px] sm:min-h-[164px] border ${TONE_BANNER_CLASSES[camp.tone]}`}
                         >
                           <div className="space-y-2 min-w-0 flex-1 max-w-md">
-                            <span className="inline-block px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-bold tracking-wider uppercase">
+                            <span className="inline-block px-2 py-0.5 rounded-[var(--r-control)] bg-black/15 text-xs font-bold tracking-wider uppercase">
                               {camp.badge}
                             </span>
                             <h2 className="text-lg sm:text-xl font-bold leading-snug">
                               {camp.title}
                             </h2>
-                            <p className="text-xs text-white/90 leading-relaxed line-clamp-2">
+                            <p className="text-xs leading-relaxed line-clamp-2">
                               {camp.subtitle}
                             </p>
                             <button
                               type="button"
                               onClick={() => void handleHeroAction(camp)}
-                              className="min-h-[38px] px-3.5 rounded-[var(--r-md)] bg-white text-zinc-900 hover:bg-zinc-100 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95 transition-transform"
+                              className="min-h-[40px] px-3.5 rounded-[var(--r-control)] bg-[var(--surface)] text-[var(--ink)] hover:opacity-95 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
                             >
                               <span>{camp.ctaLabel}</span>
                               <ArrowRight className="w-3.5 h-3.5" />
@@ -1019,7 +1020,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectTab('browse', 'ALL')}
-                  className="min-h-[36px] px-2 text-xs font-semibold text-[var(--brand)] hover:underline cursor-pointer"
+                  className="min-h-[36px] px-2 text-xs font-semibold text-[var(--primary-text)] hover:underline cursor-pointer"
                 >
                   View catalog
                 </button>

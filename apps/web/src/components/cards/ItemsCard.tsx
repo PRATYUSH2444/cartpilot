@@ -306,7 +306,7 @@ const RecipeHeader: React.FC<{
   <div className="px-4 pt-3.5 pb-3 border-b border-[--line]">
     {badgeLabel && (
       <div className="mb-2">
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FFB800] text-[#11131C] text-[12px] font-bold">
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--primary)] text-[var(--on-primary)] text-[12px] font-bold">
           <Sparkles className="w-3 h-3" />
           <span>{badgeLabel}</span>
         </span>
@@ -1194,10 +1194,10 @@ export const ItemsCard: React.FC<ItemsCardProps> = ({
               type="button"
               onClick={() => void triggerBulkAdd()}
               disabled={addStatus === 'loading' || isRecalculating || selectedCount === 0}
-              className="w-full min-h-[44px] px-4 rounded-full bg-[--brand-btn-bg)] hover:bg-[--brand-hover] disabled:bg-[--surface-2] disabled:text-[--mut] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed"
+              className="w-full min-h-[44px] px-4 rounded-[var(--r-control)] bg-[var(--primary)] hover:bg-[var(--primary-hover)] disabled:bg-[var(--surface-2)] disabled:text-[var(--mut)] text-[var(--on-primary)] text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed"
             >
               {addStatus === 'loading' ? (
-                <SmartCartButtonLoader label="Adding…" tone="onDark" />
+                <SmartCartButtonLoader label="Adding…" tone="onYellow" />
               ) : (
                 <>
                   <ShoppingCart className="w-4 h-4" />

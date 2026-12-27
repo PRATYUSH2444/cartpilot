@@ -604,8 +604,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               }}
               className={`py-3 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
                 activeTab === 'PROFILE'
-                  ? 'border-emerald-600 text-emerald-600 dark:text-emerald-400 dark:border-emerald-400'
-                  : 'border-transparent text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-white'
+                  ? 'border-[var(--primary)] text-[var(--primary-text)]'
+                  : 'border-transparent text-[var(--mut)] hover:text-[var(--ink)]'
               }`}
             >
               Personal Details
@@ -618,8 +618,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               }}
               className={`py-3 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
                 activeTab === 'PREFERENCES'
-                  ? 'border-emerald-600 text-emerald-600 dark:text-emerald-400 dark:border-emerald-400'
-                  : 'border-transparent text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-white'
+                  ? 'border-[var(--primary)] text-[var(--primary-text)]'
+                  : 'border-transparent text-[var(--mut)] hover:text-[var(--ink)]'
               }`}
             >
               Preferences &amp; Alerts
@@ -632,8 +632,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               }}
               className={`py-3 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
                 activeTab === 'SECURITY'
-                  ? 'border-emerald-600 text-emerald-600 dark:text-emerald-400 dark:border-emerald-400'
-                  : 'border-transparent text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-white'
+                  ? 'border-[var(--primary)] text-[var(--primary-text)]'
+                  : 'border-transparent text-[var(--mut)] hover:text-[var(--ink)]'
               }`}
             >
               Security & Login
@@ -646,8 +646,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               <div
                 className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${
                   statusMessage.type === 'success'
-                    ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 text-emerald-800 dark:text-emerald-300'
-                    : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 text-rose-800 dark:text-rose-300'
+                    ? 'bg-[var(--success-soft)] border-[var(--success)]/30 text-[var(--success)]'
+                    : 'bg-[var(--error-soft)] border-[var(--error)]/30 text-[var(--error)]'
                 }`}
               >
                 {statusMessage.type === 'success' ? (
@@ -695,7 +695,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setIsAvatarModalOpen(true)}
-                      className="mt-1 inline-flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                      className="mt-1 inline-flex items-center gap-1.5 text-xs font-bold text-[var(--primary-text)] hover:underline cursor-pointer"
                     >
                       <Camera className="w-3.5 h-3.5" />
                       <span>{profile?.avatarUrl ? 'Change Photo' : 'Upload or Take Photo'}</span>
@@ -716,7 +716,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="Enter your name"
-                      className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
+                      className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-[var(--primary)]"
                     />
                   </div>
                 </div>
@@ -732,7 +732,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         Optional · For Order Invoices
                       </span>
                     ) : isEmailVerified ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--success)] bg-[var(--success-soft)] px-2 py-0.5 rounded-full border border-[var(--success)]/30">
                         <CheckCircle2 className="w-3.5 h-3.5" /> Verified
                       </span>
                     ) : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? (
@@ -740,7 +740,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         type="button"
                         onClick={handleSendEmailVerification}
                         disabled={isSendingEmailOtp}
-                        className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:underline flex items-center gap-1 disabled:opacity-50 cursor-pointer transition-colors"
+                        className="text-[11px] font-semibold text-[var(--info)] hover:underline flex items-center gap-1 disabled:opacity-50 cursor-pointer transition-colors"
                       >
                         {isSendingEmailOtp && <SmartCartCircularLoader size="sm" />}
                         Verify Email
@@ -766,7 +766,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         }
                       }}
                       placeholder="Enter your email (e.g. name@example.com)"
-                      className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
+                      className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-[var(--primary)]"
                     />
                   </div>
                   {!profile?.email?.trim() && !emailOtpNotice && !showEmailOtpInput && (
@@ -780,24 +780,24 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     <div
                       className={`mt-2 p-2.5 rounded-xl text-xs flex items-center gap-2 ${
                         emailOtpNotice.type === 'success'
-                          ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50'
-                          : 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/50'
+                          ? 'bg-[var(--success-soft)] text-[var(--success)] border border-[var(--success)]/30'
+                          : 'bg-[var(--error-soft)] text-[var(--error)] border border-[var(--error)]/30'
                       }`}
                     >
                       {emailOtpNotice.type === 'success' ? (
-                        <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                        <CheckCircle2 className="w-4 h-4 shrink-0 text-[var(--success)]" />
                       ) : (
-                        <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                        <AlertCircle className="w-4 h-4 shrink-0 text-[var(--error)]" />
                       )}
                       <span className="flex-1 font-medium">{emailOtpNotice.text}</span>
                     </div>
                   )}
 
                   {showEmailOtpInput && (
-                    <div className="mt-2.5 p-3.5 rounded-xl bg-gradient-to-b from-stone-50 to-stone-100 dark:from-zinc-900/90 dark:to-zinc-950 border border-emerald-500/30 dark:border-emerald-500/40 shadow-xs space-y-3">
+                    <div className="mt-2.5 p-3.5 rounded-xl bg-[var(--surface-2)] border border-[var(--info)]/30 space-y-3">
                       <div className="flex items-center justify-between">
                         <div className="text-xs font-semibold text-stone-900 dark:text-white flex items-center gap-1.5">
-                          <Lock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                          <Lock className="w-3.5 h-3.5 text-[var(--info)]" />
                           Verify Email Address
                         </div>
                         {emailResendCooldown > 0 ? (
@@ -809,7 +809,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                             type="button"
                             onClick={handleSendEmailVerification}
                             disabled={isSendingEmailOtp}
-                            className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline disabled:opacity-50 cursor-pointer"
+                            className="text-[11px] font-semibold text-[var(--info)] hover:underline disabled:opacity-50 cursor-pointer"
                           >
                             Resend Code
                           </button>
@@ -822,8 +822,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       </p>
 
                       {simulatedEmailCode && (
-                        <div className="flex items-center justify-between p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs">
-                          <span className="text-emerald-800 dark:text-emerald-300 font-medium">
+                        <div className="flex items-center justify-between p-2 rounded-lg bg-[var(--info-soft)] border border-[var(--info)]/30 text-xs">
+                          <span className="text-[var(--ink)] font-medium">
                             Sandbox Code:{' '}
                             <strong className="tracking-wider font-bold tabular-nums">
                               {simulatedEmailCode}
@@ -832,7 +832,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                           <button
                             type="button"
                             onClick={() => setEmailOtpCode(simulatedEmailCode)}
-                            className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-900/60 px-2 py-0.5 rounded cursor-pointer hover:bg-emerald-200 dark:hover:bg-emerald-800 transition-colors"
+                            className="text-[10px] font-bold text-[var(--info)] bg-[var(--surface)] px-2 py-0.5 rounded cursor-pointer border border-[var(--line)]"
                           >
                             Auto-fill
                           </button>
@@ -849,15 +849,15 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                             setEmailOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))
                           }
                           placeholder="••••••"
-                          className="w-36 px-3 py-2 text-center tracking-[0.25em] tabular-nums text-base font-bold bg-white dark:bg-zinc-950 border border-stone-300 dark:border-zinc-700 rounded-lg text-stone-900 dark:text-white focus:outline-hidden focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                          className="w-36 px-3 py-2 text-center tracking-[0.25em] tabular-nums text-base font-bold bg-white dark:bg-zinc-950 border border-stone-300 dark:border-zinc-700 rounded-lg text-stone-900 dark:text-white focus:outline-hidden focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
                         />
                         <button
                           type="button"
                           onClick={handleVerifyEmailCode}
                           disabled={isVerifyingEmailOtp || emailOtpCode.trim().length !== 6}
-                          className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50 transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
+                          className="px-4 py-2 rounded-[var(--r-control)] bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--on-primary)] text-xs font-bold disabled:opacity-50 transition-all flex items-center gap-1.5 cursor-pointer"
                         >
-                          {isVerifyingEmailOtp && <SmartCartCircularLoader size="sm" tone="onDark" />}
+                          {isVerifyingEmailOtp && <SmartCartCircularLoader size="sm" tone="onYellow" />}
                           Confirm & Verify
                         </button>
                         <button
@@ -876,14 +876,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         <div
                           className={`text-[11px] p-2 rounded-lg flex items-center gap-1.5 ${
                             emailOtpNotice.type === 'success'
-                              ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40'
-                              : 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/40'
+                              ? 'bg-[var(--success-soft)] text-[var(--success)] border border-[var(--success)]/30'
+                              : 'bg-[var(--error-soft)] text-[var(--error)] border border-[var(--error)]/30'
                           }`}
                         >
                           {emailOtpNotice.type === 'success' ? (
-                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-[var(--success)]" />
                           ) : (
-                            <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-600 dark:text-rose-400" />
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0 text-[var(--error)]" />
                           )}
                           <span>{emailOtpNotice.text}</span>
                         </div>
@@ -899,7 +899,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       Phone Number
                     </label>
                     {isPhoneVerified ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--success)] bg-[var(--success-soft)] px-2 py-0.5 rounded-full border border-[var(--success)]/30">
                         <CheckCircle2 className="w-3.5 h-3.5" /> Verified
                       </span>
                     ) : phone.trim().replace(/\D/g, '').length >= 10 ? (
@@ -907,7 +907,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         type="button"
                         onClick={handleSendOtp}
                         disabled={isSendingOtp}
-                        className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:underline flex items-center gap-1 disabled:opacity-50 cursor-pointer transition-colors"
+                        className="text-[11px] font-semibold text-[var(--info)] hover:underline flex items-center gap-1 disabled:opacity-50 cursor-pointer transition-colors"
                       >
                         {isSendingOtp && <SmartCartCircularLoader size="sm" />}
                         Verify via OTP
@@ -931,7 +931,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         }
                       }}
                       placeholder="+91 98765 43210"
-                      className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
+                      className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-[var(--primary)]"
                     />
                   </div>
 
@@ -940,14 +940,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     <div
                       className={`mt-2 p-2.5 rounded-xl text-xs flex items-center gap-2 ${
                         otpNotice.type === 'success'
-                          ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50'
-                          : 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/50'
+                          ? 'bg-[var(--success-soft)] text-[var(--success)] border border-[var(--success)]/30'
+                          : 'bg-[var(--error-soft)] text-[var(--error)] border border-[var(--error)]/30'
                       }`}
                     >
                       {otpNotice.type === 'success' ? (
-                        <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                        <CheckCircle2 className="w-4 h-4 shrink-0 text-[var(--success)]" />
                       ) : (
-                        <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                        <AlertCircle className="w-4 h-4 shrink-0 text-[var(--error)]" />
                       )}
                       <span className="flex-1 font-medium">{otpNotice.text}</span>
                     </div>
@@ -955,14 +955,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
                   {/* OTP Verification Interactive Panel */}
                   {showOtpInput && (
-                    <div className="mt-2.5 p-3.5 rounded-xl bg-gradient-to-b from-stone-50 to-stone-100 dark:from-zinc-900/90 dark:to-zinc-950 border border-emerald-500/30 dark:border-emerald-500/40 shadow-xs space-y-3">
+                    <div className="mt-2.5 p-3.5 rounded-xl bg-[var(--surface-2)] border border-[var(--info)]/30 space-y-3">
                       <div className="flex items-center justify-between">
                         <div className="text-xs font-semibold text-stone-900 dark:text-white flex items-center gap-1.5">
-                          <Lock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                          <Lock className="w-3.5 h-3.5 text-[var(--info)]" />
                           Verify Mobile Number
                         </div>
                         {resendCooldown > 0 ? (
-                          <span className="text-[10px] text-stone-400 dark:text-zinc-500 font-mono">
+                          <span className="text-[10px] text-stone-400 dark:text-zinc-500 tabular-nums">
                             Resend in {resendCooldown}s
                           </span>
                         ) : (
@@ -970,7 +970,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                             type="button"
                             onClick={handleSendOtp}
                             disabled={isSendingOtp}
-                            className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline disabled:opacity-50 cursor-pointer"
+                            className="text-[11px] font-semibold text-[var(--info)] hover:underline disabled:opacity-50 cursor-pointer"
                           >
                             Resend OTP
                           </button>
@@ -983,17 +983,17 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       </p>
 
                       {simulatedCode && (
-                        <div className="flex items-center justify-between p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs">
-                          <span className="text-emerald-800 dark:text-emerald-300 font-medium">
+                        <div className="flex items-center justify-between p-2 rounded-lg bg-[var(--info-soft)] border border-[var(--info)]/30 text-xs">
+                          <span className="text-[var(--ink)] font-medium">
                             Sandbox Dev Code:{' '}
-                            <strong className="font-mono tracking-wider font-bold">
+                            <strong className="tracking-wider font-bold tabular-nums">
                               {simulatedCode}
                             </strong>
                           </span>
                           <button
                             type="button"
                             onClick={() => setOtpCode(simulatedCode)}
-                            className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-900/60 px-2 py-0.5 rounded cursor-pointer hover:bg-emerald-200 dark:hover:bg-emerald-800 transition-colors"
+                            className="text-[10px] font-bold text-[var(--info)] bg-[var(--surface)] px-2 py-0.5 rounded cursor-pointer border border-[var(--line)]"
                           >
                             Auto-fill
                           </button>
@@ -1011,15 +1011,15 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                             setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))
                           }
                           placeholder="••••••"
-                          className="w-36 px-3 py-2 text-center font-mono tracking-[0.25em] text-base font-bold bg-white dark:bg-zinc-950 border border-stone-300 dark:border-zinc-700 rounded-lg text-stone-900 dark:text-white focus:outline-hidden focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                          className="w-36 px-3 py-2 text-center tracking-[0.25em] tabular-nums text-base font-bold bg-white dark:bg-zinc-950 border border-stone-300 dark:border-zinc-700 rounded-lg text-stone-900 dark:text-white focus:outline-hidden focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
                         />
                         <button
                           type="button"
                           onClick={handleVerifyOtp}
                           disabled={isVerifyingOtp || otpCode.trim().length !== 6}
-                          className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50 transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
+                          className="px-4 py-2 rounded-[var(--r-control)] bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--on-primary)] text-xs font-bold disabled:opacity-50 transition-all flex items-center gap-1.5 cursor-pointer"
                         >
-                          {isVerifyingOtp && <SmartCartCircularLoader size="sm" tone="onDark" />}
+                          {isVerifyingOtp && <SmartCartCircularLoader size="sm" tone="onYellow" />}
                           Confirm & Verify
                         </button>
                         <button
@@ -1038,14 +1038,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         <div
                           className={`text-[11px] p-2 rounded-lg flex items-center gap-1.5 ${
                             otpNotice.type === 'success'
-                              ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40'
-                              : 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/40'
+                              ? 'bg-[var(--success-soft)] text-[var(--success)] border border-[var(--success)]/30'
+                              : 'bg-[var(--error-soft)] text-[var(--error)] border border-[var(--error)]/30'
                           }`}
                         >
                           {otpNotice.type === 'success' ? (
-                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-[var(--success)]" />
                           ) : (
-                            <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-600 dark:text-rose-400" />
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0 text-[var(--error)]" />
                           )}
                           <span>{otpNotice.text}</span>
                         </div>
@@ -1063,7 +1063,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     <select
                       value={gender}
                       onChange={(e) => setGender(e.target.value as UserGender)}
-                      className="w-full px-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
+                      className="w-full px-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white focus:outline-hidden focus:border-[var(--primary)]"
                     >
                       <option value="PREFER_NOT_TO_SAY">Prefer not to say</option>
                       <option value="FEMALE">Female</option>
@@ -1081,7 +1081,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         type="date"
                         value={dateOfBirth}
                         onChange={(e) => setDateOfBirth(e.target.value)}
-                        className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
+                        className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white focus:outline-hidden focus:border-[var(--primary)]"
                       />
                     </div>
                   </div>
@@ -1091,9 +1091,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   <button
                     type="submit"
                     disabled={isSaving}
-                    className="px-5 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-all flex items-center gap-1.5 shadow-sm disabled:opacity-50 cursor-pointer"
+                    className="px-5 py-2.5 rounded-[var(--r-control)] text-xs font-bold bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--on-primary)] transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                   >
-                    {isSaving ? <SmartCartCircularLoader size="sm" tone="onDark" /> : null}
+                    {isSaving ? <SmartCartCircularLoader size="sm" tone="onYellow" /> : null}
                     Save Personal Details
                   </button>
                 </div>
@@ -1126,7 +1126,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         }
                       }}
                       placeholder="Add ingredient or allergen (e.g. peanut, mushroom)"
-                      className="flex-1 min-h-[40px] px-3 py-2 rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs text-stone-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                      className="flex-1 min-h-[40px] px-3 py-2 rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs text-stone-900 dark:text-white focus:outline-none focus:border-[var(--primary)]"
                     />
                     <button
                       type="button"
@@ -1170,7 +1170,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 {/* Notification Preferences */}
                 <div className="pt-4 border-t border-stone-200 dark:border-zinc-800 space-y-3">
                   <div className="flex items-center gap-2 mb-2">
-                    <Bell className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    <Bell className="w-4 h-4 text-[var(--info)]" />
                     <h4 className="text-xs font-semibold text-stone-900 dark:text-white">
                       Order & Assistant Notifications
                     </h4>
@@ -1191,7 +1191,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       onChange={(e) =>
                         setNotifications({ ...notifications, email: e.target.checked })
                       }
-                      className="w-4 h-4 accent-emerald-600 rounded"
+                      className="w-4 h-4 accent-[var(--primary)] rounded"
                     />
                   </label>
 
@@ -1210,7 +1210,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       onChange={(e) =>
                         setNotifications({ ...notifications, sms: e.target.checked })
                       }
-                      className="w-4 h-4 accent-emerald-600 rounded"
+                      className="w-4 h-4 accent-[var(--primary)] rounded"
                     />
                   </label>
 
@@ -1229,7 +1229,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       onChange={(e) =>
                         setNotifications({ ...notifications, push: e.target.checked })
                       }
-                      className="w-4 h-4 accent-emerald-600 rounded"
+                      className="w-4 h-4 accent-[var(--primary)] rounded"
                     />
                   </label>
                 </div>
@@ -1238,9 +1238,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   <button
                     type="submit"
                     disabled={isSaving}
-                    className="px-5 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-all flex items-center gap-1.5 shadow-sm disabled:opacity-50 cursor-pointer"
+                    className="px-5 py-2.5 rounded-[var(--r-control)] text-xs font-bold bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--on-primary)] transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                   >
-                    {isSaving ? <SmartCartCircularLoader size="sm" tone="onDark" /> : null}
+                    {isSaving ? <SmartCartCircularLoader size="sm" tone="onYellow" /> : null}
                     Save Preferences
                   </button>
                 </div>
@@ -1267,7 +1267,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       value={currentPassword}
                       onChange={(e) => setCurrentPassword(e.target.value)}
                       placeholder="Enter current account password"
-                      className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
+                      className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-[var(--primary)]"
                     />
                   </div>
                 </div>
@@ -1284,7 +1284,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       placeholder="Minimum 8 characters"
-                      className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
+                      className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-[var(--primary)]"
                     />
                   </div>
                 </div>
@@ -1301,7 +1301,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Re-type new password"
-                      className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-emerald-500 dark:focus:border-emerald-400"
+                      className="w-full pl-9 pr-3 py-2 bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl text-xs text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-hidden focus:border-[var(--primary)]"
                     />
                   </div>
                 </div>
@@ -1332,9 +1332,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       onClose();
                       onOpenAddresses();
                     }}
-                    className="p-2.5 rounded-xl border border-stone-200 dark:border-zinc-800 hover:border-emerald-500/50 hover:bg-emerald-50/50 dark:hover:bg-zinc-900 text-left flex items-center gap-2 text-xs text-stone-800 dark:text-zinc-200 transition-colors cursor-pointer"
+                    className="p-2.5 rounded-xl border border-stone-200 dark:border-zinc-800 hover:border-[var(--info)]/50 hover:bg-[var(--info-soft)]/50 text-left flex items-center gap-2 text-xs text-stone-800 dark:text-zinc-200 transition-colors cursor-pointer"
                   >
-                    <MapPin className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    <MapPin className="w-4 h-4 text-[var(--info)]" />
                     <span>Addresses</span>
                   </button>
                 )}
@@ -1345,9 +1345,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       onClose();
                       onOpenOrders();
                     }}
-                    className="p-2.5 rounded-xl border border-stone-200 dark:border-zinc-800 hover:border-emerald-500/50 hover:bg-emerald-50/50 dark:hover:bg-zinc-900 text-left flex items-center gap-2 text-xs text-stone-800 dark:text-zinc-200 transition-colors cursor-pointer"
+                    className="p-2.5 rounded-xl border border-stone-200 dark:border-zinc-800 hover:border-[var(--info)]/50 hover:bg-[var(--info-soft)]/50 text-left flex items-center gap-2 text-xs text-stone-800 dark:text-zinc-200 transition-colors cursor-pointer"
                   >
-                    <FileText className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    <FileText className="w-4 h-4 text-[var(--info)]" />
                     <span>Past Orders</span>
                   </button>
                 )}
@@ -1358,9 +1358,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       onClose();
                       onOpenRules();
                     }}
-                    className="p-2.5 rounded-xl border border-stone-200 dark:border-zinc-800 hover:border-purple-500/50 hover:bg-purple-50/50 dark:hover:bg-zinc-900 text-left flex items-center gap-2 text-xs text-stone-800 dark:text-zinc-200 transition-colors cursor-pointer"
+                    className="p-2.5 rounded-xl border border-stone-200 dark:border-zinc-800 hover:border-[var(--info)]/50 hover:bg-[var(--info-soft)]/50 text-left flex items-center gap-2 text-xs text-stone-800 dark:text-zinc-200 transition-colors cursor-pointer"
                   >
-                    <Shield className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                    <Shield className="w-4 h-4 text-[var(--info)]" />
                     <span>Rules</span>
                   </button>
                 )}

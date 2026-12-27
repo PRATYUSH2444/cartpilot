@@ -309,9 +309,9 @@ export const WalletModal: React.FC<WalletModalProps> = ({
               aria-label="Refresh wallet"
               title="Refresh"
             >
-              <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin text-[--brand]' : ''}`} />
+              <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin text-[var(--primary-text)]' : ''}`} />
             </button>
-            <div className="w-11 h-11 rounded-[--r-md] bg-[--brand-soft] text-[--brand] flex items-center justify-center">
+            <div className="w-11 h-11 rounded-[--r-md] bg-[var(--primary-soft)] text-[var(--primary-text)] flex items-center justify-center">
               <Wallet className="w-5 h-5" />
             </div>
           </div>
@@ -351,7 +351,7 @@ export const WalletModal: React.FC<WalletModalProps> = ({
         )}
 
         {isSuccess && (
-          <div className="p-4 rounded-[--r-md] bg-[--brand-soft] text-[--brand] text-center space-y-1">
+          <div className="p-4 rounded-[--r-md] bg-[var(--success-soft)] text-[var(--success)] text-center space-y-1">
             <CheckCircle2 className="w-7 h-7 mx-auto" />
             <h4 className="font-semibold text-sm text-[--ink]">Money added</h4>
             <p className="text-xs text-[--ink-2]">{successMessage}</p>
@@ -386,7 +386,7 @@ export const WalletModal: React.FC<WalletModalProps> = ({
                       }}
                       className={`min-h-[44px] px-2 rounded-[--r-md] font-semibold text-xs border transition-colors cursor-pointer tabular-nums ${
                         isSelected
-                          ? 'border-[--brand] bg-[--brand-soft] text-[--brand]'
+                          ? 'border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary-text)]'
                           : 'border-[--line] bg-[--bg] text-[--ink] hover:border-[--mut]'
                       }`}
                     >
@@ -412,7 +412,7 @@ export const WalletModal: React.FC<WalletModalProps> = ({
                     setErrorMessage(null);
                   }}
                   placeholder="Enter custom amount"
-                  className="w-full min-h-[44px] pl-8 pr-4 rounded-[--r-sm] border border-[--line] bg-[--bg] text-sm font-semibold text-[--ink] placeholder:text-[--mut] focus:outline-none focus:border-[--brand] tabular-nums"
+                  className="w-full min-h-[44px] pl-8 pr-4 rounded-[--r-sm] border border-[--line] bg-[--bg] text-sm font-semibold text-[--ink] placeholder:text-[--mut] focus:outline-none focus:border-[var(--primary)] tabular-nums"
                 />
               </div>
             </div>
@@ -424,7 +424,7 @@ export const WalletModal: React.FC<WalletModalProps> = ({
               className="w-full"
             >
               {isProcessing ? (
-                <SmartCartButtonLoader label="Opening payment..." tone="onDark" />
+                <SmartCartButtonLoader label="Opening payment..." tone="onYellow" />
               ) : (
                 <>
                   <Plus className="w-4 h-4" />
@@ -456,8 +456,8 @@ export const WalletModal: React.FC<WalletModalProps> = ({
                         <div
                           className={`w-9 h-9 rounded-[--r-sm] flex items-center justify-center shrink-0 ${
                             isCredit
-                              ? 'bg-[--brand-soft] text-[--brand]'
-                              : 'bg-rose-500/10 text-[--danger]'
+                              ? 'bg-[var(--success-soft)] text-[var(--success)]'
+                              : 'bg-[var(--error-soft)] text-[var(--error)]'
                           }`}
                         >
                           {isCredit ? (
@@ -479,7 +479,7 @@ export const WalletModal: React.FC<WalletModalProps> = ({
                       <div className="text-right shrink-0 tabular-nums">
                         <span
                           className={`font-semibold text-xs block ${
-                            isCredit ? 'text-[--brand]' : 'text-[--ink]'
+                            isCredit ? 'text-[var(--success)]' : 'text-[--ink]'
                           }`}
                         >
                           {isCredit ? '+' : '-'}

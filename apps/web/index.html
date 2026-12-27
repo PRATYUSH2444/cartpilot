@@ -45,18 +45,20 @@
           var meta = document.querySelector('meta[name="theme-color"]');
           if (isPublic) {
             rootEl.setAttribute('data-landing-final', 'true');
-            rootEl.setAttribute('data-landing-theme', isDark ? 'dark' : 'light');
-            rootEl.style.colorScheme = isDark ? 'dark' : 'light';
-            if (meta) meta.setAttribute('content', isDark ? '#12100F' : '#FBF9F7');
-          } else {
-            if (isDark && saved === 'dark') {
-              rootEl.classList.add('dark');
-              rootEl.style.colorScheme = 'dark';
-              if (meta) meta.setAttribute('content', '#0A0A0B');
+            if (saved === 'dark' || saved === 'light') {
+              rootEl.setAttribute('data-landing-theme', saved);
             } else {
-              rootEl.classList.remove('dark');
-              rootEl.style.colorScheme = 'light';
+              rootEl.removeAttribute('data-landing-theme');
             }
+          }
+          if (isDark) {
+            rootEl.classList.add('dark');
+            rootEl.style.colorScheme = 'dark';
+            if (meta) meta.setAttribute('content', '#12100F');
+          } else {
+            rootEl.classList.remove('dark');
+            rootEl.style.colorScheme = 'light';
+            if (meta) meta.setAttribute('content', '#FBF9F7');
           }
         } catch (e) {}
       })();
@@ -65,8 +67,8 @@
       html,
       body,
       #root {
-        background-color: #f6f6f7;
-        color: #09090b;
+        background-color: #fbf9f7;
+        color: #1c1917;
         margin: 0;
         padding: 0;
         min-height: 100dvh;
@@ -74,18 +76,6 @@
       html.dark,
       html.dark body,
       html.dark #root {
-        background-color: #0a0a0b;
-        color: #fafafa;
-      }
-      html[data-landing-final='true'],
-      html[data-landing-final='true'] body,
-      html[data-landing-final='true'] #root {
-        background-color: #fbf9f7;
-        color: #1c1917;
-      }
-      html[data-landing-final='true'][data-landing-theme='dark'],
-      html[data-landing-final='true'][data-landing-theme='dark'] body,
-      html[data-landing-final='true'][data-landing-theme='dark'] #root {
         background-color: #12100f;
         color: #f7f3f0;
       }

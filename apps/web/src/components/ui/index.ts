@@ -1,4 +1,6 @@
 export { Button, type ButtonProps, type ButtonVariant, type ButtonSize } from './Button';
+export { Chip, type ChipProps, type ChipTone } from './Chip';
+export { StatusBadge, type StatusBadgeProps, type StatusBadgeTone } from './StatusBadge';
 export { Input, type InputProps } from './Input';
 export { OtpInput, type OtpInputProps } from './OtpInput';
 export { Card, type CardProps } from './Card';

@@ -51,6 +51,9 @@ const OmsWorkspace = lazyWithRetry(() =>
 const FieldRunnerPage = lazyWithRetry(() =>
   import('./pages/field/FieldRunnerPage').then((m) => ({ default: m.FieldRunnerPage }))
 );
+const DesignSystemPage = lazyWithRetry(() =>
+  import('./pages/design/DesignSystemPage').then((m) => ({ default: m.DesignSystemPage }))
+);
 
 const ShopAliasRedirect: React.FC = () => {
   const location = useLocation();
@@ -75,7 +78,8 @@ const PortalSeoNoIndexGuard: React.FC = () => {
       pathname.startsWith('/shopper') ||
       pathname.startsWith('/account-security') ||
       pathname.startsWith('/accept-invite') ||
-      pathname.startsWith('/field');
+      pathname.startsWith('/field') ||
+      pathname.startsWith('/design');
 
     let robotsMeta = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
     if (isNoIndex) {
@@ -178,6 +182,7 @@ const PortalWorkspaceShell: React.FC = () => {
                   <Route path="/become-merchant" element={<BecomeMerchantPage />} />
                   <Route path="/accept-invite" element={<AcceptStaffInvitePage />} />
                   <Route path="/field/run/:token" element={<FieldRunnerPage />} />
+                  <Route path="/design" element={<DesignSystemPage />} />
 
                   <Route
                     path="/account-security"

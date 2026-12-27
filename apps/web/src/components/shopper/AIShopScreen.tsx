@@ -397,7 +397,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
           ) : (
             msg.content &&
             (isUser ? (
-              <div className="px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap rounded-[20px] rounded-br-[4px] bg-[--brand-btn-bg] text-white font-medium">
+              <div className="px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap rounded-[20px] rounded-br-[4px] bg-[var(--ink)] text-[var(--bg)] font-medium">
                 <p>
                   {msg.content.split(/(\*\*[^*]+\*\*)/g).map((part, idx) =>
                     part.startsWith('**') && part.endsWith('**') ? (
@@ -664,21 +664,21 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
   return (
     <div className="flex-1 flex flex-col h-full min-h-0 bg-[--bg] text-[--ink] relative overflow-hidden">
       {/* Compact Sticky Header (56px) */}
-      <div className="h-14 flex items-center justify-between px-4 border-b border-[--line] bg-[--surface] shrink-0 z-20">
+      <div className="h-14 flex items-center justify-between px-4 border-b border-white/10 bg-[var(--header)] text-[var(--header-ink)] shrink-0 z-20">
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={onOpenDrawer}
-            className="min-h-[44px] min-w-[44px] -ml-2 rounded-full text-[--ink-2] hover:text-[--ink] hover:bg-[--surface-2] transition-colors cursor-pointer flex items-center justify-center shrink-0"
+            className="min-h-[44px] min-w-[44px] -ml-2 rounded-full text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer flex items-center justify-center shrink-0"
             aria-label="Open conversations"
           >
             <Menu className="w-5 h-5" />
           </button>
           <div className="min-w-0">
-            <h2 className="font-bold text-[15px] leading-tight truncate text-[--ink]">
+            <h2 className="font-bold text-[15px] leading-tight truncate text-white">
               SMARTCART AI
             </h2>
-            <p className="text-[12px] text-[--mut] truncate">Smart grocery assistant</p>
+            <p className="text-[12px] text-white/75 truncate">Smart grocery assistant</p>
           </div>
         </div>
 
@@ -689,8 +689,8 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
               onClick={() => setConfirmClearChat((v) => !v)}
               className={`min-h-[40px] min-w-[40px] rounded-full text-[13px] font-medium flex items-center justify-center transition-colors cursor-pointer ${
                 confirmClearChat
-                  ? 'bg-[--surface-2] text-[--ink] border border-[--line]'
-                  : 'text-[--mut] hover:text-[--ink] hover:bg-[--surface-2]'
+                  ? 'bg-white/20 text-white border border-white/25'
+                  : 'text-white/75 hover:text-white hover:bg-white/10'
               }`}
               aria-label="Clear chat"
               aria-expanded={confirmClearChat}
@@ -701,7 +701,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
           <button
             type="button"
             onClick={onNewChat}
-            className="min-h-[38px] px-4 rounded-full bg-[--brand-btn-bg] hover:bg-[--brand-hover] text-white font-semibold text-[13px] flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="min-h-[38px] px-4 rounded-[var(--r-control)] bg-white/15 hover:bg-white/25 text-white border border-white/15 font-semibold text-[13px] flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>New</span>
@@ -853,7 +853,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
             transition={{ duration: 0.18 }}
             className="px-4 pt-2 pb-1.5 shrink-0 z-20"
           >
-            <div className="max-w-[720px] mx-auto w-full rounded-[22px] bg-[#141724] dark:bg-[#1B2220] text-white px-4 py-2.5 border border-white/10 shadow-[0_10px_28px_rgba(10,12,20,0.22)] flex items-center justify-between gap-3">
+            <div className="max-w-[720px] mx-auto w-full rounded-[var(--r-card)] bg-[var(--header)] text-[var(--header-ink)] px-4 py-2.5 border border-white/10 shadow-[var(--shadow-float)] flex items-center justify-between gap-3">
               <div className="min-w-0" aria-live="polite">
                 <p className="text-[12px] text-white/75 font-medium tabular-nums truncate">
                   {activeStickyCard.selectedCount === 0
@@ -880,7 +880,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                 <button
                   type="button"
                   onClick={onOpenCartDrawer}
-                  className="min-h-[42px] px-5 rounded-full bg-[--brand-btn-bg] hover:bg-[--brand-hover] text-white text-[14px] font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                  className="min-h-[42px] px-5 rounded-[var(--r-control)] bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--on-primary)] text-[14px] font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
                 >
                   <Check className="w-4 h-4" />
                   <span>Added · View cart</span>
@@ -894,7 +894,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                     activeStickyCard.isBusy ||
                     activeStickyCard.selectedCount === 0
                   }
-                  className="min-h-[42px] px-5 rounded-full bg-[#FFB800] hover:bg-[#F59E0B] disabled:bg-white/15 disabled:text-white/50 text-[#11131C] text-[14px] font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer disabled:cursor-not-allowed"
+                  className="min-h-[42px] px-5 rounded-[var(--r-control)] bg-[var(--primary)] hover:bg-[var(--primary-hover)] disabled:bg-white/15 disabled:text-white/50 text-[var(--on-primary)] text-[14px] font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer disabled:cursor-not-allowed"
                 >
                   {stickyAddState === 'loading' || activeStickyCard.isBusy ? (
                     <SmartCartButtonLoader label="Adding…" tone="onYellow" />
@@ -918,7 +918,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
               <button
                 type="button"
                 onClick={onOpenCartDrawer}
-                className="w-full min-h-[48px] flex items-center justify-between px-4 py-2.5 rounded-full bg-[--brand-btn-bg] hover:bg-[--brand-hover] text-white transition-colors cursor-pointer"
+                className="w-full min-h-[48px] flex items-center justify-between px-4 py-2.5 rounded-[var(--r-control)] bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--on-primary)] transition-colors cursor-pointer"
               >
                 <span className="text-[14px] font-semibold tabular-nums">
                   {(() => {
@@ -981,7 +981,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
           )}
 
           {/* Single pill composer + circular send/stop action */}
-          <div className="relative flex items-end gap-2 rounded-full bg-[--surface] border border-[--line] shadow-[var(--shadow-sm)] focus-within:border-[--brand] pl-4 pr-1.5 py-1.5 transition-colors">
+          <div className="relative flex items-end gap-2 rounded-full bg-[--surface] border border-[--line] shadow-[var(--shadow-sm)] focus-within:border-[var(--primary)] pl-4 pr-1.5 py-1.5 transition-colors">
             <textarea
               ref={composerRef}
               rows={1}
@@ -1022,7 +1022,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                 disabled={!composerText.trim()}
                 className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors shrink-0 ${
                   composerText.trim()
-                    ? 'bg-[--brand-btn-bg] hover:bg-[--brand-hover] text-white cursor-pointer'
+                    ? 'bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--on-primary)] cursor-pointer'
                     : 'bg-[--surface-2] text-[--mut] opacity-60 cursor-not-allowed'
                 }`}
                 title="Send message"

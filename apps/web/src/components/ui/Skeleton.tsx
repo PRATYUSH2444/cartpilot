@@ -11,8 +11,11 @@ export const Skeleton: React.FC<SkeletonProps> = ({ className = '' }) => {
   );
 };
 
-export const ProductGridSkeleton: React.FC<{ count?: number }> = ({ count = 8 }) => {
-  return <SmartCartProductSkeleton count={count} />;
+export const ProductGridSkeleton: React.FC<{ count?: number; className?: string }> = ({
+  count = 8,
+  className = '',
+}) => {
+  return <SmartCartProductSkeleton count={count} className={className} />;
 };
 
 export const ListRowsSkeleton: React.FC<{ count?: number }> = ({ count = 4 }) => {

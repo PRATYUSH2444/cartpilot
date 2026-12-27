@@ -19,8 +19,15 @@ import {
   Moon,
   Sun,
 } from 'lucide-react';
-import { BottomSheet, Button, Card, Input, OtpInput } from '../../components/ui';
+import { BottomSheet, Button, Input, OtpInput } from '../../components/ui';
 import { SmartCartLogo } from '../../components/BrandMark';
+import {
+  ThemePreference,
+  applyThemePreference,
+  getStoredThemePreference,
+  saveThemePreference,
+  subscribeSystemThemeChange,
+} from '../../lib/theme';
 
 type CredentialWithOtp = Credential & { code?: string };
 
@@ -53,29 +60,19 @@ export const LoginPage: React.FC = () => {
     new URLSearchParams(location.search).get('mode') === 'merchant' ? 'MERCHANT' : 'SHOPPER';
   const [portalMode, setPortalMode] = useState<'SHOPPER' | 'MERCHANT'>(initialMode);
 
-  const [isDark, setIsDark] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('cartpilot_theme') === 'dark';
-    } catch {
-      return false;
-    }
-  });
+  const [themePref, setThemePref] = useState<ThemePreference>(() => getStoredThemePreference());
+  const [isDark, setIsDark] = useState<boolean>(() => applyThemePreference(getStoredThemePreference()));
 
   useEffect(() => {
-    try {
-      if (isDark) {
-        document.documentElement.classList.add('dark');
-        localStorage.setItem('cartpilot_theme', 'dark');
-      } else {
-        document.documentElement.classList.remove('dark');
-        localStorage.setItem('cartpilot_theme', 'light');
-      }
-    } catch {
-      // Ignore storage access errors in private contexts
+    setIsDark(applyThemePreference(themePref));
+    saveThemePreference(themePref);
+    if (themePref === 'system') {
+      return subscribeSystemThemeChange(() => setIsDark(applyThemePreference('system')));
     }
-  }, [isDark]);
+    return undefined;
+  }, [themePref]);
 
-  const toggleTheme = () => setIsDark((prev) => !prev);
+  const toggleTheme = () => setThemePref((prev) => (prev === 'dark' || (prev === 'system' && isDark) ? 'light' : 'dark'));
 
   // Phone OTP state (Fix 2 single numeric value)
   const [phoneStep, setPhoneStep] = useState<'NUMBER' | 'OTP'>('NUMBER');
@@ -360,7 +357,7 @@ export const LoginPage: React.FC = () => {
   return (
     <div className="min-h-dvh w-full flex flex-col lg:flex-row bg-[var(--bg)] text-[var(--ink)]">
       {/* Desktop Showcase Column (>= 1024px) */}
-      <aside className="hidden lg:flex lg:w-[44%] shrink-0 flex-col justify-between p-10 xl:p-12 border-r border-[var(--line)] bg-[var(--surface)]">
+      <aside className="hidden lg:flex lg:w-[44%] shrink-0 flex-col justify-between p-10 xl:p-12 border-r border-white/10 bg-[var(--header)] text-[var(--header-ink)]">
         <div className="flex items-center justify-between">
           <SmartCartLogo size="md" />
 
@@ -368,7 +365,7 @@ export const LoginPage: React.FC = () => {
             type="button"
             onClick={toggleTheme}
             aria-label="Toggle theme"
-            className="min-w-[44px] min-h-[44px] rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--surface-2)] text-[var(--mut)] hover:text-[var(--ink)] flex items-center justify-center cursor-pointer transition-colors"
+            className="min-w-[44px] min-h-[44px] rounded-[var(--r-md)] border border-white/15 bg-white/10 text-white/85 hover:text-white hover:bg-white/15 flex items-center justify-center cursor-pointer transition-colors"
           >
             {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
@@ -376,31 +373,31 @@ export const LoginPage: React.FC = () => {
 
         <div className="my-auto max-w-md space-y-6">
           <div className="space-y-2.5">
-            <p className="text-3xl xl:text-4xl font-bold tracking-tight leading-[1.15]">
+            <p className="text-3xl xl:text-4xl font-bold tracking-tight leading-[1.15] text-white">
               Fresh groceries, delivered next day.
             </p>
-            <p className="text-[15px] text-[var(--mut)] leading-relaxed">
+            <p className="text-[15px] text-white/75 leading-relaxed">
               Sign in with your mobile number to browse fresh produce, dairy, and pantry staples.
             </p>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <Card padding="sm" subtle>
-              <p className="text-sm font-semibold text-[var(--info)]">
+            <div className="p-3.5 rounded-[var(--r-card)] bg-white/10 border border-white/15">
+              <p className="text-sm font-semibold text-[#8AAEFF]">
                 Morning &amp; evening slots
               </p>
-              <p className="text-xs text-[var(--mut)] mt-0.5">6–10 AM and 5–9 PM next-day</p>
-            </Card>
-            <Card padding="sm" subtle>
-              <p className="text-sm font-semibold text-[var(--savings)]">
+              <p className="text-xs text-white/75 mt-0.5">6–10 AM and 5–9 PM next-day</p>
+            </div>
+            <div className="p-3.5 rounded-[var(--r-card)] bg-white/10 border border-white/15">
+              <p className="text-sm font-semibold text-[var(--primary)]">
                 Fresh produce &amp; pantry
               </p>
-              <p className="text-xs text-[var(--mut)] mt-0.5">Curated everyday essentials</p>
-            </Card>
+              <p className="text-xs text-white/75 mt-0.5">Curated everyday essentials</p>
+            </div>
           </div>
         </div>
 
-        <p className="text-xs text-[var(--mut)]">Next-day delivery across serviceable PINs</p>
+        <p className="text-xs text-white/70">Next-day delivery across serviceable PINs</p>
       </aside>
 
       {/* Main Auth Column — top-aligned on mobile OTP step so keyboard never clips header */}
@@ -462,7 +459,7 @@ export const LoginPage: React.FC = () => {
                     className="flex items-center justify-between gap-2 text-xs text-[var(--mut)] py-1"
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <MapPin className="w-3.5 h-3.5 text-[var(--brand)] shrink-0" />
+                      <MapPin className="w-3.5 h-3.5 text-[var(--info)] shrink-0" />
                       <span className="truncate">
                         Delivering to{' '}
                         <strong className="font-medium text-[var(--ink)]">
@@ -477,7 +474,7 @@ export const LoginPage: React.FC = () => {
                           setSheetError(null);
                           setIsLocationSheetOpen(true);
                         }}
-                        className="font-semibold text-[var(--brand)] hover:underline cursor-pointer min-h-[44px] inline-flex items-center shrink-0"
+                        className="font-semibold text-[var(--info)] hover:underline cursor-pointer min-h-[44px] inline-flex items-center shrink-0"
                       >
                         Change
                       </button>
@@ -520,7 +517,7 @@ export const LoginPage: React.FC = () => {
                   <div className="pt-1 text-center">
                     <Link
                       to="/shopper"
-                      className="text-xs font-semibold text-[var(--brand)] hover:underline inline-flex items-center gap-1 min-h-[36px]"
+                      className="text-xs font-semibold text-[var(--info)] hover:underline inline-flex items-center gap-1 min-h-[36px]"
                     >
                       <span>Browse store &amp; AI planner first</span>
                       <span aria-hidden="true">&rarr;</span>

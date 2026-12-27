@@ -230,7 +230,7 @@ export const BrowseSheet: React.FC<BrowseSheetProps> = ({
                   onClick={() => setSelectedCategory(cat.id)}
                   className={`px-3.5 py-2 rounded-full font-sans text-xs whitespace-nowrap transition-all cursor-pointer min-h-[44px] flex items-center justify-center ${
                     selectedCategory === cat.id
-                      ? 'bg-emerald-700 text-white font-bold shadow-xs'
+                      ? 'bg-[var(--header)] text-[var(--header-ink)] font-bold shadow-xs'
                       : 'bg-paper/70 border border-brd text-mut hover:text-ink hover:border-acc/40'
                   }`}
                 >
@@ -252,7 +252,7 @@ export const BrowseSheet: React.FC<BrowseSheetProps> = ({
               </div>
               <div className="w-full h-1.5 bg-brd rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-emerald-500 rounded-full transition-all duration-300"
+                  className="h-full bg-[var(--primary)] rounded-full transition-all duration-300"
                   style={{ width: `${freeDeliveryPercent}%` }}
                 />
               </div>
@@ -390,8 +390,8 @@ export const BrowseSheet: React.FC<BrowseSheetProps> = ({
                                 <span className="text-[10px] text-mut font-mono">No Image</span>
                               </div>
                             )}
-                            <span className="absolute top-1.5 left-1.5 w-3 h-3 border border-emerald-600 flex items-center justify-center p-[2px] bg-white/90 rounded-xs">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                            <span className="absolute top-1.5 left-1.5 w-3 h-3 border border-[var(--success)] flex items-center justify-center p-[2px] bg-white/90 rounded-xs">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[var(--success)]" />
                             </span>
                           </div>
 
@@ -429,7 +429,7 @@ export const BrowseSheet: React.FC<BrowseSheetProps> = ({
                         {/* Unified Stepper / Add button */}
                         <div className="mt-2.5 pt-2 border-t border-brd/60">
                           {qty > 0 ? (
-                            <div className="flex items-center justify-between border border-emerald-600/40 rounded-xl bg-card overflow-hidden">
+                            <div className="flex items-center justify-between border border-[var(--primary)]/40 rounded-xl bg-card overflow-hidden">
                               <button
                                 onClick={() => onUpdateQuantity(p._id, qty - 1)}
                                 className="p-1.5 hover:bg-paper text-mut hover:text-ink cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center"

@@ -62,7 +62,7 @@ function getHumanStatus(status: string): string {
 
 function getStatusPillClass(status: string): string {
   if (status === 'DELIVERED') {
-    return 'bg-[--brand-soft] text-[--brand]';
+    return 'bg-[var(--success-soft)] text-[var(--success)]';
   }
   if (
     status === 'CANCELLED' ||
@@ -70,12 +70,12 @@ function getStatusPillClass(status: string): string {
     status === 'FAILED' ||
     status === 'REFUNDED'
   ) {
-    return 'bg-rose-500/10 text-[--danger]';
+    return 'bg-[var(--error-soft)] text-[var(--error)]';
   }
   if (status === 'PENDING_PAYMENT') {
-    return 'bg-amber-500/10 text-[--warn]';
+    return 'bg-[var(--warn-soft)] text-[var(--warn)]';
   }
-  return 'bg-[--surface] border border-[--line] text-[--ink]';
+  return 'bg-[var(--info-soft)] text-[var(--info)]';
 }
 
 export const OrdersSheet: React.FC<OrdersSheetProps> = ({
@@ -224,7 +224,7 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
                             {getHumanStatus(order.status)}
                           </span>
                           {isRefunded && (
-                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[--brand-soft] text-[--brand] tabular-nums">
+                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--success-soft)] text-[var(--success)] tabular-nums">
                               Refunded {formatRupeesFromPaise(order.refundedAmountPaise || 0)}
                             </span>
                           )}
@@ -375,7 +375,7 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
                             onTrackOrder(order);
                           }}
                         >
-                          <Truck className="w-3.5 h-3.5 text-[--brand]" />
+                          <Truck className="w-3.5 h-3.5 text-[var(--info)]" />
                           <span>Track</span>
                         </Button>
                       )}
@@ -397,7 +397,7 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
                         onClick={() => setSelectedInvoiceOrder(order)}
                         title={`View Bill (${invoiceNum})`}
                       >
-                        <Receipt className="w-3.5 h-3.5 text-[--brand]" />
+                        <Receipt className="w-3.5 h-3.5 text-[var(--ink-2)]" />
                         <span>View bill</span>
                       </Button>
 

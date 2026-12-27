@@ -9,6 +9,7 @@ export interface ListRowProps {
   rightSlot?: React.ReactNode;
   showChevron?: boolean;
   danger?: boolean;
+  disabled?: boolean;
   onClick?: () => void;
   className?: string;
   testId?: string;
@@ -22,6 +23,7 @@ export const ListRow: React.FC<ListRowProps> = ({
   rightSlot,
   showChevron,
   danger = false,
+  disabled = false,
   onClick,
   className = '',
   testId,
@@ -32,11 +34,15 @@ export const ListRow: React.FC<ListRowProps> = ({
   return (
     <Component
       type={onClick ? 'button' : undefined}
-      onClick={onClick}
+      onClick={disabled ? undefined : onClick}
+      disabled={onClick ? disabled : undefined}
       data-testid={testId}
       className={[
-        'w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 text-left transition-colors',
-        onClick ? 'cursor-pointer hover:bg-[var(--surface-2)] active:bg-[var(--surface-2)]' : '',
+        'w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 text-left transition-colors duration-150',
+        onClick && !disabled
+          ? 'cursor-pointer hover:bg-[var(--surface-2)] active:bg-[var(--line)]/60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--primary)]'
+          : '',
+        disabled ? 'opacity-50 cursor-not-allowed' : '',
         className,
       ]
         .filter(Boolean)
@@ -46,9 +52,9 @@ export const ListRow: React.FC<ListRowProps> = ({
         {leftIcon && (
           <span
             className={[
-              'w-9 h-9 rounded-[var(--r-md)] flex items-center justify-center shrink-0',
+              'w-9 h-9 rounded-[var(--r-control)] flex items-center justify-center shrink-0',
               danger
-                ? 'bg-[var(--danger-soft)] text-[var(--danger)]'
+                ? 'bg-[var(--error-soft)] text-[var(--error)]'
                 : 'bg-[var(--surface-2)] text-[var(--ink)]',
             ].join(' ')}
           >
@@ -59,7 +65,7 @@ export const ListRow: React.FC<ListRowProps> = ({
           <div
             className={[
               'text-sm font-medium leading-snug truncate',
-              danger ? 'text-[var(--danger)]' : 'text-[var(--ink)]',
+              danger ? 'text-[var(--error)]' : 'text-[var(--ink)]',
             ].join(' ')}
           >
             {title}

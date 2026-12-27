@@ -15,12 +15,21 @@
 }
 
 :root {
-  /* Typography */
-  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-heading: var(--font-sans);
+  /* Typography: Bricolage Grotesque for headings, Instrument Sans for UI (no monospace in shopper UI) */
+  --font-heading: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', system-ui, sans-serif;
+  --font-sans: 'Instrument Sans Variable', 'Instrument Sans', system-ui, sans-serif;
   --font-body: var(--font-sans);
 
-  /* 4/8px Spacing Scale */
+  /* Type Scale (12, 14, 16, 20, 24, 32, 44) */
+  --text-12: 0.75rem;
+  --text-14: 0.875rem;
+  --text-16: 1rem;
+  --text-20: 1.25rem;
+  --text-24: 1.5rem;
+  --text-32: 2rem;
+  --text-44: 2.75rem;
+
+  /* 4px Spacing Scale */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -31,19 +40,22 @@
   --space-10: 40px;
   --space-12: 48px;
 
-  /* Radius Scale */
+  /* Radius Scale: 8 controls, 14 cards, 20 sheets (Pills 9999px only for chips) */
+  --r-control: 8px;
+  --r-card: 14px;
+  --r-sheet: 20px;
   --r-sm: 8px;
-  --r-md: 12px;
-  --r-lg: 16px;
+  --r-md: 8px;
+  --r-lg: 14px;
   --r-xl: 20px;
   --r-full: 9999px;
 
-  --radius-card: var(--r-lg);
-  --radius-bubble: var(--r-lg);
-  --radius-input: var(--r-md);
+  --radius-card: var(--r-card);
+  --radius-bubble: var(--r-card);
+  --radius-input: var(--r-control);
   --radius-chip: var(--r-full);
 
-  /* Defined Z-Index Scale (prevents header/sheet/cart overlap) */
+  /* Z-Index Scale */
   --z-sticky: 20;
   --z-header: 30;
   --z-floating: 35;
@@ -51,63 +63,88 @@
   --z-modal: 100;
   --z-toast: 150;
 
-  /* Light Theme — Crisp Neutral Grocery Canvas + Disciplined Multi-Color Accents (WCAG AA) */
-  --bg: #f6f7f9;
+  /* ========================================================================
+     "Four colors, four jobs" — Light Theme Tokens
+     Charcoal = structure | Tangerine = buy actions
+     Tomato = offers & problems | Blue = information | Green = tiny status only
+     ======================================================================== */
+  --bg: #fbf9f7;
   --surface: #ffffff;
-  --surface-2: #eff1f5;
-  --ink: #0f1115;
-  --ink-2: #3b4048;
-  --mut: #5b626e;
-  --line: #e2e5eb;
+  --surface-2: #f3efeb;
+  --header: #1c1917;
+  --header-ink: #ffffff;
+  --ink: #1c1917;
+  --ink-2: #443e3a;
+  --mut: #6b625c;
+  --line: #e7e1db;
 
-  /* Primary Action Role (ADD, Checkout, Active Navigation) */
-  --brand: #0a7a4a;
-  --brand-hover: #08633c;
-  --brand-btn-bg: #0a7a4a;
-  --brand-btn-ink: #ffffff;
-  --on-brand: #ffffff;
-  --brand-soft: #e6f6ee;
+  /* Tangerine — Buy Actions */
+  --primary: #ff7a1a;
+  --primary-hover: #ea6c10;
+  --on-primary: #1c1917;
+  --primary-text: #a8450a;
+  --primary-soft: #fff1e6;
 
-  /* Multi-Color Role Accents */
-  --offer: #be123c; /* Coral-Rose: offers, promos, real % discount (WCAG AA >= 6:1 on light & soft) */
-  --offer-soft: #fff0f3;
+  /* Tomato — Offers & Discounts */
+  --offer: #c93a2b;
+  --on-offer: #ffffff;
+  --offer-soft: #fff5f4;
   --offer-ink: #ffffff;
 
-  --savings: #b45309; /* Amber: wallet balance & savings */
-  --savings-soft: #fef3c7;
+  /* Blue — Information, Slots, Live Tracking */
+  --info: #1f4fd8;
+  --info-soft: #e9eeff;
 
-  --info: #1d4ed8; /* Blue: delivery info & live tracking */
-  --info-soft: #eff6ff;
+  /* Status Only (tiny indicators, never brand color) */
+  --success: #0f7b46;
+  --success-soft: #e8f5ee;
+  --warning: #8a5800;
+  --warning-soft: #fef5e1;
+  --error: #b42318;
+  --error-soft: #fcebe9;
 
-  --ok: #0a7a4a;
-  --ok-soft: #e6f6ee;
-  --warn: #b45309;
-  --warn-soft: #fef3c7;
-  --danger: #dc2626;
-  --danger-soft: #fef2f2;
+  /* Backward-compatible semantic aliases */
+  --brand: var(--primary-text);
+  --brand-hover: var(--primary-hover);
+  --brand-btn-bg: var(--primary);
+  --brand-btn-ink: var(--on-primary);
+  --on-brand: var(--on-primary);
+  --brand-soft: var(--primary-soft);
 
-  /* 8 Distinct Category Pastel Tint Tiles */
-  --tile-produce: #ecfdf5;
-  --tile-fruits: #fff1f2;
-  --tile-dairy: #eff6ff;
-  --tile-staples: #fef3c7;
-  --tile-spices: #fff7ed;
-  --tile-bakery: #fefce8;
-  --tile-snacks: #f3e8ff;
-  --tile-care: #f0fdfa;
+  --ok: var(--success);
+  --ok-soft: var(--success-soft);
+  --warn: var(--warning);
+  --warn-soft: var(--warning-soft);
+  --danger: var(--error);
+  --danger-soft: var(--error-soft);
+
+  --savings: var(--primary-text);
+  --savings-soft: var(--primary-soft);
+
+  /* Neutral-first category tile accents (no green/purple dominance) */
+  --tile-produce: var(--surface-2);
+  --tile-fruits: var(--offer-soft);
+  --tile-dairy: var(--info-soft);
+  --tile-staples: var(--warning-soft);
+  --tile-spices: var(--primary-soft);
+  --tile-bakery: var(--surface-2);
+  --tile-snacks: var(--primary-soft);
+  --tile-care: var(--info-soft);
 
   /* Calm AI Accent */
-  --ai-accent: #18181b;
-  --ai-soft: #f4f4f5;
-  --ai-border: #d4d4d8;
+  --ai-accent: #1c1917;
+  --ai-soft: #f3efeb;
+  --ai-border: #e7e1db;
 
-  /* Elevation & Motion */
-  --shadow-sm: 0 1px 2px rgba(9, 9, 11, 0.05);
-  --shadow-md: 0 4px 16px rgba(9, 9, 11, 0.07);
-  --shadow-lg: 0 12px 32px rgba(9, 9, 11, 0.14);
-  --shadow-card: var(--shadow-sm);
+  /* Depth: Borders by default; ONE soft floating shadow only */
+  --shadow-float: 0 10px 28px rgba(28, 25, 23, 0.12);
+  --shadow-sm: none;
+  --shadow-md: var(--shadow-float);
+  --shadow-lg: var(--shadow-float);
+  --shadow-card: none;
 
-  --dur-fast: 140ms;
+  /* Motion: 150-250ms */
+  --dur-fast: 150ms;
   --dur-base: 220ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
@@ -115,61 +152,76 @@
 }
 
 .dark {
-  /* Dark Theme — Calm Neutral-Pine Surfaces + Disciplined Green Accents (WCAG AA) */
-  --bg: #0c0f0e;
-  --surface: #151a18;
-  --surface-2: #1d2421;
-  --ink: #f3f6f4;
-  --ink-2: #d6dfda;
-  --mut: #a3aea9;
-  --line: #2a332f;
+  --bg: #12100f;
+  --surface: #1e1b19;
+  --surface-2: #292522;
+  --header: #1e1b19;
+  --header-ink: #ffffff;
+  --ink: #f7f3f0;
+  --ink-2: #d8d0c9;
+  --mut: #b5aca5;
+  --line: #3a3430;
 
-  --brand: #34d399;
-  --brand-hover: #065f46;
-  --brand-btn-bg: #047857;
-  --brand-btn-ink: #ffffff;
-  --brand-soft: rgba(52, 211, 153, 0.14);
-  --on-brand: #ffffff;
+  --primary: #ff8a33;
+  --primary-hover: #ff9a4d;
+  --on-primary: #1c1917;
+  --primary-text: #ff9d55;
+  --primary-soft: rgba(255, 138, 51, 0.16);
 
-  --offer: #fb7185;
-  --offer-soft: rgba(225, 29, 72, 0.16);
-  --offer-ink: #14080d;
+  --offer: #ff7a6e;
+  --on-offer: #2a0a07;
+  --offer-soft: rgba(255, 122, 110, 0.16);
+  --offer-ink: #2a0a07;
 
-  --savings: #fbbf24;
-  --savings-soft: rgba(245, 158, 11, 0.16);
+  --info: #8aaeff;
+  --info-soft: #17213f;
 
-  --info: #60a5fa;
-  --info-soft: rgba(59, 130, 246, 0.16);
+  --success: #4ed18a;
+  --success-soft: rgba(78, 209, 138, 0.15);
+  --warning: #f5c15c;
+  --warning-soft: rgba(245, 193, 92, 0.16);
+  --error: #ff9c92;
+  --error-soft: rgba(255, 156, 146, 0.16);
 
-  --ok: #10b981;
-  --ok-soft: rgba(16, 185, 129, 0.16);
-  --warn: #f59e0b;
-  --warn-soft: rgba(245, 158, 11, 0.16);
-  --danger: #f87171;
-  --danger-soft: rgba(239, 68, 68, 0.16);
+  --brand: var(--primary-text);
+  --brand-hover: var(--primary-hover);
+  --brand-btn-bg: var(--primary);
+  --brand-btn-ink: var(--on-primary);
+  --on-brand: var(--on-primary);
+  --brand-soft: var(--primary-soft);
 
-  --tile-produce: rgba(16, 185, 129, 0.14);
-  --tile-fruits: rgba(244, 63, 94, 0.14);
-  --tile-dairy: rgba(59, 130, 246, 0.14);
-  --tile-staples: rgba(245, 158, 11, 0.14);
-  --tile-spices: rgba(249, 115, 22, 0.14);
-  --tile-bakery: rgba(234, 179, 8, 0.14);
-  --tile-snacks: rgba(168, 85, 247, 0.14);
-  --tile-care: rgba(20, 184, 166, 0.14);
+  --ok: var(--success);
+  --ok-soft: var(--success-soft);
+  --warn: var(--warning);
+  --warn-soft: var(--warning-soft);
+  --danger: var(--error);
+  --danger-soft: var(--error-soft);
 
-  --ai-accent: #e4e4e7;
-  --ai-soft: #1f222a;
-  --ai-border: #3f4451;
+  --savings: var(--primary-text);
+  --savings-soft: var(--primary-soft);
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
-  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.65);
-  --shadow-card: var(--shadow-sm);
+  --tile-produce: var(--surface-2);
+  --tile-fruits: var(--offer-soft);
+  --tile-dairy: var(--info-soft);
+  --tile-staples: var(--warning-soft);
+  --tile-spices: var(--primary-soft);
+  --tile-bakery: var(--surface-2);
+  --tile-snacks: var(--primary-soft);
+  --tile-care: var(--info-soft);
+
+  --ai-accent: #f7f3f0;
+  --ai-soft: #292522;
+  --ai-border: #3a3430;
+
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.55);
+  --shadow-sm: none;
+  --shadow-md: var(--shadow-float);
+  --shadow-lg: var(--shadow-float);
+  --shadow-card: none;
 }
 
 /* ==========================================================================
    Landing Page & Public Legal Docs Scoped Design Tokens (System Light / Dark)
-   Isolated under [data-landing-final='true'] so portal screens remain untouched.
    ========================================================================== */
 html[data-landing-final='true'] {
   scroll-behavior: smooth;
@@ -182,21 +234,21 @@ html[data-landing-final='true'] {
 }
 
 [data-landing-final='true'] {
-  --lp-font-heading: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', system-ui, sans-serif;
-  --lp-font-body: 'Instrument Sans Variable', 'Instrument Sans', system-ui, sans-serif;
+  --lp-font-heading: var(--font-heading);
+  --lp-font-body: var(--font-sans);
 
   color-scheme: light;
-  --lp-bg: #fbf9f7;
-  --lp-surface: #ffffff;
-  --lp-surface-alt: #f3efea;
-  --lp-text: #1c1917;
-  --lp-muted: #57534e;
-  --lp-line: #e7e2dc;
-  --lp-primary: #ff7a1a;
-  --lp-primary-hover: #e86b0c;
-  --lp-on-primary: #1c1917;
-  --lp-delivery: #1f4fd8;
-  --lp-delivery-soft: rgba(31, 79, 216, 0.08);
+  --lp-bg: var(--bg);
+  --lp-surface: var(--surface);
+  --lp-surface-alt: var(--surface-2);
+  --lp-text: var(--ink);
+  --lp-muted: var(--mut);
+  --lp-line: var(--line);
+  --lp-primary: var(--primary);
+  --lp-primary-hover: var(--primary-hover);
+  --lp-on-primary: var(--on-primary);
+  --lp-delivery: var(--info);
+  --lp-delivery-soft: var(--info-soft);
   --lp-offer: #b52d1f;
   --lp-offer-soft: rgba(181, 45, 31, 0.08);
 }
@@ -205,17 +257,17 @@ html[data-landing-final='true'] {
   color-scheme: dark;
   --lp-bg: #12100f;
   --lp-surface: #1e1b19;
-  --lp-surface-alt: #282421;
+  --lp-surface-alt: #292522;
   --lp-text: #f7f3f0;
-  --lp-muted: #b8b0aa;
-  --lp-line: #312c29;
+  --lp-muted: #b5aca5;
+  --lp-line: #3a3430;
   --lp-primary: #ff8a33;
-  --lp-primary-hover: #ff9c52;
+  --lp-primary-hover: #ff9a4d;
   --lp-on-primary: #1c1917;
   --lp-delivery: #8aaeff;
-  --lp-delivery-soft: rgba(138, 174, 255, 0.14);
+  --lp-delivery-soft: #17213f;
   --lp-offer: #ff7a6e;
-  --lp-offer-soft: rgba(255, 122, 110, 0.14);
+  --lp-offer-soft: rgba(255, 122, 110, 0.16);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -223,17 +275,17 @@ html[data-landing-final='true'] {
     color-scheme: dark;
     --lp-bg: #12100f;
     --lp-surface: #1e1b19;
-    --lp-surface-alt: #282421;
+    --lp-surface-alt: #292522;
     --lp-text: #f7f3f0;
-    --lp-muted: #b8b0aa;
-    --lp-line: #312c29;
+    --lp-muted: #b5aca5;
+    --lp-line: #3a3430;
     --lp-primary: #ff8a33;
-    --lp-primary-hover: #ff9c52;
+    --lp-primary-hover: #ff9a4d;
     --lp-on-primary: #1c1917;
     --lp-delivery: #8aaeff;
-    --lp-delivery-soft: rgba(138, 174, 255, 0.14);
+    --lp-delivery-soft: #17213f;
     --lp-offer: #ff7a6e;
-    --lp-offer-soft: rgba(255, 122, 110, 0.14);
+    --lp-offer-soft: rgba(255, 122, 110, 0.16);
   }
 }
 
@@ -250,11 +302,7 @@ html[data-landing-final='true'] {
   width: 6px;
 }
 
-[data-landing-final='true'] .lp-dialog-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-
 [data-landing-final='true'] .lp-dialog-scroll::-webkit-scrollbar-thumb {
-  background-color: var(--lp-line);
+  background: var(--lp-line);
   border-radius: 9999px;
 }

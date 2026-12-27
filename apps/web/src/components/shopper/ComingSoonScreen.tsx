@@ -347,9 +347,9 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
               }}
               data-testid="waitlist-location-bar"
               aria-label={`Delivery location ${displayLabel}. Change location`}
-              className="flex items-center gap-2.5 flex-1 min-w-0 min-h-[44px] text-left cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-xl"
+              className="flex items-center gap-2.5 flex-1 min-w-0 min-h-[44px] text-left cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--info)] rounded-xl"
             >
-              <div className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-500 shrink-0">
+              <div className="w-8 h-8 rounded-xl bg-[var(--info-soft)] border border-[var(--info)]/20 flex items-center justify-center text-[var(--info)] shrink-0">
                 <MapPin className="w-4 h-4" />
               </div>
               <div className="min-w-0 flex-1">
@@ -376,7 +376,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
                 setIsLocationSheetOpen(true);
               }}
               data-testid="waitlist-change-location-btn"
-              className="min-h-[36px] px-2.5 py-1 rounded-lg bg-[--surface] hover:bg-[--surface-2] border border-[--line] text-xs font-semibold text-[--ink] cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="min-h-[36px] px-2.5 py-1 rounded-lg bg-[--surface] hover:bg-[--surface-2] border border-[--line] text-xs font-semibold text-[var(--info)] cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--info)]"
             >
               Change
             </button>
@@ -398,7 +398,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
             {/* Compact Hub Icon */}
             <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[--surface] border border-[--line] p-2 shadow-sm flex items-center justify-center mb-2">
               <svg
-                className="w-full h-full text-emerald-500"
+                className="w-full h-full text-[var(--info)]"
                 viewBox="0 0 100 100"
                 fill="none"
                 aria-hidden="true"
@@ -441,7 +441,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
                   strokeWidth="2.2"
                   strokeLinecap="round"
                 />
-                <circle cx="50" cy="21" r="3.2" fill="#10B981" />
+                <circle cx="50" cy="21" r="3.2" fill="var(--primary)" />
                 <path
                   d="M41 21C41 16 45 12 50 12C55 12 59 16 59 21"
                   stroke="currentColor"
@@ -450,11 +450,11 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
                   strokeDasharray="2 3"
                   opacity="0.7"
                 />
-                <circle cx="75" cy="74" r="9" fill="#059669" stroke="#10B981" strokeWidth="2" />
+                <circle cx="75" cy="74" r="9" fill="var(--primary)" />
                 <path
                   d="M72 74L74 76L78 72"
-                  stroke="white"
-                  strokeWidth="1.6"
+                  stroke="var(--on-primary)"
+                  strokeWidth="1.8"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
@@ -486,7 +486,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
                   data-testid="waitlist-success-card"
                   className="py-2 text-center flex flex-col items-center"
                 >
-                  <div className="w-11 h-11 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-500 mb-2.5">
+                  <div className="w-11 h-11 rounded-full bg-[var(--success-soft)] border border-[var(--success)]/30 flex items-center justify-center text-[var(--success)] mb-2.5">
                     <CheckCircle2 className="w-6 h-6" />
                   </div>
                   <h2 className="text-base sm:text-lg font-heading font-bold text-[--ink]">
@@ -498,7 +498,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
                   <button
                     type="button"
                     onClick={() => setIsLocationSheetOpen(true)}
-                    className="mt-4 min-h-[44px] px-5 py-2 rounded-xl bg-[--surface-2] hover:bg-[--line] border border-[--line] text-xs font-semibold text-[--ink] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    className="mt-4 min-h-[44px] px-5 py-2 rounded-xl bg-[--surface-2] hover:bg-[--line] border border-[--line] text-xs font-semibold text-[--ink] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--info)]"
                   >
                     Change location
                   </button>
@@ -513,8 +513,8 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
                       Mobile number for WhatsApp launch alert
                     </label>
                     <div
-                      className={`flex items-center rounded-xl bg-[--surface-2] border transition-colors min-h-[48px] px-3 focus-within:ring-2 focus-within:ring-emerald-500 focus-within:border-emerald-500 ${
-                        phoneError ? 'border-rose-500' : 'border-[--line]'
+                      className={`flex items-center rounded-xl bg-[--surface-2] border transition-colors min-h-[48px] px-3 focus-within:ring-2 focus-within:ring-[var(--primary)] focus-within:border-[var(--primary)] ${
+                        phoneError ? 'border-[var(--error)]' : 'border-[--line]'
                       }`}
                     >
                       <span className="text-sm font-semibold text-zinc-700 dark:text-zinc-300 pr-2.5 mr-2.5 border-r border-[--line] select-none shrink-0">
@@ -556,10 +556,10 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
                     type="submit"
                     disabled={isSubmitting}
                     data-testid="waitlist-submit-btn"
-                    className="w-full min-h-[48px] sm:min-h-[52px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white font-bold text-sm shadow-lg shadow-emerald-600/20 transition-all motion-reduce:transition-none flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-emerald-500"
+                    className="w-full min-h-[48px] sm:min-h-[52px] px-4 rounded-[var(--r-control)] bg-[var(--primary)] hover:bg-[var(--primary-hover)] active:scale-[0.99] text-[var(--on-primary)] font-bold text-sm transition-all motion-reduce:transition-none flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--primary)]"
                   >
                     {isSubmitting ? (
-                      <SmartCartButtonLoader label="Saving..." tone="onDark" />
+                      <SmartCartButtonLoader label="Saving..." tone="onYellow" />
                     ) : (
                       <>
                         <span>Notify me</span>
@@ -573,7 +573,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
                     WhatsApp/SMS.{' '}
                     <Link
                       to="/privacy"
-                      className="underline font-medium text-zinc-800 dark:text-zinc-200 hover:text-emerald-500"
+                      className="underline font-medium text-zinc-800 dark:text-zinc-200 hover:text-[var(--primary-text)]"
                     >
                       Privacy Policy
                     </Link>
@@ -620,7 +620,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
                   type="button"
                   onClick={() => setIsLocationSheetOpen(false)}
                   aria-label="Close location sheet"
-                  className="w-11 h-11 rounded-xl flex items-center justify-center text-zinc-500 hover:text-[--ink] hover:bg-[--surface-2] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  className="w-11 h-11 rounded-xl flex items-center justify-center text-zinc-500 hover:text-[--ink] hover:bg-[--surface-2] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--info)]"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -634,7 +634,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
                   onClick={handleUseCurrentGps}
                   disabled={isDetectingLocation || isApplyingPlace}
                   data-testid="location-sheet-gps-btn"
-                  className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm flex items-center justify-between gap-3 transition-colors disabled:opacity-60 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  className="w-full min-h-[48px] px-4 py-3 rounded-[var(--r-control)] bg-[var(--info)] hover:opacity-90 text-[var(--on-info)] font-semibold text-sm flex items-center justify-between gap-3 transition-opacity disabled:opacity-60 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--info)]"
                 >
                   <span className="flex items-center gap-2.5">
                     {isDetectingLocation ? (
@@ -692,7 +692,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
                           if (sheetError) setSheetError(null);
                         }}
                         placeholder="e.g. Indiranagar or 110001"
-                        className="w-full min-h-[44px] pl-9 pr-8 py-2 rounded-xl bg-[--surface-2] border border-[--line] text-[16px] text-[--ink] placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                        className="w-full min-h-[44px] pl-9 pr-8 py-2 rounded-xl bg-[--surface-2] border border-[--line] text-[16px] text-[--ink] placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[var(--info)] focus:border-[var(--info)]"
                       />
                       {isSearchingPlaces && (
                         <div className="absolute right-3 top-1/2 -translate-y-1/2">
@@ -705,7 +705,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
                         type="submit"
                         disabled={isApplyingPlace}
                         data-testid="location-sheet-apply-pin"
-                        className="min-h-[44px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0 cursor-pointer disabled:opacity-60"
+                        className="min-h-[44px] px-4 rounded-[var(--r-control)] bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--on-primary)] text-xs font-bold shrink-0 cursor-pointer disabled:opacity-60"
                       >
                         {isApplyingPlace ? 'Checking...' : 'Check'}
                       </button>
@@ -751,7 +751,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
                           setIsLocationSheetOpen(false);
                           openAddressModal();
                         }}
-                        className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                        className="text-xs font-semibold text-[var(--info)] hover:underline cursor-pointer"
                       >
                         Manage
                       </button>
@@ -766,7 +766,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
                           className="w-full min-h-[48px] p-3 rounded-xl bg-[--surface-2] hover:bg-[--line]/50 border border-[--line] text-left flex items-center justify-between gap-2.5 transition-colors cursor-pointer"
                         >
                           <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                            <div className="w-8 h-8 rounded-lg bg-[--surface] border border-[--line] flex items-center justify-center text-emerald-500 shrink-0">
+                            <div className="w-8 h-8 rounded-lg bg-[--surface] border border-[--line] flex items-center justify-center text-[var(--info)] shrink-0">
                               {addr.addressType === 'HOME' ? (
                                 <Home className="w-4 h-4" />
                               ) : addr.addressType === 'WORK' ? (
@@ -785,7 +785,7 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = () => {
                             </div>
                           </div>
                           {addr.isServiceable ? (
-                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 shrink-0">
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[var(--success-soft)] text-[var(--success)] shrink-0">
                               Serviceable
                             </span>
                           ) : (

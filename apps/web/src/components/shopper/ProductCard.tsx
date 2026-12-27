@@ -37,7 +37,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   return (
     <div
       data-testid={`product-card-${product._id}`}
-      className="group rounded-[var(--r-lg)] border border-[var(--line)] bg-[var(--surface)] overflow-hidden flex flex-col transition-colors hover:border-[var(--mut)]/50"
+      className="group rounded-[var(--r-card)] border border-[var(--line)] bg-[var(--surface)] overflow-hidden flex flex-col transition-colors hover:border-[var(--mut)]/50"
     >
       <div className="relative w-full aspect-square bg-[var(--surface-2)] overflow-hidden">
         <button
@@ -56,9 +56,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           />
         </button>
 
-        {/* Real MRP % Discount Badge (Coral offer role — only when genuine mrpPaise > pricePaise) */}
+        {/* Real MRP % Discount Badge (Tomato offer role — only when genuine mrpPaise > pricePaise) */}
         {discountPct > 0 && !isOutOfStock && (
-          <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-[var(--r-sm)] bg-[var(--offer)] text-[var(--offer-ink)] text-[10px] font-bold tracking-tight tabular-nums shadow-xs">
+          <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-[var(--r-control)] bg-[var(--offer)] text-[var(--on-offer)] text-xs font-bold tracking-tight tabular-nums">
             {discountPct}% OFF
           </span>
         )}
@@ -69,13 +69,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             role="img"
             aria-label={product.isVegetarian ? 'Vegetarian' : 'Non-vegetarian'}
             title={product.isVegetarian ? 'Vegetarian' : 'Non-vegetarian'}
-            className={`absolute bottom-1.5 left-1.5 w-4 h-4 rounded-[4px] bg-[var(--surface)] border flex items-center justify-center shadow-xs ${
-              product.isVegetarian ? 'border-emerald-600' : 'border-red-600'
+            className={`absolute bottom-1.5 left-1.5 w-4 h-4 rounded-[4px] bg-[var(--surface)] border flex items-center justify-center ${
+              product.isVegetarian ? 'border-[var(--success)]' : 'border-[var(--error)]'
             }`}
           >
             <span
               className={`w-2 h-2 rounded-full ${
-                product.isVegetarian ? 'bg-emerald-600' : 'bg-red-600'
+                product.isVegetarian ? 'bg-[var(--success)]' : 'bg-[var(--error)]'
               }`}
             />
           </span>
@@ -95,11 +95,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 : `Save ${product.name} to wishlist`
             }
             aria-pressed={isFavorite}
-            className="absolute top-1 right-1 min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-[var(--surface)] border border-[var(--line)] shadow-sm flex items-center justify-center text-[var(--ink)] hover:border-[var(--danger)] cursor-pointer transition-transform active:scale-90"
+            className="absolute top-1 right-1 min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-[var(--surface)] border border-[var(--line)] shadow-[var(--shadow-float)] flex items-center justify-center text-[var(--ink)] hover:border-[var(--offer)] cursor-pointer transition-transform active:scale-90"
           >
             <Heart
               className={`w-4 h-4 transition-colors ${
-                isFavorite ? 'fill-[#EF4444] text-[#EF4444]' : 'text-[var(--ink)]'
+                isFavorite ? 'fill-[var(--offer)] text-[var(--offer)]' : 'text-[var(--ink)]'
               }`}
             />
           </button>
@@ -145,19 +145,19 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           ) : quantityInCart <= 0 ? (
             <motion.button
               type="button"
-              whileTap={{ scale: 0.94 }}
+              whileTap={{ scale: 0.96 }}
               data-testid={`add-to-cart-${product._id}`}
               onClick={() => onAdd(product._id, 1)}
-              className="min-h-[44px] min-w-[66px] px-3 rounded-[var(--r-md)] border border-[var(--brand)] bg-[var(--surface)] text-[var(--brand)] hover:bg-[var(--brand-btn-bg)] hover:text-[var(--brand-btn-ink)] text-xs font-bold tracking-wide transition-colors cursor-pointer"
+              className="min-h-[44px] min-w-[68px] px-3 rounded-[var(--r-control)] border border-[var(--primary)] bg-[var(--surface)] text-[var(--primary-text)] hover:bg-[var(--primary)] hover:text-[var(--on-primary)] text-xs font-bold tracking-wide transition-colors cursor-pointer"
             >
               ADD
             </motion.button>
           ) : (
             <motion.div
-              initial={{ scale: 0.92 }}
+              initial={{ scale: 0.94 }}
               animate={{ scale: 1 }}
-              transition={{ duration: 0.14 }}
-              className="min-h-[44px] inline-flex items-center rounded-[var(--r-md)] bg-[var(--brand-btn-bg)] text-[var(--brand-btn-ink)] overflow-hidden shadow-xs"
+              transition={{ duration: 0.15 }}
+              className="min-h-[44px] inline-flex items-center rounded-[var(--r-control)] bg-[var(--primary)] text-[var(--on-primary)] overflow-hidden"
               role="group"
               aria-label={`Quantity controls for ${product.name}`}
             >

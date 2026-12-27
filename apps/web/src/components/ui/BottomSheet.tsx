@@ -37,7 +37,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className={cn('fixed inset-0 bg-black/65', zIndexClass || 'z-[1000]')} />
+        <Dialog.Overlay className={cn('fixed inset-0 bg-black/65 transition-opacity duration-200', zIndexClass || 'z-[1000]')} />
         <Dialog.Content
           data-testid={testId}
           aria-describedby={undefined}
@@ -45,7 +45,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             'fixed left-1/2 bottom-0 sm:bottom-auto sm:top-1/2 -translate-x-1/2 sm:-translate-y-1/2',
             zIndexClass || 'z-[1001]',
             'w-full bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)]',
-            'rounded-t-[var(--r-xl)] sm:rounded-[var(--r-xl)] shadow-[var(--shadow-lg)]',
+            'rounded-t-[var(--r-sheet)] sm:rounded-[var(--r-sheet)] shadow-[var(--shadow-float)]',
             'flex flex-col max-h-[88dvh] overflow-hidden focus:outline-none',
             maxWidthClass
           )}
@@ -58,7 +58,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             <div className="px-4 py-3 sm:px-5 sm:py-4 border-b border-[var(--line)] flex items-start justify-between gap-3 shrink-0">
               <div className="min-w-0">
                 {title ? (
-                  <Dialog.Title className="text-base font-semibold leading-snug">
+                  <Dialog.Title className="text-base font-semibold leading-snug font-heading">
                     {title}
                   </Dialog.Title>
                 ) : (
@@ -70,7 +70,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
                 <button
                   type="button"
                   aria-label="Close"
-                  className="min-w-[44px] min-h-[44px] -mr-2 -my-2 flex items-center justify-center rounded-full text-[var(--mut)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)] cursor-pointer transition-colors shrink-0"
+                  className="min-w-[44px] min-h-[44px] -mr-2 -my-2 flex items-center justify-center rounded-full text-[var(--mut)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)] cursor-pointer transition-colors duration-150 shrink-0"
                 >
                   <X className="w-5 h-5" />
                 </button>

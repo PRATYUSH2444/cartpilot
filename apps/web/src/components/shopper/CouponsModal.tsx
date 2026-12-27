@@ -177,11 +177,11 @@ export const CouponsModal: React.FC<CouponsModalProps> = ({
                       <span className="font-bold text-xs tracking-wide text-[--ink] bg-[--surface] px-2.5 py-1 rounded-[--r-sm] border border-[--line]">
                         {coupon.code}
                       </span>
-                      <span className="font-semibold text-xs text-[--brand] tabular-nums">
+                      <span className="font-semibold text-xs text-[--offer] tabular-nums">
                         {discountLabel}
                       </span>
                       {coupon.badge && (
-                        <span className="text-[11px] font-semibold bg-[--brand-soft] text-[--brand] px-2 py-0.5 rounded-full">
+                        <span className="text-[11px] font-semibold bg-[--offer-soft] text-[--offer] px-2 py-0.5 rounded-full">
                           {coupon.badge}
                         </span>
                       )}

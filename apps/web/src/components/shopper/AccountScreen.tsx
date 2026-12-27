@@ -102,7 +102,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
       raw.includes('@icloud.') ||
       raw.includes('.local')
     ) {
-      return 'support@cartpilot.app';
+      return 'support@smartcart.in';
     }
     return raw;
   })();

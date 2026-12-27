@@ -318,7 +318,7 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
                   title="Refresh live status"
                 >
                   <RefreshCw
-                    className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-[--brand]' : ''}`}
+                    className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-[var(--info)]' : ''}`}
                   />
                 </button>
               )}
@@ -350,7 +350,7 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
                   Reason: <strong>{order.cancellationReason || 'Order cancelled'}</strong>
                 </p>
                 {order.refundStatus === 'PROCESSED' && (order.refundedAmountPaise || 0) > 0 && (
-                  <div className="p-3 rounded-[--r-sm] bg-[--brand-soft] text-xs text-[--brand] flex items-center justify-between gap-2">
+                  <div className="p-3 rounded-[--r-sm] bg-[var(--success-soft)] text-xs text-[var(--success)] flex items-center justify-between gap-2">
                     <span className="font-semibold">Refund credited</span>
                     <span className="font-bold tabular-nums">
                       {formatRupeesFromPaise(order.refundedAmountPaise || 0, 2)}
@@ -362,24 +362,24 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
               <div className="rounded-[--r-lg] border border-[--line] bg-[--bg] p-4 space-y-3.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2 text-xs font-semibold text-[--ink]">
-                    <Navigation className="w-4 h-4 text-[--brand]" />
+                    <Navigation className="w-4 h-4 text-[var(--info)]" />
                     <span>{slotLabel}</span>
                   </div>
-                  <span className="text-xs font-semibold text-[--brand] bg-[--brand-soft] px-2.5 py-0.5 rounded-full tabular-nums">
+                  <span className="text-xs font-semibold text-[var(--info)] bg-[var(--info-soft)] px-2.5 py-0.5 rounded-full tabular-nums">
                     {progressPercent}%
                   </span>
                 </div>
 
                 <div className="w-full h-2 rounded-full bg-[--surface-2] overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-[--brand] transition-all duration-500"
+                    className="h-full rounded-full bg-[var(--info)] transition-all duration-500"
                     style={{ width: `${progressPercent}%` }}
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                   <div className="p-3 rounded-[--r-md] bg-[--surface] border border-[--line] flex items-start gap-2.5">
-                    <Package className="w-4 h-4 text-[--brand] shrink-0 mt-0.5" />
+                    <Package className="w-4 h-4 text-[var(--info)] shrink-0 mt-0.5" />
                     <div className="min-w-0">
                       <span className="text-xs text-[--mut] block">From</span>
                       <span className="font-semibold text-[--ink]">
@@ -388,7 +388,7 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
                     </div>
                   </div>
                   <div className="p-3 rounded-[--r-md] bg-[--surface] border border-[--line] flex items-start gap-2.5">
-                    <MapPin className="w-4 h-4 text-[--brand] shrink-0 mt-0.5" />
+                    <MapPin className="w-4 h-4 text-[var(--info)] shrink-0 mt-0.5" />
                     <div className="min-w-0">
                       <span className="text-xs text-[--mut] block">Deliver to</span>
                       <span className="font-semibold text-[--ink] truncate block">
@@ -407,7 +407,7 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
             {!isCancelled && (
               <div className="p-4 rounded-[--r-lg] border border-[--line] bg-[--bg] space-y-4">
                 <div className="flex items-center gap-2 text-xs font-semibold text-[--ink]">
-                  <Clock className="w-4 h-4 text-[--brand]" />
+                  <Clock className="w-4 h-4 text-[var(--info)]" />
                   <span>Delivery milestones</span>
                 </div>
 
@@ -422,16 +422,16 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
                           <div
                             className={`w-6 h-6 rounded-full flex items-center justify-center border shrink-0 ${
                               isCompleted
-                                ? 'bg-[--brand] border-[--brand] text-[--on-brand]'
+                                ? 'bg-[var(--info)] border-[var(--info)] text-[var(--on-info)]'
                                 : isActive
-                                  ? 'bg-[--brand-soft] border-[--brand] text-[--brand]'
+                                  ? 'bg-[var(--info-soft)] border-[var(--info)] text-[var(--info)]'
                                   : 'bg-[--surface] border-[--line] text-[--mut]'
                             }`}
                           >
                             {isCompleted ? (
                               <CheckCircle2 className="w-3.5 h-3.5" />
                             ) : isActive ? (
-                              <span className="w-2 h-2 rounded-full bg-[--brand]" />
+                              <span className="w-2 h-2 rounded-full bg-[var(--info)]" />
                             ) : (
                               <span className="text-[11px] font-semibold tabular-nums">
                                 {idx + 1}
@@ -441,7 +441,7 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
                           {idx < timelineSteps.length - 1 && (
                             <div
                               className={`w-0.5 flex-1 my-1 min-h-[16px] ${
-                                isCompleted ? 'bg-[--brand]' : 'bg-[--line]'
+                                isCompleted ? 'bg-[var(--info)]' : 'bg-[--line]'
                               }`}
                             />
                           )}
@@ -458,7 +458,7 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
                             </span>
                             <span
                               className={`text-xs tabular-nums ${
-                                isActive ? 'text-[--brand] font-semibold' : 'text-[--mut]'
+                                isActive ? 'text-[var(--info)] font-semibold' : 'text-[--mut]'
                               }`}
                             >
                               {step.timestamp}
