@@ -169,7 +169,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ initialDemoState }) =>
 
         <Suspense
           fallback={
-            <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12" aria-hidden="true">
+            <div
+              className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 py-12"
+              aria-hidden="true"
+            >
               <div className="h-48 rounded-2xl bg-lp-surface-alt/50 animate-pulse" />
             </div>
           }

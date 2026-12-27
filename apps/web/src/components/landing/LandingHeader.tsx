@@ -68,7 +68,7 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
         isScrolled ? 'border-lp-line py-2.5' : 'border-transparent py-3.5'
       }`}
     >
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 flex items-center justify-between gap-3 xl:gap-5">
         {/* Brand mark & wordmark */}
         <a
           href="#top"
@@ -97,12 +97,15 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
         </a>
 
         {/* Primary desktop navigation */}
-        <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-6">
+        <nav
+          aria-label="Primary navigation"
+          className="hidden lg:flex items-center gap-5 xl:gap-7 whitespace-nowrap"
+        >
           {NAV_LINKS.map((item) => (
             <a
               key={item.href}
               href={item.href}
-              className="text-sm font-medium text-lp-muted hover:text-lp-primary transition-colors min-h-[44px] inline-flex items-center"
+              className="text-sm font-medium text-lp-muted hover:text-lp-primary transition-colors min-h-[44px] inline-flex items-center whitespace-nowrap"
             >
               {item.label}
             </a>
@@ -110,11 +113,11 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
         </nav>
 
         {/* Right controls */}
-        <div className="hidden md:flex items-center gap-2.5 shrink-0">
+        <div className="hidden md:flex items-center gap-2 xl:gap-2.5 shrink-0">
           <button
             type="button"
             onClick={onPincodeClick}
-            className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-lp-line bg-lp-surface hover:bg-lp-surface-alt text-xs font-medium text-lp-text transition-colors max-w-[180px]"
+            className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-lp-line bg-lp-surface hover:bg-lp-surface-alt text-xs font-medium text-lp-text transition-colors max-w-[165px] xl:max-w-[205px]"
             aria-label={`Delivery pincode: ${pincodeText}`}
           >
             <MapPin className="w-3.5 h-3.5 text-lp-primary shrink-0" aria-hidden="true" />
@@ -125,7 +128,7 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
           <div
             role="group"
             aria-label="Color theme"
-            className="inline-flex items-center p-1 rounded-xl border border-lp-line bg-lp-surface"
+            className="inline-flex items-center p-1 rounded-xl border border-lp-line bg-lp-surface shrink-0"
           >
             {THEME_OPTIONS.map(({ id, label, Icon }) => {
               const active = themePreference === id;
@@ -137,14 +140,14 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
                   aria-pressed={active}
                   aria-label={`${label} theme`}
                   title={`${label} theme`}
-                  className={`inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-lg text-xs font-medium transition-colors ${
+                  className={`inline-flex items-center justify-center gap-1.5 min-h-[36px] min-w-[36px] px-2.5 2xl:px-3 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
                     active
                       ? 'bg-lp-surface-alt text-lp-text font-semibold'
                       : 'text-lp-muted hover:text-lp-text'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span className="hidden xl:inline">{label}</span>
+                  <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span className="hidden 2xl:inline">{label}</span>
                 </button>
               );
             })}
@@ -152,7 +155,7 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
 
           <Link
             to="/login"
-            className="inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-xl text-sm font-medium text-lp-primary hover:bg-lp-surface-alt transition-colors"
+            className="inline-flex items-center justify-center min-h-[44px] px-3 rounded-xl text-sm font-medium text-lp-primary hover:bg-lp-surface-alt transition-colors whitespace-nowrap shrink-0"
           >
             Log in
           </Link>
@@ -160,7 +163,7 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
           <Link
             to={planMealHref}
             onClick={handlePlanMealClick}
-            className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl bg-lp-primary hover:bg-lp-primary-hover text-lp-on-primary text-sm font-semibold transition-colors"
+            className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl bg-lp-primary hover:bg-lp-primary-hover text-lp-on-primary text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
           >
             Plan a meal
           </Link>

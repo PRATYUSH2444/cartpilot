@@ -310,11 +310,11 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
     <section
       id="top"
       aria-labelledby="hero-heading"
-      className="pt-8 pb-16 sm:pt-12 sm:pb-20 lg:pt-16 lg:pb-24"
+      className="pt-5 pb-12 sm:pt-8 sm:pb-14 lg:pt-10 lg:pb-16"
     >
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 xl:gap-12 items-start">
         {/* Left Column — Editorial Value Proposition */}
-        <div className="lg:col-span-6 lg:pt-3 min-w-0">
+        <div className="lg:col-span-6 lg:pt-2 min-w-0">
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-lp-line bg-lp-surface text-xs font-medium text-lp-muted">
             <Clock className="w-3.5 h-3.5 text-lp-primary shrink-0" aria-hidden="true" />
             <span>Next-day local store delivery · English &amp; Hinglish</span>
@@ -322,17 +322,17 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
 
           <h1
             id="hero-heading"
-            className="mt-5 font-lp-heading font-bold tracking-[-0.03em] text-[2.25rem] sm:text-[3.125rem] lg:text-[3.5rem] leading-[1.06] text-lp-text max-w-[14ch]"
+            className="mt-4 font-lp-heading font-bold tracking-[-0.03em] text-[clamp(2.1rem,3.6vw,3.35rem)] leading-[1.06] text-lp-text max-w-[14ch]"
           >
             Say what’s cooking. We’ll fill the cart.
           </h1>
 
-          <p className="mt-5 font-lp-body text-base sm:text-[1.125rem] leading-relaxed text-lp-muted max-w-[50ch]">
+          <p className="mt-4 font-lp-body text-base sm:text-[1.0625rem] leading-relaxed text-lp-muted max-w-[48ch]">
             Type a dish in English or Hinglish. Get the ingredients, packs and prices from your
             local store, delivered tomorrow.
           </p>
 
-          <div className="mt-7 flex flex-wrap items-center gap-3">
+          <div className="mt-6 flex flex-wrap items-center gap-3">
             <Link
               to={assistantHref}
               onClick={() => handlePersistHandoff('assistant')}
@@ -389,7 +389,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
             className="rounded-2xl border border-lp-line bg-lp-surface shadow-lp-card overflow-hidden"
           >
             {/* Card Header, Dish Chips, and Search */}
-            <div className="p-4 sm:p-5 border-b border-lp-line space-y-3.5">
+            <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-b border-lp-line space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-lp-heading font-semibold text-base text-lp-text truncate">
@@ -572,7 +572,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
             )}
 
             {effectiveStatus === 'ready' && (
-              <div className="divide-y divide-lp-line">
+              <div className="divide-y divide-lp-line lg:max-h-[300px] xl:max-h-[330px] lg:overflow-y-auto">
                 {/* Hub-matched stocked items */}
                 <ul
                   className="divide-y divide-lp-line px-4 sm:px-5"
@@ -581,7 +581,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
                   {stockedHubLines.map((line) => (
                     <li
                       key={line.ingredientKey}
-                      className="py-3 flex items-center justify-between gap-3 text-sm"
+                      className="py-2.5 flex items-center justify-between gap-3 text-sm"
                     >
                       <div className="min-w-0">
                         <p className="font-medium text-lp-text truncate">
@@ -681,7 +681,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
             {/* Receipt Footer — Polite Live Total & Add in the app */}
             <div
               id="hero-receipt-footer"
-              className="p-4 sm:p-5 border-t border-lp-line bg-lp-bg/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+              className="px-4 py-3.5 sm:px-5 sm:py-4 border-t border-lp-line bg-lp-bg/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
             >
               <div className="min-w-0">
                 <div className="flex items-baseline gap-2" aria-live="polite">

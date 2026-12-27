@@ -44,7 +44,7 @@ export const PayAndControlSection: React.FC = () => {
       aria-labelledby="pay-control-heading"
       className="py-12 sm:py-16 border-t border-lp-line"
     >
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
         <div className="lg:col-span-5 space-y-3">
           <h2
             id="pay-control-heading"

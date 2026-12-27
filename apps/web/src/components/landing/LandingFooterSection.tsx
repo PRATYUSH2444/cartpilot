@@ -20,7 +20,7 @@ export const LandingFooterSection: React.FC<LandingFooterSectionProps> = ({ pinc
   return (
     <footer className="border-t border-lp-line bg-lp-surface">
       {/* Final Call Band */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 border-b border-lp-line flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 py-12 sm:py-16 border-b border-lp-line flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
         <div className="space-y-1.5">
           <h2 className="font-lp-heading font-bold tracking-[-0.02em] text-2xl sm:text-3xl text-lp-text">
             What’s for dinner tomorrow?
@@ -41,7 +41,7 @@ export const LandingFooterSection: React.FC<LandingFooterSectionProps> = ({ pinc
       </div>
 
       {/* Footer Navigation (Verified Existing Routes Only; Single Merchant Link) */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col md:flex-row md:items-center md:justify-between gap-6 text-sm">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 py-8 flex flex-col md:flex-row md:items-center md:justify-between gap-6 text-sm">
         <div className="flex items-center gap-2.5">
           <span className="font-lp-heading font-bold text-base text-lp-text">CartPilot</span>
           <span className="text-xs text-lp-muted">Next-day local hub groceries</span>
