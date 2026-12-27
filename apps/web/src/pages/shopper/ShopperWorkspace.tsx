@@ -34,6 +34,7 @@ import { CheckoutModal } from '../../components/shopper/CheckoutModal';
 import { LiveTrackingModal } from '../../components/shopper/LiveTrackingModal';
 import { GlobalSearchModal } from '../../components/shopper/GlobalSearchModal';
 import { SplashScreen } from '../../components/shopper/SplashScreen';
+import { SmartCartPageTransition } from '../../components/loading';
 import { WelcomeSheet } from '../../components/shopper/WelcomeSheet';
 import { GuidedTour } from '../../components/shopper/GuidedTour';
 import { PhoneLoginModal } from '../../components/shopper/PhoneLoginModal';
@@ -3466,7 +3467,8 @@ export const ShopperWorkspace: React.FC = () => {
             }`}
           >
             {activeMobileTab === 'home' && (
-              <HomeScreen
+              <SmartCartPageTransition key="tab-home">
+                <HomeScreen
                 products={products}
                 cart={cart}
                 orders={orders}
@@ -3506,10 +3508,12 @@ export const ShopperWorkspace: React.FC = () => {
                 productsError={productsError}
                 onRetryProducts={handleRetryProducts}
               />
+              </SmartCartPageTransition>
             )}
 
             {activeMobileTab === 'browse' && (
-              <BrowseScreen
+              <SmartCartPageTransition key="tab-browse" className="flex-1 min-h-0 flex flex-col">
+                <BrowseScreen
                 products={products}
                 cart={cart}
                 onAddToCart={handleAddToCart}
@@ -3532,10 +3536,12 @@ export const ShopperWorkspace: React.FC = () => {
                 productsError={productsError}
                 onRetryProducts={handleRetryProducts}
               />
+              </SmartCartPageTransition>
             )}
 
             {activeMobileTab === 'chat' && (
-              <AIShopScreen
+              <SmartCartPageTransition key="tab-chat" className="flex-1 min-h-0 flex flex-col">
+                <AIShopScreen
                 messages={messages}
                 isLoading={isLoading}
                 progressLabel={aiProgressLabel}
@@ -3594,10 +3600,12 @@ export const ShopperWorkspace: React.FC = () => {
                 lampReasonText={currentLamp.reasonText}
                 isKeyboardOpen={isKeyboardOpen}
               />
+              </SmartCartPageTransition>
             )}
 
             {activeMobileTab === 'cart' && (
-              <CartScreen
+              <SmartCartPageTransition key="tab-cart" className="flex-1 min-h-0 flex flex-col">
+                <CartScreen
                 cart={cart}
                 products={products}
                 onAddToCart={handleAddToCart}
@@ -3625,10 +3633,12 @@ export const ShopperWorkspace: React.FC = () => {
                 onBack={() => handleSelectTab(previousTab || 'browse')}
                 isLoading={isLoading}
               />
+              </SmartCartPageTransition>
             )}
 
             {activeMobileTab === 'account' && (
-              <AccountScreen
+              <SmartCartPageTransition key="tab-account">
+                <AccountScreen
                 user={user}
                 orders={orders}
                 selectedAddress={selectedAddress}
@@ -3655,6 +3665,7 @@ export const ShopperWorkspace: React.FC = () => {
                 onToggleTheme={toggleTheme}
                 onReplayTour={handleReplayTour}
               />
+              </SmartCartPageTransition>
             )}
           </main>
 
@@ -4012,7 +4023,10 @@ export const ShopperWorkspace: React.FC = () => {
       />
 
       {/* ── Premium First-Run Flow: Splash -> Welcome Sheet -> Guided Tour ── */}
-      <SplashScreen onComplete={handleSplashComplete} />
+      <SplashScreen
+        isCatalogReady={!isLoadingProducts}
+        onComplete={handleSplashComplete}
+      />
 
       <WelcomeSheet
         isOpen={isWelcomeSheetOpen}

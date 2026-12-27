@@ -1,5 +1,5 @@
 import React from 'react';
-import { Loader2 } from 'lucide-react';
+import { SmartCartCircularLoader } from '../loading/SmartCartCircularLoader';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 export type ButtonSize = 'sm' | 'md' | 'lg';
@@ -65,7 +65,14 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
           .join(' ')}
         {...rest}
       >
-        {loading ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : leftIcon}
+        {loading ? (
+          <SmartCartCircularLoader
+            size="sm"
+            tone={variant === 'primary' ? 'onDark' : 'default'}
+          />
+        ) : (
+          leftIcon
+        )}
         {children}
         {!loading && rightIcon}
       </button>

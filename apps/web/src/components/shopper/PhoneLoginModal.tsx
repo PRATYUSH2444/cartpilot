@@ -189,7 +189,7 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({ isOpen, onClos
           </div>
 
           <Button type="submit" fullWidth loading={isLoading} disabled={phoneNumber.length < 10}>
-            Continue
+            {isLoading ? 'Sending OTP…' : 'Continue'}
           </Button>
         </form>
       ) : (
@@ -236,7 +236,7 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({ isOpen, onClos
             disabled={otpCode.length < otpLength}
             onClick={() => triggerVerification(otpCode)}
           >
-            Verify
+            {isLoading ? 'Verifying…' : 'Verify'}
           </Button>
 
           <div className="text-center text-xs text-[--mut]">

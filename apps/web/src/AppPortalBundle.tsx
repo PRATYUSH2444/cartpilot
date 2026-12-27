@@ -19,6 +19,7 @@ import { BecomeMerchantPage } from './pages/auth/BecomeMerchantPage';
 import { AcceptStaffInvitePage } from './pages/auth/AcceptStaffInvitePage';
 import { AccountSecurityPage } from './pages/auth/AccountSecurityPage';
 import { NotFoundPage } from './pages/legal/NotFoundPage';
+import { SmartCartCircularLoader } from './components/loading';
 
 function lazyWithRetry<T extends React.ComponentType<object>>(
   factory: () => Promise<{ default: T }>
@@ -117,8 +118,8 @@ export const AppPortalBundle: React.FC = () => {
 
               <Suspense
                 fallback={
-                  <div className="min-h-dvh flex items-center justify-center bg-[var(--bg)] text-sm text-[var(--mut)]">
-                    Loading SMARTCART...
+                  <div className="min-h-dvh flex items-center justify-center bg-[var(--bg)] text-[var(--ink)]">
+                    <SmartCartCircularLoader size="lg" label="Loading SMARTCART..." />
                   </div>
                 }
               >

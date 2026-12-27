@@ -24,6 +24,7 @@ import { MerchantFulfilmentView } from '../../components/merchant/MerchantFulfil
 import { MerchantProductsView } from '../../components/merchant/MerchantProductsView';
 import { MerchantProductFormModal } from '../../components/merchant/MerchantProductFormModal';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
+import { SmartCartCircularLoader } from '../../components/loading';
 
 export const MerchantWorkspace: React.FC = () => {
   const { token, user, logout, authFetch } = useAuth();
@@ -632,8 +633,8 @@ export const MerchantWorkspace: React.FC = () => {
       >
         <div className="max-w-[1540px] w-full mx-auto">
           {isLoading && !store && (
-            <div className="flex items-center justify-center p-8 text-xs text-slate-400">
-              <span className="animate-spin mr-2">⏳</span> Loading merchant workspace...
+            <div className="flex items-center justify-center p-8 text-[--mut]">
+              <SmartCartCircularLoader size="md" label="Loading merchant workspace..." />
             </div>
           )}
           {(activeTab === 'home' || activeTab === 'overview') && (

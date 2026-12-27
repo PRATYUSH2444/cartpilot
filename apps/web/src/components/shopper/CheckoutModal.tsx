@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   MapPin,
   ArrowRight,
-  Loader2,
   Wallet,
   AlertCircle,
   Clock,
@@ -31,6 +30,11 @@ import { PRICING_CONFIG, computePricing, CartItemData } from '../../config/prici
 import { toFriendlyError } from '../../utils/friendlyError';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
+import {
+  SmartCartButtonLoader,
+  SmartCartCheckoutLoader,
+  SmartCartCircularLoader,
+} from '../loading';
 
 interface CheckoutModalProps {
   isOpen: boolean;
@@ -467,23 +471,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           {processingStep !== 'idle' && (
             <div className="absolute inset-0 z-50 bg-[var(--surface)] flex flex-col items-center justify-center p-6 text-center">
               {processingStep === 'authorizing' ? (
-                <div className="space-y-4 max-w-xs">
-                  <Loader2 className="w-10 h-10 text-[var(--brand)] animate-spin mx-auto" />
-                  <div className="space-y-1">
-                    <h3 className="text-base font-semibold">Processing payment</h3>
-                    <p className="text-xs text-[var(--mut)]">Please do not close this window</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setProcessingStep('idle');
-                      setIsProcessing(false);
-                    }}
-                    className="min-h-[44px] px-4 text-xs font-medium text-[var(--mut)] hover:text-[var(--ink)] cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                </div>
+                <SmartCartCheckoutLoader
+                  title="Processing your order..."
+                  subtitle="Please do not close this window while we confirm payment."
+                  onCancel={() => {
+                    setProcessingStep('idle');
+                    setIsProcessing(false);
+                  }}
+                />
               ) : (
                 <div className="space-y-3 max-w-xs">
                   <div className="w-12 h-12 rounded-full bg-[var(--brand-soft)] text-[var(--brand)] mx-auto flex items-center justify-center">
@@ -549,7 +544,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     disabled={isFixingStock}
                     className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-[var(--surface)] border border-[var(--danger)]/35 text-[var(--ink)] font-semibold text-xs inline-flex items-center gap-1.5 hover:bg-[var(--surface-2)] cursor-pointer transition-colors disabled:opacity-50"
                   >
-                    {isFixingStock && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    {isFixingStock && <SmartCartCircularLoader size="sm" />}
                     <span>
                       {proactiveStockIssues.every((i) => i.available <= 0)
                         ? 'Remove unavailable & continue'
@@ -596,7 +591,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       disabled={isFixingStock}
                       className="min-h-[36px] px-3 py-1 rounded-full bg-[var(--surface)] border border-[var(--danger)]/35 text-[var(--ink)] font-semibold text-xs inline-flex items-center gap-1.5 hover:bg-[var(--surface-2)] cursor-pointer"
                     >
-                      {isFixingStock && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      {isFixingStock && <SmartCartCircularLoader size="sm" />}
                       <span>
                         {stockErrorAction.available <= 0
                           ? `Remove ${stockErrorAction.productName}`
@@ -904,10 +899,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               className="w-full min-h-[48px] px-4 rounded-[var(--r-md)] font-semibold text-sm flex items-center justify-center gap-2 bg-[var(--brand-btn-bg)] hover:bg-[var(--brand-hover)] text-[var(--brand-btn-ink)] disabled:opacity-50 transition-colors cursor-pointer"
             >
               {isProcessing ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Placing order…</span>
-                </>
+                <SmartCartButtonLoader label="Placing order…" tone="onDark" />
               ) : (
                 <>
                   <span>Place order · ₹{pricing.total}</span>

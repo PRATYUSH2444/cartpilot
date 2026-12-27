@@ -13,6 +13,7 @@ import {
 import { API_BASE } from '../../config/api';
 import { Button } from '../../components/ui';
 import { SmartCartIcon } from '../../components/BrandMark';
+import { SmartCartCircularLoader } from '../../components/loading';
 
 export const FieldRunnerPage: React.FC = () => {
   const { token } = useParams<{ token: string }>();
@@ -79,10 +80,7 @@ export const FieldRunnerPage: React.FC = () => {
   if (isLoading) {
     return (
       <div className="min-h-dvh bg-[--bg] text-[--ink] flex items-center justify-center p-4">
-        <div className="flex items-center gap-3">
-          <RefreshCw className="w-5 h-5 animate-spin text-[--brand]" />
-          <span className="text-sm font-semibold">Loading collection sheet...</span>
-        </div>
+        <SmartCartCircularLoader size="lg" label="Loading collection sheet..." />
       </div>
     );
   }

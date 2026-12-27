@@ -478,3 +478,114 @@ h4,
     margin: 10mm;
   }
 }
+
+/* ── SMARTCART Loading & Wordmark Animation System ─────────────────────── */
+@keyframes smartcart-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes smartcart-stroke-draw {
+  0% {
+    stroke-dashoffset: var(--sc-dash, 240);
+    opacity: 0.25;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes smartcart-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.28;
+    transform: scale(0.86);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes smartcart-indeterminate {
+  0% {
+    transform: translateX(-60%);
+  }
+  100% {
+    transform: translateX(180%);
+  }
+}
+
+@keyframes smartcart-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes smartcart-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.smartcart-spin {
+  animation: smartcart-spin 0.85s linear infinite;
+}
+
+.smartcart-stroke-glyph {
+  stroke-dasharray: var(--sc-dash, 240);
+  stroke-dashoffset: var(--sc-dash, 240);
+  animation: smartcart-stroke-draw 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.smartcart-dot {
+  animation: smartcart-dot 1.2s ease-in-out infinite;
+}
+
+.smartcart-indeterminate {
+  animation: smartcart-indeterminate 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.smartcart-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--surface-2) 25%,
+    color-mix(in srgb, var(--surface-2) 65%, var(--surface) 35%) 50%,
+    var(--surface-2) 75%
+  );
+  background-size: 200% 100%;
+  animation: smartcart-shimmer 1.6s ease-in-out infinite;
+}
+
+.smartcart-page-enter {
+  animation: smartcart-page-enter 0.22s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smartcart-spin,
+  .smartcart-dot,
+  .smartcart-indeterminate,
+  .smartcart-shimmer,
+  .smartcart-page-enter {
+    animation: none !important;
+  }
+  .smartcart-stroke-glyph {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+    opacity: 1 !important;
+  }
+}

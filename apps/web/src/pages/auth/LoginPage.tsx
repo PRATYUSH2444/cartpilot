@@ -514,7 +514,7 @@ export const LoginPage: React.FC = () => {
                     disabled={!isPhoneValid}
                     data-testid="login-continue-btn"
                   >
-                    Continue
+                    {isLoading ? 'Sending OTP…' : 'Continue'}
                   </Button>
 
                   <div className="pt-1 text-center">
@@ -684,7 +684,7 @@ export const LoginPage: React.FC = () => {
                   loading={isLoading}
                   disabled={!email.trim() || !password}
                 >
-                  Sign in
+                  {isLoading ? 'Signing in…' : 'Sign in'}
                 </Button>
               </form>
             )}

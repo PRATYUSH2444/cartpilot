@@ -5,7 +5,6 @@ import {
   Plus,
   Send,
   Square,
-  Loader2,
   Sparkles,
   ArrowDown,
   ArrowRight,
@@ -25,6 +24,7 @@ import { AddressCard } from '../cards/AddressCard';
 import { ReviewCard, ReviewCardData, ReviewStockIssue } from '../cards/ReviewCard';
 import { PaymentCard } from '../cards/PaymentCard';
 import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
+import { SmartCartAILoader, SmartCartButtonLoader } from '../loading';
 
 interface AIShopScreenProps {
   messages: ChatMessage[];
@@ -790,11 +790,12 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
             {messages.map(renderMessageContent)}
 
             {isLoading && (
-              <div className="flex-1 min-w-0 space-y-2.5">
-                <div className="flex items-center gap-2 text-[14px] text-[--mut] pt-0.5">
-                  <Loader2 className="w-4 h-4 animate-spin text-[--brand] shrink-0" />
-                  <span>{progressLabel ? `${progressLabel}…` : 'Planning your groceries…'}</span>
-                </div>
+              <div className="flex-1 min-w-0 space-y-3">
+                <SmartCartAILoader
+                  message={
+                    progressLabel ? `${progressLabel}...` : 'Finding fresh products for you...'
+                  }
+                />
 
                 {/* Recipe-card-shaped calm skeleton matching ItemsCard */}
                 <div
@@ -896,10 +897,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                   className="min-h-[42px] px-5 rounded-full bg-[#FFB800] hover:bg-[#F59E0B] disabled:bg-white/15 disabled:text-white/50 text-[#11131C] text-[14px] font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer disabled:cursor-not-allowed"
                 >
                   {stickyAddState === 'loading' || activeStickyCard.isBusy ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Adding…</span>
-                    </>
+                    <SmartCartButtonLoader label="Adding…" tone="onYellow" />
                   ) : stickyAddState === 'error' ? (
                     <span>Try again</span>
                   ) : (
