@@ -60,9 +60,9 @@ export function getPublicRouteHeadMeta(url: string): {
       .join('\n    ');
 
     return {
-      title: 'CartPilot: Online Grocery Delivery in Patna, Noida & Bengaluru',
+      title: 'CartPilot — AI-Powered Grocery Shopping & Meal Planning',
       description:
-        'Type a dish and CartPilot lists groceries from your local hub for next-day delivery in Patna, Greater Noida and Bengaluru.',
+        'Shop groceries with CartPilot AI. Describe any Indian meal or grocery list in English or Hinglish, match local hub stock automatically, and get next-day delivery.',
       canonical: 'https://cartpilot-nine.vercel.app/',
       jsonLdScripts,
     };

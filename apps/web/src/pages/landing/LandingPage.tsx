@@ -9,12 +9,7 @@ import {
   DELIVERY_HUB_AREAS,
   PincodeCheckResult,
 } from '../../config/deliveryAreasConfig';
-import {
-  BUSINESS_DISCLOSURE_FIELDS,
-  LEGAL_POLICIES,
-  LEGAL_POLICY_ORDER,
-  LegalDocSlug,
-} from '../../config/legalPolicies';
+import { LEGAL_POLICIES, LEGAL_POLICY_ORDER, LegalDocSlug } from '../../config/legalPolicies';
 import { LANDING_FAQ_ENTRIES, STATIC_DISH_EXAMPLES, StaticDishExample } from './landingPresets';
 
 interface LandingNavItem {
@@ -24,8 +19,8 @@ interface LandingNavItem {
 
 const NAV_ITEMS: LandingNavItem[] = [
   { id: 'how-it-works', label: 'How it works' },
-  { id: 'delivery-and-fees', label: 'Delivery and fees' },
-  { id: 'support', label: 'Support' },
+  { id: 'delivery-and-fees', label: 'Delivery & offers' },
+  { id: 'support', label: 'Contact & Support' },
 ];
 
 interface SupportReceipt {
@@ -73,14 +68,15 @@ export const LandingPage: React.FC = () => {
   const [activeNav, setActiveNav] = useState<LandingNavItem['id']>('how-it-works');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Hero instant pincode check (pure shared config, zero API calls)
+  // Hero compact pincode check (pure shared config, zero API calls)
   const [pincodeInput, setPincodeInput] = useState('');
   const [pincodeResult, setPincodeResult] = useState<PincodeCheckResult | null>(null);
 
-  // Static dish switcher in How it works
+  // Interactive AI Meal-to-Cart showcase in Hero
   const [selectedDishId, setSelectedDishId] = useState<StaticDishExample['id']>('paneer-bhurji');
 
-  // Public Support form state
+  // Collapsible Contact & Support card state
+  const [supportOpen, setSupportOpen] = useState(false);
   const [supName, setSupName] = useState('');
   const [supContact, setSupContact] = useState('');
   const [supOrderNumber, setSupOrderNumber] = useState('');
@@ -94,7 +90,6 @@ export const LandingPage: React.FC = () => {
   const [activePolicySlug, setActivePolicySlug] = useState<LegalDocSlug | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
-  // Read auth presence client-side without touching initial SSR or issuing network calls
   useEffect(() => {
     document.documentElement.setAttribute('data-landing-final', 'true');
     setSignedInHome(detectSignedInDestination());
@@ -162,6 +157,13 @@ export const LandingPage: React.FC = () => {
     setActivePolicySlug(null);
     if (typeof window !== 'undefined' && window.location.pathname !== '/') {
       window.history.pushState({}, '', '/');
+    }
+  };
+
+  const handleNavClick = (id: LandingNavItem['id']) => {
+    setMobileMenuOpen(false);
+    if (id === 'support') {
+      setSupportOpen(true);
     }
   };
 
@@ -235,6 +237,8 @@ export const LandingPage: React.FC = () => {
   const activePolicy = activePolicySlug ? LEGAL_POLICIES[activePolicySlug] : null;
   const welcomeCoupon = OFFICIAL_COUPONS[0];
   const freshCoupon = OFFICIAL_COUPONS[1];
+  const morningSlot = DELIVERY_SLOTS[0]?.timeRange ?? '6:00 AM – 10:00 AM';
+  const eveningSlot = DELIVERY_SLOTS[1]?.timeRange ?? '5:00 PM – 9:00 PM';
 
   return (
     <div
@@ -249,7 +253,7 @@ export const LandingPage: React.FC = () => {
       </a>
 
       {/* 1. HEADER */}
-      <header className="sticky top-0 z-30 bg-lp-bg border-b border-lp-line">
+      <header className="sticky top-0 z-30 bg-lp-bg/95 backdrop-blur-sm border-b border-lp-line">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-4">
           <a
             href="#top"
@@ -272,13 +276,14 @@ export const LandingPage: React.FC = () => {
             <span>CartPilot</span>
           </a>
 
-          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-6">
+          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-7">
             {NAV_ITEMS.map((item) => {
               const active = activeNav === item.id;
               return (
                 <a
                   key={item.id}
                   href={`#${item.id}`}
+                  onClick={() => handleNavClick(item.id)}
                   aria-current={active ? 'true' : undefined}
                   className={`min-h-[44px] inline-flex items-center text-sm transition-colors duration-200 motion-reduce:transition-none whitespace-nowrap ${
                     active
@@ -339,7 +344,7 @@ export const LandingPage: React.FC = () => {
               <a
                 key={item.id}
                 href={`#${item.id}`}
-                onClick={() => setMobileMenuOpen(false)}
+                onClick={() => handleNavClick(item.id)}
                 className="min-h-[44px] px-3 rounded-xl flex items-center text-sm font-medium text-lp-text hover:bg-lp-surface"
               >
                 {item.label}
@@ -350,20 +355,40 @@ export const LandingPage: React.FC = () => {
       </header>
 
       <main id="main-content">
-        {/* 2. HERO: One-line promise, short subtext, Start shopping, Instant pincode check */}
+        {/* 2. HERO: AI-Powered USP + Interactive Meal-to-Cart Showcase + Compact Pincode Check */}
         <section id="top" className="py-10 sm:py-14 lg:py-16">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-            <div className="lg:col-span-7 space-y-5">
-              <h1 className="font-lp-heading font-bold tracking-[-0.03em] text-[2rem] sm:text-[2.75rem] lg:text-[3.125rem] leading-[1.08] text-lp-text">
-                Online grocery delivery, planned around your dinner.
-              </h1>
+            <div className="lg:col-span-6 space-y-6">
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-lp-surface border border-lp-line text-xs font-semibold text-lp-text">
+                <svg
+                  viewBox="0 0 24 24"
+                  className="w-3.5 h-3.5 text-lp-delivery shrink-0"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M12 3l1.9 5.3L19.2 10l-5.3 1.9L12 17.2l-1.9-5.3L4.8 10l5.3-1.7L12 3z"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                <span>AI-Powered Grocery Assistant</span>
+              </div>
 
-              <p className="text-base sm:text-lg text-lp-muted leading-relaxed max-w-xl">
-                Type a dish in English or Hinglish. CartPilot builds your grocery list from local
-                hubs for next-day delivery in Patna, Greater Noida and Bengaluru.
-              </p>
+              <div className="space-y-4">
+                <h1 className="font-lp-heading font-bold tracking-[-0.03em] text-[2rem] sm:text-[2.65rem] lg:text-[3rem] leading-[1.08] text-lp-text">
+                  Shop by dish, powered by AI. Delivered tomorrow.
+                </h1>
 
-              <div className="pt-1 flex flex-wrap items-center gap-3">
+                <p className="text-base sm:text-lg text-lp-muted leading-relaxed max-w-xl">
+                  Tell CartPilot AI what you are cooking or need for the week in English or
+                  Hinglish. Our intelligent assistant calculates ingredients, matches live store
+                  stock, and fills your cart—ready for review.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
                 <Link
                   to={ctaTarget}
                   className="inline-flex items-center justify-center min-h-[48px] px-6 rounded-xl bg-lp-primary hover:bg-lp-primary-hover text-lp-on-primary font-semibold text-base transition-colors duration-200 motion-reduce:transition-none"
@@ -374,21 +399,34 @@ export const LandingPage: React.FC = () => {
                   href="#how-it-works"
                   className="inline-flex items-center justify-center min-h-[48px] px-4 rounded-xl border border-lp-line bg-lp-surface hover:bg-lp-surface-alt text-lp-text font-medium text-sm transition-colors duration-200 motion-reduce:transition-none"
                 >
-                  See how it works
+                  See how AI works
                 </a>
               </div>
-            </div>
 
-            {/* Instant Pincode Check (shared config, no API) */}
-            <div className="lg:col-span-5">
-              <div className="p-5 sm:p-6 rounded-2xl bg-lp-surface border border-lp-line space-y-4">
-                <div className="space-y-1">
-                  <p className="font-lp-heading font-semibold text-base text-lp-text">
-                    Check delivery to your pincode
+              {/* Compact Pincode Availability Check (zero clutter, zero API calls) */}
+              <div className="p-4 rounded-2xl bg-lp-surface border border-lp-line space-y-3 max-w-xl">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-lp-text">
+                    Check availability in your pincode
                   </p>
-                  <p className="text-xs text-lp-muted">
-                    Instant check for Patna, Greater Noida, and Bengaluru.
-                  </p>
+                  <div className="flex flex-wrap gap-1.5 text-[11px]">
+                    {DELIVERY_HUB_AREAS.map((hub) => {
+                      const pin = hub.pincodes[0];
+                      return (
+                        <button
+                          key={hub.storeId}
+                          type="button"
+                          onClick={() => {
+                            setPincodeInput(pin);
+                            setPincodeResult(checkPincodeServiceability(pin));
+                          }}
+                          className="min-h-[28px] px-2 rounded-md bg-lp-delivery-soft text-lp-delivery font-medium tabular-nums hover:opacity-85 transition-opacity"
+                        >
+                          {hub.regionLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <form onSubmit={handlePincodeSubmit} className="flex gap-2" noValidate>
@@ -402,7 +440,7 @@ export const LandingPage: React.FC = () => {
                     maxLength={6}
                     value={pincodeInput}
                     onChange={(e) => setPincodeInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    placeholder="e.g. 800001"
+                    placeholder="Enter 6-digit pincode (e.g. 800001)"
                     className="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-xl border border-lp-line bg-lp-bg text-sm text-lp-text placeholder:text-lp-muted focus:outline-none focus:border-lp-delivery tabular-nums"
                   />
                   <button
@@ -413,25 +451,6 @@ export const LandingPage: React.FC = () => {
                   </button>
                 </form>
 
-                <div className="flex flex-wrap gap-1.5 text-xs">
-                  {DELIVERY_HUB_AREAS.map((hub) => {
-                    const pin = hub.pincodes[0];
-                    return (
-                      <button
-                        key={hub.storeId}
-                        type="button"
-                        onClick={() => {
-                          setPincodeInput(pin);
-                          setPincodeResult(checkPincodeServiceability(pin));
-                        }}
-                        className="min-h-[32px] px-2.5 rounded-lg bg-lp-delivery-soft text-lp-delivery font-medium tabular-nums hover:opacity-85 transition-opacity"
-                      >
-                        {pin} ({hub.regionLabel})
-                      </button>
-                    );
-                  })}
-                </div>
-
                 <div aria-live="polite">
                   {pincodeResult?.status === 'invalid' && (
                     <p className="text-xs font-medium text-lp-offer" role="alert">
@@ -440,25 +459,24 @@ export const LandingPage: React.FC = () => {
                   )}
 
                   {pincodeResult?.status === 'served' && (
-                    <div className="p-3.5 rounded-xl bg-lp-delivery-soft border border-lp-delivery/25 space-y-1 text-xs">
+                    <div className="p-3 rounded-xl bg-lp-delivery-soft border border-lp-delivery/25 space-y-0.5 text-xs">
                       <p className="font-semibold text-lp-delivery">
-                        We deliver to {pincodeResult.pincode} · {pincodeResult.hub.hubName} (
-                        {pincodeResult.hub.city})
+                        We deliver to {pincodeResult.pincode} · {pincodeResult.hub.city}
                       </p>
                       <p className="text-lp-text tabular-nums">
-                        Tomorrow: {pincodeResult.slots[0]?.timeRange} and{' '}
+                        Next-day slots: {pincodeResult.slots[0]?.timeRange} &amp;{' '}
                         {pincodeResult.slots[1]?.timeRange}
                       </p>
                     </div>
                   )}
 
                   {pincodeResult?.status === 'not_served' && (
-                    <div className="p-3.5 rounded-xl bg-lp-surface-alt border border-lp-line space-y-1 text-xs">
+                    <div className="p-3 rounded-xl bg-lp-surface-alt border border-lp-line space-y-0.5 text-xs">
                       <p className="font-semibold text-lp-text">
                         We don’t deliver to {pincodeResult.pincode} yet.
                       </p>
                       <p className="text-lp-muted">
-                        Currently serving selected pincodes in{' '}
+                        Currently available in select areas of{' '}
                         {pincodeResult.servedCities.join(', ')}.
                       </p>
                     </div>
@@ -466,68 +484,33 @@ export const LandingPage: React.FC = () => {
                 </div>
               </div>
             </div>
-          </div>
-        </section>
 
-        {/* 3. HOW IT WORKS: Three steps + static 3-dish switcher (no prices, no API) */}
-        <section id="how-it-works" className="py-12 border-t border-lp-line">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-            <div className="lg:col-span-5 space-y-5">
-              <h2 className="font-lp-heading font-bold text-2xl sm:text-3xl text-lp-text">
-                How it works
-              </h2>
-
-              <ol className="space-y-4 text-sm">
-                <li className="flex gap-3">
-                  <span className="w-7 h-7 rounded-lg bg-lp-primary text-lp-on-primary font-bold flex items-center justify-center shrink-0 tabular-nums">
-                    1
-                  </span>
-                  <div>
-                    <p className="font-semibold text-lp-text">Say the dish</p>
-                    <p className="text-lp-muted">
-                      Type a meal in English or Hinglish and choose how many people you’re cooking
-                      for.
-                    </p>
-                  </div>
-                </li>
-                <li className="flex gap-3">
-                  <span className="w-7 h-7 rounded-lg bg-lp-primary text-lp-on-primary font-bold flex items-center justify-center shrink-0 tabular-nums">
-                    2
-                  </span>
-                  <div>
-                    <p className="font-semibold text-lp-text">Review ingredients and packs</p>
-                    <p className="text-lp-muted">
-                      Untick staples you already have in your kitchen and see anything marked for a
-                      local shop.
-                    </p>
-                  </div>
-                </li>
-                <li className="flex gap-3">
-                  <span className="w-7 h-7 rounded-lg bg-lp-primary text-lp-on-primary font-bold flex items-center justify-center shrink-0 tabular-nums">
-                    3
-                  </span>
-                  <div>
-                    <p className="font-semibold text-lp-text">Pick a tomorrow slot and pay</p>
-                    <p className="text-lp-muted">
-                      Choose Morning or Evening delivery and confirm yourself. Nothing orders
-                      automatically.
-                    </p>
-                  </div>
-                </li>
-              </ol>
-            </div>
-
-            {/* Static 3-dish example card */}
-            <div className="lg:col-span-7">
+            {/* Interactive AI Meal-to-Cart Showcase */}
+            <div className="lg:col-span-6">
               <div className="rounded-2xl bg-lp-surface border border-lp-line p-5 sm:p-6 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-lp-line pb-3.5">
-                  <div>
-                    <p className="font-lp-heading font-semibold text-base text-lp-text">
-                      {activeDish.label}
-                    </p>
-                    <p className="text-xs text-lp-muted">
-                      Static ingredient list example · {activeDish.serves}
-                    </p>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-lp-line pb-3.5">
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className="w-8 h-8 rounded-lg bg-lp-delivery-soft text-lp-delivery flex items-center justify-center shrink-0"
+                      aria-hidden="true"
+                    >
+                      <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none">
+                        <path
+                          d="M12 3l1.9 5.3L19.2 10l-5.3 1.9L12 17.2l-1.9-5.3L4.8 10l5.3-1.7L12 3z"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </span>
+                    <div>
+                      <p className="font-lp-heading font-semibold text-sm text-lp-text">
+                        CartPilot AI Planner
+                      </p>
+                      <p className="text-[11px] text-lp-muted">
+                        Interactive preview · English &amp; Hinglish
+                      </p>
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap gap-1.5" role="group" aria-label="Sample dishes">
@@ -539,7 +522,7 @@ export const LandingPage: React.FC = () => {
                           type="button"
                           onClick={() => setSelectedDishId(dish.id)}
                           aria-pressed={active}
-                          className={`min-h-[38px] px-3 rounded-full text-xs font-medium border transition-colors duration-150 motion-reduce:transition-none ${
+                          className={`min-h-[34px] px-3 rounded-full text-xs font-medium border transition-colors duration-150 motion-reduce:transition-none ${
                             active
                               ? 'border-lp-text bg-lp-text text-lp-bg font-semibold'
                               : 'border-lp-line bg-lp-bg text-lp-text hover:bg-lp-surface-alt'
@@ -552,106 +535,251 @@ export const LandingPage: React.FC = () => {
                   </div>
                 </div>
 
-                <ul className="divide-y divide-lp-line text-sm">
-                  {activeDish.items.map((item) => (
-                    <li key={item.name} className="py-2.5 flex items-center justify-between gap-3">
-                      <span className="font-medium text-lp-text">{item.name}</span>
-                      <span className="text-xs text-lp-muted tabular-nums shrink-0">
-                        {item.quantity} · {item.note}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                {/* Prompt bubble */}
+                <div className="flex justify-end">
+                  <p className="inline-block px-3.5 py-2 rounded-2xl rounded-tr-sm bg-lp-text text-lp-bg text-xs sm:text-sm font-medium">
+                    “{activeDish.promptExample}”
+                  </p>
+                </div>
+
+                {/* Grounded AI Ingredient Match List */}
+                <div className="rounded-xl bg-lp-bg border border-lp-line p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-lp-text">
+                      Matched ingredients · {activeDish.label}
+                    </span>
+                    <span className="text-lp-muted">{activeDish.serves}</span>
+                  </div>
+
+                  <ul className="divide-y divide-lp-line text-sm">
+                    {activeDish.items.map((item) => (
+                      <li
+                        key={item.name}
+                        className="py-2 flex items-center justify-between gap-3 text-xs sm:text-sm"
+                      >
+                        <span className="font-medium text-lp-text">{item.name}</span>
+                        <span className="flex items-center gap-2 shrink-0 tabular-nums">
+                          <span className="text-lp-muted">{item.quantity}</span>
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-medium ${
+                              item.note === 'From hub'
+                                ? 'bg-lp-delivery-soft text-lp-delivery'
+                                : 'bg-lp-surface text-lp-muted border border-lp-line'
+                            }`}
+                          >
+                            {item.note}
+                          </span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <p className="text-xs text-lp-muted">
+                  AI never orders automatically—you untick kitchen basics and confirm every item at
+                  checkout.
+                </p>
               </div>
             </div>
           </div>
         </section>
 
-        {/* 4. DELIVERY AND FEES */}
+        {/* 3. HOW IT WORKS: 3 Intelligent AI Shopping Steps */}
+        <section id="how-it-works" className="py-12 border-t border-lp-line">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 space-y-8">
+            <div className="max-w-2xl space-y-2">
+              <h2 className="font-lp-heading font-bold text-2xl sm:text-3xl text-lp-text">
+                How intelligent shopping works
+              </h2>
+              <p className="text-sm sm:text-base text-lp-muted">
+                Skip searching item by item. CartPilot AI bridges natural cooking prompts and real
+                store inventory.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              <article className="rounded-2xl bg-lp-surface border border-lp-line p-5 sm:p-6 space-y-3">
+                <div
+                  className="w-10 h-10 rounded-xl bg-lp-primary text-lp-on-primary flex items-center justify-center"
+                  aria-hidden="true"
+                >
+                  <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none">
+                    <path
+                      d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 3V6z"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </div>
+                <h3 className="font-lp-heading font-semibold text-base text-lp-text">
+                  1. Ask in plain words
+                </h3>
+                <p className="text-sm text-lp-muted leading-relaxed">
+                  Type a meal, serving count, or rough list in English or Hinglish. CartPilot AI
+                  understands what actually goes into the dish.
+                </p>
+              </article>
+
+              <article className="rounded-2xl bg-lp-surface border border-lp-line p-5 sm:p-6 space-y-3">
+                <div
+                  className="w-10 h-10 rounded-xl bg-lp-delivery-soft text-lp-delivery flex items-center justify-center"
+                  aria-hidden="true"
+                >
+                  <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none">
+                    <path
+                      d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinejoin="round"
+                    />
+                    <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" stroke="currentColor" strokeWidth="2" />
+                  </svg>
+                </div>
+                <h3 className="font-lp-heading font-semibold text-base text-lp-text">
+                  2. Grounded in real stock
+                </h3>
+                <p className="text-sm text-lp-muted leading-relaxed">
+                  Every ingredient maps to verified local store packs and live availability—marking
+                  what’s already in your pantry or out of stock.
+                </p>
+              </article>
+
+              <article className="rounded-2xl bg-lp-surface border border-lp-line p-5 sm:p-6 space-y-3">
+                <div
+                  className="w-10 h-10 rounded-xl bg-lp-offer-soft text-lp-offer flex items-center justify-center"
+                  aria-hidden="true"
+                >
+                  <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none">
+                    <path
+                      d="M9 12l2 2 4-4"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" />
+                  </svg>
+                </div>
+                <h3 className="font-lp-heading font-semibold text-base text-lp-text">
+                  3. Approve &amp; schedule
+                </h3>
+                <p className="text-sm text-lp-muted leading-relaxed">
+                  Edit quantities, pick tomorrow’s delivery window, apply offers, and confirm payment
+                  only when you are completely ready.
+                </p>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        {/* 4. DELIVERY & OFFERS (Clean, uncluttered essentials) */}
         <section id="delivery-and-fees" className="py-12 border-t border-lp-line">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 space-y-8">
             <div className="max-w-2xl space-y-2">
               <h2 className="font-lp-heading font-bold text-2xl sm:text-3xl text-lp-text">
-                Delivery and fees
+                Transparent delivery &amp; offers
               </h2>
               <p className="text-sm sm:text-base text-lp-muted">
-                Every fee, slot, coupon, and served pincode below comes directly from CartPilot’s
-                live checkout configuration.
+                Clear next-day slots, simple pricing, and multiple checkout choices—without hidden
+                surprises.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Slots & Served Areas (Blue delivery accent) */}
-              <div className="rounded-2xl bg-lp-surface border border-lp-line p-5 sm:p-6 space-y-4">
-                <h3 className="font-lp-heading font-semibold text-base text-lp-delivery">
-                  Next-day slots &amp; serviceable pincodes
-                </h3>
-
-                <p className="text-sm text-lp-text tabular-nums">
-                  {DELIVERY_SLOTS.map((s) => `${s.label}: ${s.timeRange}`).join(' · ')}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              <div className="rounded-2xl bg-lp-surface border border-lp-line p-5 sm:p-6 space-y-2.5">
+                <div className="flex items-center gap-2.5 text-lp-delivery">
+                  <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" fill="none" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" />
+                    <path
+                      d="M12 7v5l3 2"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                  <h3 className="font-lp-heading font-semibold text-base text-lp-text">
+                    Next-day time slots
+                  </h3>
+                </div>
+                <p className="text-sm text-lp-muted leading-relaxed tabular-nums">
+                  Choose Morning ({morningSlot}) or Evening ({eveningSlot}) delivery across selected
+                  areas in Patna, Greater Noida, and Bengaluru.
                 </p>
-
-                <dl className="space-y-2.5 text-xs sm:text-sm border-t border-lp-line pt-3.5">
-                  {DELIVERY_HUB_AREAS.map((hub) => (
-                    <div key={hub.storeId}>
-                      <dt className="font-semibold text-lp-text">
-                        {hub.city} ({hub.hubName})
-                      </dt>
-                      <dd className="text-lp-muted tabular-nums">{hub.pincodes.join(', ')}</dd>
-                    </div>
-                  ))}
-                </dl>
               </div>
 
-              {/* Fees, Coupons & Payment Methods (Tomato offer accent) */}
-              <div className="rounded-2xl bg-lp-surface border border-lp-line p-5 sm:p-6 space-y-4">
-                <h3 className="font-lp-heading font-semibold text-base text-lp-text">
-                  Fees, coupons &amp; payment
-                </h3>
-
-                <ul className="space-y-2 text-sm text-lp-text tabular-nums">
-                  <li>Handling fee: ₹{PRICING_CONFIG.platformFee} per order</li>
-                  <li>
-                    Delivery fee: ₹{PRICING_CONFIG.deliveryFee} under ₹
-                    {PRICING_CONFIG.freeDeliveryThreshold}; free from ₹
-                    {PRICING_CONFIG.freeDeliveryThreshold}
-                  </li>
-                  <li>
-                    Payment methods: Razorpay (UPI, cards, NetBanking), CartPilot Wallet, Cash on
-                    Delivery
-                  </li>
-                  <li>Handover confirmation: 4-digit delivery OTP + GST invoice</li>
-                </ul>
-
-                <div className="pt-3 border-t border-lp-line space-y-2">
-                  <p className="text-xs font-semibold text-lp-offer">Official single-use coupons</p>
-                  <div className="flex flex-wrap gap-2 text-xs tabular-nums">
-                    {welcomeCoupon && (
-                      <span className="px-2.5 py-1 rounded-lg bg-lp-offer-soft text-lp-offer font-semibold">
-                        {welcomeCoupon.code}: ₹{welcomeCoupon.discountAmount} off ₹
-                        {welcomeCoupon.minCartValue}+ (first order)
-                      </span>
-                    )}
-                    {freshCoupon && (
-                      <span className="px-2.5 py-1 rounded-lg bg-lp-offer-soft text-lp-offer font-semibold">
-                        {freshCoupon.code}: ₹{freshCoupon.discountAmount} off ₹
-                        {freshCoupon.minCartValue}+
-                      </span>
-                    )}
-                  </div>
+              <div className="rounded-2xl bg-lp-surface border border-lp-line p-5 sm:p-6 space-y-3">
+                <div className="flex items-center gap-2.5 text-lp-offer">
+                  <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" fill="none" aria-hidden="true">
+                    <path
+                      d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinejoin="round"
+                    />
+                    <circle cx="7" cy="7" r="1.5" fill="currentColor" />
+                  </svg>
+                  <h3 className="font-lp-heading font-semibold text-base text-lp-text">
+                    Simple pricing &amp; coupons
+                  </h3>
                 </div>
+                <p className="text-sm text-lp-muted leading-relaxed tabular-nums">
+                  Free delivery at ₹{PRICING_CONFIG.freeDeliveryThreshold}+ (₹
+                  {PRICING_CONFIG.deliveryFee} under ₹{PRICING_CONFIG.freeDeliveryThreshold}, ₹
+                  {PRICING_CONFIG.platformFee} handling).
+                </p>
+                <div className="flex flex-wrap gap-1.5 text-xs tabular-nums">
+                  {welcomeCoupon && (
+                    <span className="px-2.5 py-1 rounded-lg bg-lp-offer-soft text-lp-offer font-semibold">
+                      {welcomeCoupon.code}: ₹{welcomeCoupon.discountAmount} off ₹
+                      {welcomeCoupon.minCartValue}+
+                    </span>
+                  )}
+                  {freshCoupon && (
+                    <span className="px-2.5 py-1 rounded-lg bg-lp-offer-soft text-lp-offer font-semibold">
+                      {freshCoupon.code}: ₹{freshCoupon.discountAmount} off ₹
+                      {freshCoupon.minCartValue}+
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-lp-surface border border-lp-line p-5 sm:p-6 space-y-2.5">
+                <div className="flex items-center gap-2.5 text-lp-text">
+                  <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" fill="none" aria-hidden="true">
+                    <path
+                      d="M12 2l7 4v6c0 5-3.5 9-7 10-3.5-1-7-5-7-10V6l7-4z"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M9 12l2 2 4-4"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                  <h3 className="font-lp-heading font-semibold text-base text-lp-text">
+                    Flexible checkout
+                  </h3>
+                </div>
+                <p className="text-sm text-lp-muted leading-relaxed">
+                  Pay via Razorpay UPI, cards, NetBanking, CartPilot Wallet, or Cash on Delivery,
+                  protected with OTP handover verification.
+                </p>
               </div>
             </div>
           </div>
         </section>
 
-        {/* 5. SUPPORT: 5 FAQ (<details>) + Public Contact Form */}
+        {/* 5. FAQ + SMOOTH COLLAPSIBLE CONTACT & SUPPORT */}
         <section id="support" className="py-12 border-t border-lp-line">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
             {/* FAQ Accordion (<details>) */}
             <div className="lg:col-span-6 space-y-4">
               <h2 className="font-lp-heading font-bold text-2xl sm:text-3xl text-lp-text">
-                Support &amp; questions
+                Questions &amp; answers
               </h2>
 
               <div className="divide-y divide-lp-line rounded-2xl bg-lp-surface border border-lp-line">
@@ -661,7 +789,7 @@ export const LandingPage: React.FC = () => {
                       <span>{faq.question}</span>
                       <span
                         aria-hidden="true"
-                        className="text-lp-muted text-lg leading-none group-open:rotate-45 transition-transform duration-150 motion-reduce:transition-none"
+                        className="text-lp-muted text-lg leading-none group-open:rotate-45 transition-transform duration-200 motion-reduce:transition-none"
                       >
                         +
                       </span>
@@ -674,217 +802,330 @@ export const LandingPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Public Support Contact Form (Honeypot + rate-limited SupportTicket) */}
+            {/* Smooth Expandable / Collapsible Contact & Support Card */}
             <div className="lg:col-span-6">
-              <div className="rounded-2xl bg-lp-surface border border-lp-line p-5 sm:p-6 space-y-4">
-                <div>
-                  <h3 className="font-lp-heading font-semibold text-lg text-lp-text">
-                    Contact support
-                  </h3>
-                  <p className="text-xs text-lp-muted mt-0.5">
-                    No login required. Never share your OTP, password, or card details here.
-                  </p>
-                </div>
-
-                {supReceipt ? (
-                  <div
-                    role="status"
-                    className="p-4 rounded-xl bg-lp-delivery-soft border border-lp-delivery/25 space-y-2.5 text-xs sm:text-sm"
-                  >
-                    <p className="font-semibold text-lp-delivery">
-                      Ticket created: {supReceipt.ticketId}
-                    </p>
-                    <p className="text-lp-muted">
-                      {supReceipt.emailSentToCustomer
-                        ? 'A copy of this inquiry has also been sent to your email.'
-                        : 'Save your ticket number above for follow-up.'}
-                    </p>
-                    <div className="p-3 rounded-lg bg-lp-surface border border-lp-line space-y-1 text-xs">
-                      <p>
-                        <strong className="text-lp-text">Name:</strong> {supReceipt.copy.name}
-                      </p>
-                      <p>
-                        <strong className="text-lp-text">Contact:</strong> {supReceipt.copy.contact}
-                      </p>
-                      {supReceipt.copy.orderNumber && (
-                        <p>
-                          <strong className="text-lp-text">Order number:</strong>{' '}
-                          {supReceipt.copy.orderNumber}
-                        </p>
-                      )}
-                      <p>
-                        <strong className="text-lp-text">Message:</strong> {supReceipt.copy.message}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setSupReceipt(null)}
-                      className="min-h-[40px] px-3.5 rounded-lg border border-lp-line bg-lp-surface text-xs font-semibold text-lp-text"
-                    >
-                      Send another message
-                    </button>
-                  </div>
-                ) : (
-                  <form onSubmit={handleSupportSubmit} className="space-y-3" noValidate>
-                    {/* Hidden honeypot */}
-                    <div
-                      className="sr-only"
+              <div className="rounded-2xl bg-lp-surface border border-lp-line overflow-hidden transition-shadow duration-200">
+                <button
+                  id="contact-support-toggle"
+                  type="button"
+                  onClick={() => setSupportOpen((prev) => !prev)}
+                  aria-expanded={supportOpen}
+                  aria-controls="contact-support-panel"
+                  className="w-full p-5 sm:p-6 flex items-center justify-between gap-4 text-left hover:bg-lp-surface-alt/50 transition-colors duration-200 motion-reduce:transition-none focus:outline-none focus-visible:ring-2 focus-visible:ring-lp-primary"
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <span
+                      className="w-11 h-11 rounded-xl bg-lp-primary/15 text-lp-text flex items-center justify-center shrink-0"
                       aria-hidden="true"
-                      style={{ position: 'absolute', left: '-9999px' }}
                     >
-                      <label htmlFor="support-website">Website</label>
-                      <input
-                        id="support-website"
-                        name="website"
-                        type="text"
-                        tabIndex={-1}
-                        autoComplete="off"
-                        value={supHoneypot}
-                        onChange={(e) => setSupHoneypot(e.target.value)}
-                      />
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="support-name"
-                        className="block text-xs font-semibold text-lp-text mb-1"
-                      >
-                        Name
-                      </label>
-                      <input
-                        id="support-name"
-                        type="text"
-                        required
-                        maxLength={120}
-                        value={supName}
-                        onChange={(e) => setSupName(e.target.value)}
-                        placeholder="Your full name"
-                        className="w-full min-h-[44px] px-3.5 rounded-xl border border-lp-line bg-lp-bg text-sm text-lp-text focus:outline-none focus:border-lp-delivery"
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label
-                          htmlFor="support-contact"
-                          className="block text-xs font-semibold text-lp-text mb-1"
-                        >
-                          Mobile or email
-                        </label>
-                        <input
-                          id="support-contact"
-                          type="text"
-                          required
-                          maxLength={160}
-                          value={supContact}
-                          onChange={(e) => setSupContact(e.target.value)}
-                          placeholder="10-digit mobile or email"
-                          className="w-full min-h-[44px] px-3.5 rounded-xl border border-lp-line bg-lp-bg text-sm text-lp-text focus:outline-none focus:border-lp-delivery"
+                      <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none">
+                        <path
+                          d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10z"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
                         />
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="support-order"
-                          className="block text-xs font-semibold text-lp-text mb-1"
-                        >
-                          Order number (optional)
-                        </label>
-                        <input
-                          id="support-order"
-                          type="text"
-                          maxLength={40}
-                          value={supOrderNumber}
-                          onChange={(e) => setSupOrderNumber(e.target.value)}
-                          placeholder="e.g. CP-1042"
-                          className="w-full min-h-[44px] px-3.5 rounded-xl border border-lp-line bg-lp-bg text-sm text-lp-text focus:outline-none focus:border-lp-delivery"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="support-message"
-                        className="block text-xs font-semibold text-lp-text mb-1"
-                      >
-                        Message
-                      </label>
-                      <textarea
-                        id="support-message"
-                        required
-                        rows={3}
-                        maxLength={1000}
-                        value={supMessage}
-                        onChange={(e) => setSupMessage(e.target.value)}
-                        placeholder="How can we help?"
-                        className="w-full p-3.5 rounded-xl border border-lp-line bg-lp-bg text-sm text-lp-text focus:outline-none focus:border-lp-delivery"
-                      />
-                    </div>
-
-                    {supError && (
-                      <p role="alert" className="text-xs font-medium text-lp-offer">
-                        {supError}
+                      </svg>
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="font-lp-heading font-semibold text-base sm:text-lg text-lp-text">
+                        Contact &amp; Support
+                      </h3>
+                      <p className="text-xs text-lp-muted mt-0.5 leading-snug">
+                        Questions, order help, or feedback · No login required
                       </p>
-                    )}
+                    </div>
+                  </div>
 
-                    <button
-                      type="submit"
-                      disabled={supSubmitting}
-                      className="w-full sm:w-auto min-h-[44px] px-5 rounded-xl bg-lp-primary hover:bg-lp-primary-hover text-lp-on-primary text-sm font-semibold transition-colors duration-200 motion-reduce:transition-none disabled:opacity-60"
+                  <span className="inline-flex items-center gap-2 shrink-0 text-xs font-semibold text-lp-text px-3 py-1.5 rounded-xl border border-lp-line bg-lp-bg">
+                    <span>{supportOpen ? 'Close' : 'Message us'}</span>
+                    <svg
+                      viewBox="0 0 24 24"
+                      className={`w-4 h-4 transition-transform duration-300 ease-out motion-reduce:transition-none ${
+                        supportOpen ? 'rotate-180' : 'rotate-0'
+                      }`}
+                      fill="none"
+                      aria-hidden="true"
                     >
-                      {supSubmitting ? 'Sending…' : 'Send message'}
-                    </button>
-                  </form>
-                )}
+                      <path
+                        d="M6 9l6 6 6-6"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </span>
+                </button>
+
+                {/* Smooth CSS Grid expand/collapse transition */}
+                <div
+                  id="contact-support-panel"
+                  aria-hidden={!supportOpen}
+                  className={`grid transition-[grid-template-rows,opacity,visibility] duration-300 ease-out motion-reduce:transition-none ${
+                    supportOpen
+                      ? 'grid-rows-[1fr] opacity-100 visible'
+                      : 'grid-rows-[0fr] opacity-0 invisible pointer-events-none'
+                  }`}
+                >
+                  <div className="overflow-hidden">
+                    <div className="px-5 pb-5 sm:px-6 sm:pb-6 pt-4 border-t border-lp-line space-y-4">
+                      <p className="text-xs text-lp-muted">
+                        Our team reviews every ticket directly. Never share your OTP, password, or
+                        card details here.
+                      </p>
+
+                      {supReceipt ? (
+                        <div
+                          role="status"
+                          className="p-4 rounded-xl bg-lp-delivery-soft border border-lp-delivery/25 space-y-2.5 text-xs sm:text-sm"
+                        >
+                          <p className="font-semibold text-lp-delivery">
+                            Ticket created: {supReceipt.ticketId}
+                          </p>
+                          <p className="text-lp-muted">
+                            {supReceipt.emailSentToCustomer
+                              ? 'A copy of this inquiry has also been sent to your email.'
+                              : 'Save your ticket number above for follow-up.'}
+                          </p>
+                          <div className="p-3 rounded-lg bg-lp-surface border border-lp-line space-y-1 text-xs">
+                            <p>
+                              <strong className="text-lp-text">Name:</strong> {supReceipt.copy.name}
+                            </p>
+                            <p>
+                              <strong className="text-lp-text">Contact:</strong>{' '}
+                              {supReceipt.copy.contact}
+                            </p>
+                            {supReceipt.copy.orderNumber && (
+                              <p>
+                                <strong className="text-lp-text">Order number:</strong>{' '}
+                                {supReceipt.copy.orderNumber}
+                              </p>
+                            )}
+                            <p>
+                              <strong className="text-lp-text">Message:</strong>{' '}
+                              {supReceipt.copy.message}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            tabIndex={supportOpen ? 0 : -1}
+                            onClick={() => setSupReceipt(null)}
+                            className="min-h-[40px] px-3.5 rounded-lg border border-lp-line bg-lp-surface text-xs font-semibold text-lp-text"
+                          >
+                            Send another message
+                          </button>
+                        </div>
+                      ) : (
+                        <form onSubmit={handleSupportSubmit} className="space-y-3" noValidate>
+                          {/* Hidden honeypot */}
+                          <div
+                            className="sr-only"
+                            aria-hidden="true"
+                            style={{ position: 'absolute', left: '-9999px' }}
+                          >
+                            <label htmlFor="support-website">Website</label>
+                            <input
+                              id="support-website"
+                              name="website"
+                              type="text"
+                              tabIndex={-1}
+                              autoComplete="off"
+                              value={supHoneypot}
+                              onChange={(e) => setSupHoneypot(e.target.value)}
+                            />
+                          </div>
+
+                          <div>
+                            <label
+                              htmlFor="support-name"
+                              className="block text-xs font-semibold text-lp-text mb-1"
+                            >
+                              Name
+                            </label>
+                            <input
+                              id="support-name"
+                              type="text"
+                              required
+                              disabled={!supportOpen}
+                              maxLength={120}
+                              value={supName}
+                              onChange={(e) => setSupName(e.target.value)}
+                              placeholder="Your full name"
+                              className="w-full min-h-[44px] px-3.5 rounded-xl border border-lp-line bg-lp-bg text-sm text-lp-text focus:outline-none focus:border-lp-delivery"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label
+                                htmlFor="support-contact"
+                                className="block text-xs font-semibold text-lp-text mb-1"
+                              >
+                                Mobile or email
+                              </label>
+                              <input
+                                id="support-contact"
+                                type="text"
+                                required
+                                disabled={!supportOpen}
+                                maxLength={160}
+                                value={supContact}
+                                onChange={(e) => setSupContact(e.target.value)}
+                                placeholder="10-digit mobile or email"
+                                className="w-full min-h-[44px] px-3.5 rounded-xl border border-lp-line bg-lp-bg text-sm text-lp-text focus:outline-none focus:border-lp-delivery"
+                              />
+                            </div>
+
+                            <div>
+                              <label
+                                htmlFor="support-order"
+                                className="block text-xs font-semibold text-lp-text mb-1"
+                              >
+                                Order number (optional)
+                              </label>
+                              <input
+                                id="support-order"
+                                type="text"
+                                disabled={!supportOpen}
+                                maxLength={40}
+                                value={supOrderNumber}
+                                onChange={(e) => setSupOrderNumber(e.target.value)}
+                                placeholder="e.g. CP-1042"
+                                className="w-full min-h-[44px] px-3.5 rounded-xl border border-lp-line bg-lp-bg text-sm text-lp-text focus:outline-none focus:border-lp-delivery"
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label
+                              htmlFor="support-message"
+                              className="block text-xs font-semibold text-lp-text mb-1"
+                            >
+                              Message
+                            </label>
+                            <textarea
+                              id="support-message"
+                              required
+                              disabled={!supportOpen}
+                              rows={3}
+                              maxLength={1000}
+                              value={supMessage}
+                              onChange={(e) => setSupMessage(e.target.value)}
+                              placeholder="How can we help?"
+                              className="w-full p-3.5 rounded-xl border border-lp-line bg-lp-bg text-sm text-lp-text focus:outline-none focus:border-lp-delivery"
+                            />
+                          </div>
+
+                          {supError && (
+                            <p role="alert" className="text-xs font-medium text-lp-offer">
+                              {supError}
+                            </p>
+                          )}
+
+                          <button
+                            type="submit"
+                            disabled={!supportOpen || supSubmitting}
+                            className="w-full sm:w-auto min-h-[44px] px-5 rounded-xl bg-lp-primary hover:bg-lp-primary-hover text-lp-on-primary text-sm font-semibold transition-colors duration-200 motion-reduce:transition-none disabled:opacity-60"
+                          >
+                            {supSubmitting ? 'Sending…' : 'Send message'}
+                          </button>
+                        </form>
+                      )}
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         </section>
       </main>
 
-      {/* 6. FOOTER: About, Business & Compliance Disclosures, Legal Policy Links */}
+      {/* 6. MINIMAL, CLEAN FOOTER */}
       <footer className="border-t border-lp-line bg-lp-surface py-10">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-            <div className="md:col-span-5 space-y-1.5">
-              <p className="font-lp-heading font-bold text-base text-lp-text">CartPilot</p>
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 space-y-8">
+          <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-8">
+            <div className="max-w-sm space-y-2.5">
+              <div className="flex items-center gap-2.5">
+                <span
+                  className="w-7 h-7 rounded-lg bg-lp-text text-lp-bg flex items-center justify-center shrink-0"
+                  aria-hidden="true"
+                >
+                  <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none">
+                    <path
+                      d="M4 6h2.2l2.1 9.2a1.5 1.5 0 0 0 1.46 1.18h7.56a1.5 1.5 0 0 0 1.45-1.12L20.5 8.5H7.2"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </span>
+                <span className="font-lp-heading font-bold text-base text-lp-text">CartPilot</span>
+                <span className="px-2 py-0.5 rounded-full bg-lp-bg border border-lp-line text-[11px] font-medium text-lp-muted">
+                  AI Grocery Platform
+                </span>
+              </div>
               <p className="text-xs sm:text-sm text-lp-muted leading-relaxed">
-                AI-assisted online grocery store delivering meal ingredients next day from regional
-                dark-store hubs in Patna, Greater Noida, and Bengaluru.
+                Intelligent AI-powered grocery shopping for Indian kitchens—turn any dish into a
+                verified local cart with next-day delivery.
               </p>
             </div>
 
-            <div className="md:col-span-7 space-y-2">
-              <p className="text-xs font-semibold text-lp-text">
-                Operator &amp; regulatory disclosure (pending pre-launch verification)
-              </p>
-              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 text-xs text-lp-muted">
-                {BUSINESS_DISCLOSURE_FIELDS.map((field) => (
-                  <div key={field.label}>
-                    <dt className="inline font-medium text-lp-text">{field.label}: </dt>
-                    <dd className="inline">{field.value}</dd>
-                  </div>
-                ))}
-              </dl>
+            <div className="flex flex-wrap gap-10 sm:gap-14 text-xs sm:text-sm">
+              <div className="space-y-2.5">
+                <p className="font-lp-heading font-semibold text-lp-text">Explore</p>
+                <nav aria-label="Footer navigation" className="flex flex-col gap-1.5">
+                  <a
+                    href="#how-it-works"
+                    className="text-lp-muted hover:text-lp-text transition-colors py-0.5"
+                  >
+                    How AI works
+                  </a>
+                  <a
+                    href="#delivery-and-fees"
+                    className="text-lp-muted hover:text-lp-text transition-colors py-0.5"
+                  >
+                    Delivery &amp; offers
+                  </a>
+                  <a
+                    href="#support"
+                    onClick={() => handleNavClick('support')}
+                    className="text-lp-muted hover:text-lp-text transition-colors py-0.5"
+                  >
+                    Contact &amp; Support
+                  </a>
+                  <Link
+                    to={ctaTarget}
+                    className="font-medium text-lp-text hover:text-lp-delivery transition-colors py-0.5"
+                  >
+                    {ctaLabel}
+                  </Link>
+                </nav>
+              </div>
+
+              <div className="space-y-2.5">
+                <p className="font-lp-heading font-semibold text-lp-text">Legal</p>
+                <nav aria-label="Legal policies" className="flex flex-col gap-1.5">
+                  {LEGAL_POLICY_ORDER.map((doc) => (
+                    <a
+                      key={doc.slug}
+                      href={doc.route}
+                      onClick={(e) => openPolicyDialog(e, doc.slug)}
+                      className="text-lp-muted hover:text-lp-text transition-colors py-0.5"
+                    >
+                      {doc.navLabel}
+                    </a>
+                  ))}
+                </nav>
+              </div>
             </div>
           </div>
 
-          <div className="pt-5 border-t border-lp-line flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 text-xs">
-            <p className="text-lp-muted">
-              Policies read in-page here or directly at their static URLs.
-            </p>
-            <nav aria-label="Legal policies" className="flex flex-wrap gap-x-5 gap-y-2">
-              {LEGAL_POLICY_ORDER.map((doc) => (
-                <a
-                  key={doc.slug}
-                  href={doc.route}
-                  onClick={(e) => openPolicyDialog(e, doc.slug)}
-                  className="min-h-[36px] inline-flex items-center font-medium text-lp-text hover:text-lp-delivery underline underline-offset-4"
-                >
-                  {doc.navLabel}
-                </a>
-              ))}
-            </nav>
+          <div className="pt-6 border-t border-lp-line flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-lp-muted">
+            <p>© 2026 CartPilot · AI-Powered Grocery Shopping</p>
+            <p>Serving Patna, Greater Noida &amp; Bengaluru</p>
           </div>
         </div>
       </footer>
