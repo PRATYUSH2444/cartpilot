@@ -7,12 +7,29 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        manualChunks: {
-          vendor: ['react', 'react-dom', 'react-router-dom'],
-          motion: ['motion'],
-          query: ['@tanstack/react-query'],
-          ui: ['@radix-ui/react-dialog', '@radix-ui/react-tabs', 'embla-carousel-react', 'sonner'],
-          icons: ['lucide-react'],
+        manualChunks(id) {
+          if (
+            id.includes('commonjsHelpers') ||
+            id.includes('preload-helper') ||
+            /[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/.test(
+              id
+            )
+          ) {
+            return 'vendor';
+          }
+          if (/[\\/]node_modules[\\/](motion|framer-motion)[\\/]/.test(id)) {
+            return 'motion';
+          }
+          if (/[\\/]node_modules[\\/]@tanstack[\\/]react-query[\\/]/.test(id)) {
+            return 'query';
+          }
+          if (/[\\/]node_modules[\\/](@radix-ui|embla-carousel|sonner)[\\/]/.test(id)) {
+            return 'ui';
+          }
+          if (/[\\/]node_modules[\\/]lucide-react[\\/]/.test(id)) {
+            return 'icons';
+          }
+          return undefined;
         },
       },
     },

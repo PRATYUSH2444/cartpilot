@@ -1,0 +1,23 @@
+User-agent: *
+Allow: /
+Allow: /privacy
+Allow: /terms
+Allow: /refunds
+Allow: /shipping
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /admin
+Disallow: /oms
+Disallow: /orders-hub
+Disallow: /supplier
+Disallow: /merchant
+Disallow: /shopper
+Disallow: /shop
+Disallow: /account-security
+Disallow: /accept-invite
+Disallow: /become-merchant
+Disallow: /field
+
+Sitemap: https://cartpilot-nine.vercel.app/sitemap.xml

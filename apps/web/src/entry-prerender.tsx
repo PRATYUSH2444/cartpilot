@@ -1,0 +1,79 @@
+import React from 'react';
+import { renderToString } from 'react-dom/server';
+import { StaticRouter, Routes, Route } from 'react-router-dom';
+import { LandingPage } from './pages/landing/LandingPage';
+import { LegalPage } from './pages/legal/LegalPage';
+import { LANDING_FAQ_ENTRIES } from './pages/landing/landingPresets';
+import { LEGAL_POLICIES, LegalDocSlug } from './config/legalPolicies';
+
+export function renderPublicRoute(url: string): string {
+  return renderToString(
+    <React.StrictMode>
+      <StaticRouter location={url}>
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/privacy" element={<LegalPage doc="privacy" />} />
+          <Route path="/terms" element={<LegalPage doc="terms" />} />
+          <Route path="/refunds" element={<LegalPage doc="refunds" />} />
+          <Route path="/shipping" element={<LegalPage doc="shipping" />} />
+        </Routes>
+      </StaticRouter>
+    </React.StrictMode>
+  );
+}
+
+export function getPublicRouteHeadMeta(url: string): {
+  title: string;
+  description: string;
+  canonical: string;
+  jsonLdScripts: string;
+} {
+  if (url === '/') {
+    const orgLd = {
+      '@context': 'https://schema.org',
+      '@type': 'Organization',
+      name: 'CartPilot',
+      url: 'https://cartpilot-nine.vercel.app/',
+      areaServed: ['Patna', 'Greater Noida', 'Bengaluru'],
+    };
+    const websiteLd = {
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      name: 'CartPilot',
+      url: 'https://cartpilot-nine.vercel.app/',
+    };
+    const faqLd = {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: LANDING_FAQ_ENTRIES.map((entry) => ({
+        '@type': 'Question',
+        name: entry.question,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: entry.answer,
+        },
+      })),
+    };
+
+    const jsonLdScripts = [orgLd, websiteLd, faqLd]
+      .map((item) => `<script type="application/ld+json">${JSON.stringify(item)}</script>`)
+      .join('\n    ');
+
+    return {
+      title: 'CartPilot: Online Grocery Delivery in Patna, Noida & Bengaluru',
+      description:
+        'Type a dish and CartPilot lists groceries from your local hub for next-day delivery in Patna, Greater Noida and Bengaluru.',
+      canonical: 'https://cartpilot-nine.vercel.app/',
+      jsonLdScripts,
+    };
+  }
+
+  const slug = url.replace('/', '') as LegalDocSlug;
+  const doc = LEGAL_POLICIES[slug];
+  return {
+    title: `${doc.title} — CartPilot`,
+    description: doc.summary,
+    canonical: `https://cartpilot-nine.vercel.app/${slug}`,
+    jsonLdScripts: '',
+  };
+}

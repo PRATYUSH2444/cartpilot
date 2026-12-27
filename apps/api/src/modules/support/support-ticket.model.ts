@@ -19,8 +19,9 @@ export interface ISupportTicket extends Document {
   userId?: mongoose.Types.ObjectId;
   senderRole: SupportSenderRole;
   name: string;
-  email: string;
+  email?: string;
   phone?: string;
+  orderNumber?: string;
   topic: SupportTopic;
   priority: SupportPriority;
   message: string;
@@ -63,7 +64,7 @@ const SupportTicketSchema = new Schema<ISupportTicket>(
     },
     email: {
       type: String,
-      required: true,
+      required: false,
       trim: true,
       lowercase: true,
       index: true,
@@ -71,6 +72,12 @@ const SupportTicketSchema = new Schema<ISupportTicket>(
     phone: {
       type: String,
       trim: true,
+      default: '',
+    },
+    orderNumber: {
+      type: String,
+      trim: true,
+      maxlength: 40,
       default: '',
     },
     topic: {

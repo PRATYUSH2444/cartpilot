@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import request from 'supertest';
+import { createApp } from '../../app.js';
 import { supportService } from './support.service.js';
 import { httpsEmailService } from './https-email.service.js';
 import { SupportTicketModel } from './support-ticket.model.js';
@@ -221,6 +223,100 @@ describe('SupportService & HttpsEmailService', () => {
         (env as any).BREVO_API_KEY = originalBrevo;
         (env as any).RESEND_FROM_EMAIL = originalFrom;
       }
+    });
+  });
+
+  describe('POST /api/v1/support/public (Landing Guest Support Form)', () => {
+    const app = createApp();
+
+    it('drops honeypot submissions silently without creating a ticket or sending mail', async () => {
+      const createSpy = vi.spyOn(SupportTicketModel, 'create');
+      const res = await request(app).post('/api/v1/support/public').send({
+        name: 'Bot Tester',
+        contact: 'bot@example.com',
+        message: 'Spam message body',
+        website: 'https://spam.invalid',
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.accepted).toBe(true);
+      expect(createSpy).not.toHaveBeenCalled();
+    });
+
+    it('creates a GUEST support ticket with email confirmation and optional orderNumber', async () => {
+      const createdAt = new Date('2026-12-27T12:00:00Z');
+      const mockTicket = {
+        _id: 'mock_pub_1',
+        ticketId: 'TICK-PUB-001',
+        createdAt,
+        save: vi.fn().mockResolvedValue(true),
+      };
+      vi.spyOn(SupportTicketModel, 'create').mockResolvedValue(mockTicket as any);
+      vi.spyOn(httpsEmailService, 'sendSupportNotification').mockResolvedValue({
+        success: true,
+        provider: 'resend',
+        messageId: 'msg_admin_1',
+      });
+      const custMailSpy = vi
+        .spyOn(httpsEmailService, 'sendCustomerConfirmation')
+        .mockResolvedValue({ success: true, provider: 'resend', messageId: 'msg_cust_1' });
+
+      const res = await request(app).post('/api/v1/support/public').send({
+        name: 'Asha Kumari',
+        contact: 'asha@example.com',
+        orderNumber: 'CP-1042',
+        message: 'Need to update delivery slot for tomorrow.',
+      });
+
+      expect(res.status).toBe(201);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.ticketId).toMatch(/^TICK-/);
+      expect(res.body.data.emailSentToCustomer).toBe(true);
+      expect(res.body.data.copy.orderNumber).toBe('CP-1042');
+      expect(custMailSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('creates a mobile-only GUEST ticket cleanly without sending customer email', async () => {
+      const createdAt = new Date('2026-12-27T12:00:00Z');
+      const mockTicket = {
+        _id: 'mock_pub_2',
+        ticketId: 'TICK-PUB-002',
+        createdAt,
+        save: vi.fn().mockResolvedValue(true),
+      };
+      const createSpy = vi.spyOn(SupportTicketModel, 'create').mockResolvedValue(mockTicket as any);
+      vi.spyOn(httpsEmailService, 'sendSupportNotification').mockResolvedValue({
+        success: true,
+        provider: 'resend',
+        messageId: 'msg_admin_2',
+      });
+      const custMailSpy = vi.spyOn(httpsEmailService, 'sendCustomerConfirmation');
+
+      const res = await request(app).post('/api/v1/support/public').send({
+        name: 'Rohan',
+        contact: '9876543210',
+        message: 'Checking service availability in Kankarbagh.',
+      });
+
+      expect(res.status).toBe(201);
+      expect(res.body.data.emailSentToCustomer).toBe(false);
+      expect(createSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          senderRole: 'GUEST',
+          phone: '+919876543210',
+        })
+      );
+      expect(custMailSpy).not.toHaveBeenCalled();
+    });
+
+    it('rejects invalid contact details cleanly with 400', async () => {
+      const res = await request(app).post('/api/v1/support/public').send({
+        name: 'Rohan',
+        contact: '123',
+        message: 'Valid message length here.',
+      });
+      expect(res.status).toBe(400);
     });
   });
 });

@@ -1,59 +1,53 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-IN">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate, max-age=0" />
-    <meta http-equiv="Pragma" content="no-cache" />
-    <meta http-equiv="Expires" content="0" />
-    <meta name="build-version" content="2026.12.23.ui-upgrade" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
-    />
-    <meta name="theme-color" content="#F7F9FC" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#FBF9F7" />
+    <title>CartPilot: Online Grocery Delivery in Patna, Noida &amp; Bengaluru</title>
     <meta
       name="description"
-      content="Type any Indian dish in English or Hinglish. CartPilot matches real ingredients, packs, and prices from your local hub for next-day delivery."
+      content="Type a dish and CartPilot lists groceries from your local hub for next-day delivery in Patna, Greater Noida and Bengaluru."
     />
-    <meta property="og:title" content="CartPilot — Say what’s cooking. We’ll fill the cart." />
+    <link rel="canonical" href="https://cartpilot-nine.vercel.app/" />
+    <meta
+      property="og:title"
+      content="CartPilot: Online Grocery Delivery in Patna, Noida &amp; Bengaluru"
+    />
     <meta
       property="og:description"
-      content="AI-assisted local grocery delivery across Bengaluru, Greater Noida NCR, and Patna. Scheduled next-day morning or evening slots."
+      content="Type a dish and CartPilot lists groceries from your local hub for next-day delivery in Patna, Greater Noida and Bengaluru."
     />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="/og-cartpilot.png" />
+    <meta property="og:url" content="https://cartpilot-nine.vercel.app/" />
+    <meta property="og:image" content="https://cartpilot-nine.vercel.app/og-cartpilot.png" />
     <meta name="twitter:card" content="summary_large_image" />
-    <title>CartPilot — Smart Grocery Delivery</title>
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <script>
       (function () {
         try {
-          var isRoot = window.location.pathname === '/';
-          var hasToken = Boolean(localStorage.getItem('cartpilot_token'));
-          if (isRoot && !hasToken) {
-            var pref = localStorage.getItem('cartpilot_landing_theme');
-            var resolved =
-              pref === 'light' || pref === 'dark'
-                ? pref
-                : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
-                  ? 'dark'
-                  : 'light';
+          var p = window.location.pathname;
+          var isPublic =
+            p === '/' ||
+            p === '/privacy' ||
+            p === '/terms' ||
+            p === '/refunds' ||
+            p === '/shipping';
+          if (isPublic) {
+            var prefersDark =
+              window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
             var rootEl = document.documentElement;
-            rootEl.setAttribute('data-landing-route', 'true');
-            rootEl.setAttribute('data-theme', resolved);
-            rootEl.setAttribute('data-landing-theme', resolved);
-            rootEl.style.colorScheme = resolved;
-            var metaTheme = document.querySelector('meta[name="theme-color"]');
-            if (metaTheme) {
-              metaTheme.setAttribute('content', resolved === 'dark' ? '#0C111D' : '#F7F9FC');
-            }
+            rootEl.setAttribute('data-landing-final', 'true');
+            rootEl.style.colorScheme = prefersDark ? 'dark' : 'light';
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', prefersDark ? '#12100F' : '#FBF9F7');
           } else {
             var saved = localStorage.getItem('cartpilot_theme');
             if (saved === 'dark') {
               document.documentElement.classList.add('dark');
               document.documentElement.style.colorScheme = 'dark';
-              var darkMeta = document.querySelector('meta[name="theme-color"]');
-              if (darkMeta) darkMeta.setAttribute('content', '#0A0A0B');
+              var dm = document.querySelector('meta[name="theme-color"]');
+              if (dm) dm.setAttribute('content', '#0A0A0B');
             } else {
               document.documentElement.classList.remove('dark');
               document.documentElement.style.colorScheme = 'light';
@@ -78,28 +72,24 @@
         background-color: #0a0a0b;
         color: #fafafa;
       }
-      html[data-landing-route='true'][data-theme='light'],
-      html[data-landing-route='true'][data-theme='light'] body,
-      html[data-landing-route='true'][data-theme='light'] #root {
-        background-color: #f7f9fc;
-        color: #101828;
+      html[data-landing-final='true'],
+      html[data-landing-final='true'] body,
+      html[data-landing-final='true'] #root {
+        background-color: #fbf9f7;
+        color: #1c1917;
       }
-      html[data-landing-route='true'][data-theme='dark'],
-      html[data-landing-route='true'][data-theme='dark'] body,
-      html[data-landing-route='true'][data-theme='dark'] #root {
-        background-color: #0c111d;
-        color: #edf1fa;
+      @media (prefers-color-scheme: dark) {
+        html[data-landing-final='true'],
+        html[data-landing-final='true'] body,
+        html[data-landing-final='true'] #root {
+          background-color: #12100f;
+          color: #f7f3f0;
+        }
       }
     </style>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
   </head>
   <body class="min-h-dvh antialiased">
-    <div id="root"></div>
+    <div id="root"><!--app-html--></div>
     <div id="modal-root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

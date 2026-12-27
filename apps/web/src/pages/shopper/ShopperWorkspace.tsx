@@ -58,7 +58,6 @@ import { useScrollLock } from '../../hooks/useScrollLock';
 import { updateCartOptimistically, calculateOptimisticPricing } from '../../utils/optimisticCart';
 import { getShopperDisplayName } from '../../utils/shopperDisplay';
 import { toFriendlyError } from '../../utils/friendlyError';
-import { consumePendingShopHandoff, parseShopHandoffSearch } from '../../utils/shopHandoff';
 import type { ReviewStockIssue } from '../../components/cards/ReviewCard';
 
 interface ServerChatMessage {
@@ -137,7 +136,6 @@ export const ShopperWorkspace: React.FC = () => {
     isCelebrationBannerVisible,
     dismissCelebrationBanner,
     detectCurrentLocation,
-    setManualLocation,
     refreshAddresses,
   } = useLocation();
   const activeStoreId = serviceability?.storeId || '';
@@ -3247,48 +3245,6 @@ export const ShopperWorkspace: React.FC = () => {
       handleSendMessage(trimmed);
     }, 150);
   };
-
-  const consumedLandingHandoffRef = useRef<boolean>(false);
-  useEffect(() => {
-    if (consumedLandingHandoffRef.current) return;
-    if (token && !user) return;
-    if (user && user.role !== 'CUSTOMER') return;
-
-    const fromUrl =
-      typeof window !== 'undefined' ? parseShopHandoffSearch(window.location.search) : null;
-    const handoff =
-      fromUrl && (fromUrl.dish || fromUrl.pincode) ? fromUrl : consumePendingShopHandoff();
-
-    if (!handoff || (!handoff.dish && !handoff.pincode)) return;
-    consumedLandingHandoffRef.current = true;
-
-    if (handoff.pincode && currentLocation?.pincode !== handoff.pincode) {
-      void setManualLocation(handoff.pincode);
-    }
-
-    if (handoff.dish && handoff.tab !== 'browse') {
-      setIsSplashActive(false);
-      try {
-        sessionStorage.setItem('cartpilot_session_splash_seen', 'true');
-      } catch {}
-      const promptText = handoff.servings
-        ? `${handoff.dish} for ${handoff.servings}`
-        : handoff.dish;
-      void handleTriggerCookingPrompt(promptText);
-    }
-
-    try {
-      const cleanUrl = new URL(window.location.href);
-      cleanUrl.searchParams.delete('dish');
-      cleanUrl.searchParams.delete('servings');
-      cleanUrl.searchParams.delete('pincode');
-      window.history.replaceState(
-        { tab: handoff.tab === 'browse' ? 'browse' : 'chat' },
-        '',
-        cleanUrl.toString()
-      );
-    } catch {}
-  }, [token, user, currentLocation?.pincode, setManualLocation]);
 
   // ── Silent Live Data Sync on Tab Visibility / Focus (Zero Banners or Shifts) ──
   useEffect(() => {

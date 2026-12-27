@@ -19,6 +19,8 @@ export interface CreateTicketDTO {
   name?: string;
   email?: string;
   phone?: string;
+  orderNumber?: string;
+  allowPhoneOnly?: boolean;
   topic: string;
   priority?: SupportPriority;
   message: string;
@@ -118,11 +120,22 @@ export class SupportService {
       }
     }
 
+    const sanitizedOrderNumber = dto.orderNumber
+      ? this.sanitizeMessage(dto.orderNumber).slice(0, 40)
+      : '';
+    const messageWithOrder = sanitizedOrderNumber
+      ? `[Order: ${sanitizedOrderNumber}] ${sanitizedMessage}`
+      : sanitizedMessage;
+
     if (rawMessage.startsWith('[Merchant:')) {
       resolvedRole = 'MERCHANT';
     }
 
-    if (!resolvedEmail) {
+    if (dto.allowPhoneOnly || resolvedRole === 'GUEST') {
+      if (!resolvedEmail && !resolvedPhone) {
+        throw new BadRequestError('Mobile number or email address is required');
+      }
+    } else if (!resolvedEmail) {
       throw new BadRequestError('Customer email address is required');
     }
     if (!resolvedName) {
@@ -136,17 +149,18 @@ export class SupportService {
       userId: resolvedUserId,
       senderRole: resolvedRole,
       name: resolvedName,
-      email: resolvedEmail,
+      ...(resolvedEmail ? { email: resolvedEmail } : {}),
       phone: resolvedPhone,
+      ...(sanitizedOrderNumber ? { orderNumber: sanitizedOrderNumber } : {}),
       topic,
       priority: dto.priority || 'MEDIUM',
-      message: sanitizedMessage,
+      message: messageWithOrder,
       status: 'OPEN',
       emailDelivered: false,
     });
 
     logger.info(
-      { ticketId, topic, email: resolvedEmail },
+      { ticketId, topic, hasEmail: Boolean(resolvedEmail) },
       'Support ticket created and saved to database'
     );
 
@@ -156,10 +170,10 @@ export class SupportService {
       const emailResult = await httpsEmailService.sendSupportNotification({
         ticketId,
         name: resolvedName,
-        email: resolvedEmail,
+        email: resolvedEmail || 'noreply-mobile@cartpilot.in',
         phone: resolvedPhone,
         topic,
-        message: sanitizedMessage,
+        message: messageWithOrder,
         createdAt: ticket.createdAt,
       });
 
@@ -182,20 +196,22 @@ export class SupportService {
         );
       }
 
-      // Also attempt to dispatch receipt confirmation to the inquiring customer
-      httpsEmailService
-        .sendCustomerConfirmation({
-          ticketId,
-          name: resolvedName,
-          email: resolvedEmail,
-          phone: resolvedPhone,
-          topic,
-          message: sanitizedMessage,
-          createdAt: ticket.createdAt,
-        })
-        .catch((cErr) => {
-          logger.warn({ cErr, ticketId }, 'Could not dispatch customer ticket confirmation');
-        });
+      // Only send confirmation email if the visitor actually provided a valid email address
+      if (resolvedEmail && resolvedEmail.includes('@')) {
+        httpsEmailService
+          .sendCustomerConfirmation({
+            ticketId,
+            name: resolvedName,
+            email: resolvedEmail,
+            phone: resolvedPhone,
+            topic,
+            message: messageWithOrder,
+            createdAt: ticket.createdAt,
+          })
+          .catch((cErr) => {
+            logger.warn({ cErr, ticketId }, 'Could not dispatch customer ticket confirmation');
+          });
+      }
     } catch (sendErr: any) {
       ticket.status = 'EMAIL_FAILED';
       ticket.emailDelivered = false;
@@ -355,7 +371,12 @@ export class SupportService {
     let replyEmailSent = false;
     let replyEmailError: string | undefined;
 
-    if (updates.sendEmail && ticket.adminReply && ticket.adminReply.trim().length > 0) {
+    if (
+      updates.sendEmail &&
+      ticket.email &&
+      ticket.adminReply &&
+      ticket.adminReply.trim().length > 0
+    ) {
       const emailRes = await httpsEmailService.sendTicketResolutionEmail({
         ticketId: ticket.ticketId,
         name: ticket.name,

@@ -1,6 +1,81 @@
-import { Response, NextFunction } from 'express';
+import { Request, Response, NextFunction } from 'express';
 import { AuthenticatedRequest } from '../../common/middleware/auth.js';
 import { supportService } from './support.service.js';
+
+export async function createPublicSupportTicket(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { name, contact, orderNumber, message, website } = req.body as {
+      name: string;
+      contact: string;
+      orderNumber?: string;
+      message: string;
+      website?: string;
+    };
+
+    // Silent honeypot drop for bots without saving or leaking info
+    if (website && website.trim().length > 0) {
+      res.status(200).json({
+        success: true,
+        data: {
+          accepted: true,
+          ticketId: 'TICK-RECEIVED',
+          emailSentToCustomer: false,
+          copy: {
+            name: name.trim(),
+            contact: contact.trim(),
+            orderNumber: (orderNumber || '').trim(),
+            message: message.trim(),
+            createdAt: new Date().toISOString(),
+          },
+        },
+      });
+      return;
+    }
+
+    const cleanContact = contact.trim();
+    const isEmail = cleanContact.includes('@');
+    const cleanPhone = !isEmail ? cleanContact.replace(/[\s-]/g, '') : '';
+    const normalizedPhone = !isEmail
+      ? cleanPhone.startsWith('+')
+        ? cleanPhone
+        : cleanPhone.startsWith('91') && cleanPhone.length === 12
+          ? `+${cleanPhone}`
+          : `+91${cleanPhone}`
+      : '';
+
+    const result = await supportService.createTicket({
+      senderRole: 'GUEST',
+      name,
+      email: isEmail ? cleanContact.toLowerCase() : undefined,
+      phone: normalizedPhone || undefined,
+      orderNumber: orderNumber?.trim() || undefined,
+      allowPhoneOnly: true,
+      topic: 'General Question',
+      message,
+    });
+
+    res.status(201).json({
+      success: true,
+      data: {
+        ticketId: result.ticketId,
+        emailSentToCustomer: Boolean(isEmail && result.emailDelivered),
+        copy: {
+          name: name.trim(),
+          contact: cleanContact,
+          orderNumber: (orderNumber || '').trim(),
+          message: message.trim(),
+          createdAt: result.ticket.createdAt,
+        },
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
 
 export async function createSupportTicket(
   req: AuthenticatedRequest,

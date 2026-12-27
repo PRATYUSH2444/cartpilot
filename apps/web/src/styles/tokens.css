@@ -168,80 +168,52 @@
 }
 
 /* ==========================================================================
-   Landing Page Scoped Design Tokens (Light / Dark / System)
-   Isolated under [data-landing-theme] so existing portals remain unchanged.
+   Landing Page & Public Legal Docs Scoped Design Tokens (System Light / Dark)
+   Isolated under [data-landing-final='true'] so portal screens remain untouched.
    ========================================================================== */
-:root,
-[data-landing-theme='light'] {
-  --lp-font-heading:
-    'Bricolage Grotesque Variable', 'Bricolage Grotesque', 'Noto Sans Devanagari',
-    'Kohinoor Devanagari', system-ui, -apple-system, sans-serif;
-  --lp-font-body:
-    'Instrument Sans Variable', 'Instrument Sans', 'Noto Sans Devanagari', 'Kohinoor Devanagari',
-    system-ui, -apple-system, sans-serif;
+html[data-landing-final='true'] {
+  scroll-behavior: smooth;
+}
 
-  --lp-bg: #f7f9fc;
+@media (prefers-reduced-motion: reduce) {
+  html[data-landing-final='true'] {
+    scroll-behavior: auto;
+  }
+}
+
+[data-landing-final='true'] {
+  --lp-font-heading: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', system-ui, sans-serif;
+  --lp-font-body: 'Instrument Sans Variable', 'Instrument Sans', system-ui, sans-serif;
+
+  --lp-bg: #fbf9f7;
   --lp-surface: #ffffff;
-  --lp-surface-alt: #edf2fa;
-  --lp-text: #101828;
-  --lp-muted: #52607a;
-  --lp-primary: #1f4fd8;
-  --lp-primary-hover: #1841b8;
-  --lp-on-primary: #ffffff;
-  --lp-accent: #c62f28;
-  --lp-on-accent: #ffffff;
-  --lp-accent-soft: rgba(198, 47, 40, 0.1);
-  --lp-success: #0f7b46;
-  --lp-success-soft: rgba(15, 123, 70, 0.1);
-  --lp-error: #b42318;
-  --lp-error-soft: rgba(180, 35, 24, 0.1);
-  --lp-line: #dde3ee;
-  --lp-line-strong: #c5d0e3;
-  --lp-shadow-card: 0 14px 36px -12px rgba(16, 24, 40, 0.1), 0 2px 6px rgba(16, 24, 40, 0.04);
+  --lp-surface-alt: #f3efea;
+  --lp-text: #1c1917;
+  --lp-muted: #57534e;
+  --lp-line: #e7e2dc;
+  --lp-primary: #ff7a1a;
+  --lp-primary-hover: #e86b0c;
+  --lp-on-primary: #1c1917;
+  --lp-delivery: #1f4fd8;
+  --lp-delivery-soft: rgba(31, 79, 216, 0.08);
+  --lp-offer: #b52d1f;
+  --lp-offer-soft: rgba(181, 45, 31, 0.08);
 }
 
-[data-landing-theme='dark'] {
-  --lp-bg: #0c111d;
-  --lp-surface: #151c2c;
-  --lp-surface-alt: #1e273d;
-  --lp-text: #edf1fa;
-  --lp-muted: #a6b2ca;
-  --lp-primary: #8aaeff;
-  --lp-primary-hover: #9ebdff;
-  --lp-on-primary: #0b1640;
-  --lp-accent: #ff7a6e;
-  --lp-on-accent: #2a0a07;
-  --lp-accent-soft: rgba(255, 122, 110, 0.14);
-  --lp-success: #4ed18a;
-  --lp-success-soft: rgba(78, 209, 138, 0.14);
-  --lp-error: #ff9c92;
-  --lp-error-soft: rgba(255, 156, 146, 0.14);
-  --lp-line: #27324a;
-  --lp-line-strong: #374667;
-  --lp-shadow-card: 0 18px 44px -12px rgba(4, 8, 18, 0.55), 0 2px 8px rgba(4, 8, 18, 0.35);
-}
-
-/* Isolated Morning / Evening Delivery Scene (never changes global page theme) */
-[data-delivery-scene='morning'] {
-  --scene-bg: #eef4ff;
-  --scene-surface: #ffffff;
-  --scene-text: #101828;
-  --scene-muted: #52607a;
-  --scene-border: #d0dcf5;
-  --scene-arc: rgba(31, 79, 216, 0.24);
-  --scene-horizon: #dbe7ff;
-  --scene-orb: #1f4fd8;
-  --scene-orb-ring: rgba(31, 79, 216, 0.16);
-}
-
-[data-delivery-scene='evening'] {
-  --scene-bg: #0f172a;
-  --scene-surface: #182238;
-  --scene-text: #edf1fa;
-  --scene-muted: #a6b2ca;
-  --scene-border: #2a3958;
-  --scene-arc: rgba(138, 174, 255, 0.28);
-  --scene-horizon: #131d33;
-  --scene-orb: #8aaeff;
-  --scene-orb-ring: rgba(138, 174, 255, 0.18);
+@media (prefers-color-scheme: dark) {
+  [data-landing-final='true'] {
+    --lp-bg: #12100f;
+    --lp-surface: #1e1b19;
+    --lp-surface-alt: #282421;
+    --lp-text: #f7f3f0;
+    --lp-muted: #b8b0aa;
+    --lp-line: #312c29;
+    --lp-primary: #ff8a33;
+    --lp-primary-hover: #ff9c52;
+    --lp-on-primary: #1c1917;
+    --lp-delivery: #8aaeff;
+    --lp-delivery-soft: rgba(138, 174, 255, 0.14);
+    --lp-offer: #ff7a6e;
+    --lp-offer-soft: rgba(255, 122, 110, 0.14);
+  }
 }
