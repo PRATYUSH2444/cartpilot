@@ -70,7 +70,7 @@ async function bootstrap(): Promise<void> {
         healthEndpoint: `http://localhost:${env.PORT}/api/v1/health`,
         sweeperIntervalMs: env.RESERVATION_SWEEPER_INTERVAL_MS,
       },
-      '🚀 CartPilot API Server started successfully'
+      '🚀 SMARTCART API Server started successfully'
     );
   });
 

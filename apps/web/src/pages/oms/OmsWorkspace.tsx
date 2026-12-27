@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { API_BASE, connectRealtimeSocket, safeCloseSocket } from '../../config/api';
 import { useAuth } from '../../context/AuthContext';
+import { SmartCartIcon, SmartCartLogo } from '../../components/BrandMark';
 import { InvoiceModal } from '../../components/shopper/InvoiceModal';
 import {
   OmsOrder,
@@ -567,11 +568,9 @@ export const OmsWorkspace: React.FC = () => {
           <div className="h-[52px] px-3 border-b border-[var(--oms-line)] flex items-center justify-between gap-2 shrink-0">
             {!sidebarCollapsed && (
               <div className="flex items-center gap-2 min-w-0">
-                <div className="w-7 h-7 rounded-lg bg-[var(--oms-accent)] text-[var(--oms-accent-ink)] flex items-center justify-center font-black text-xs shrink-0">
-                  CP
-                </div>
+                <SmartCartIcon className="w-7 h-7 rounded-lg" />
                 <div className="min-w-0">
-                  <div className="text-xs font-bold truncate">CartPilot OMS</div>
+                  <div className="text-xs font-bold truncate">SMARTCART OMS</div>
                   <div className="text-[10px] text-[var(--oms-muted)] truncate">Dark Store Hub</div>
                 </div>
               </div>
@@ -680,7 +679,10 @@ export const OmsWorkspace: React.FC = () => {
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between pb-2 border-b border-[var(--oms-line)]">
-                <span className="text-sm font-bold">CartPilot OMS</span>
+                <div className="flex items-center gap-2">
+                  <SmartCartLogo size="xs" />
+                  <span className="text-xs font-bold">OMS</span>
+                </div>
                 <button type="button" onClick={() => setMobileNavOpen(false)} className="p-1">
                   <X className="w-4 h-4" />
                 </button>

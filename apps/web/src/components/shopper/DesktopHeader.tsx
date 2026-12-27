@@ -1,6 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  Leaf,
   MapPin,
   ChevronDown,
   Search,
@@ -15,6 +14,7 @@ import {
   Package,
 } from 'lucide-react';
 import { TabKey } from './BottomTabBar';
+import { SmartCartLogo } from '../BrandMark';
 import { CartData, UserAddress } from '../../types';
 import { formatRupeesFromPaise, getShopperDisplayName } from '../../utils/shopperDisplay';
 
@@ -121,13 +121,10 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
           <button
             type="button"
             onClick={() => onSelectTab('home')}
-            aria-label="CartPilot Home"
-            className="flex items-center gap-2 shrink-0 cursor-pointer min-h-[44px]"
+            aria-label="SMARTCART Home"
+            className="flex items-center shrink-0 cursor-pointer min-h-[44px]"
           >
-            <span className="w-8 h-8 rounded-[var(--r-sm)] bg-[var(--brand-btn-bg)] text-[var(--brand-btn-ink)] flex items-center justify-center shrink-0">
-              <Leaf className="w-4 h-4" />
-            </span>
-            <span className="text-lg font-bold tracking-tight text-[var(--ink)]">CartPilot</span>
+            <SmartCartLogo size="sm" />
           </button>
 
           <button

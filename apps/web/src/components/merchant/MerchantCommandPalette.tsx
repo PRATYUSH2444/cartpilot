@@ -79,7 +79,7 @@ export const MerchantCommandPalette: React.FC<CommandPaletteProps> = ({
         id: 'nav-shipments',
         category: 'Navigation',
         title: 'Go to Supply Shipments',
-        subtitle: 'Inbound stock dispatches to CartPilot Dark Stores',
+        subtitle: 'Inbound stock dispatches to SMARTCART Dark Stores',
         icon: Truck,
         action: () => {
           onNavigate('fulfilment');

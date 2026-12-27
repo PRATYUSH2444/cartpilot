@@ -38,8 +38,8 @@ export class HttpsEmailService {
     const fromEmail =
       sanitizeStr(env.SUPPORT_FROM_EMAIL) ||
       sanitizeStr(env.RESEND_FROM_EMAIL) ||
-      'CartPilot Support <onboarding@resend.dev>';
-    const subject = `[CartPilot Support: ${params.topic}] Ticket #${params.ticketId} from ${params.name}`;
+      'SMARTCART Support <onboarding@resend.dev>';
+    const subject = `[SMARTCART Support: ${params.topic}] Ticket #${params.ticketId} from ${params.name}`;
     const html = this.buildSupportEmailHtml(params);
 
     const res = await dispatchViaHttpsCarriers({
@@ -47,7 +47,7 @@ export class HttpsEmailService {
       replyTo: params.email,
       subject,
       html,
-      senderName: 'CartPilot Support Desk',
+      senderName: 'SMARTCART Support Desk',
       fromEmailOverride: fromEmail,
     });
 
@@ -73,7 +73,7 @@ export class HttpsEmailService {
 
   private buildSupportEmailHtml(params: SendSupportEmailParams): string {
     const replyMailto = `mailto:${escHtml(params.email)}?subject=${encodeURIComponent(
-      `Re: [CartPilot Support: ${params.topic}] Ticket #${params.ticketId}`
+      `Re: [SMARTCART Support: ${params.topic}] Ticket #${params.ticketId}`
     )}`;
 
     return `
@@ -90,7 +90,7 @@ export class HttpsEmailService {
           <!-- Header -->
           <div style="background: linear-gradient(135deg, #059669 0%, #047857 100%); padding: 28px 32px; color: #ffffff;">
             <div style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #a7f3d0; margin-bottom: 6px;">
-              CartPilot Customer Help Desk
+              SMARTCART Customer Help Desk
             </div>
             <h1 style="margin: 0; font-size: 22px; font-weight: 800; color: #ffffff;">
               New Support Inquiry: ${escHtml(params.topic)}
@@ -156,7 +156,7 @@ export class HttpsEmailService {
 
           <!-- Footer -->
           <div style="background: #f1f5f9; padding: 16px 32px; text-align: center; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0;">
-            CartPilot Agentic Commerce &bull; Pure Vegetarian Fresh Groceries &bull; Automated Support Router
+            SMARTCART Agentic Commerce &bull; Pure Vegetarian Fresh Groceries &bull; Automated Support Router
           </div>
 
         </div>
@@ -176,15 +176,15 @@ export class HttpsEmailService {
     const fromEmail =
       env.SUPPORT_FROM_EMAIL ||
       env.RESEND_FROM_EMAIL ||
-      'CartPilot Support <onboarding@resend.dev>';
-    const subject = `[CartPilot] Ticket #${params.ticketId} Received: ${params.topic}`;
+      'SMARTCART Support <onboarding@resend.dev>';
+    const subject = `[SMARTCART] Ticket #${params.ticketId} Received: ${params.topic}`;
     const html = this.buildCustomerConfirmationHtml(params);
 
     const res = await dispatchViaHttpsCarriers({
       to: params.email,
       subject,
       html,
-      senderName: 'CartPilot Support Desk',
+      senderName: 'SMARTCART Support Desk',
       fromEmailOverride: fromEmail,
     });
 
@@ -209,7 +209,7 @@ export class HttpsEmailService {
         <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);">
           <div style="background: linear-gradient(135deg, #059669 0%, #047857 100%); padding: 24px; color: #ffffff; text-align: center;">
             <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #a7f3d0; margin-bottom: 4px;">
-              CartPilot Support Desk
+              SMARTCART Support Desk
             </div>
             <h1 style="margin: 0; font-size: 20px; font-weight: 800; color: #ffffff;">
               Inquiry Received Successfully
@@ -221,7 +221,7 @@ export class HttpsEmailService {
           <div style="padding: 24px 28px;">
             <p style="font-size: 15px; color: #1e293b; margin-top: 0;">Hi <strong>${params.name}</strong>,</p>
             <p style="font-size: 14px; color: #475569; line-height: 1.6;">
-              Thank you for contacting CartPilot Support. We have received your inquiry regarding <strong>${params.topic}</strong> and our team is actively reviewing your request.
+              Thank you for contacting SMARTCART Support. We have received your inquiry regarding <strong>${params.topic}</strong> and our team is actively reviewing your request.
             </p>
             <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #059669; border-radius: 8px; padding: 14px 16px; margin: 20px 0; font-size: 14px; color: #334155;">
               <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 6px;">Your Inquiry:</div>
@@ -232,7 +232,7 @@ export class HttpsEmailService {
             </p>
           </div>
           <div style="background: #f8fafc; padding: 16px; border-radius: 0 0 16px 16px; text-align: center; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0;">
-            CartPilot Agentic Commerce &bull; Dedicated Support Desk: support@cartpilot.app
+            SMARTCART Agentic Commerce &bull; Dedicated Support Desk: support@cartpilot.app
           </div>
         </div>
       </body>
@@ -258,15 +258,15 @@ export class HttpsEmailService {
     const fromEmail =
       sanitizeStr(env.SUPPORT_FROM_EMAIL) ||
       sanitizeStr(env.RESEND_FROM_EMAIL) ||
-      'CartPilot Support <onboarding@resend.dev>';
-    const subject = `[CartPilot Support] Update on Ticket #${params.ticketId} (${params.status})`;
+      'SMARTCART Support <onboarding@resend.dev>';
+    const subject = `[SMARTCART Support] Update on Ticket #${params.ticketId} (${params.status})`;
     const html = `
       <!DOCTYPE html>
       <html>
       <body style="margin: 0; padding: 24px; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b;">
         <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden;">
           <div style="background: linear-gradient(135deg, #059669 0%, #047857 100%); padding: 24px; color: #ffffff;">
-            <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #a7f3d0;">CartPilot Support Desk</div>
+            <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #a7f3d0;">SMARTCART Support Desk</div>
             <h1 style="margin: 6px 0 0 0; font-size: 20px; font-weight: 800;">Ticket #${params.ticketId} &bull; ${params.status}</h1>
           </div>
           <div style="padding: 24px 28px;">
@@ -275,10 +275,10 @@ export class HttpsEmailService {
               Our support team has reviewed your inquiry regarding <strong>${params.topic}</strong>:
             </p>
             <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-left: 4px solid #059669; border-radius: 8px; padding: 16px; margin: 20px 0; font-size: 14px; color: #064e3b; white-space: pre-wrap;">${params.adminReply}</div>
-            <p style="font-size: 13px; color: #64748b;">You can also view this response directly inside your CartPilot workspace.</p>
+            <p style="font-size: 13px; color: #64748b;">You can also view this response directly inside your SMARTCART workspace.</p>
           </div>
           <div style="background: #f8fafc; padding: 14px; text-align: center; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0;">
-            CartPilot Agentic Commerce &bull; Dedicated Support Desk: support@cartpilot.app
+            SMARTCART Agentic Commerce &bull; Dedicated Support Desk: support@cartpilot.app
           </div>
         </div>
       </body>
@@ -289,7 +289,7 @@ export class HttpsEmailService {
       to: params.email,
       subject,
       html,
-      senderName: 'CartPilot Support Desk',
+      senderName: 'SMARTCART Support Desk',
       fromEmailOverride: fromEmail,
     });
 

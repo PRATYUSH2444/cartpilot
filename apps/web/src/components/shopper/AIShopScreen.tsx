@@ -676,7 +676,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
           </button>
           <div className="min-w-0">
             <h2 className="font-bold text-[15px] leading-tight truncate text-[--ink]">
-              CartPilot AI
+              SMARTCART AI
             </h2>
             <p className="text-[12px] text-[--mut] truncate">Smart grocery assistant</p>
           </div>
@@ -762,7 +762,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
             </div>
             <div className="space-y-1.5">
               <h3 className="font-bold text-[20px] leading-snug text-[--ink]">
-                How can CartPilot help you today?
+                How can SMARTCART help you today?
               </h3>
               <p className="text-[14px] text-[--mut] max-w-xs mx-auto">
                 Ask for any dish, grocery list, or weekly staples and pick exact packs to add.

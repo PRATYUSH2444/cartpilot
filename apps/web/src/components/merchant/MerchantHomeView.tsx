@@ -103,7 +103,7 @@ export const MerchantHomeView: React.FC<MerchantHomeViewProps> = ({
           {clock.greeting}, {firstName}
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 mt-0.5">
-          Supplier Portal overview: inventory supplied to CartPilot Dark Stores, stock health, and
+          Supplier Portal overview: inventory supplied to SMARTCART Dark Stores, stock health, and
           consignment statements.
         </p>
       </div>

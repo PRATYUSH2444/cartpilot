@@ -42,7 +42,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowe
           </p>
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-card border border-brd text-xs font-medium text-mut shadow-xs">
             <Loader2 className="w-3.5 h-3.5 animate-spin text-acc" />
-            <span>Connecting to CartPilot Gateway</span>
+            <span>Connecting to SMARTCART Gateway</span>
           </div>
         </div>
       </div>

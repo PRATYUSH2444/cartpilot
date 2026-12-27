@@ -7,12 +7,12 @@ import {
   Headphones,
   ChevronLeft,
   ChevronRight,
-  ShoppingCart,
   Layers,
   LogOut,
   User,
 } from 'lucide-react';
 import { MerchantTab, MerchantStoreData } from './types';
+import { SmartCartIcon, SmartCartLogo } from '../BrandMark';
 
 interface MerchantSidebarProps {
   activeTab: MerchantTab;
@@ -88,14 +88,11 @@ export const MerchantSidebar: React.FC<MerchantSidebarProps> = ({
         {/* Brand Header */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center text-white shadow-xs shrink-0">
-              <ShoppingCart className="w-5 h-5" />
-            </div>
-            {!isCollapsed && (
-              <div className="min-w-0">
-                <span className="font-display font-black text-sm tracking-tight text-slate-900 dark:text-white block leading-tight">
-                  CartPilot
-                </span>
+            {isCollapsed ? (
+              <SmartCartIcon className="w-9 h-9 rounded-xl" />
+            ) : (
+              <div className="min-w-0 space-y-1">
+                <SmartCartLogo size="xs" />
                 <span className="text-[11px] font-medium text-slate-400 block leading-none">
                   Supplier Portal
                 </span>

@@ -186,7 +186,7 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
           }
         : {
             action: 'REJECT',
-            reason: inp.reason || 'Does not meet CartPilot catalog standards',
+            reason: inp.reason || 'Does not meet SMARTCART catalog standards',
           };
 
     const res = await authFetch(`${API_BASE}/supply/admin/catalog/${prod._id}/review`, {

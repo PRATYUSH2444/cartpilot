@@ -66,7 +66,7 @@ export class SupplyController {
       const product = await SupplyService.proposeProduct(supplierId, req.user!.id, req.body);
       res.status(201).json({
         success: true,
-        message: 'Product proposal submitted for CartPilot catalog review.',
+        message: 'Product proposal submitted for SMARTCART catalog review.',
         data: product,
       });
     } catch (err) {

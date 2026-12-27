@@ -19,7 +19,7 @@ const BASE_PROD_ENV = {
   GEMINI_API_KEY: 'gemini_ci_valid_test_key_1234567890',
   GEMINI_MODEL: 'gemini-2.5-flash',
   SUPPORT_TO_EMAIL: 'ops-team@cartpilot.app',
-  SUPPORT_FROM_EMAIL: 'CartPilot Support <support@cartpilot.app>',
+  SUPPORT_FROM_EMAIL: 'SMARTCART Support <support@cartpilot.app>',
 };
 
 describe('Phase 0 Configuration & Outbound HTTP Hardening', () => {

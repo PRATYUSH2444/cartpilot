@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import {
-  ShieldAlert,
   ShieldCheck,
   Lock,
   Mail,
@@ -14,9 +13,9 @@ import {
   EyeOff,
   Copy,
   CheckCircle2,
-  KeyRound,
 } from 'lucide-react';
 import { Button, OtpInput } from '../../components/ui';
+import { SmartCartLogo } from '../../components/BrandMark';
 import { toFriendlyError } from '../../utils/friendlyError';
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
@@ -163,16 +162,10 @@ export const AdminLoginPage: React.FC = () => {
   return (
     <div className="min-h-dvh w-full flex flex-col justify-center items-center px-4 py-8 bg-[--bg] text-[--ink]">
       <div className="w-full max-w-[440px] bg-[--surface] border border-[--line] rounded-[--r-xl] shadow-[--shadow-lg] p-6 sm:p-8 space-y-6">
-        <div className="flex flex-col items-center text-center space-y-2">
-          <div className="w-12 h-12 rounded-[--r-md] bg-[--brand-soft] text-[--brand] flex items-center justify-center mb-1">
-            {step === 'CREDENTIALS' ? (
-              <ShieldAlert className="w-6 h-6" />
-            ) : (
-              <KeyRound className="w-6 h-6" />
-            )}
-          </div>
+        <div className="flex flex-col items-center text-center space-y-2.5">
+          <SmartCartLogo size="md" />
           <span className="text-xs font-semibold text-[--brand]">Admin sign in</span>
-          <h1 className="font-bold text-2xl tracking-tight text-[--ink]">CartPilot Admin</h1>
+          <h1 className="font-bold text-2xl tracking-tight text-[--ink]">SMARTCART Admin</h1>
           <p className="text-xs text-[--mut] max-w-xs">
             {step === 'CREDENTIALS' ? (
               'Sign in with your administrator email and password'

@@ -328,7 +328,7 @@ const CORE_DARK_STORES = [
   {
     storeId: 'store_ncr_01',
     code: 'DARK-NCR-01',
-    name: 'CartPilot NCR Dark-Store Hub',
+    name: 'SMARTCART NCR Dark-Store Hub',
     address: 'Knowledge Park III, Greater Noida, Uttar Pradesh 201310',
     city: 'Greater Noida',
     state: 'Uttar Pradesh',
@@ -348,7 +348,7 @@ const CORE_DARK_STORES = [
   {
     storeId: 'store_blr_01',
     code: 'DARK-BLR-01',
-    name: 'CartPilot Bengaluru Tech-Corridor Hub',
+    name: 'SMARTCART Bengaluru Tech-Corridor Hub',
     address: 'Outer Ring Road, Bellandur, Bengaluru, Karnataka 560103',
     city: 'Bengaluru',
     state: 'Karnataka',
@@ -368,7 +368,7 @@ const CORE_DARK_STORES = [
   {
     storeId: 'store_patna_01',
     code: 'DARK-PAT-01',
-    name: 'CartPilot Central Facility Hub',
+    name: 'SMARTCART Central Facility Hub',
     address: 'Boring Road Crossing, Patna, Bihar 800001',
     city: 'Patna',
     state: 'Bihar',
@@ -388,7 +388,7 @@ const CORE_DARK_STORES = [
 ];
 
 export async function runSeed(dropExisting = false): Promise<void> {
-  logger.info({ dropExisting }, '🌱 Starting CartPilot Database Seeding Process...');
+  logger.info({ dropExisting }, '🌱 Starting SMARTCART Database Seeding Process...');
 
   if (mongoose.connection.readyState !== 1) {
     await connectDatabase();

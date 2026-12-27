@@ -87,6 +87,6 @@ describe('Phase 06 — Persistent NotificationModel, Durable Outbox & Dark Store
       .set('Authorization', `Bearer ${adminToken}`);
     expect(invRes.status).toBe(200);
     expect(invRes.body.data.seller.storeName).not.toContain('Fresh Greens');
-    expect(invRes.body.data.seller.storeName).toContain('CartPilot');
+    expect(invRes.body.data.seller.storeName).toContain('SMARTCART');
   });
 });

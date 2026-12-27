@@ -481,7 +481,7 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
             <div className="flex items-center gap-2.5">
               <Wallet className="w-4 h-4 text-[--savings] shrink-0" />
               <div>
-                <span className="text-xs font-semibold block">CartPilot Wallet</span>
+                <span className="text-xs font-semibold block">SMARTCART Wallet</span>
                 <span className="text-[11px] text-[--mut] tabular-nums">
                   Balance: {walletLabel}
                   {isWalletDisabled ? ' (insufficient)' : ''}

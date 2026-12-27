@@ -15,12 +15,12 @@ import {
   Compass,
   Eye,
   EyeOff,
-  Leaf,
   MapPin,
   Moon,
   Sun,
 } from 'lucide-react';
 import { BottomSheet, Button, Card, Input, OtpInput } from '../../components/ui';
+import { SmartCartLogo } from '../../components/BrandMark';
 
 type CredentialWithOtp = Credential & { code?: string };
 
@@ -362,12 +362,7 @@ export const LoginPage: React.FC = () => {
       {/* Desktop Showcase Column (>= 1024px) */}
       <aside className="hidden lg:flex lg:w-[44%] shrink-0 flex-col justify-between p-10 xl:p-12 border-r border-[var(--line)] bg-[var(--surface)]">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-[var(--r-md)] bg-[var(--brand-btn-bg)] text-[var(--brand-btn-ink)] flex items-center justify-center">
-              <Leaf className="w-5 h-5" />
-            </div>
-            <span className="text-lg font-bold tracking-tight">CartPilot</span>
-          </div>
+          <SmartCartLogo size="md" />
 
           <button
             type="button"
@@ -416,12 +411,7 @@ export const LoginPage: React.FC = () => {
             phoneStep === 'OTP' ? 'hidden' : ''
           }`}
         >
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-[var(--r-sm)] bg-[var(--brand-btn-bg)] text-[var(--brand-btn-ink)] flex items-center justify-center">
-              <Leaf className="w-4 h-4" />
-            </div>
-            <span className="text-base font-bold tracking-tight">CartPilot</span>
-          </div>
+          <SmartCartLogo size="sm" />
 
           <button
             type="button"

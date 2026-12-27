@@ -383,7 +383,7 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
                     <div className="min-w-0">
                       <span className="text-xs text-[--mut] block">From</span>
                       <span className="font-semibold text-[--ink]">
-                        {shipping.city ? `CartPilot Store, ${shipping.city}` : 'CartPilot Store'}
+                        {shipping.city ? `SMARTCART Store, ${shipping.city}` : 'SMARTCART Store'}
                       </span>
                     </div>
                   </div>

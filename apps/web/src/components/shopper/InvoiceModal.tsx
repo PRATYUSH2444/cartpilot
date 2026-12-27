@@ -16,6 +16,7 @@ import { API_BASE } from '../../config/api';
 import { useAuth } from '../../context/AuthContext';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
+import { SmartCartLogo } from '../BrandMark';
 
 interface InvoiceModalProps {
   isOpen: boolean;
@@ -56,7 +57,7 @@ function buildFallbackInvoice(
 
   const mode =
     method === 'WALLET'
-      ? 'CartPilot Instant Wallet'
+      ? 'SMARTCART Instant Wallet'
       : method === 'COD'
         ? 'Cash / UPI on Delivery'
         : 'Prepaid (Razorpay / UPI / Card)';
@@ -83,14 +84,14 @@ function buildFallbackInvoice(
         : 'Morning Slot (6:00 AM – 10:00 AM)'),
     deliveryNote: order.deliveryNote,
     seller: {
-      storeName: 'CartPilot Dark Store Hub',
-      legalName: 'CartPilot Hyperlocal Retail Pvt. Ltd.',
+      storeName: 'SMARTCART Dark Store Hub',
+      legalName: 'SMARTCART Hyperlocal Retail Pvt. Ltd.',
       gstin: undefined as string | undefined,
       fssaiNumber: undefined as string | undefined,
-      address: 'CartPilot Dark Store Facility',
+      address: 'SMARTCART Dark Store Facility',
     },
     customer: {
-      name: isMerchant ? 'CartPilot Hub Customer' : addr.name || 'Valued Customer',
+      name: isMerchant ? 'SMARTCART Hub Customer' : addr.name || 'Valued Customer',
       phone: isMerchant ? '+91 ••••••••••' : addr.phone || '+91 ••••••••••',
       address: addr.street
         ? `${addr.street}, ${addr.city || ''}, ${addr.state || ''} - ${addr.postalCode || ''}`
@@ -406,10 +407,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   {/* 1. Header & Store Information */}
                   <div className="flex items-start justify-between border-b border-stone-200 pb-4 gap-4">
                     <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-emerald-700 text-white flex items-center justify-center font-black text-sm shrink-0">
-                          CP
-                        </div>
+                      <div className="flex items-center gap-2.5 flex-wrap">
+                        <SmartCartLogo size="xs" />
                         <h2 className="text-base sm:text-lg font-heading font-extrabold text-slate-900 tracking-tight leading-tight">
                           {inv.seller.storeName}
                         </h2>
@@ -650,7 +649,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     <div className="flex items-center gap-1.5">
                       <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                       <span>
-                        Digitally Verified Retail Tax Invoice &bull; CartPilot Autonomous Commerce
+                        Digitally Verified Retail Tax Invoice &bull; SMARTCART Autonomous Commerce
                       </span>
                     </div>
                     <p className="font-mono text-[9px]">

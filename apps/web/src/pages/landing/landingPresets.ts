@@ -76,15 +76,15 @@ const freshCoupon = OFFICIAL_COUPONS[1];
 export const LANDING_FAQ_ENTRIES: LandingFaqEntry[] = [
   {
     id: 'ai-planning',
-    question: 'How does CartPilot’s AI shopping assistant work?',
+    question: 'How does SMARTCART’s AI shopping assistant work?',
     answer:
-      'Describe any Indian dish, occasion, or rough grocery list in English or Hinglish. CartPilot AI breaks it down into exact ingredient quantities for your household size, maps them to real in-stock hub packs, and highlights kitchen staples so you never overbuy.',
+      'Describe any Indian dish, occasion, or rough grocery list in English or Hinglish. SMARTCART AI breaks it down into exact ingredient quantities for your household size, maps them to real in-stock hub packs, and highlights kitchen staples so you never overbuy.',
   },
   {
     id: 'ai-confirmation',
     question: 'Can the AI place an order or pay on my behalf?',
     answer:
-      'Never. CartPilot AI prepares pack suggestions and estimates for you to review, untick, or swap. Nothing is added, reserved, or charged until you confirm checkout yourself.',
+      'Never. SMARTCART AI prepares pack suggestions and estimates for you to review, untick, or swap. Nothing is added, reserved, or charged until you confirm checkout yourself.',
   },
   {
     id: 'delivery-speed',
@@ -95,7 +95,7 @@ export const LANDING_FAQ_ENTRIES: LandingFaqEntry[] = [
     id: 'out-of-stock',
     question: 'What if an ingredient is unavailable at my local hub?',
     answer:
-      'CartPilot AI clearly flags missing items as buy locally before you add to cart—never silently replacing items. If stock changes while packing, lower-priced approved swaps trigger automatic difference refunds.',
+      'SMARTCART AI clearly flags missing items as buy locally before you add to cart—never silently replacing items. If stock changes while packing, lower-priced approved swaps trigger automatic difference refunds.',
   },
   {
     id: 'payments-fees',

@@ -1,6 +1,6 @@
 /**
  * deliverySlots.ts
- * Authoritative, single source of truth for delivery slot definitions & next-day date computation across CartPilot.
+ * Authoritative, single source of truth for delivery slot definitions & next-day date computation across SMARTCART.
  */
 
 export type SlotId = 'morning' | 'evening';

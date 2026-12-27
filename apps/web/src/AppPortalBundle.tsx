@@ -118,7 +118,7 @@ export const AppPortalBundle: React.FC = () => {
               <Suspense
                 fallback={
                   <div className="min-h-dvh flex items-center justify-center bg-[var(--bg)] text-sm text-[var(--mut)]">
-                    Loading CartPilot...
+                    Loading SMARTCART...
                   </div>
                 }
               >

@@ -4,7 +4,6 @@ import { useAuth } from '../../context/AuthContext';
 import { getRoleHomePath } from '../../config/api';
 import { DEMO_CREDENTIALS } from '../../config/demo-credentials';
 import {
-  PackageCheck,
   Mail,
   Lock,
   ArrowRight,
@@ -20,6 +19,7 @@ import {
   KeyRound,
 } from 'lucide-react';
 import { Button } from '../../components/ui';
+import { SmartCartLogo } from '../../components/BrandMark';
 import { toFriendlyError } from '../../utils/friendlyError';
 
 export const OmsLoginPage: React.FC = () => {
@@ -85,12 +85,10 @@ export const OmsLoginPage: React.FC = () => {
       <aside className="hidden lg:flex lg:w-[46%] xl:w-[44%] flex-col justify-between p-10 xl:p-12 border-r border-[--line] bg-[--surface]">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-[--r-md] bg-[--brand] text-[--on-brand] flex items-center justify-center">
-              <PackageCheck className="w-5 h-5" />
-            </div>
+            <SmartCartLogo size="sm" />
             <div>
-              <span className="font-bold text-lg text-[--ink] block leading-none">
-                CartPilot Order Hub
+              <span className="font-bold text-sm text-[--ink] block leading-none">
+                Order Hub
               </span>
               <span className="text-xs text-[--mut] mt-1 block">
                 Store Dispatch &amp; Fulfilment
@@ -150,7 +148,7 @@ export const OmsLoginPage: React.FC = () => {
         </div>
 
         <div className="pt-4 border-t border-[--line] flex items-center justify-between text-xs text-[--mut]">
-          <span>CartPilot Operations</span>
+          <span>SMARTCART Operations</span>
           <span>Live sync</span>
         </div>
       </aside>
@@ -158,10 +156,8 @@ export const OmsLoginPage: React.FC = () => {
       <main className="flex-1 flex flex-col justify-between items-center p-6 sm:p-10">
         <div className="w-full flex lg:hidden items-center justify-between pb-4">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-[--r-md] bg-[--brand] text-[--on-brand] flex items-center justify-center">
-              <PackageCheck className="w-4 h-4" />
-            </div>
-            <span className="font-bold text-base">Order Hub</span>
+            <SmartCartLogo size="xs" />
+            <span className="font-bold text-sm">Order Hub</span>
           </div>
           <button
             type="button"

@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import {
-  Truck,
   Package,
   CheckCircle2,
   AlertCircle,
@@ -13,6 +12,7 @@ import {
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
 import { Button } from '../../components/ui';
+import { SmartCartIcon } from '../../components/BrandMark';
 
 export const FieldRunnerPage: React.FC = () => {
   const { token } = useParams<{ token: string }>();
@@ -113,8 +113,8 @@ export const FieldRunnerPage: React.FC = () => {
         <div className="p-4 rounded-[--r-lg] bg-[--surface] border border-[--line] space-y-2">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Truck className="w-5 h-5 text-[--brand]" />
-              <span className="font-bold text-sm">CartPilot Field Collection</span>
+              <SmartCartIcon className="w-6 h-6 rounded-md" />
+              <span className="font-bold text-sm">SMARTCART Field Collection</span>
             </div>
             <span
               className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${

@@ -252,7 +252,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           deliverySlot: fullSlotString,
           notes:
             selectedMethod === 'WALLET'
-              ? 'Paid via CartPilot Wallet'
+              ? 'Paid via SMARTCART Wallet'
               : `Paid via ${selectedMethod}`,
           paymentMethod: selectedMethod,
           couponCode: appliedCoupon?.code || undefined,
@@ -361,7 +361,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             key: razorpay.keyId,
             amount: razorpay.amountPaise || Math.round(pricing.total * 100),
             currency: razorpay.currency || 'INR',
-            name: 'CartPilot',
+            name: 'SMARTCART',
             description: `Order #${order?.orderNumber || (order?._id ? String(order._id).slice(-6).toUpperCase() : 'NEW')}`,
             order_id: razorpay.orderId,
             prefill: {

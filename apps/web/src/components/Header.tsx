@@ -2,6 +2,7 @@ import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ShoppingBag, Sun, Moon, ShieldCheck, User, LogOut, Store, Bell } from 'lucide-react';
 import { DecisionLamp } from './DecisionLamp';
+import { SmartCartLogo } from './BrandMark';
 import { LampStatus, CartData } from '../types';
 import { useAuth } from '../context/AuthContext';
 
@@ -84,14 +85,9 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
         {/* Brand identity */}
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-2xl bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 flex items-center justify-center shadow-sm flex-shrink-0 border border-zinc-800 dark:border-zinc-200">
-            <ShieldCheck className="w-5 h-5 text-emerald-400 dark:text-emerald-600" />
-          </div>
+          <SmartCartLogo size="xs" />
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-display font-black text-lg text-ink tracking-tight">
-                CartPilot
-              </span>
               <span
                 className={`text-[10px] font-mono uppercase font-bold px-2.5 py-0.5 rounded-full border ${currentMeta.badgeClass}`}
               >

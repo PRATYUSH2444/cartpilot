@@ -74,7 +74,7 @@ export const AdminTodayBoardView: React.FC<
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
             <h2 className="text-base sm:text-lg font-heading font-black text-ink tracking-tight">
-              CartPilot Central Dark Store Hub
+              SMARTCART Central Dark Store Hub
             </h2>
             <span className="text-[10px] font-mono font-bold bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-white border border-zinc-300 dark:border-zinc-700 px-2.5 py-0.5 rounded-full uppercase">
               Dark-Store Fulfillment Hub #01

@@ -451,7 +451,7 @@ export const OmsPrintDocument: React.FC<{ job: OmsPrintJob | null }> = ({ job })
                 </div>
               </div>
               <div className="pt-1 border-t border-gray-300 flex items-center justify-between text-[11px] font-mono">
-                <span>{order.storeName || 'CartPilot Dark Store'}</span>
+                <span>{order.storeName || 'SMARTCART Dark Store'}</span>
                 <span>
                   {order.paymentMethod === 'COD' && order.paymentStatus !== 'PAID'
                     ? `COD: ${formatCurrencyPaiseExact(order.pricingSnapshot?.totalPaise)}`
@@ -531,7 +531,7 @@ export const OmsPrintDocument: React.FC<{ job: OmsPrintJob | null }> = ({ job })
                 CARTPILOT DARK STORE PACKING SLIP
               </div>
               <h1 className="text-xl font-bold tracking-tight mt-0.5">
-                {order.storeName || 'CartPilot Dark Store'}
+                {order.storeName || 'SMARTCART Dark Store'}
               </h1>
               <p className="text-xs text-gray-600">
                 Placed {formatIstTimestamp(order.placedAt)} · Slot:{' '}

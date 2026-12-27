@@ -1,6 +1,6 @@
 /**
  * couponConfig.ts
- * Authoritative definitions for the exactly two allowed coupons in CartPilot.
+ * Authoritative definitions for the exactly two allowed coupons in SMARTCART.
  * Rule: Exactly two coupons exist, defined in this single configuration.
  */
 

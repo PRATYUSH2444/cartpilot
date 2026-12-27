@@ -21,7 +21,7 @@ const TOUR_STEPS: TourStep[] = [
   },
   {
     targetAttr: 'wallet',
-    title: 'CartPilot Wallet',
+    title: 'SMARTCART Wallet',
     text: 'Pay in one tap with instant checkout and live spending limits.',
   },
   {

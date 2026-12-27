@@ -97,7 +97,7 @@ export class ChatService {
       userId: userObjectId,
       sender: 'AGENT',
       content:
-        "I'm CartPilot. Tell me what you're cooking or what groceries you need, and I'll build your cart. Nothing is ordered until you approve.",
+        "I'm SMARTCART. Tell me what you're cooking or what groceries you need, and I'll build your cart. Nothing is ordered until you approve.",
       cardType: 'rules',
       cardData: {
         autoApproveUpToPaise: mandate ? mandate.autoApproveUpToPaise : 30000,
@@ -533,7 +533,7 @@ export class ChatService {
         guestToken: cleanGuest,
         sender: 'AGENT',
         content:
-          "I'm CartPilot. Tell me what you want to cook or need—plan freely and verify your phone when ready to order.",
+          "I'm SMARTCART. Tell me what you want to cook or need—plan freely and verify your phone when ready to order.",
         cardType: 'rules',
         cardData: {
           autoApproveUpToPaise: 30000,
@@ -1190,7 +1190,7 @@ export class ChatService {
     if (input.newAddress) {
       const user = await UserModel.findById(userId).select('name phone').lean();
       chosenAddress = await AddressService.createAddress(userId, {
-        fullName: input.newAddress.fullName || user?.name || 'CartPilot Shopper',
+        fullName: input.newAddress.fullName || user?.name || 'SMARTCART Shopper',
         phone: input.newAddress.phone || user?.phone || '',
         houseFlat: input.newAddress.houseFlat,
         apartmentStreet: input.newAddress.apartmentStreet,
@@ -1570,7 +1570,7 @@ export class ChatService {
       deliverySlot,
       deliveryNote: cart.deliveryNote || '',
       darkStoreId: resolvedStoreId,
-      darkStoreName: darkStore?.name || 'CartPilot Fulfillment Hub',
+      darkStoreName: darkStore?.name || 'SMARTCART Fulfillment Hub',
       couponCode: appliedCouponCode || cleanCoupon || undefined,
       couponValid,
       couponReason,
@@ -1819,7 +1819,7 @@ export class ChatService {
 
     const checkoutRes = await CheckoutService.initiateCheckout(userId, {
       shippingAddress: {
-        name: chosenAddress.fullName || user?.name || 'CartPilot Shopper',
+        name: chosenAddress.fullName || user?.name || 'SMARTCART Shopper',
         phone: chosenAddress.phone || user?.phone || '',
         ...(user?.email && !user.email.endsWith('.local') ? { email: user.email } : {}),
         street: streetParts.join(', ') || chosenAddress.city || 'Delivery Address',

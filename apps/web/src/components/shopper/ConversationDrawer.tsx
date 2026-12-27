@@ -10,12 +10,12 @@ import {
   User,
   Trash2,
   Edit2,
-  Leaf,
   Check,
 } from 'lucide-react';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { Button } from '../ui';
+import { SmartCartIcon } from '../BrandMark';
 
 interface ChatSessionItem {
   _id: string;
@@ -229,11 +229,9 @@ export const ConversationDrawer: React.FC<ConversationDrawerProps> = ({
           {/* Header */}
           <div className="p-4 border-b border-[--line] flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-[--r-md] bg-[--brand] flex items-center justify-center text-[--on-brand]">
-                <Leaf className="w-4 h-4" />
-              </div>
+              <SmartCartIcon className="w-9 h-9 rounded-[--r-md]" />
               <div>
-                <h2 className="font-bold text-sm text-[--ink] leading-tight">CartPilot</h2>
+                <h2 className="font-bold text-sm text-[--ink] leading-tight">SMARTCART</h2>
                 <p className="text-xs text-[--mut]">AI assistant</p>
               </div>
             </div>

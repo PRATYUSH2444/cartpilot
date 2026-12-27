@@ -210,7 +210,7 @@ export const WalletModal: React.FC<WalletModalProps> = ({
           key: keyId,
           amount: serverPaise || Math.round(amountToAdd * 100),
           currency: 'INR',
-          name: 'CartPilot Wallet',
+          name: 'SMARTCART Wallet',
           description: `Add ₹${amountToAdd} to Wallet`,
           order_id: razorpayOrderId,
           prefill: {
@@ -287,7 +287,7 @@ export const WalletModal: React.FC<WalletModalProps> = ({
     <BottomSheet
       open={isOpen}
       onClose={onClose}
-      title="CartPilot Wallet"
+      title="SMARTCART Wallet"
       subtitle="Pay in one tap with zero extra fees"
       maxWidthClass="sm:max-w-md"
     >

@@ -46,7 +46,7 @@ const GAS_RELAY_SNIPPET = `function doPost(e) {
     to: body.to,
     subject: body.subject,
     htmlBody: body.html,
-    name: body.senderName || "CartPilot",
+    name: body.senderName || "SMARTCART",
     replyTo: body.replyTo || undefined
   });
   return ContentService.createTextOutput(JSON.stringify({ success: true }))
@@ -102,7 +102,7 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({ isOpen, on
         setError(data.error || 'Failed to fetch platform status');
       }
     } catch (err: any) {
-      setError(err.message || 'Unable to connect to CartPilot server');
+      setError(err.message || 'Unable to connect to SMARTCART server');
     } finally {
       setLoading(false);
     }
@@ -569,7 +569,7 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({ isOpen, on
                               placeholder={
                                 emailCarrier === 'brevo'
                                   ? 'e.g. sender@yourdomain.com'
-                                  : 'e.g. CartPilot <billing@yourdomain.com>'
+                                  : 'e.g. SMARTCART <billing@yourdomain.com>'
                               }
                               className="w-full px-3.5 py-2.5 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-900 dark:text-white"
                             />
@@ -803,7 +803,7 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({ isOpen, on
 
           {/* Footer */}
           <div className="px-6 py-4 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <div>CartPilot Pure Vegetarian Production Architecture</div>
+            <div>SMARTCART Pure Vegetarian Production Architecture</div>
             <button
               onClick={onClose}
               className="px-4 py-1.5 font-semibold rounded-xl bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer"

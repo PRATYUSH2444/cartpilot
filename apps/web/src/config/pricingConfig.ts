@@ -1,6 +1,6 @@
 /**
  * pricingConfig.ts
- * Single source of truth for pricing calculations, thresholds, and fee structures across CartPilot.
+ * Single source of truth for pricing calculations, thresholds, and fee structures across SMARTCART.
  */
 
 export interface CartItemData {

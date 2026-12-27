@@ -137,7 +137,7 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
                 {productToEdit ? 'Edit SKU Proposal' : 'Propose New SKU'}
               </h2>
               <p className="text-xs text-slate-400">
-                CartPilot Admin sets live retail pricing upon approval; stock enters via Dark Store
+                SMARTCART Admin sets live retail pricing upon approval; stock enters via Dark Store
                 GRN
               </p>
             </div>
@@ -386,7 +386,7 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
                       className="w-full p-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
                     />
                     <p className="text-[11px] text-slate-400 mt-1">
-                      Helps CartPilot AI shopping assistant understand colloquial and multilingual
+                      Helps SMARTCART AI shopping assistant understand colloquial and multilingual
                       search queries
                     </p>
                   </div>
@@ -428,13 +428,13 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
                       <div className="p-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 font-mono text-slate-500 dark:text-slate-300">
                         {productToEdit?.approvalStatus === 'APPROVED'
                           ? `₹${((productToEdit.pricePaise || 0) / 100).toFixed(2)} (Live Retail Rate)`
-                          : 'Set by CartPilot Admin upon SKU approval'}
+                          : 'Set by SMARTCART Admin upon SKU approval'}
                       </div>
                     </div>
                   </div>
 
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 text-[11px] text-slate-500">
-                    Under CartPilot consignment, your earnings are credited per sold unit at the
+                    Under SMARTCART consignment, your earnings are credited per sold unit at the
                     agreed wholesale supply rate minus verified customer returns.
                   </div>
                 </div>
@@ -504,10 +504,10 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
                   </h3>
 
                   <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 space-y-2 text-xs text-slate-700 dark:text-slate-200">
-                    <p className="font-bold">How stock enters CartPilot Dark Stores:</p>
+                    <p className="font-bold">How stock enters SMARTCART Dark Stores:</p>
                     <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
                       New SKU proposals start in <strong>PENDING</strong> status with{' '}
-                      <strong>0 sellable stock</strong>. Once CartPilot Admin approves the SKU and
+                      <strong>0 sellable stock</strong>. Once SMARTCART Admin approves the SKU and
                       sets its live retail price, dispatch batches using{' '}
                       <strong>Dark Store Shipments</strong>. Stock becomes live for shoppers
                       immediately upon GRN receiving dock verification.

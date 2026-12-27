@@ -63,13 +63,13 @@ export const envSchema = z
     AI_CACHE_TTL_HOURS: z.coerce.number().default(168),
 
     RESEND_API_KEY: z.string().optional(),
-    RESEND_FROM_EMAIL: z.string().default('CartPilot <onboarding@resend.dev>'),
+    RESEND_FROM_EMAIL: z.string().default('SMARTCART <onboarding@resend.dev>'),
     BREVO_API_KEY: z.string().optional(),
     BREVO_FROM_EMAIL: z.string().optional(),
     EMAIL_WEBHOOK_URL: z.string().optional(),
     EMAIL_WEBHOOK_SECRET: z.string().optional(),
     SUPPORT_TO_EMAIL: z.string().email().default('support@cartpilot.app'),
-    SUPPORT_FROM_EMAIL: z.string().default('CartPilot Support <onboarding@resend.dev>'),
+    SUPPORT_FROM_EMAIL: z.string().default('SMARTCART Support <onboarding@resend.dev>'),
 
     TWILIO_ACCOUNT_SID: z.string().optional(),
     TWILIO_AUTH_TOKEN: z.string().optional(),

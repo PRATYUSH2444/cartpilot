@@ -318,7 +318,7 @@ export const AdminSupportTicketsView: React.FC<AdminSupportTicketsViewProps> = (
     const url = window.URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `cartpilot-support-tickets-${Date.now()}.csv`;
+    a.download = `smartcart-support-tickets-${Date.now()}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

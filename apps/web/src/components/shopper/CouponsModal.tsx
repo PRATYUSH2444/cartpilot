@@ -148,7 +148,7 @@ export const CouponsModal: React.FC<CouponsModalProps> = ({
           <EmptyState
             icon={<Ticket className="w-6 h-6" />}
             title="No offers available"
-            description="Check back soon for new CartPilot savings."
+            description="Check back soon for new SMARTCART savings."
           />
         ) : (
           coupons.map((coupon) => {

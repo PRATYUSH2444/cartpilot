@@ -296,9 +296,9 @@ export class OrderService {
         ...orderObj,
         items: merchantItems,
         shippingAddressSnapshot: {
-          name: 'CartPilot Hub Customer',
+          name: 'SMARTCART Hub Customer',
           phone: '+91 ••••••••••',
-          street: 'Protected by CartPilot Dark-Store Hub',
+          street: 'Protected by SMARTCART Dark-Store Hub',
           city: orderObj.shippingAddressSnapshot?.city || 'Patna',
           state: orderObj.shippingAddressSnapshot?.state || 'Bihar',
           postalCode: orderObj.shippingAddressSnapshot?.postalCode || '800001',
@@ -404,11 +404,11 @@ export class OrderService {
     ]);
 
     const visibleItems = order.items;
-    const storeName = darkStore?.name || 'CartPilot Dark Store Hub';
-    const storeLegalName = darkStore?.legalName || darkStore?.name || 'CartPilot Dark Store Hub';
+    const storeName = darkStore?.name || 'SMARTCART Dark Store Hub';
+    const storeLegalName = darkStore?.legalName || darkStore?.name || 'SMARTCART Dark Store Hub';
     const storeGstin = darkStore?.gstin || undefined;
     const storeFssai = darkStore?.fssaiNumber || undefined;
-    const storeAddress = darkStore?.address || 'CartPilot Central Dark Store Facility';
+    const storeAddress = darkStore?.address || 'SMARTCART Central Dark Store Facility';
 
     const cleanCustomerEmail =
       order.shippingAddressSnapshot?.email ||
@@ -459,7 +459,7 @@ export class OrderService {
 
     const paymentModeLabel =
       resolvedMethod === 'WALLET'
-        ? 'CartPilot Instant Wallet'
+        ? 'SMARTCART Instant Wallet'
         : resolvedMethod === 'COD'
           ? 'Cash / UPI on Delivery'
           : 'Prepaid (Razorpay / UPI / Card)';

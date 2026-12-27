@@ -1378,7 +1378,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     className="text-xs text-rose-600 hover:text-rose-700 font-bold flex items-center gap-1.5 px-3 py-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/20 transition-colors cursor-pointer"
                   >
                     <LogOut className="w-3.5 h-3.5" />
-                    Sign Out of CartPilot
+                    Sign Out of SMARTCART
                   </button>
                 </div>
               )}

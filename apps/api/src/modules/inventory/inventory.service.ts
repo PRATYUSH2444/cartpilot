@@ -64,7 +64,7 @@ export class InventoryService {
         $setOnInsert: {
           storeId: 'store_hub_01',
           code: 'DS-HUB-01',
-          name: 'CartPilot Central Dark Store',
+          name: 'SMARTCART Central Dark Store',
           address: 'Dark Store Fulfillment Hub #01, Bengaluru',
           city: 'Bengaluru',
           state: 'Karnataka',

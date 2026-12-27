@@ -43,7 +43,7 @@ export const ApprovalCard: React.FC<ApprovalCardProps> = ({
   cartVersion,
   approvalHash,
   status = 'PENDING',
-  merchantName = 'CartPilot Store',
+  merchantName = 'SMARTCART Store',
   items,
   paymentMethod = 'UPI / Wallet / Card',
   onApprove,

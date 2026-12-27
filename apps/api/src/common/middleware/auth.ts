@@ -165,7 +165,7 @@ export function requireMerchantPermission(permission: MerchantPermission) {
 
 /**
  * Role & permission gate for Dark Store OMS order fulfillment:
- * - Authorized CartPilot Dark Store OMS Operators ('OMS_OPERATOR') and Admins ('ADMIN') can manage customer orders.
+ * - Authorized SMARTCART Dark Store OMS Operators ('OMS_OPERATOR') and Admins ('ADMIN') can manage customer orders.
  * - Suppliers ('MERCHANT') and Customers ('CUSTOMER') are strictly blocked (403 Forbidden).
  */
 export function requireOrderFulfillmentPermission(
@@ -179,7 +179,7 @@ export function requireOrderFulfillmentPermission(
 
   if (req.user.role !== 'ADMIN' && req.user.role !== 'OMS_OPERATOR') {
     throw new ForbiddenError(
-      'Access denied. Only authorized CartPilot Dark Store / OMS operators can manage orders.'
+      'Access denied. Only authorized SMARTCART Dark Store / OMS operators can manage orders.'
     );
   }
 

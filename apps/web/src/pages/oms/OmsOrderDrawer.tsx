@@ -980,7 +980,7 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                           </span>
                         </div>
                         <p className="text-[11px] text-[var(--oms-muted)]">
-                          Ask the customer for the 4-digit OTP displayed in their CartPilot app/SMS.
+                          Ask the customer for the 4-digit OTP displayed in their SMARTCART app/SMS.
                           Operators never view customer OTPs.
                         </p>
                         <div className="flex items-center gap-2">

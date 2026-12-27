@@ -10,7 +10,7 @@ export const healthRouter = Router();
 healthRouter.get('/', (_req, res) => {
   res.status(200).json({
     status: 'ok',
-    service: 'CartPilot API Gateway',
+    service: 'SMARTCART API Gateway',
     version: '2.5.0',
     health: '/api/v1/health',
     ready: '/api/v1/ready',

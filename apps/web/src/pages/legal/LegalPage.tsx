@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { SmartCartLogo } from '../../components/BrandMark';
 import {
   BUSINESS_DISCLOSURE_FIELDS,
   LEGAL_POLICIES,
@@ -51,7 +52,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({ doc }) => {
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const prevTitle = document.title;
-    document.title = `${policy.title} — CartPilot`;
+    document.title = `${policy.title} — SMARTCART`;
     return () => {
       document.title = prevTitle;
     };
@@ -75,10 +76,11 @@ export const LegalPage: React.FC<LegalPageProps> = ({ doc }) => {
         <header className="flex items-center justify-between border-b border-lp-line pb-4 gap-3 flex-wrap">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 text-sm font-semibold text-lp-text hover:text-lp-delivery transition-colors min-h-[44px]"
+            className="inline-flex items-center gap-3 text-sm font-semibold text-lp-text hover:text-lp-delivery transition-colors min-h-[44px]"
           >
             <span aria-hidden="true">←</span>
-            <span>Back to CartPilot</span>
+            <SmartCartLogo size="xs" />
+            <span>Back to home</span>
           </Link>
 
           <div className="flex items-center gap-4 flex-wrap">

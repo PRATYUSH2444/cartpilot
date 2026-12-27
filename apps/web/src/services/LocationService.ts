@@ -163,7 +163,7 @@ export class LocationService {
   }
 
   /**
-   * Resolves live coordinates or manual input via CartPilot API
+   * Resolves live coordinates or manual input via SMARTCART API
    */
   public static async resolveLocation(
     params: {

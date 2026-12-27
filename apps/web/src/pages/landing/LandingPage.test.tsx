@@ -78,7 +78,9 @@ describe('LandingPage AI-first experience & clean layout compliance', () => {
     expect(html).toContain('WELCOME');
     expect(html).toContain('FRESH50');
     expect(html).not.toContain('801503');
-    expect(html).not.toContain('CartPilot Central Facility Hub');
+    expect(html).toContain('/assets/smartcart-wordmark.svg');
+    expect(html).toContain('bg-[#FFD500]');
+    expect(html).not.toContain('SMARTCART Central Facility Hub');
 
     // 4. Support: 5 FAQ in <details> + collapsible Contact & Support toggle & honeypot form
     const detailsCount = (html.match(/<details/g) || []).length;
@@ -120,7 +122,8 @@ describe('LandingPage AI-first experience & clean layout compliance', () => {
       );
       expect(html).toContain(LEGAL_POLICIES[slug].title);
       expect(html).toContain('1.');
-      expect(html).toContain('Back to CartPilot');
+      expect(html).toContain('Back to home');
+      expect(html).toContain('/assets/smartcart-wordmark.svg');
     }
   );
 });

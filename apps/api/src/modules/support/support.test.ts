@@ -167,7 +167,7 @@ describe('SupportService & HttpsEmailService', () => {
         // Case 1: Only Resend sandbox configured -> fails honestly with sandboxBlocked, never rewrites `to`
         (env as any).RESEND_API_KEY = 're_test_mock_key';
         (env as any).BREVO_API_KEY = '';
-        (env as any).RESEND_FROM_EMAIL = 'CartPilot <onboarding@resend.dev>';
+        (env as any).RESEND_FROM_EMAIL = 'SMARTCART <onboarding@resend.dev>';
 
         const mockResend403 = vi.fn().mockResolvedValue({
           ok: false,

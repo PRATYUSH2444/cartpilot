@@ -220,7 +220,7 @@ export class MapsService {
         const osmUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(cleanQuery)}&countrycodes=in&format=json&addressdetails=1&limit=1`;
         const res = await httpRequest(osmUrl, {
           headers: {
-            'User-Agent': 'CartPilot-AgenticCommerce/1.0',
+            'User-Agent': 'SMARTCART-AgenticCommerce/1.0',
           },
           timeoutMs: 4000,
           retries: 0,
@@ -411,7 +411,7 @@ export class MapsService {
         const osmUrl = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&addressdetails=1&zoom=18`;
         const res = await httpRequest(osmUrl, {
           headers: {
-            'User-Agent': 'CartPilot-AgenticCommerce/1.0',
+            'User-Agent': 'SMARTCART-AgenticCommerce/1.0',
           },
           timeoutMs: 4000,
           retries: 0,
@@ -667,7 +667,7 @@ export class MapsService {
       const osmUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(cleanQuery)}&countrycodes=in&format=json&addressdetails=1&limit=6`;
       const res = await httpRequest(osmUrl, {
         headers: {
-          'User-Agent': 'CartPilot-AgenticCommerce/1.0',
+          'User-Agent': 'SMARTCART-AgenticCommerce/1.0',
         },
         timeoutMs: 6000,
         retries: 1,

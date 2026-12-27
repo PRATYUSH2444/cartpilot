@@ -105,7 +105,7 @@ export class LLMFactory {
 
       const testInstance = new OpenAIProvider(apiKey, env.OPENAI_MODEL);
       const res = await testInstance.generateResponse(
-        [{ role: 'user', content: 'Say "CartPilot AI is online"' }],
+        [{ role: 'user', content: 'Say "SMARTCART AI is online"' }],
         [],
         'Reply concisely.'
       );

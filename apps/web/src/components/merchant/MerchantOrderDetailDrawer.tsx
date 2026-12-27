@@ -119,7 +119,7 @@ export const MerchantOrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
     ((order as any).walletAmountPaidPaise > 0 ? 'WALLET' : 'RAZORPAY');
   const paymentModeText =
     resolvedPayMethod === 'WALLET'
-      ? 'CartPilot Instant Wallet'
+      ? 'SMARTCART Instant Wallet'
       : resolvedPayMethod === 'COD'
         ? 'Cash / UPI on Delivery'
         : 'Prepaid (Razorpay / UPI / Card)';

@@ -93,7 +93,7 @@ describe('Wave 3 — Multi-Instance Outbox Relay, Ingredient Matching Batching &
           parameters: { type: 'object', properties: { productId: { type: 'string' } } },
         },
       ],
-      'You are CartPilot.'
+      'You are SMARTCART.'
     );
 
     expect(spy).toHaveBeenCalledTimes(1);

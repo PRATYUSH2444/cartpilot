@@ -412,7 +412,7 @@ export class TwilioSmsService {
 
     const testResult = await this.sendSms({
       to: targetPhone,
-      body: 'CartPilot Diagnostic: Your Twilio SMS integration is working live and active!',
+      body: 'SMARTCART Diagnostic: Your Twilio SMS integration is working live and active!',
     });
 
     return {

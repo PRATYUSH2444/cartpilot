@@ -6,7 +6,6 @@ import {
   ChevronDown,
   Search,
   ArrowRight,
-  Leaf,
   Heart,
   Wallet,
   Bell,
@@ -33,6 +32,7 @@ import { ProductRail } from './ProductRail';
 import { ProductImage, Button, Card, EmptyState, ErrorState, ProductGridSkeleton } from '../ui';
 import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
 import { getActiveCampaigns, CampaignHeroConfig } from '../../config/campaigns';
+import { SmartCartLogo } from '../BrandMark';
 import { OFFICIAL_COUPONS, validateAndComputeCoupon } from '../../config/couponConfig';
 import { productMatchesCategory } from './BrowseScreen';
 
@@ -437,13 +437,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       {/* 1. Mobile Top Utility Row — scrolls away naturally on scroll */}
       <div className="block md:hidden bg-[var(--surface)] px-4 pt-3 pb-1.5 space-y-1">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="w-6 h-6 rounded-[var(--r-sm)] bg-[var(--brand-btn-bg)] text-[var(--brand-btn-ink)] flex items-center justify-center shrink-0">
-              <Leaf className="w-3.5 h-3.5" />
-            </span>
-            <span className="text-xs font-bold uppercase tracking-wider text-[var(--brand)] truncate">
-              CartPilot
-            </span>
+          <div className="flex items-center min-w-0">
+            <SmartCartLogo size="xs" />
           </div>
 
           <div className="flex items-center gap-1 shrink-0">

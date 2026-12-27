@@ -174,7 +174,7 @@ export class OtpService {
     if (isTwilioActive) {
       const smsResult = await TwilioSmsService.sendSms({
         to: cleanPhone,
-        body: `Your CartPilot OTP is ${rawOtp}. Valid for 5 minutes.\n\n@${webOtpDomain} #${rawOtp}`,
+        body: `Your SMARTCART OTP is ${rawOtp}. Valid for 5 minutes.\n\n@${webOtpDomain} #${rawOtp}`,
       });
 
       if (smsResult.success) {

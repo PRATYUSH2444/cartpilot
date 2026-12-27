@@ -160,7 +160,7 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
         setTicketConfirmation({
           ticketId: data.data?.ticketId || 'DISPATCHED',
           message:
-            'Your ticket has been logged and dispatched to the CartPilot Admin Support Desk.',
+            'Your ticket has been logged and dispatched to the SMARTCART Admin Support Desk.',
         });
         setSupportMessage('');
         showBanner?.('success', 'Support ticket dispatched to Admin Support Desk');
@@ -627,10 +627,10 @@ export const MerchantShopView: React.FC<MerchantShopViewProps> = ({
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    CartPilot Merchant Support Desk
+                    SMARTCART Merchant Support Desk
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-zinc-400">
-                    Direct priority escalation to CartPilot Admin Operations &amp; Settlement Review
+                    Direct priority escalation to SMARTCART Admin Operations &amp; Settlement Review
                   </p>
                 </div>
               </div>

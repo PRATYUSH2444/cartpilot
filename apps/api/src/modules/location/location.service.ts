@@ -1023,7 +1023,7 @@ export class LocationService {
         if (sub.userId) {
           notificationService.emitInAppNotification(sub.userId.toString(), {
             id: `area_launch_${cleanPin}_${sub.userId.toString()}`,
-            title: `CartPilot is live in ${areaDisplay}!`,
+            title: `SMARTCART is live in ${areaDisplay}!`,
             message: `Delivery has launched for PIN ${cleanPin}. Your fresh groceries are ready to order.`,
             category: 'STORE',
             tag: 'AREA_LAUNCHED',

@@ -279,7 +279,7 @@ describe('Phase 3 — Location, Serviceability & Waitlist Integrity (LOC-01..04)
 
     expect(resolved.serviceability.isServiceable).toBe(true);
     expect(resolved.serviceability.storeId).toBe('store_patna_01');
-    expect(resolved.serviceability.storeName).toContain('CartPilot');
+    expect(resolved.serviceability.storeName).toContain('SMARTCART');
     expect(resolved.serviceability.nearestStore?.storeId).toBe('store_patna_01');
     expect(resolved.serviceability.nearestStore?.withinRadius).toBe(true);
     expect(resolved.serviceability.distanceKm).toBeLessThan(10);

@@ -23,7 +23,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error('CartPilot ErrorBoundary caught an error:', error, errorInfo);
+    console.error('SMARTCART ErrorBoundary caught an error:', error, errorInfo);
     if (isChunkLoadError(error)) {
       triggerSafeChunkReload();
     }
@@ -59,7 +59,7 @@ export class ErrorBoundary extends Component<Props, State> {
               <div className="flex-1 min-w-0">
                 <h4 className="text-sm font-display font-bold text-ink">
                   {isChunkError
-                    ? 'A newer version of CartPilot was deployed'
+                    ? 'A newer version of SMARTCART was deployed'
                     : this.props.fallbackTitle || 'Something went wrong rendering this component'}
                 </h4>
                 <p className="text-xs text-mut mt-1 leading-relaxed">

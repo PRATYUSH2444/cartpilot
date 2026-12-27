@@ -10,7 +10,7 @@ import { OrderModel } from '../modules/orders/order.model.js';
 import { AuthService } from '../modules/auth/auth.service.js';
 import { realtimeService } from '../modules/realtime/websocket.service.js';
 
-describe('Phase 02 (CartPilot v2) — Dark Store RBAC & Zero Merchant Order Access', () => {
+describe('Phase 02 (SMARTCART v2) — Dark Store RBAC & Zero Merchant Order Access', () => {
   const app = createApp();
   let customerToken: string;
   let customerId: string;

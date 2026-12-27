@@ -2,8 +2,8 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { AuditEvent, ChainVerification } from '../../types';
+import { SmartCartIcon } from '../../components/BrandMark';
 import {
-  ShieldAlert,
   ShieldCheck,
   CheckCircle2,
   AlertCircle,
@@ -1015,13 +1015,11 @@ export const AdminWorkspace: React.FC = () => {
       {/* Brand Header */}
       <div className="h-[72px] px-5 border-b border-line flex items-center justify-between shrink-0">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm shrink-0">
-            <ShieldAlert className="w-5 h-5" />
-          </div>
+          <SmartCartIcon className="w-9 h-9 rounded-xl" />
           <div>
             <div className="font-heading font-bold text-sm text-ink leading-none flex items-center gap-1.5">
-              CartPilot
-              <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+              SMARTCART
+              <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#FFD500] text-black font-bold">
                 Admin
               </span>
             </div>

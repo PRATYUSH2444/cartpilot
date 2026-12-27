@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { SmartCartLogo } from '../../components/BrandMark';
 import { API_BASE, getRoleHomePath } from '../../config/api';
 import { DELIVERY_SLOTS } from '../../config/deliverySlots';
 import { PRICING_CONFIG } from '../../config/pricingConfig';
@@ -332,23 +333,11 @@ export const LandingPage: React.FC = () => {
           <a
             href="#top"
             onClick={(e) => scrollToSection(e, 'top')}
-            className="inline-flex items-center gap-2 sm:gap-2.5 min-h-[44px] text-lp-text font-lp-heading font-bold text-base sm:text-lg tracking-tight shrink-0"
+            aria-label="SMARTCART home"
+            className="inline-flex items-center min-h-[44px] shrink-0"
           >
-            <span
-              className="w-8 h-8 rounded-lg bg-lp-text text-lp-bg flex items-center justify-center shrink-0"
-              aria-hidden="true"
-            >
-              <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none">
-                <path
-                  d="M4 6h2.2l2.1 9.2a1.5 1.5 0 0 0 1.46 1.18h7.56a1.5 1.5 0 0 0 1.45-1.12L20.5 8.5H7.2"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </span>
-            <span>CartPilot</span>
+            <SmartCartLogo size="xs" className="sm:hidden" />
+            <SmartCartLogo size="sm" className="hidden sm:inline-flex" />
           </a>
 
           <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-7">
@@ -488,7 +477,7 @@ export const LandingPage: React.FC = () => {
                 </h1>
 
                 <p className="text-sm sm:text-base text-lp-muted leading-relaxed max-w-xl">
-                  Tell CartPilot AI what you are cooking or need for the week in English or
+                  Tell SMARTCART AI what you are cooking or need for the week in English or
                   Hinglish. Our intelligent assistant calculates ingredients, matches live store
                   stock, and fills your cart—ready for review.
                 </p>
@@ -612,7 +601,7 @@ export const LandingPage: React.FC = () => {
                     </span>
                     <div>
                       <p className="font-lp-heading font-semibold text-sm text-lp-text">
-                        CartPilot AI Planner
+                        SMARTCART AI Planner
                       </p>
                       <p className="text-[11px] text-lp-muted">
                         Interactive preview · English &amp; Hinglish
@@ -699,7 +688,7 @@ export const LandingPage: React.FC = () => {
                 How intelligent shopping works
               </h2>
               <p className="text-sm sm:text-base text-lp-muted">
-                Skip searching item by item. CartPilot AI bridges natural cooking prompts and real
+                Skip searching item by item. SMARTCART AI bridges natural cooking prompts and real
                 store inventory.
               </p>
             </div>
@@ -723,7 +712,7 @@ export const LandingPage: React.FC = () => {
                   1. Ask in plain words
                 </h3>
                 <p className="text-sm text-lp-muted leading-relaxed">
-                  Type a meal, serving count, or rough list in English or Hinglish. CartPilot AI
+                  Type a meal, serving count, or rough list in English or Hinglish. SMARTCART AI
                   understands what actually goes into the dish.
                 </p>
               </article>
@@ -894,7 +883,7 @@ export const LandingPage: React.FC = () => {
                   </h3>
                 </div>
                 <p className="text-sm text-lp-muted leading-relaxed">
-                  Pay via Razorpay UPI, cards, NetBanking, CartPilot Wallet, or Cash on Delivery,
+                  Pay via Razorpay UPI, cards, NetBanking, SMARTCART Wallet, or Cash on Delivery,
                   protected with OTP handover verification.
                 </p>
               </div>
@@ -1176,22 +1165,8 @@ export const LandingPage: React.FC = () => {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
           <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-8">
             <div className="max-w-sm space-y-2.5">
-              <div className="flex items-center gap-2.5">
-                <span
-                  className="w-7 h-7 rounded-lg bg-lp-text text-lp-bg flex items-center justify-center shrink-0"
-                  aria-hidden="true"
-                >
-                  <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none">
-                    <path
-                      d="M4 6h2.2l2.1 9.2a1.5 1.5 0 0 0 1.46 1.18h7.56a1.5 1.5 0 0 0 1.45-1.12L20.5 8.5H7.2"
-                      stroke="currentColor"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </span>
-                <span className="font-lp-heading font-bold text-base text-lp-text">CartPilot</span>
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <SmartCartLogo size="sm" />
                 <span className="px-2 py-0.5 rounded-full bg-lp-bg border border-lp-line text-[11px] font-medium text-lp-muted">
                   AI Grocery Platform
                 </span>
@@ -1255,7 +1230,7 @@ export const LandingPage: React.FC = () => {
           </div>
 
           <div className="pt-6 border-t border-lp-line flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-lp-muted">
-            <p>© 2026 CartPilot · AI-Powered Grocery Shopping</p>
+            <p>© 2026 SMARTCART · AI-Powered Grocery Shopping</p>
             <p>Serving Patna, Greater Noida &amp; Bengaluru</p>
           </div>
         </div>

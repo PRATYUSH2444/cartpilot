@@ -604,8 +604,8 @@ export class OmsService {
       darkStore: darkStore || {
         storeId,
         code: 'DARK-HUB',
-        name: 'CartPilot Dark Store Hub',
-        address: 'CartPilot Central Warehouse',
+        name: 'SMARTCART Dark Store Hub',
+        address: 'SMARTCART Central Warehouse',
       },
       lines,
     };

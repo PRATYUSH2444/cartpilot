@@ -16,7 +16,6 @@ import {
   Building,
   ShieldCheck,
   CheckCircle2,
-  Leaf,
   Sun,
   Moon,
   TrendingUp,
@@ -25,6 +24,7 @@ import {
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
 import { Button } from '../../components/ui';
+import { SmartCartLogo } from '../../components/BrandMark';
 
 export const BecomeMerchantPage: React.FC = () => {
   const [storeName, setStoreName] = useState('');
@@ -150,13 +150,8 @@ export const BecomeMerchantPage: React.FC = () => {
       <aside className="hidden lg:flex lg:w-[40%] xl:w-[38%] shrink-0 flex-col justify-between p-8 xl:p-10 border-r border-[--line] bg-[--surface]">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-[--r-md] bg-[--brand] text-[--on-brand] flex items-center justify-center">
-              <Leaf className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="font-bold text-xl text-[--ink]">CartPilot</span>
-              <span className="block text-xs text-[--mut]">Merchant Network</span>
-            </div>
+            <SmartCartLogo size="sm" />
+            <span className="block text-xs text-[--mut]">Merchant Network</span>
           </div>
 
           <button
@@ -176,7 +171,7 @@ export const BecomeMerchantPage: React.FC = () => {
           </div>
 
           <h1 className="text-3xl xl:text-4xl font-bold tracking-tight leading-tight text-[--ink]">
-            Grow your store with CartPilot.
+            Grow your store with SMARTCART.
           </h1>
 
           <p className="text-sm text-[--mut] leading-relaxed max-w-md">
@@ -245,10 +240,8 @@ export const BecomeMerchantPage: React.FC = () => {
           </Link>
 
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-[--r-sm] bg-[--brand] text-[--on-brand] flex items-center justify-center">
-              <Store className="w-4 h-4" />
-            </div>
-            <span className="font-bold text-sm text-[--ink]">Merchant Partner</span>
+            <SmartCartLogo size="xs" />
+            <span className="font-bold text-xs text-[--mut]">Merchant Partner</span>
           </div>
 
           <button
@@ -267,7 +260,7 @@ export const BecomeMerchantPage: React.FC = () => {
               Partner store application
             </h2>
             <p className="text-xs text-[--mut] mt-0.5">
-              Enter your store details to apply as a CartPilot supplier.
+              Enter your store details to apply as a SMARTCART supplier.
             </p>
           </div>
 
@@ -514,7 +507,7 @@ export const BecomeMerchantPage: React.FC = () => {
         </div>
 
         <div className="w-full pt-3 mt-4 flex items-center justify-between text-xs text-[--mut] border-t border-[--line]">
-          <span>© 2026 CartPilot</span>
+          <span>© 2026 SMARTCART</span>
           <div className="flex items-center gap-3">
             <Link to="/privacy" className="hover:underline">
               Privacy

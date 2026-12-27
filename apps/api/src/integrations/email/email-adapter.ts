@@ -146,7 +146,7 @@ const extractEmailAddress = (raw?: string): string => {
   return match && match[1] ? match[1].trim() : cleaned;
 };
 
-const extractSenderName = (raw?: string, fallback = 'CartPilot'): string => {
+const extractSenderName = (raw?: string, fallback = 'SMARTCART'): string => {
   const cleaned = cleanEnvStr(raw);
   const match = cleaned.match(/^([^<]+)</);
   return match && match[1] ? match[1].trim() : fallback;
@@ -206,9 +206,9 @@ export async function dispatchViaHttpsCarriers(
   const resendFrom =
     cleanEnvStr(params.fromEmailOverride) ||
     cleanEnvStr(env.RESEND_FROM_EMAIL) ||
-    'CartPilot <onboarding@resend.dev>';
+    'SMARTCART <onboarding@resend.dev>';
 
-  const senderName = params.senderName || extractSenderName(resendFrom, 'CartPilot');
+  const senderName = params.senderName || extractSenderName(resendFrom, 'SMARTCART');
   const customResendDomain = hasResend && hasVerifiedCustomDomain(resendFrom);
 
   // Carrier order:
@@ -494,7 +494,7 @@ export class ResendEmailAdapter implements IEmailAdapter {
 
   constructor(apiKey?: string, fromEmail?: string) {
     this.apiKey = apiKey || env.RESEND_API_KEY || '';
-    this.fromEmail = fromEmail || env.RESEND_FROM_EMAIL || 'CartPilot <onboarding@resend.dev>';
+    this.fromEmail = fromEmail || env.RESEND_FROM_EMAIL || 'SMARTCART <onboarding@resend.dev>';
   }
 
   private async dispatchEmailWithDetails(
@@ -520,17 +520,17 @@ export class ResendEmailAdapter implements IEmailAdapter {
     const resetUrl = `${env.isProduction ? 'https://cartpilot.app' : 'http://localhost:5173'}/reset-password?token=${resetToken}`;
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px;">
-        <h2 style="color: #059669; margin-bottom: 16px;">CartPilot Security</h2>
-        <p style="font-size: 15px; color: #374151;">You requested a password reset for your CartPilot account.</p>
+        <h2 style="color: #059669; margin-bottom: 16px;">SMARTCART Security</h2>
+        <p style="font-size: 15px; color: #374151;">You requested a password reset for your SMARTCART account.</p>
         <p style="margin: 24px 0;">
           <a href="${resetUrl}" style="background-color: #059669; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600; display: inline-block;">Reset Password</a>
         </p>
         <p style="font-size: 13px; color: #6b7280;">This link will expire in 1 hour. If you did not request this, you can safely ignore this email.</p>
         <hr style="border: 0; border-top: 1px solid #e5e7eb; margin: 24px 0;" />
-        <p style="font-size: 11px; color: #9ca3af;">CartPilot Agentic Commerce — Pure Vegetarian Quick Delivery</p>
+        <p style="font-size: 11px; color: #9ca3af;">SMARTCART Agentic Commerce — Pure Vegetarian Quick Delivery</p>
       </div>
     `;
-    return this.dispatchEmail(email, 'Reset your CartPilot Password', html);
+    return this.dispatchEmail(email, 'Reset your SMARTCART Password', html);
   }
 
   async sendStaffInvitationEmail(
@@ -542,7 +542,7 @@ export class ResendEmailAdapter implements IEmailAdapter {
     const inviteUrl = `${env.isProduction ? 'https://cartpilot.app' : 'http://localhost:5173'}/accept-invite?token=${inviteToken}`;
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px;">
-        <h2 style="color: #059669; margin-bottom: 16px;">Invitation to join ${storeName} on CartPilot</h2>
+        <h2 style="color: #059669; margin-bottom: 16px;">Invitation to join ${storeName} on SMARTCART</h2>
         <p style="font-size: 15px; color: #374151;">You have been invited to collaborate as staff for <strong>${storeName}</strong>.</p>
         <p style="font-size: 13px; color: #6b7280;">Assigned permissions: ${permissions.join(', ')}</p>
         <p style="margin: 24px 0;">
@@ -550,7 +550,7 @@ export class ResendEmailAdapter implements IEmailAdapter {
         </p>
       </div>
     `;
-    return this.dispatchEmail(email, `Join ${storeName} on CartPilot`, html);
+    return this.dispatchEmail(email, `Join ${storeName} on SMARTCART`, html);
   }
 
   async sendMerchantStatusEmail(
@@ -566,7 +566,7 @@ export class ResendEmailAdapter implements IEmailAdapter {
         ${reason ? `<p style="font-size: 14px; color: #dc2626; background: #fef2f2; padding: 12px; border-radius: 6px;">Reason: ${reason}</p>` : ''}
       </div>
     `;
-    return this.dispatchEmail(email, `CartPilot Merchant Status: ${status}`, html);
+    return this.dispatchEmail(email, `SMARTCART Merchant Status: ${status}`, html);
   }
 
   async sendEmailVerification(email: string, token: string): Promise<boolean> {
@@ -574,13 +574,13 @@ export class ResendEmailAdapter implements IEmailAdapter {
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 32px 24px; border: 1px solid #e5e7eb; border-radius: 16px; background-color: #ffffff; color: #1f2937;">
         <div style="text-align: center; margin-bottom: 24px;">
-          <h1 style="color: #059669; font-size: 26px; font-weight: 800; margin: 0; letter-spacing: -0.5px;">CartPilot</h1>
+          <h1 style="color: #059669; font-size: 26px; font-weight: 800; margin: 0; letter-spacing: -0.5px;">SMARTCART</h1>
           <p style="color: #6b7280; font-size: 13px; font-weight: 500; margin: 4px 0 0 0;">Agentic Commerce & Fresh Produce</p>
         </div>
 
         <h2 style="color: #111827; font-size: 20px; font-weight: 700; margin-bottom: 12px; text-align: center;">Verify Your Email Address</h2>
         <p style="font-size: 15px; color: #4b5563; line-height: 1.6; text-align: center; margin: 0 0 20px 0;">
-          Welcome to CartPilot! Use the 6-digit verification code below to confirm your account and enable seamless grocery ordering.
+          Welcome to SMARTCART! Use the 6-digit verification code below to confirm your account and enable seamless grocery ordering.
         </p>
 
         <div style="background-color: #f0fdf4; border: 2px dashed #059669; border-radius: 12px; padding: 24px 16px; text-align: center; margin: 24px 0;">
@@ -591,7 +591,7 @@ export class ResendEmailAdapter implements IEmailAdapter {
             ${token}
           </div>
           <p style="font-size: 13px; color: #4b5563; margin: 0;">
-            Enter this code in CartPilot to complete verification.
+            Enter this code in SMARTCART to complete verification.
           </p>
         </div>
 
@@ -608,14 +608,14 @@ export class ResendEmailAdapter implements IEmailAdapter {
 
         <hr style="border: 0; border-top: 1px solid #e5e7eb; margin: 28px 0 16px 0;" />
         <p style="font-size: 12px; color: #9ca3af; text-align: center; margin: 0;">
-          CartPilot Agentic Commerce — 100% Certified Vegetarian Produce
+          SMARTCART Agentic Commerce — 100% Certified Vegetarian Produce
         </p>
         <p style="font-size: 11px; color: #9ca3af; text-align: center; margin: 4px 0 0 0;">
           If you did not initiate this request, you can safely ignore this email.
         </p>
       </div>
     `;
-    return this.dispatchEmail(email, `Your CartPilot Verification Code: ${token}`, html);
+    return this.dispatchEmail(email, `Your SMARTCART Verification Code: ${token}`, html);
   }
 
   async sendSystemAlertEmail(details: SystemAlertDetails): Promise<boolean> {
@@ -628,7 +628,7 @@ export class ResendEmailAdapter implements IEmailAdapter {
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 640px; margin: 0 auto; padding: 24px; border: 1px solid #fecaca; border-radius: 12px; background-color: #ffffff;">
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; border-bottom: 1px solid #fee2e2; padding-bottom: 12px;">
-          <h2 style="color: #dc2626; margin: 0; font-size: 18px;">⚠️ CartPilot System Incident [${level}]</h2>
+          <h2 style="color: #dc2626; margin: 0; font-size: 18px;">⚠️ SMARTCART System Incident [${level}]</h2>
           <span style="font-family: monospace; font-size: 12px; background: #fef2f2; color: #991b1b; padding: 4px 8px; border-radius: 4px; font-weight: 700;">${new Date().toISOString()}</span>
         </div>
         <p style="font-size: 16px; font-weight: 700; color: #111827; margin: 0 0 10px 0;">${safeTitle}</p>
@@ -652,10 +652,10 @@ export class ResendEmailAdapter implements IEmailAdapter {
             : ''
         }
         <hr style="border: 0; border-top: 1px solid #e5e7eb; margin: 20px 0 12px 0;" />
-        <p style="font-size: 11px; color: #9ca3af; margin: 0;">Dispatched automatically by CartPilot Reliability & Monitoring to Admin: ${escapeHtml(adminToEmail)}</p>
+        <p style="font-size: 11px; color: #9ca3af; margin: 0;">Dispatched automatically by SMARTCART Reliability & Monitoring to Admin: ${escapeHtml(adminToEmail)}</p>
       </div>
     `;
-    return this.dispatchEmail(adminToEmail, `[CartPilot ${level}] ${details.title}`, html);
+    return this.dispatchEmail(adminToEmail, `[SMARTCART ${level}] ${details.title}`, html);
   }
 
   async sendOrderConfirmationEmail(email: string, details: OrderEmailDetails): Promise<boolean> {
@@ -693,10 +693,10 @@ export class ResendEmailAdapter implements IEmailAdapter {
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px; background-color: #ffffff;">
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px;">
-          <h2 style="color: #059669; margin: 0; font-size: 20px;">CartPilot Wallet Notice</h2>
+          <h2 style="color: #059669; margin: 0; font-size: 20px;">SMARTCART Wallet Notice</h2>
           <span style="font-family: monospace; font-size: 13px; background: #f0fdf4; color: #166534; padding: 4px 8px; border-radius: 6px; font-weight: 700;">₹${balanceRupees.toFixed(2)} Balance</span>
         </div>
-        <p style="font-size: 15px; color: #374151; line-height: 1.5;">Your CartPilot grocery wallet balance is currently running low.</p>
+        <p style="font-size: 15px; color: #374151; line-height: 1.5;">Your SMARTCART grocery wallet balance is currently running low.</p>
         <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 20px 0;">
           <p style="margin: 0; font-size: 14px; color: #475569; line-height: 1.5;">
             To ensure your upcoming morning grocery baskets and daily milk provisions execute seamlessly without manual intervention, please top up your balance when convenient.
@@ -705,12 +705,12 @@ export class ResendEmailAdapter implements IEmailAdapter {
         <p style="margin: 24px 0;">
           <a href="${topUpUrl}" style="background-color: #059669; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600; display: inline-block;">Top Up Wallet</a>
         </p>
-        <p style="font-size: 12px; color: #94a3b8; margin-top: 24px;">Zero transaction fees on all CartPilot 1-tap wallet top-ups.</p>
+        <p style="font-size: 12px; color: #94a3b8; margin-top: 24px;">Zero transaction fees on all SMARTCART 1-tap wallet top-ups.</p>
       </div>
     `;
     return this.dispatchEmail(
       email,
-      `CartPilot Balance Notice: ₹${balanceRupees.toFixed(0)} Remaining`,
+      `SMARTCART Balance Notice: ₹${balanceRupees.toFixed(0)} Remaining`,
       html
     );
   }
@@ -729,13 +729,13 @@ export class ResendEmailAdapter implements IEmailAdapter {
         <p style="font-size: 15px; color: #374151; line-height: 1.5;">We have processed a refund of <strong>₹${refundRupees.toFixed(2)}</strong> for Order #${orderNumber}.</p>
         <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 16px; margin: 20px 0;">
           <p style="margin: 0; font-size: 14px; color: #166534; font-weight: 600;">
-            ✓ Credited to your CartPilot Wallet with 0 delay.
+            ✓ Credited to your SMARTCART Wallet with 0 delay.
           </p>
           <p style="margin: 6px 0 0 0; font-size: 13px; color: #15803d;">
             The funds are immediately available for your next harvest order or scheduled morning essentials.
           </p>
         </div>
-        <p style="font-size: 12px; color: #94a3b8; margin-top: 24px;">CartPilot Agentic Commerce — Pure Vegetarian Quick Delivery</p>
+        <p style="font-size: 12px; color: #94a3b8; margin-top: 24px;">SMARTCART Agentic Commerce — Pure Vegetarian Quick Delivery</p>
       </div>
     `;
     return this.dispatchEmail(
@@ -750,17 +750,17 @@ export class ResendEmailAdapter implements IEmailAdapter {
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 32px 24px; border: 1px solid #e5e7eb; border-radius: 16px; background-color: #ffffff; color: #1f2937;">
         <div style="text-align: center; margin-bottom: 24px;">
-          <h1 style="color: #059669; font-size: 26px; font-weight: 800; margin: 0; letter-spacing: -0.5px;">CartPilot</h1>
+          <h1 style="color: #059669; font-size: 26px; font-weight: 800; margin: 0; letter-spacing: -0.5px;">SMARTCART</h1>
           <p style="color: #6b7280; font-size: 13px; font-weight: 500; margin: 4px 0 0 0;">100% Certified Vegetarian Produce & Agentic Commerce</p>
         </div>
-        <h2 style="color: #111827; font-size: 20px; font-weight: 700; margin-bottom: 12px;">Welcome to CartPilot, ${name}!</h2>
+        <h2 style="color: #111827; font-size: 20px; font-weight: 700; margin-bottom: 12px;">Welcome to SMARTCART, ${name}!</h2>
         <p style="font-size: 15px; color: #4b5563; line-height: 1.6; margin: 0 0 16px 0;">
           Your account is active. Experience fresh farm harvest delivered to your doorstep in guaranteed morning slots (6 AM – 10 AM) with zero compromise on purity.
         </p>
         <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 16px; margin: 20px 0;">
           <p style="margin: 0 0 8px 0; font-size: 14px; font-weight: 700; color: #166534;">Here is what makes your shopping seamless:</p>
           <ul style="margin: 0; padding-left: 20px; font-size: 13px; color: #15803d; line-height: 1.6;">
-            <li>1-Tap CartPilot Wallet with instant refunds and zero gateway failures</li>
+            <li>1-Tap SMARTCART Wallet with instant refunds and zero gateway failures</li>
             <li>Autonomous Spending Guard to prevent budget overruns</li>
             <li>Dedicated dark stores with zero cross-contamination</li>
           </ul>
@@ -776,7 +776,7 @@ export class ResendEmailAdapter implements IEmailAdapter {
     `;
     return this.dispatchEmail(
       email,
-      'Welcome to CartPilot! Fresh harvest delivered to your doorstep 🌱',
+      'Welcome to SMARTCART! Fresh harvest delivered to your doorstep 🌱',
       html
     );
   }
@@ -810,7 +810,7 @@ export class ResendEmailAdapter implements IEmailAdapter {
           </div>
         </div>
         <p style="margin: 20px 0;">
-          <a href="${ordersUrl}" style="background-color: #059669; color: white; padding: 10px 20px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 13px; display: inline-block;">View Order in CartPilot</a>
+          <a href="${ordersUrl}" style="background-color: #059669; color: white; padding: 10px 20px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 13px; display: inline-block;">View Order in SMARTCART</a>
         </p>
         <hr style="border: 0; border-top: 1px solid #e5e7eb; margin: 24px 0 12px 0;" />
         <p style="font-size: 11px; color: #9ca3af;">Official Delivery Confirmation &amp; Tax Invoice Summary (${details.invoiceNumber || `INV-${details.orderNumber.replace(/^CP-/, '')}`}). Questions? support@cartpilot.app</p>
@@ -818,7 +818,7 @@ export class ResendEmailAdapter implements IEmailAdapter {
     `;
     return this.dispatchEmail(
       email,
-      `Delivered: Your CartPilot Order #${details.orderNumber} Bill`,
+      `Delivered: Your SMARTCART Order #${details.orderNumber} Bill`,
       html
     );
   }
@@ -934,7 +934,7 @@ export class ResendEmailAdapter implements IEmailAdapter {
         </p>
         ${invoice.pricing.totalInWords ? `<p style="font-size: 11px; color: #64748b; font-style: italic;">Amount in words: ${invoice.pricing.totalInWords}</p>` : ''}
         <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 18px 0 10px 0;" />
-        <p style="font-size: 10px; color: #94a3b8; text-align: center; margin: 0;">Computer Generated Tax Invoice &bull; CartPilot Autonomous Commerce</p>
+        <p style="font-size: 10px; color: #94a3b8; text-align: center; margin: 0;">Computer Generated Tax Invoice &bull; SMARTCART Autonomous Commerce</p>
       </div>
     `;
   }
@@ -960,19 +960,19 @@ export class ResendEmailAdapter implements IEmailAdapter {
           <a href="${cartUrl}" style="background-color: #059669; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600; display: inline-block;">Retry Payment / Open Cart</a>
         </p>
         <hr style="border: 0; border-top: 1px solid #e5e7eb; margin: 24px 0 12px 0;" />
-        <p style="font-size: 11px; color: #9ca3af;">CartPilot Agentic Commerce — Need help? Contact support@cartpilot.app</p>
+        <p style="font-size: 11px; color: #9ca3af;">SMARTCART Agentic Commerce — Need help? Contact support@cartpilot.app</p>
       </div>
     `;
-    return this.dispatchEmail(email, `Payment Notice: Action required for CartPilot Order`, html);
+    return this.dispatchEmail(email, `Payment Notice: Action required for SMARTCART Order`, html);
   }
 
   async sendMerchantWelcomeEmail(email: string, storeName: string): Promise<boolean> {
     const merchantPortalUrl = `${env.isProduction ? 'https://cartpilot.app' : 'http://localhost:5173'}/merchant`;
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px; background-color: #ffffff;">
-        <h2 style="color: #059669; margin: 0 0 16px 0; font-size: 20px;">Welcome to CartPilot Partner Network!</h2>
+        <h2 style="color: #059669; margin: 0 0 16px 0; font-size: 20px;">Welcome to SMARTCART Partner Network!</h2>
         <p style="font-size: 15px; color: #374151; line-height: 1.5;">
-          Thank you for registering <strong>${storeName}</strong> as a merchant partner on CartPilot.
+          Thank you for registering <strong>${storeName}</strong> as a merchant partner on SMARTCART.
         </p>
         <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 16px; margin: 20px 0;">
           <p style="margin: 0; font-size: 14px; color: #166534; font-weight: 600;">Application Status: Pending Quality Review</p>
@@ -984,10 +984,10 @@ export class ResendEmailAdapter implements IEmailAdapter {
           <a href="${merchantPortalUrl}" style="background-color: #059669; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600; display: inline-block;">Open Merchant Workspace</a>
         </p>
         <hr style="border: 0; border-top: 1px solid #e5e7eb; margin: 24px 0 12px 0;" />
-        <p style="font-size: 11px; color: #9ca3af;">CartPilot Merchant Network Desk — support@cartpilot.app</p>
+        <p style="font-size: 11px; color: #9ca3af;">SMARTCART Merchant Network Desk — support@cartpilot.app</p>
       </div>
     `;
-    return this.dispatchEmail(email, `Application Received: ${storeName} on CartPilot`, html);
+    return this.dispatchEmail(email, `Application Received: ${storeName} on SMARTCART`, html);
   }
 
   async sendMerchantSettlementEmail(
@@ -1024,7 +1024,7 @@ export class ResendEmailAdapter implements IEmailAdapter {
           <p style="margin: 12px 0 0 0; font-size: 12px; color: #6b7280;">Transferred to account ending in ${details.payoutAccountMasked}</p>
         </div>
         <hr style="border: 0; border-top: 1px solid #e5e7eb; margin: 24px 0 12px 0;" />
-        <p style="font-size: 11px; color: #9ca3af;">CartPilot Financial Operations — support@cartpilot.app</p>
+        <p style="font-size: 11px; color: #9ca3af;">SMARTCART Financial Operations — support@cartpilot.app</p>
       </div>
     `;
     return this.dispatchEmail(
@@ -1047,10 +1047,10 @@ export class ResendEmailAdapter implements IEmailAdapter {
         </p>
         <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 20px 0;">
           <p style="margin: 0; font-size: 14px; font-weight: 600; color: #334155;">Batch ID: #${details.batchId}</p>
-          <p style="margin: 6px 0 0 0; font-size: 13px; color: #64748b;">Please keep the sealed bags staged in the pickup bay with CartPilot order labels attached.</p>
+          <p style="margin: 6px 0 0 0; font-size: 13px; color: #64748b;">Please keep the sealed bags staged in the pickup bay with SMARTCART order labels attached.</p>
         </div>
         <hr style="border: 0; border-top: 1px solid #e5e7eb; margin: 24px 0 12px 0;" />
-        <p style="font-size: 11px; color: #9ca3af;">CartPilot Dispatch & Logistics — support@cartpilot.app</p>
+        <p style="font-size: 11px; color: #9ca3af;">SMARTCART Dispatch & Logistics — support@cartpilot.app</p>
       </div>
     `;
     return this.dispatchEmail(
@@ -1082,7 +1082,7 @@ export class ResendEmailAdapter implements IEmailAdapter {
     `;
     return this.dispatchEmail(
       adminToEmail,
-      `[CartPilot Admin] New Merchant Application: ${details.storeName}`,
+      `[SMARTCART Admin] New Merchant Application: ${details.storeName}`,
       html
     );
   }
@@ -1097,7 +1097,7 @@ export class ResendEmailAdapter implements IEmailAdapter {
     const shopUrl = `${env.isProduction ? 'https://cartpilot-nine.vercel.app' : 'http://localhost:5173'}/shopper`;
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px;">
-        <h2 style="color: #059669; margin-bottom: 12px;">CartPilot is now live in ${areaLabel}!</h2>
+        <h2 style="color: #059669; margin-bottom: 12px;">SMARTCART is now live in ${areaLabel}!</h2>
         <p style="font-size: 15px; color: #374151;">Good news! Fresh groceries and Dark Store scheduled delivery are now available for <strong>PIN ${safePin}</strong>${cityState ? ` (${cityState})` : ''}.</p>
         <p style="margin: 24px 0;">
           <a href="${shopUrl}" style="background-color: #059669; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600; display: inline-block;">Start Shopping</a>
@@ -1106,7 +1106,7 @@ export class ResendEmailAdapter implements IEmailAdapter {
     `;
     return this.dispatchEmail(
       email,
-      `CartPilot is now delivering to ${areaLabel} (${safePin})!`,
+      `SMARTCART is now delivering to ${areaLabel} (${safePin})!`,
       html
     );
   }

@@ -28,12 +28,12 @@ export interface BusinessDisclosureField {
 export const BUSINESS_DISCLOSURE_FIELDS: BusinessDisclosureField[] = [
   {
     label: 'Platform',
-    value: 'CartPilot AI Grocery Platform',
+    value: 'SMARTCART AI Grocery Platform',
     isMissing: false,
   },
   {
     label: 'Support & Data Requests',
-    value: 'support@cartpilot.in · In-app & landing Contact & Support form',
+    value: 'support@smartcart.in · In-app & landing Contact & Support form',
     isMissing: false,
   },
   {
@@ -43,7 +43,7 @@ export const BUSINESS_DISCLOSURE_FIELDS: BusinessDisclosureField[] = [
   },
   {
     label: 'Payments & Custody',
-    value: 'Razorpay (UPI, cards, NetBanking), CartPilot Wallet, Cash on Delivery',
+    value: 'Razorpay (UPI, cards, NetBanking), SMARTCART Wallet, Cash on Delivery',
     isMissing: false,
   },
 ];
@@ -59,13 +59,13 @@ export const LEGAL_POLICIES: Record<LegalDocSlug, LegalPolicyDocument> = {
     route: '/privacy',
     navLabel: 'Privacy',
     title: 'Privacy Policy',
-    effectiveNote: 'Effective · Applies across CartPilot web and mobile ordering',
+    effectiveNote: 'Effective · Applies across SMARTCART web and mobile ordering',
     summary:
-      'How CartPilot collects, protects, and uses your phone number, addresses, AI meal prompts, and order history.',
+      'How SMARTCART collects, protects, and uses your phone number, addresses, AI meal prompts, and order history.',
     sections: [
       {
         heading: '1. Data We Collect',
-        body: 'To deliver groceries and run CartPilot AI planning, we collect your +91 mobile number (verified via 6-digit OTP), display name, delivery address and serviceable pincode, AI meal prompts when signed in, order items, and support tickets you submit.',
+        body: 'To deliver groceries and run SMARTCART AI planning, we collect your +91 mobile number (verified via 6-digit OTP), display name, delivery address and serviceable pincode, AI meal prompts when signed in, order items, and support tickets you submit.',
       },
       {
         heading: '2. Supplier PII Shielding',
@@ -73,11 +73,11 @@ export const LEGAL_POLICIES: Record<LegalDocSlug, LegalPolicyDocument> = {
       },
       {
         heading: '3. Payments, Wallet & Security',
-        body: 'UPI, card, and NetBanking payments are processed via Razorpay; CartPilot stores order payment references, wallet ledger credits/debits in paise, and audit logs. Sessions use HTTP-only refresh cookies and in-memory access tokens.',
+        body: 'UPI, card, and NetBanking payments are processed via Razorpay; SMARTCART stores order payment references, wallet ledger credits/debits in paise, and audit logs. Sessions use HTTP-only refresh cookies and in-memory access tokens.',
       },
       {
         heading: '4. Access, Correction & Contact',
-        body: 'You can review account details in-app or request data access, corrections, and deletion through the Contact & Support form on the homepage or by writing to support@cartpilot.in.',
+        body: 'You can review account details in-app or request data access, corrections, and deletion through the Contact & Support form on the homepage or by writing to support@smartcart.in.',
       },
     ],
   },
@@ -86,7 +86,7 @@ export const LEGAL_POLICIES: Record<LegalDocSlug, LegalPolicyDocument> = {
     route: '/terms',
     navLabel: 'Terms',
     title: 'Terms of Service',
-    effectiveNote: 'Effective · Applies across CartPilot web and mobile ordering',
+    effectiveNote: 'Effective · Applies across SMARTCART web and mobile ordering',
     summary:
       'Account access, next-day hub delivery rules, AI assistance limits, pricing, and coupons.',
     sections: [
@@ -96,7 +96,7 @@ export const LEGAL_POLICIES: Record<LegalDocSlug, LegalPolicyDocument> = {
       },
       {
         heading: '2. AI Planning Scope',
-        body: 'CartPilot AI prepares ingredient quantities and hub pack suggestions based on your prompt. Nothing is ordered, reserved, or charged unless you tap Place order at checkout.',
+        body: 'SMARTCART AI prepares ingredient quantities and hub pack suggestions based on your prompt. Nothing is ordered, reserved, or charged unless you tap Place order at checkout.',
       },
       {
         heading: '3. Fees & Promotional Coupons',
@@ -104,7 +104,7 @@ export const LEGAL_POLICIES: Record<LegalDocSlug, LegalPolicyDocument> = {
       },
       {
         heading: '4. Governing Law & Support',
-        body: 'These terms are governed by the laws of India. For billing questions or order disputes, contact our team anytime through the Contact & Support form or support@cartpilot.in.',
+        body: 'These terms are governed by the laws of India. For billing questions or order disputes, contact our team anytime through the Contact & Support form or support@smartcart.in.',
       },
     ],
   },
@@ -113,7 +113,7 @@ export const LEGAL_POLICIES: Record<LegalDocSlug, LegalPolicyDocument> = {
     route: '/refunds',
     navLabel: 'Refunds and Cancellation',
     title: 'Refunds and Cancellation Policy',
-    effectiveNote: 'Effective · Applies across CartPilot web and mobile ordering',
+    effectiveNote: 'Effective · Applies across SMARTCART web and mobile ordering',
     summary:
       'When you can cancel an order, how item short-picks/substitutions work, and refund routing.',
     sections: [
@@ -123,11 +123,11 @@ export const LEGAL_POLICIES: Record<LegalDocSlug, LegalPolicyDocument> = {
       },
       {
         heading: '2. Short-Picks & Substitutions',
-        body: 'If stock falls short during packing, CartPilot offers substitutions only with your approval. Approved lower-priced substitutions or unavailable items trigger an automatic price-difference refund.',
+        body: 'If stock falls short during packing, SMARTCART offers substitutions only with your approval. Approved lower-priced substitutions or unavailable items trigger an automatic price-difference refund.',
       },
       {
         heading: '3. Refund Destination & Timeline',
-        body: 'Paid Razorpay amounts refund through Razorpay to your original payment source (typically settling in 5–7 working days depending on your bank), and Wallet payments return immediately to your CartPilot Wallet ledger. COD orders carry no online charge to reverse.',
+        body: 'Paid Razorpay amounts refund through Razorpay to your original payment source (typically settling in 5–7 working days depending on your bank), and Wallet payments return immediately to your SMARTCART Wallet ledger. COD orders carry no online charge to reverse.',
       },
       {
         heading: '4. Fresh Produce & Missing Items',
@@ -140,12 +140,12 @@ export const LEGAL_POLICIES: Record<LegalDocSlug, LegalPolicyDocument> = {
     route: '/shipping',
     navLabel: 'Shipping',
     title: 'Shipping and Delivery Policy',
-    effectiveNote: 'Effective · Applies across CartPilot web and mobile ordering',
+    effectiveNote: 'Effective · Applies across SMARTCART web and mobile ordering',
     summary: 'Serviceable cities, scheduled next-day windows, delivery fee rules, and 4-digit OTP.',
     sections: [
       {
         heading: '1. Delivery Schedule & Time Slots',
-        body: `CartPilot operates scheduled next-day grocery delivery only. Pick Morning (${morningSlot} IST) or Evening (${eveningSlot} IST) during checkout.`,
+        body: `SMARTCART operates scheduled next-day grocery delivery only. Pick Morning (${morningSlot} IST) or Evening (${eveningSlot} IST) during checkout.`,
       },
       {
         heading: '2. Serviceable Hubs & Pincodes',

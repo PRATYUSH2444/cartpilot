@@ -2342,7 +2342,7 @@ export const ShopperWorkspace: React.FC = () => {
         key: keyId,
         amount: Number(cardData.amountPaise || 0),
         currency: 'INR',
-        name: 'CartPilot',
+        name: 'SMARTCART',
         description: `Order #${cardData.orderNumber || orderId.slice(-6).toUpperCase()}`,
         order_id: razorpayOrderId,
         prefill: {
@@ -3051,7 +3051,7 @@ export const ShopperWorkspace: React.FC = () => {
           localStorage.setItem(userWalletKey, next.toString());
         } catch {}
       }
-      showBanner('success', `Added ₹${amount.toFixed(0)} to CartPilot Wallet`);
+      showBanner('success', `Added ₹${amount.toFixed(0)} to SMARTCART Wallet`);
       return next;
     });
   };
@@ -3072,7 +3072,7 @@ export const ShopperWorkspace: React.FC = () => {
   // Prevents the browser's back gesture/button from leaking into Google OAuth or Login.
   // 1. Closes any open modal/sheet first.
   // 2. Returns to the 'home' tab if on a sub-tab (browse, chat, cart, account).
-  // 3. Anchors on 'home' so user stays safely inside CartPilot until explicit logout.
+  // 3. Anchors on 'home' so user stays safely inside SMARTCART until explicit logout.
   const backNavigationStateRef = useRef({
     hasOpenModal: false,
     closeAllModals: () => {},
@@ -3773,7 +3773,7 @@ export const ShopperWorkspace: React.FC = () => {
         }}
       />
 
-      {/* ── CartPilot Wallet Modal ─────────────────────────────────────────── */}
+      {/* ── SMARTCART Wallet Modal ─────────────────────────────────────────── */}
       <WalletModal
         isOpen={isWalletOpen}
         onClose={() => setIsWalletOpen(false)}

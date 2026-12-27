@@ -279,7 +279,7 @@ export class NotificationService {
     const inAppPayload: InAppNotificationPayload = {
       id: `order_${orderNumber}_refund`,
       title: `₹${refundRupees.toFixed(2)} Refund Processed`,
-      message: `Credited to your CartPilot Wallet with 0 delay. Ready for your next harvest order.`,
+      message: `Credited to your SMARTCART Wallet with 0 delay. Ready for your next harvest order.`,
       category: 'WALLET',
       tag: 'Refund Processed',
       timestamp: new Date().toISOString(),
@@ -310,7 +310,7 @@ export class NotificationService {
     // 1. In-App Notification (Always visible in-app when balance is low)
     const inAppPayload: InAppNotificationPayload = {
       id: `wallet_low_balance_${userId}`,
-      title: `₹${balanceRupees.toFixed(0)} in CartPilot Wallet`,
+      title: `₹${balanceRupees.toFixed(0)} in SMARTCART Wallet`,
       message: `Your balance is running low. Top up anytime for seamless automated checkouts.`,
       category: 'WALLET',
       tag: 'Low Balance',

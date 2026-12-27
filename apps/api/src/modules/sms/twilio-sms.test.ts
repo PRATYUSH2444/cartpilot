@@ -36,7 +36,7 @@ describe('TwilioSmsService', () => {
     it('dispatches clean simulated SMS in dev/test when Twilio is unconfigured', async () => {
       const res = await TwilioSmsService.sendSms({
         to: '+919999900001',
-        body: 'Your CartPilot code is: 1234. Valid for 5 minutes.',
+        body: 'Your SMARTCART code is: 1234. Valid for 5 minutes.',
       });
 
       expect(res.success).toBe(true);

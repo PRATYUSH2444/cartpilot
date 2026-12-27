@@ -94,7 +94,7 @@ export const AcceptStaffInvitePage: React.FC = () => {
           </div>
           <h1 className="font-bold text-2xl text-[--ink]">Accept staff invitation</h1>
           <p className="text-xs text-[--mut] mt-1">
-            Set your password to join your store team on CartPilot
+            Set your password to join your store team on SMARTCART
           </p>
         </div>
 

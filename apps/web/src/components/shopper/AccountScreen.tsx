@@ -272,7 +272,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
               </span>
               <div className="min-w-0">
                 <p className="text-xs text-[var(--mut)]">
-                  {user ? 'Wallet balance' : 'CartPilot Wallet'}
+                  {user ? 'Wallet balance' : 'SMARTCART Wallet'}
                 </p>
                 <p className="text-lg font-bold tabular-nums leading-tight">
                   {user ? formattedWallet : 'Sign in to view'}

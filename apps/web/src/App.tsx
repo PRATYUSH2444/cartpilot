@@ -40,7 +40,7 @@ export function App() {
             <Suspense
               fallback={
                 <div className="min-h-dvh flex items-center justify-center bg-[var(--bg,#F6F6F7)] text-sm text-[var(--mut,#5B626E)]">
-                  Loading CartPilot...
+                  Loading SMARTCART...
                 </div>
               }
             >

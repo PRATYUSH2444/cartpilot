@@ -32,14 +32,15 @@ export function getPublicRouteHeadMeta(url: string): {
     const orgLd = {
       '@context': 'https://schema.org',
       '@type': 'Organization',
-      name: 'CartPilot',
+      name: 'SMARTCART',
       url: 'https://cartpilot-nine.vercel.app/',
+      logo: 'https://cartpilot-nine.vercel.app/icon-512.png',
       areaServed: ['Patna', 'Greater Noida', 'Bengaluru'],
     };
     const websiteLd = {
       '@context': 'https://schema.org',
       '@type': 'WebSite',
-      name: 'CartPilot',
+      name: 'SMARTCART',
       url: 'https://cartpilot-nine.vercel.app/',
     };
     const faqLd = {
@@ -60,9 +61,9 @@ export function getPublicRouteHeadMeta(url: string): {
       .join('\n    ');
 
     return {
-      title: 'CartPilot — AI-Powered Grocery Shopping & Meal Planning',
+      title: 'SMARTCART — AI-Powered Grocery Shopping & Meal Planning',
       description:
-        'Shop groceries with CartPilot AI. Describe any Indian meal or grocery list in English or Hinglish, match local hub stock automatically, and get next-day delivery.',
+        'Shop groceries with SMARTCART AI. Describe any Indian meal or grocery list in English or Hinglish, match local hub stock automatically, and get next-day delivery.',
       canonical: 'https://cartpilot-nine.vercel.app/',
       jsonLdScripts,
     };
@@ -71,7 +72,7 @@ export function getPublicRouteHeadMeta(url: string): {
   const slug = url.replace('/', '') as LegalDocSlug;
   const doc = LEGAL_POLICIES[slug];
   return {
-    title: `${doc.title} — CartPilot`,
+    title: `${doc.title} — SMARTCART`,
     description: doc.summary,
     canonical: `https://cartpilot-nine.vercel.app/${slug}`,
     jsonLdScripts: '',

@@ -285,7 +285,7 @@ export const MerchantFulfilmentView: React.FC<FulfilmentViewProps> = ({ products
             </span>
           </div>
           <p className="text-xs sm:text-sm text-mut mt-1">
-            Dispatch inventory batches directly to CartPilot Dark Stores and track GRN receiving
+            Dispatch inventory batches directly to SMARTCART Dark Stores and track GRN receiving
             discrepancies &amp; real-time stock totals.
           </p>
         </div>
