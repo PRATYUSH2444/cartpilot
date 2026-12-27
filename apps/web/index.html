@@ -33,24 +33,25 @@
             p === '/terms' ||
             p === '/refunds' ||
             p === '/shipping';
+          var saved = localStorage.getItem('cartpilot_theme');
+          var prefersDark =
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var isDark = saved === 'dark' ? true : saved === 'light' ? false : prefersDark;
+          var rootEl = document.documentElement;
+          var meta = document.querySelector('meta[name="theme-color"]');
           if (isPublic) {
-            var prefersDark =
-              window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-            var rootEl = document.documentElement;
             rootEl.setAttribute('data-landing-final', 'true');
-            rootEl.style.colorScheme = prefersDark ? 'dark' : 'light';
-            var meta = document.querySelector('meta[name="theme-color"]');
-            if (meta) meta.setAttribute('content', prefersDark ? '#12100F' : '#FBF9F7');
+            rootEl.setAttribute('data-landing-theme', isDark ? 'dark' : 'light');
+            rootEl.style.colorScheme = isDark ? 'dark' : 'light';
+            if (meta) meta.setAttribute('content', isDark ? '#12100F' : '#FBF9F7');
           } else {
-            var saved = localStorage.getItem('cartpilot_theme');
-            if (saved === 'dark') {
-              document.documentElement.classList.add('dark');
-              document.documentElement.style.colorScheme = 'dark';
-              var dm = document.querySelector('meta[name="theme-color"]');
-              if (dm) dm.setAttribute('content', '#0A0A0B');
+            if (isDark && saved === 'dark') {
+              rootEl.classList.add('dark');
+              rootEl.style.colorScheme = 'dark';
+              if (meta) meta.setAttribute('content', '#0A0A0B');
             } else {
-              document.documentElement.classList.remove('dark');
-              document.documentElement.style.colorScheme = 'light';
+              rootEl.classList.remove('dark');
+              rootEl.style.colorScheme = 'light';
             }
           }
         } catch (e) {}
@@ -78,10 +79,16 @@
         background-color: #fbf9f7;
         color: #1c1917;
       }
+      html[data-landing-final='true'][data-landing-theme='dark'],
+      html[data-landing-final='true'][data-landing-theme='dark'] body,
+      html[data-landing-final='true'][data-landing-theme='dark'] #root {
+        background-color: #12100f;
+        color: #f7f3f0;
+      }
       @media (prefers-color-scheme: dark) {
-        html[data-landing-final='true'],
-        html[data-landing-final='true'] body,
-        html[data-landing-final='true'] #root {
+        html[data-landing-final='true']:not([data-landing-theme='light']),
+        html[data-landing-final='true']:not([data-landing-theme='light']) body,
+        html[data-landing-final='true']:not([data-landing-theme='light']) #root {
           background-color: #12100f;
           color: #f7f3f0;
         }

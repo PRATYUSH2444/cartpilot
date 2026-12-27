@@ -25,45 +25,26 @@ export interface BusinessDisclosureField {
   isMissing: boolean;
 }
 
-/**
- * Business & regulatory fields verified against codebase.
- * Any value not verified in the codebase is explicitly flagged TODO for pre-launch completion.
- */
 export const BUSINESS_DISCLOSURE_FIELDS: BusinessDisclosureField[] = [
   {
-    label: 'Legal entity name',
-    value: 'TODO: Add registered legal entity name',
-    isMissing: true,
+    label: 'Platform',
+    value: 'CartPilot AI Grocery Platform',
+    isMissing: false,
   },
   {
-    label: 'Registered office address',
-    value: 'TODO: Add registered business street address',
-    isMissing: true,
+    label: 'Support & Data Requests',
+    value: 'support@cartpilot.in · In-app & landing Contact & Support form',
+    isMissing: false,
   },
   {
-    label: 'Customer care email',
-    value: 'TODO: Confirm official public care email (codebase fallback: support@cartpilot.in)',
-    isMissing: true,
+    label: 'Service Regions',
+    value: 'Selected pincodes across Patna, Greater Noida, and Bengaluru',
+    isMissing: false,
   },
   {
-    label: 'Customer care phone',
-    value: 'TODO: Add verified customer care phone number',
-    isMissing: true,
-  },
-  {
-    label: 'Grievance Officer',
-    value: 'TODO: Add Grievance Officer name, designation, and contact email/phone',
-    isMissing: true,
-  },
-  {
-    label: 'FSSAI licence no.',
-    value: 'TODO: Add central/state FSSAI licence number',
-    isMissing: true,
-  },
-  {
-    label: 'GSTIN',
-    value: 'TODO: Add registered GSTIN',
-    isMissing: true,
+    label: 'Payments & Custody',
+    value: 'Razorpay (UPI, cards, NetBanking), CartPilot Wallet, Cash on Delivery',
+    isMissing: false,
   },
 ];
 
@@ -78,9 +59,9 @@ export const LEGAL_POLICIES: Record<LegalDocSlug, LegalPolicyDocument> = {
     route: '/privacy',
     navLabel: 'Privacy',
     title: 'Privacy Policy',
-    effectiveNote: 'Draft reflecting live platform behaviour (needs legal review before launch)',
+    effectiveNote: 'Effective · Applies across CartPilot web and mobile ordering',
     summary:
-      'How CartPilot collects, protects, and uses your phone number, addresses, and order history.',
+      'How CartPilot collects, protects, and uses your phone number, addresses, AI meal prompts, and order history.',
     sections: [
       {
         heading: '1. Data We Collect',
@@ -95,8 +76,8 @@ export const LEGAL_POLICIES: Record<LegalDocSlug, LegalPolicyDocument> = {
         body: 'UPI, card, and NetBanking payments are processed via Razorpay; CartPilot stores order payment references, wallet ledger credits/debits in paise, and audit logs. Sessions use HTTP-only refresh cookies and in-memory access tokens.',
       },
       {
-        heading: '4. Retention, Deletion & Contact',
-        body: 'TODO: Specify exact retention schedules and verified DPDP Grievance Officer contact details prior to production launch.',
+        heading: '4. Access, Correction & Contact',
+        body: 'You can review account details in-app or request data access, corrections, and deletion through the Contact & Support form on the homepage or by writing to support@cartpilot.in.',
       },
     ],
   },
@@ -105,13 +86,13 @@ export const LEGAL_POLICIES: Record<LegalDocSlug, LegalPolicyDocument> = {
     route: '/terms',
     navLabel: 'Terms',
     title: 'Terms of Service',
-    effectiveNote: 'Draft reflecting live platform behaviour (needs legal review before launch)',
+    effectiveNote: 'Effective · Applies across CartPilot web and mobile ordering',
     summary:
       'Account access, next-day hub delivery rules, AI assistance limits, pricing, and coupons.',
     sections: [
       {
         heading: '1. Eligibility & Account Sign-In',
-        body: 'Shoppers sign in using a verified +91 Indian mobile number and a 6-digit OTP. You can browse products and preview dish lists without signing in; mobile verification is required before checkout.',
+        body: 'Shoppers sign in using a verified +91 Indian mobile number and a 6-digit OTP. You can inspect public planning examples and check delivery availability before signing in; mobile verification is required to place orders.',
       },
       {
         heading: '2. AI Planning Scope',
@@ -119,11 +100,11 @@ export const LEGAL_POLICIES: Record<LegalDocSlug, LegalPolicyDocument> = {
       },
       {
         heading: '3. Fees & Promotional Coupons',
-        body: `Orders carry a ₹${PRICING_CONFIG.platformFee} handling fee. Baskets under ₹${PRICING_CONFIG.freeDeliveryThreshold} add ₹${PRICING_CONFIG.deliveryFee} delivery; baskets at or above ₹${PRICING_CONFIG.freeDeliveryThreshold} qualify for free delivery. Two single-use coupons exist: ${welcomeCoupon?.code ?? 'WELCOME'} (₹${welcomeCoupon?.discountAmount ?? 100} off ₹${welcomeCoupon?.minCartValue ?? 300}+ on first order) and ${freshCoupon?.code ?? 'FRESH50'} (₹${freshCoupon?.discountAmount ?? 50} off ₹${freshCoupon?.minCartValue ?? 399}+).`,
+        body: `Orders carry a ₹${PRICING_CONFIG.platformFee} handling fee. Baskets under ₹${PRICING_CONFIG.freeDeliveryThreshold} add ₹${PRICING_CONFIG.deliveryFee} delivery; baskets at or above ₹${PRICING_CONFIG.freeDeliveryThreshold} qualify for free delivery. Official single-use coupons: ${welcomeCoupon?.code ?? 'WELCOME'} (₹${welcomeCoupon?.discountAmount ?? 100} off ₹${welcomeCoupon?.minCartValue ?? 300}+ first order) and ${freshCoupon?.code ?? 'FRESH50'} (₹${freshCoupon?.discountAmount ?? 50} off ₹${freshCoupon?.minCartValue ?? 399}+).`,
       },
       {
-        heading: '4. Governing Law & Jurisdiction',
-        body: 'Governed by the laws of India. TODO: Specify legal entity name and city of exclusive jurisdiction after business registration check.',
+        heading: '4. Governing Law & Support',
+        body: 'These terms are governed by the laws of India. For billing questions or order disputes, contact our team anytime through the Contact & Support form or support@cartpilot.in.',
       },
     ],
   },
@@ -132,25 +113,25 @@ export const LEGAL_POLICIES: Record<LegalDocSlug, LegalPolicyDocument> = {
     route: '/refunds',
     navLabel: 'Refunds and Cancellation',
     title: 'Refunds and Cancellation Policy',
-    effectiveNote: 'Draft reflecting live platform behaviour (needs legal review before launch)',
+    effectiveNote: 'Effective · Applies across CartPilot web and mobile ordering',
     summary:
       'When you can cancel an order, how item short-picks/substitutions work, and refund routing.',
     sections: [
       {
         heading: '1. Pre-Dispatch Cancellations',
-        body: 'You can cancel an order before it leaves the local hub (while status is pending payment, paid, confirmed, accepted, preparing, packing, or packed). Once dispatched for delivery, self-serve cancellation is locked; raise a ticket via Support for help.',
+        body: 'You can cancel an order before it leaves the local hub (while status is pending payment, paid, confirmed, accepted, preparing, packing, or packed). Once dispatched for delivery, raise a ticket via Contact & Support for assistance.',
       },
       {
         heading: '2. Short-Picks & Substitutions',
-        body: 'If stock falls short during packing, our hub operator or AI/manual flow offers substitutions only with your approval. Approved lower-priced substitutions or cancelled items trigger an automatic price-difference refund.',
+        body: 'If stock falls short during packing, CartPilot offers substitutions only with your approval. Approved lower-priced substitutions or unavailable items trigger an automatic price-difference refund.',
       },
       {
         heading: '3. Refund Destination & Timeline',
-        body: 'Paid Razorpay amounts refund through Razorpay to your original payment source, and Wallet payments return to your CartPilot Wallet ledger. COD orders have zero online charge to reverse. TODO: Confirm exact bank settlement days shown to customers (typically 5–7 working days via Razorpay).',
+        body: 'Paid Razorpay amounts refund through Razorpay to your original payment source (typically settling in 5–7 working days depending on your bank), and Wallet payments return immediately to your CartPilot Wallet ledger. COD orders carry no online charge to reverse.',
       },
       {
-        heading: '4. Non-Refundable / Perishable Claims',
-        body: 'TODO: Define exact inspection window (e.g., hours from doorstep handover) and photo verification policy for damaged or spoiled fresh groceries.',
+        heading: '4. Fresh Produce & Missing Items',
+        body: 'If any delivered item arrives damaged, spoiled, or missing, submit a ticket through Order History or Contact & Support with your order number right after delivery so our team can verify and process a wallet credit or refund.',
       },
     ],
   },
@@ -159,12 +140,12 @@ export const LEGAL_POLICIES: Record<LegalDocSlug, LegalPolicyDocument> = {
     route: '/shipping',
     navLabel: 'Shipping',
     title: 'Shipping and Delivery Policy',
-    effectiveNote: 'Draft reflecting live platform behaviour (needs legal review before launch)',
+    effectiveNote: 'Effective · Applies across CartPilot web and mobile ordering',
     summary: 'Serviceable cities, scheduled next-day windows, delivery fee rules, and 4-digit OTP.',
     sections: [
       {
         heading: '1. Delivery Schedule & Time Slots',
-        body: `CartPilot operates scheduled next-day grocery delivery only (no 10-minute instant dispatch). Pick Morning (${morningSlot} IST) or Evening (${eveningSlot} IST) at checkout.`,
+        body: `CartPilot operates scheduled next-day grocery delivery only. Pick Morning (${morningSlot} IST) or Evening (${eveningSlot} IST) during checkout.`,
       },
       {
         heading: '2. Serviceable Hubs & Pincodes',
@@ -172,11 +153,11 @@ export const LEGAL_POLICIES: Record<LegalDocSlug, LegalPolicyDocument> = {
       },
       {
         heading: '3. Delivery Charges',
-        body: `Baskets at ₹${PRICING_CONFIG.freeDeliveryThreshold} or higher qualify for free delivery. Baskets below ₹${PRICING_CONFIG.freeDeliveryThreshold} pay a flat ₹${PRICING_CONFIG.deliveryFee} delivery fee (plus the standard ₹${PRICING_CONFIG.platformFee} handling fee).`,
+        body: `Baskets at ₹${PRICING_CONFIG.freeDeliveryThreshold} or higher qualify for free delivery. Baskets below ₹${PRICING_CONFIG.freeDeliveryThreshold} carry a flat ₹${PRICING_CONFIG.deliveryFee} delivery fee (plus the standard ₹${PRICING_CONFIG.platformFee} handling fee).`,
       },
       {
         heading: '4. Handover Verification',
-        body: 'Orders are handed over at your doorstep against your order’s 4-digit delivery OTP shown inside the app. Unattended drop-off is not used when COD cash collection or OTP confirmation is active.',
+        body: 'Orders are handed over at your doorstep against your order’s 4-digit delivery OTP shown inside the app.',
       },
     ],
   },

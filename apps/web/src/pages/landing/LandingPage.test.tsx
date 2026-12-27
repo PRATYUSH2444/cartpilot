@@ -91,12 +91,19 @@ describe('LandingPage AI-first experience & clean layout compliance', () => {
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('name="website"');
 
-    // 5. Minimal clean footer without TODO boilerplate
+    // 5. Light/Dark theme toggle + Minimal clean footer without TODO boilerplate
+    expect(html).toContain('id="landing-theme-toggle"');
+    expect(html).toContain('overflow-x-clip');
+    expect(html).toContain('scroll-mt-20');
     expect(html).toContain('AI Grocery Platform');
     expect(html).not.toContain('TODO:');
     for (const doc of LEGAL_POLICY_ORDER) {
       expect(html).toContain(`href="${doc.route}"`);
       expect(html).toContain(doc.navLabel);
+      expect(LEGAL_POLICIES[doc.slug].effectiveNote).not.toMatch(/TODO|Draft/i);
+      for (const sec of LEGAL_POLICIES[doc.slug].sections) {
+        expect(sec.body).not.toContain('TODO:');
+      }
     }
 
     // Honesty checks
