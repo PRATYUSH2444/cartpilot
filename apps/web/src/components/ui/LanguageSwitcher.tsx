@@ -14,6 +14,7 @@ import { useOptionalLanguage } from '../../context/LanguageContext';
 export interface LanguageSwitcherProps {
   variant?: 'landing' | 'surface' | 'headerDark';
   compact?: boolean;
+  borderless?: boolean;
   onLanguageChange?: (code: SupportedLanguageCode) => void;
 }
 
@@ -26,6 +27,7 @@ const SHORT_CODES: Record<string, string> = {
 export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
   variant = 'surface',
   compact = false,
+  borderless = false,
   onLanguageChange,
 }) => {
   const { t, i18n: reactI18n } = useTranslation('common');
@@ -74,7 +76,9 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
 
   const buttonClasses =
     variant === 'landing'
-      ? 'inline-flex items-center justify-center gap-1.5 min-h-[44px] px-2.5 sm:px-3 rounded-xl border border-lp-line bg-lp-surface text-lp-text hover:bg-lp-surface-alt text-xs font-semibold transition-colors cursor-pointer'
+      ? borderless
+        ? 'inline-flex items-center justify-center gap-1 min-h-[42px] px-2.5 rounded-[10px] text-lp-text hover:bg-lp-surface-alt text-xs font-semibold transition-colors cursor-pointer'
+        : 'inline-flex items-center justify-center gap-1.5 min-h-[44px] px-2.5 sm:px-3 rounded-xl border border-lp-line bg-lp-surface text-lp-text hover:bg-lp-surface-alt text-xs font-semibold transition-colors cursor-pointer'
       : variant === 'headerDark'
         ? 'inline-flex items-center justify-center gap-1.5 min-h-[44px] px-2.5 sm:px-3 rounded-[var(--r-control)] border border-white/15 bg-white/10 text-white hover:bg-white/15 text-xs font-semibold transition-colors cursor-pointer'
         : 'inline-flex items-center justify-center gap-1.5 min-h-[44px] px-2.5 sm:px-3 rounded-[var(--r-control)] border border-[var(--line)] bg-[var(--surface-2)] text-[var(--ink)] hover:bg-[var(--surface)] text-xs font-semibold transition-colors cursor-pointer';

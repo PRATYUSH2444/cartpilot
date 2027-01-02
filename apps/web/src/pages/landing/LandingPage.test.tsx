@@ -108,8 +108,9 @@ describe('LandingPage AI-first experience & clean layout compliance', () => {
       }
     }
 
-    // Honesty checks
+    // Honesty & clean UX checks (no splash boilerplate on public marketing page)
     expect(html).not.toMatch(/guaranteed/i);
+    expect(html).not.toContain('Setting up your smart shopping experience');
   });
 
   it.each(['privacy', 'terms', 'refunds', 'shipping'] as const)(

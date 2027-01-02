@@ -41,6 +41,29 @@ interface SupportReceipt {
   };
 }
 
+const ThemeIcon: React.FC<{ isDark: boolean }> = ({ isDark }) =>
+  isDark ? (
+    <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="2" />
+      <path
+        d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  ) : (
+    <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="none" aria-hidden="true">
+      <path
+        d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+
 function getInitialLandingDark(): boolean {
   if (typeof window === 'undefined') return false;
   try {
@@ -208,6 +231,15 @@ export const LandingPage: React.FC = () => {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
+  useEffect(() => {
+    if (!mobileMenuOpen || typeof document === 'undefined') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
+
   const handleToggleTheme = () => {
     setIsDark((prev) => {
       const next = !prev;
@@ -334,8 +366,8 @@ export const LandingPage: React.FC = () => {
       </a>
 
       {/* 1. HEADER */}
-      <header className="sticky top-0 z-30 bg-lp-bg/95 backdrop-blur-sm border-b border-lp-line">
-        <div className="max-w-6xl mx-auto px-3.5 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-3">
+      <header className="sticky top-0 z-30 bg-lp-bg/95 backdrop-blur-md border-b border-lp-line">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
           <a
             href="#top"
             onClick={(e) => scrollToSection(e, 'top')}
@@ -346,7 +378,10 @@ export const LandingPage: React.FC = () => {
             <SmartCartLogo size="sm" className="hidden sm:inline-flex" />
           </a>
 
-          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-7">
+          <nav
+            aria-label="Primary navigation"
+            className="hidden lg:flex items-center gap-6 xl:gap-8"
+          >
             {NAV_ITEMS.map((item) => {
               const active = activeNav === item.id;
               return (
@@ -355,64 +390,43 @@ export const LandingPage: React.FC = () => {
                   href={`#${item.id}`}
                   onClick={(e) => scrollToSection(e, item.id)}
                   aria-current={active ? 'true' : undefined}
-                  className={`min-h-[44px] inline-flex items-center text-sm transition-colors duration-200 motion-reduce:transition-none whitespace-nowrap ${
+                  className={`relative min-h-[44px] inline-flex items-center text-sm transition-colors duration-200 motion-reduce:transition-none whitespace-nowrap ${
                     active
-                      ? 'font-semibold text-lp-text underline underline-offset-4'
+                      ? 'font-semibold text-lp-text'
                       : 'font-medium text-lp-muted hover:text-lp-text'
                   }`}
                 >
-                  {t(item.labelKey)}
+                  <span>{t(item.labelKey)}</span>
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-0 bottom-1.5 h-0.5 rounded-full bg-lp-primary"
+                    />
+                  )}
                 </a>
               );
             })}
           </nav>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <LanguageSwitcher variant="landing" compact />
-            <button
-              id="landing-theme-toggle"
-              type="button"
-              onClick={handleToggleTheme}
-              aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-              title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="inline-flex items-center justify-center w-11 h-11 rounded-xl border border-lp-line bg-lp-surface text-lp-text hover:bg-lp-surface-alt transition-colors duration-200 motion-reduce:transition-none"
-            >
-              {isDark ? (
-                <svg
-                  viewBox="0 0 24 24"
-                  className="w-[18px] h-[18px]"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="2" />
-                  <path
-                    d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              ) : (
-                <svg
-                  viewBox="0 0 24 24"
-                  className="w-[18px] h-[18px]"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              )}
-            </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="inline-flex items-center rounded-xl border border-lp-line bg-lp-surface p-0.5 shrink-0">
+              <LanguageSwitcher variant="landing" compact borderless />
+              <span className="hidden sm:block h-5 w-px bg-lp-line mx-0.5" aria-hidden="true" />
+              <button
+                id="landing-theme-toggle"
+                type="button"
+                onClick={handleToggleTheme}
+                aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+                title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+                className="hidden sm:inline-flex items-center justify-center w-11 h-[42px] rounded-[10px] text-lp-text hover:bg-lp-surface-alt transition-colors duration-200 motion-reduce:transition-none cursor-pointer"
+              >
+                <ThemeIcon isDark={isDark} />
+              </button>
+            </div>
 
             <Link
               to={ctaTarget}
-              className="inline-flex items-center justify-center min-h-[44px] px-3 sm:px-4 rounded-xl bg-lp-primary hover:bg-lp-primary-hover text-lp-on-primary text-xs sm:text-sm font-semibold transition-colors duration-200 motion-reduce:transition-none whitespace-nowrap"
+              className="hidden sm:inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl bg-lp-primary hover:bg-lp-primary-hover text-lp-on-primary text-sm font-semibold transition-colors duration-200 motion-reduce:transition-none whitespace-nowrap"
             >
               {ctaLabel}
             </Link>
@@ -423,7 +437,7 @@ export const LandingPage: React.FC = () => {
               aria-expanded={mobileMenuOpen}
               aria-controls="landing-mobile-menu"
               aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-              className="md:hidden inline-flex items-center justify-center w-11 h-11 rounded-xl border border-lp-line bg-lp-surface text-lp-text"
+              className="lg:hidden inline-flex items-center justify-center w-11 h-11 rounded-xl border border-lp-line bg-lp-surface text-lp-text hover:bg-lp-surface-alt transition-colors cursor-pointer shrink-0"
             >
               <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" aria-hidden="true">
                 {mobileMenuOpen ? (
@@ -450,18 +464,51 @@ export const LandingPage: React.FC = () => {
           <nav
             id="landing-mobile-menu"
             aria-label="Mobile navigation"
-            className="md:hidden border-t border-lp-line bg-lp-bg px-4 py-3 flex flex-col gap-1"
+            className="lg:hidden border-t border-lp-line bg-lp-surface px-4 py-3.5 space-y-2 shadow-lg"
           >
-            {NAV_ITEMS.map((item) => (
-              <a
-                key={item.id}
-                href={`#${item.id}`}
-                onClick={(e) => scrollToSection(e, item.id)}
-                className="min-h-[44px] px-3 rounded-xl flex items-center text-sm font-medium text-lp-text hover:bg-lp-surface"
+            <div className="flex flex-col gap-1">
+              {NAV_ITEMS.map((item) => {
+                const active = activeNav === item.id;
+                return (
+                  <a
+                    key={item.id}
+                    href={`#${item.id}`}
+                    onClick={(e) => scrollToSection(e, item.id)}
+                    aria-current={active ? 'true' : undefined}
+                    className={`min-h-[44px] px-3 rounded-xl flex items-center justify-between text-sm transition-colors ${
+                      active
+                        ? 'font-semibold text-lp-text bg-lp-surface-alt'
+                        : 'font-medium text-lp-muted hover:text-lp-text hover:bg-lp-bg'
+                    }`}
+                  >
+                    <span>{t(item.labelKey)}</span>
+                    <span aria-hidden="true" className="text-xs opacity-60">
+                      →
+                    </span>
+                  </a>
+                );
+              })}
+            </div>
+
+            <div className="sm:hidden pt-2 border-t border-lp-line flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={handleToggleTheme}
+                aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+                className="flex-1 min-h-[44px] px-3 rounded-xl border border-lp-line bg-lp-bg text-lp-text hover:bg-lp-surface-alt inline-flex items-center justify-between text-sm font-medium transition-colors cursor-pointer"
               >
-                {t(item.labelKey)}
-              </a>
-            ))}
+                <span>{isDark ? 'Light mode' : 'Dark mode'}</span>
+                <ThemeIcon isDark={isDark} />
+              </button>
+
+              <Link
+                to={ctaTarget}
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex-1 inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl bg-lp-primary hover:bg-lp-primary-hover text-lp-on-primary text-sm font-semibold transition-colors whitespace-nowrap"
+              >
+                {ctaLabel}
+              </Link>
+            </div>
           </nav>
         )}
       </header>
@@ -551,7 +598,7 @@ export const LandingPage: React.FC = () => {
                     maxLength={6}
                     value={pincodeInput}
                     onChange={(e) => setPincodeInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    placeholder="Enter 6-digit pincode (e.g. 800001)"
+                    placeholder="6-digit pincode (e.g. 800001)"
                     className="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-xl border border-lp-line bg-lp-bg text-sm text-lp-text placeholder:text-lp-muted focus:outline-none focus:border-lp-delivery tabular-nums"
                   />
                   <button

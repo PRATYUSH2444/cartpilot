@@ -1,9 +1,8 @@
 import React, { Suspense } from 'react';
-import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { isChunkLoadError, triggerSafeChunkReload } from './config/api';
 import { LandingPage } from './pages/landing/LandingPage';
 import { LegalPage } from './pages/legal/LegalPage';
-import { SplashScreen } from './components/shopper/SplashScreen';
 
 const AppPortalBundle = React.lazy(() =>
   import('./AppPortalBundle').catch((err) => {
@@ -13,12 +12,6 @@ const AppPortalBundle = React.lazy(() =>
     throw err;
   })
 );
-
-const LandingStartupSplash: React.FC = () => {
-  const { pathname } = useLocation();
-  if (pathname !== '/') return null;
-  return <SplashScreen rampDurationMs={1080} />;
-};
 
 export function App() {
   React.useEffect(() => {
@@ -32,7 +25,6 @@ export function App() {
 
   return (
     <BrowserRouter>
-      <LandingStartupSplash />
       <Routes>
         {/* Ultra-light public landing & standalone policy routes (prerendered at build time) */}
         <Route path="/" element={<LandingPage />} />
