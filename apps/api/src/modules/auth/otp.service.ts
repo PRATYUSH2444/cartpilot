@@ -138,6 +138,18 @@ export class OtpService {
       );
     }
 
+    const allowDevOtp = !env.isProduction;
+    const { TwilioSmsService } = await import('../sms/twilio-sms.service.js');
+    const isTwilioActive = TwilioSmsService.isTwilioConfigured();
+
+    // Fail fast before writing an orphan OTP record when production SMS carrier is not configured
+    if (!isTwilioActive && !allowDevOtp) {
+      throw new BadRequestError(
+        'SMS OTP carrier is not configured. Unable to dispatch verification code.',
+        'SMS_CARRIER_UNCONFIGURED'
+      );
+    }
+
     const otpLength = 6;
     const rawOtp = crypto.randomInt(100000, 1000000).toString();
     const hashedOtp = await bcrypt.hash(rawOtp, 10);
@@ -146,7 +158,7 @@ export class OtpService {
     // Invalidate prior active OTPs for this phone/purpose
     await OtpVerificationModel.deleteMany({ phone: cleanPhone, purpose: { $in: targetPurposes } });
 
-    await OtpVerificationModel.create({
+    const createdOtp = await OtpVerificationModel.create({
       phone: cleanPhone,
       hashedOtp,
       otpHash: hashedOtp,
@@ -156,7 +168,6 @@ export class OtpService {
       expiresAt,
     });
 
-    const allowDevOtp = !env.isProduction;
     let webOtpDomain = 'cartpilot-nine.vercel.app';
     const candidateOrigin =
       env.CLIENT_ORIGIN ||
@@ -183,8 +194,6 @@ export class OtpService {
 
     // Attempt real SMS carrier delivery via Twilio Programmable Messaging or Twilio Verify
     let dispatchedViaCarrier = false;
-    const { TwilioSmsService } = await import('../sms/twilio-sms.service.js');
-    const isTwilioActive = TwilioSmsService.isTwilioConfigured();
     const smsTemplate = buildOtpSmsBody({
       otp: rawOtp,
       webOtpDomain,
@@ -193,27 +202,31 @@ export class OtpService {
     });
 
     if (isTwilioActive) {
-      const smsResult = await TwilioSmsService.sendSms({
-        to: cleanPhone,
-        body: smsTemplate.body,
-      });
+      let smsResult;
+      try {
+        smsResult = await TwilioSmsService.sendSms({
+          to: cleanPhone,
+          body: smsTemplate.body,
+        });
+      } catch (err) {
+        // Roll back the unused OTP record so a failed/rate-limited attempt doesn't create a false cooldown
+        await OtpVerificationModel.deleteOne({ _id: createdOtp._id }).catch(() => {});
+        throw err;
+      }
 
       if (smsResult.success) {
         dispatchedViaCarrier = true;
       } else {
+        // Roll back the unused OTP record so user can immediately retry once carrier issue resolves
+        await OtpVerificationModel.deleteOne({ _id: createdOtp._id }).catch(() => {});
         throw new BadRequestError(
           smsResult.error ||
             'Twilio carrier rejected SMS dispatch. Please verify your phone number or Twilio settings.',
-          'SMS_DISPATCH_FAILED'
+          smsResult.errorCode || 'SMS_DISPATCH_FAILED',
+          smsResult.twilioCode ? { twilioCode: smsResult.twilioCode } : undefined
         );
       }
     } else {
-      if (!allowDevOtp) {
-        throw new BadRequestError(
-          'SMS OTP carrier is not configured. Unable to dispatch verification code.',
-          'SMS_CARRIER_UNCONFIGURED'
-        );
-      }
       logger.info(
         {
           phone: maskIndianPhone(cleanPhone, 'log'),

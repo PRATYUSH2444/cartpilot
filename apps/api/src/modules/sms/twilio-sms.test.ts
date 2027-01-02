@@ -52,5 +52,29 @@ describe('TwilioSmsService', () => {
         /Please wait/
       );
     });
+
+    it('maps Twilio carrier error codes to actionable machine codes without burning cooldown', async () => {
+      expect(
+        TwilioSmsService.parseTwilioErrorDetails(
+          JSON.stringify({ code: 21608, message: 'The number is unverified' }),
+          '+919334708547'
+        ).errorCode
+      ).toBe('SMS_TRIAL_UNVERIFIED');
+      expect(
+        TwilioSmsService.parseTwilioErrorDetails(
+          JSON.stringify({
+            code: 21408,
+            message: 'Permission to send an SMS has not been enabled',
+          }),
+          '+919334708547'
+        ).errorCode
+      ).toBe('SMS_GEO_DISABLED');
+      expect(
+        TwilioSmsService.parseTwilioErrorDetails(
+          JSON.stringify({ code: 20003, message: 'Authenticate' }),
+          '+919334708547'
+        ).errorCode
+      ).toBe('SMS_CARRIER_AUTH_FAILED');
+    });
   });
 });

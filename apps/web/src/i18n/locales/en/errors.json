@@ -14,6 +14,8 @@
   "INSUFFICIENT_STOCK": "Some items are out of stock at your nearby store. Please review your cart before placing the order.",
   "RATE_LIMIT_EXCEEDED": "You're moving a little fast — please pause for a moment and try again.",
   "UNAUTHORIZED": "Please sign in to continue.",
+  "SMS_TRIAL_UNVERIFIED": "SMS delivery is currently limited to verified test numbers. Please use a verified number or contact support.",
+  "SMS_UNAVAILABLE": "SMS verification is temporarily unavailable right now. Please try again in a few minutes or contact support.",
   "SMS_FAILED": "We couldn't send an SMS right now. Please check your number and try again shortly.",
   "PAYMENT_FAILED": "Payment couldn't be confirmed just yet. No worries — if anything was debited, it settles or refunds automatically."
 }

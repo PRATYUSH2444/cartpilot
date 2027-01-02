@@ -301,13 +301,16 @@ export const LoginPage: React.FC = () => {
     ) {
       setSessionNotice(
         toFriendlyError(
-          result.error,
+          { code: result.code, message: result.error },
           'You have requested a few codes recently. Check your SMS inbox or try again shortly.'
         )
       );
     } else {
       setErrorMessage(
-        toFriendlyError(result.error, "We couldn't send the code right now. Please try again.")
+        toFriendlyError(
+          { code: result.code, message: result.error },
+          "We couldn't send the code right now. Please try again."
+        )
       );
     }
   };
@@ -331,7 +334,10 @@ export const LoginPage: React.FC = () => {
       setSessionNotice('Your previous code is still active — enter it below.');
     } else {
       setErrorMessage(
-        toFriendlyError(result.error, "Couldn't send a new code right now. Please try again.")
+        toFriendlyError(
+          { code: result.code, message: result.error },
+          "Couldn't send a new code right now. Please try again."
+        )
       );
     }
   };
@@ -357,7 +363,7 @@ export const LoginPage: React.FC = () => {
   const formattedSentPhone = formatIndianPhoneDisplay(`+91${phoneNumber}`);
 
   return (
-    <div className="min-h-dvh w-full flex flex-col lg:flex-row bg-[var(--bg)] text-[var(--ink)]">
+    <div className="min-h-dvh w-full overflow-x-clip flex flex-col lg:flex-row bg-[var(--bg)] text-[var(--ink)]">
       {/* Desktop Showcase Column (>= 1024px) */}
       <aside className="hidden lg:flex lg:w-[44%] shrink-0 flex-col justify-between p-10 xl:p-12 border-r border-white/10 bg-[var(--header)] text-[var(--header-ink)]">
         <div className="flex items-center justify-between gap-3">
@@ -405,13 +411,14 @@ export const LoginPage: React.FC = () => {
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Minimal Mobile/Tablet Header (hidden on OTP step to keep header clean & prevent clutter) */}
         <header
-          className={`lg:hidden px-4 h-14 flex items-center justify-between border-b border-[var(--line)] bg-[var(--surface)] shrink-0 ${
+          className={`lg:hidden px-3 sm:px-6 h-14 flex items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--surface)] shrink-0 ${
             phoneStep === 'OTP' ? 'hidden' : ''
           }`}
         >
-          <SmartCartLogo size="sm" />
+          <SmartCartLogo size="xs" className="sm:hidden" />
+          <SmartCartLogo size="sm" className="hidden sm:inline-flex" />
 
-          <div className="flex items-center gap-1.5 -mr-1">
+          <div className="flex items-center gap-1 shrink-0">
             <LanguageSwitcher variant="surface" compact />
             <button
               type="button"
@@ -426,17 +433,17 @@ export const LoginPage: React.FC = () => {
 
         {/* Main Content Area */}
         <main
-          className={`flex-1 flex flex-col items-center px-4 sm:px-6 ${
+          className={`flex-1 flex flex-col items-center px-3.5 sm:px-6 ${
             portalMode === 'SHOPPER' && phoneStep === 'OTP'
               ? 'justify-start pt-4 sm:pt-8 lg:pt-14'
               : 'justify-start pt-6 sm:pt-10 lg:justify-center lg:py-8'
           }`}
         >
-          <div className="w-full max-w-[400px] space-y-5">
+          <div className="w-full max-w-[400px] min-w-0 space-y-5">
             {sessionNotice && !errorMessage && (
               <div
                 role="status"
-                className="p-3 rounded-[var(--r-md)] bg-[var(--surface-2)] border border-[var(--line)] text-xs font-medium text-[var(--ink)]"
+                className="p-3 rounded-[var(--r-md)] bg-[var(--surface-2)] border border-[var(--line)] text-xs font-medium text-[var(--ink)] break-words"
               >
                 {sessionNotice}
               </div>
@@ -445,10 +452,10 @@ export const LoginPage: React.FC = () => {
             {errorMessage && (
               <div
                 role="alert"
-                className="p-3 rounded-[var(--r-md)] bg-[var(--warn-soft)] border border-[var(--line)] text-xs font-medium text-[var(--ink)] flex items-start gap-2 leading-relaxed"
+                className="p-3 rounded-[var(--r-md)] bg-[var(--warn-soft)] border border-[var(--line)] text-xs font-medium text-[var(--ink)] flex items-start gap-2 leading-relaxed break-words"
               >
                 <AlertCircle className="w-4 h-4 text-[var(--warn)] shrink-0 mt-0.5" />
-                <span>{errorMessage}</span>
+                <span className="min-w-0">{errorMessage}</span>
               </div>
             )}
 

@@ -4,7 +4,7 @@ import { normalizeIndianPhone, maskIndianPhone } from '@cartpilot/shared/phone';
 import { env } from '../../config/env.config.js';
 import { logger } from '../../common/logging/logger.js';
 import { auditService } from '../audit/audit.service.js';
-import { BadRequestError } from '../../common/errors/app-error.js';
+import { BadRequestError, TooManyRequestsError } from '../../common/errors/app-error.js';
 import { httpRequest } from '../../common/http/http-client.js';
 
 interface ISmsDispatchWindow extends Document {
@@ -37,6 +37,8 @@ export interface SendSmsResult {
   success: boolean;
   sid?: string;
   error?: string;
+  errorCode?: string;
+  twilioCode?: number;
   carrier?: string;
 }
 
@@ -89,7 +91,7 @@ export class TwilioSmsService {
    * Validates rate limits to prevent OTP pumping and SMS toll fraud (persisted across instances in MongoDB).
    * Max 1 request per 30 seconds; max 5 requests per hour per phone.
    */
-  private static async checkRateLimit(phone: string): Promise<void> {
+  private static async assertWithinRateLimit(phone: string): Promise<number[]> {
     const now = Date.now();
     this.pruneOldEntries(now);
 
@@ -107,20 +109,28 @@ export class TwilioSmsService {
       const mostRecent = lastHour[lastHour.length - 1];
       if (mostRecent !== undefined && now - mostRecent < 30000) {
         const waitSec = Math.ceil((30000 - (now - mostRecent)) / 1000);
-        throw new BadRequestError(
-          `Please wait ${waitSec} second(s) before requesting a new SMS OTP`
+        throw new TooManyRequestsError(
+          `Please wait ${waitSec} second(s) before requesting a new SMS OTP`,
+          'OTP_COOLDOWN_ACTIVE',
+          { waitSeconds: waitSec, hasActiveOtp: true }
         );
       }
     }
 
     if (lastHour.length >= 5) {
-      throw new BadRequestError(
-        'Too many SMS verification requests for this number. Please try again after 1 hour.'
+      throw new TooManyRequestsError(
+        'Too many SMS verification requests for this number. Please try again after 1 hour.',
+        'OTP_PHONE_RATE_LIMIT_EXCEEDED'
       );
     }
 
-    lastHour.push(now);
-    this.dispatchHistory.set(phone, lastHour);
+    return lastHour;
+  }
+
+  private static async recordSuccessfulDispatch(phone: string, priorHour: number[]): Promise<void> {
+    const now = Date.now();
+    const updated = [...priorHour.filter((t) => now - t < 3600000), now];
+    this.dispatchHistory.set(phone, updated);
 
     if (mongoose.connection.readyState === 1) {
       await SmsDispatchWindowModel.findOneAndUpdate(
@@ -128,7 +138,7 @@ export class TwilioSmsService {
         {
           $set: {
             phone,
-            timestamps: lastHour.map((t) => new Date(t)),
+            timestamps: updated.map((t) => new Date(t)),
             expiresAt: new Date(now + 3600000),
           },
         },
@@ -138,33 +148,70 @@ export class TwilioSmsService {
   }
 
   /**
-   * Helper to parse Twilio error responses into clear, actionable human explanations.
+   * Parses Twilio REST error responses into structured error codes + actionable descriptions.
    */
-  public static parseTwilioError(responseText: string, phone: string): string {
+  public static parseTwilioErrorDetails(
+    responseText: string,
+    phone: string
+  ): { twilioCode?: number; errorCode: string; message: string } {
     try {
       const parsed = JSON.parse(responseText);
-      const code = parsed.code;
+      const code = typeof parsed.code === 'number' ? parsed.code : Number(parsed.code) || undefined;
       const msg = parsed.message || '';
 
       if (code === 21608) {
-        return `Twilio Trial Account: ${phone} is unverified. Trial accounts can only send SMS to numbers registered under 'Verified Caller IDs' in Twilio Console (twilio.com/console/phone-numbers/verified). Add your phone number there or upgrade your Twilio account.`;
+        return {
+          twilioCode: code,
+          errorCode: 'SMS_TRIAL_UNVERIFIED',
+          message: `Twilio Trial Account: ${phone} is unverified. Trial accounts can only send SMS to numbers registered under 'Verified Caller IDs' in Twilio Console (twilio.com/console/phone-numbers/verified). Add your phone number there or upgrade your Twilio account.`,
+        };
       }
       if (code === 20003) {
-        return 'Twilio Authentication Failed: Invalid Account SID or Auth Token. Please check TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN on Render.';
+        return {
+          twilioCode: code,
+          errorCode: 'SMS_CARRIER_AUTH_FAILED',
+          message:
+            'Twilio Authentication Failed: Invalid Account SID or Auth Token. Please check TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN on Render.',
+        };
       }
       if (code === 21408) {
-        return 'Twilio Geo-Permission Disabled: SMS dispatch to India (+91) is disabled in your Twilio account. Enable it in Twilio Console -> Messaging -> Settings -> Geo Permissions -> Check "India".';
+        return {
+          twilioCode: code,
+          errorCode: 'SMS_GEO_DISABLED',
+          message:
+            'Twilio Geo-Permission Disabled: SMS dispatch to India (+91) is disabled in your Twilio account. Enable it in Twilio Console -> Messaging -> Settings -> Geo Permissions -> Check "India".',
+        };
       }
       if (code === 21211) {
-        return `Invalid Phone Number format: Twilio rejected ${phone}. Ensure it is an active mobile number.`;
+        return {
+          twilioCode: code,
+          errorCode: 'INVALID_PHONE_NUMBER',
+          message: `Invalid Phone Number format: Twilio rejected ${phone}. Ensure it is an active mobile number.`,
+        };
       }
       if (code === 21606) {
-        return 'The "From" number configured in TWILIO_PHONE_NUMBER is not a valid SMS-capable number in your Twilio account.';
+        return {
+          twilioCode: code,
+          errorCode: 'SMS_CARRIER_AUTH_FAILED',
+          message:
+            'The "From" number configured in TWILIO_PHONE_NUMBER is not a valid SMS-capable number in your Twilio account.',
+        };
       }
-      return msg || responseText;
+      return {
+        twilioCode: code,
+        errorCode: 'SMS_DISPATCH_FAILED',
+        message: msg || responseText,
+      };
     } catch {
-      return responseText;
+      return { errorCode: 'SMS_DISPATCH_FAILED', message: responseText };
     }
+  }
+
+  /**
+   * Helper to parse Twilio error responses into clear, actionable human explanations.
+   */
+  public static parseTwilioError(responseText: string, phone: string): string {
+    return this.parseTwilioErrorDetails(responseText, phone).message;
   }
 
   /**
@@ -251,11 +298,12 @@ export class TwilioSmsService {
     const normalizedPhone = this.normalizeE164(params.to);
     const masked = this.maskPhone(normalizedPhone);
 
-    await this.checkRateLimit(normalizedPhone);
+    const priorHour = await this.assertWithinRateLimit(normalizedPhone);
 
     const hasTwilioCredentials = this.isTwilioConfigured();
 
     if (!hasTwilioCredentials) {
+      await this.recordSuccessfulDispatch(normalizedPhone, priorHour);
       logger.info(
         { phone: masked, messageLength: params.body.length },
         '📱 [DEV/TEST] Twilio credentials not fully configured; SMS dispatch simulated cleanly.'
@@ -292,6 +340,7 @@ export class TwilioSmsService {
 
         const responseText = await res.text();
         if (res.ok) {
+          await this.recordSuccessfulDispatch(normalizedPhone, priorHour);
           const json = JSON.parse(responseText);
           logger.info(
             { phone: masked, sid: json.sid },
@@ -299,12 +348,17 @@ export class TwilioSmsService {
           );
           return { success: true, sid: json.sid, carrier: 'TWILIO_VERIFY' };
         } else {
-          const friendly = this.parseTwilioError(responseText, normalizedPhone);
+          const parsedErr = this.parseTwilioErrorDetails(responseText, normalizedPhone);
           logger.error(
-            { phone: masked, error: friendly },
+            { phone: masked, twilioCode: parsedErr.twilioCode, errorCode: parsedErr.errorCode },
             '❌ Twilio Verify rejected dispatch request'
           );
-          return { success: false, error: friendly };
+          return {
+            success: false,
+            error: parsedErr.message,
+            errorCode: parsedErr.errorCode,
+            twilioCode: parsedErr.twilioCode,
+          };
         }
       }
 
@@ -334,6 +388,7 @@ export class TwilioSmsService {
       const responseText = await res.text();
 
       if (res.ok) {
+        await this.recordSuccessfulDispatch(normalizedPhone, priorHour);
         let sid: string | undefined;
         try {
           const json = JSON.parse(responseText);
@@ -362,9 +417,9 @@ export class TwilioSmsService {
 
         return { success: true, sid, carrier: 'TWILIO' };
       } else {
-        const friendly = this.parseTwilioError(responseText, normalizedPhone);
+        const parsedErr = this.parseTwilioErrorDetails(responseText, normalizedPhone);
         logger.error(
-          { phone: masked, error: friendly },
+          { phone: masked, twilioCode: parsedErr.twilioCode, errorCode: parsedErr.errorCode },
           '❌ Twilio carrier rejected SMS dispatch request'
         );
 
@@ -376,18 +431,29 @@ export class TwilioSmsService {
           resourceType: 'USER',
           payload: {
             maskedPhone: masked,
-            error: friendly,
+            twilioCode: parsedErr.twilioCode,
+            errorCode: parsedErr.errorCode,
+            error: parsedErr.message,
           },
         });
 
-        return { success: false, error: friendly };
+        return {
+          success: false,
+          error: parsedErr.message,
+          errorCode: parsedErr.errorCode,
+          twilioCode: parsedErr.twilioCode,
+        };
       }
     } catch (err: any) {
       logger.error(
         { phone: masked, err: err?.message || err },
         '❌ Network error communicating with Twilio API'
       );
-      return { success: false, error: err?.message || 'Network error communicating with Twilio' };
+      return {
+        success: false,
+        errorCode: 'SMS_DISPATCH_FAILED',
+        error: err?.message || 'Network error communicating with Twilio',
+      };
     }
   }
 

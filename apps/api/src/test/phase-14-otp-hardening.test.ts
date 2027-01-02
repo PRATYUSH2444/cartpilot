@@ -346,4 +346,29 @@ describe('Phase 5A — Phone Identity Normalizer & Hardened 6-Digit OTP Suite', 
     expect(await UserModel.countDocuments({ phone: devPhone })).toBe(1);
     expect(await UserModel.countDocuments({ email: testEmail })).toBe(1);
   });
+
+  it('5. Rolls back orphan OTP record and preserves quota when Twilio Trial rejects unverified number (21608)', async () => {
+    const trialPhone = '+919334708547';
+    await OtpVerificationModel.deleteMany({ phone: trialPhone });
+
+    vi.spyOn(TwilioSmsService, 'isTwilioConfigured').mockReturnValue(true);
+    vi.spyOn(TwilioSmsService, 'sendSms').mockResolvedValue({
+      success: false,
+      errorCode: 'SMS_TRIAL_UNVERIFIED',
+      twilioCode: 21608,
+      error: `Twilio Trial Account: ${trialPhone} is unverified.`,
+    });
+
+    const res = await request(app).post('/api/v1/auth/phone/send-otp').send({
+      phone: '9334708547',
+      purpose: 'PHONE_LOGIN',
+    });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error?.code).toBe('SMS_TRIAL_UNVERIFIED');
+    // Must not leave an orphan OTP record that causes a false 30s cooldown on immediate retry
+    expect(await OtpVerificationModel.countDocuments({ phone: trialPhone })).toBe(0);
+
+    vi.restoreAllMocks();
+  });
 });

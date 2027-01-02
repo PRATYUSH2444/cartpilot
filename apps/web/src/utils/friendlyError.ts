@@ -203,7 +203,26 @@ export function toFriendlyError(input: unknown, fallback: string = DEFAULT_FALLB
   }
 
   // 7. SMS carrier issues
-  if (/twilio|sms otp carrier|unable to dispatch verification code/i.test(text)) {
+  if (code === 'SMS_TRIAL_UNVERIFIED' || /trial accounts can only send sms/i.test(text)) {
+    return i18n.t('errors:SMS_TRIAL_UNVERIFIED', {
+      defaultValue:
+        'SMS delivery is currently limited to verified test numbers. Please use a verified number or contact support.',
+    });
+  }
+  if (
+    code === 'SMS_CARRIER_UNCONFIGURED' ||
+    code === 'SMS_CARRIER_AUTH_FAILED' ||
+    code === 'SMS_GEO_DISABLED'
+  ) {
+    return i18n.t('errors:SMS_UNAVAILABLE', {
+      defaultValue:
+        'SMS verification is temporarily unavailable right now. Please try again in a few minutes or contact support.',
+    });
+  }
+  if (
+    code === 'SMS_DISPATCH_FAILED' ||
+    /twilio|sms otp carrier|unable to dispatch verification code/i.test(text)
+  ) {
     return i18n.t('errors:SMS_FAILED', {
       defaultValue:
         "We couldn't send an SMS right now. Please check your number and try again shortly.",
