@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE } from '../../config/api';
+import { formatLocaleDateTime } from '../../utils/shopperDisplay';
 
 type DarkStoreSubTab =
   'catalog' | 'receiving' | 'inventory' | 'ledger' | 'stores' | 'payouts' | 'intelligence';
@@ -58,6 +59,9 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
   const [proposals, setProposals] = useState<any[]>([]);
   const [reviewPriceInputs, setReviewPriceInputs] = useState<
     Record<string, { price: string; mrp: string; reason: string }>
+  >({});
+  const [translationEdits, setTranslationEdits] = useState<
+    Record<string, { hiName: string; guName: string }>
   >({});
 
   // 3. Shipments / GRN
@@ -200,6 +204,61 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
       loadSectionData();
     } else {
       showBanner('error', j.error?.message || 'Catalog review failed');
+    }
+  };
+
+  const handleDraftProductTranslations = async (prod: any) => {
+    const res = await authFetch(`${API_BASE}/supply/products/draft-translations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: prod.name,
+        description: prod.description,
+        packageUnit: prod.packageUnit,
+        aliases: prod.aliases || [],
+      }),
+    });
+    const j = await res.json();
+    if (res.ok && j?.data?.translations) {
+      setTranslationEdits((prev) => ({
+        ...prev,
+        [prod._id]: {
+          hiName: j.data.translations.hi?.name || '',
+          guName: j.data.translations.gu?.name || '',
+        },
+      }));
+      showBanner('success', 'Drafted Hindi & Gujarati names for review.');
+    } else {
+      showBanner('error', j?.error?.message || 'Could not draft translations');
+    }
+  };
+
+  const handleApproveProductTranslations = async (prod: any) => {
+    const edit = translationEdits[prod._id] || {
+      hiName: prod.translations?.hi?.name || '',
+      guName: prod.translations?.gu?.name || '',
+    };
+    const res = await authFetch(`${API_BASE}/supply/admin/catalog/${prod._id}/translations`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        approveDrafts: true,
+        translations: {
+          ...(edit.hiName.trim()
+            ? { hi: { name: edit.hiName.trim(), needsApproval: false, source: 'HUMAN' } }
+            : {}),
+          ...(edit.guName.trim()
+            ? { gu: { name: edit.guName.trim(), needsApproval: false, source: 'HUMAN' } }
+            : {}),
+        },
+      }),
+    });
+    const j = await res.json();
+    if (res.ok) {
+      showBanner('success', `Published translations for ${prod.name}`);
+      loadSectionData();
+    } else {
+      showBanner('error', j?.error?.message || 'Failed to publish translations');
     }
   };
 
@@ -544,6 +603,59 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
                     >
                       <XCircle className="w-3.5 h-3.5" /> Reject
                     </button>
+                  </div>
+
+                  {/* Multilingual Translation Review & Approval */}
+                  <div className="w-full pt-2 mt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2 text-[11px]">
+                    <input
+                      type="text"
+                      placeholder="हिन्दी नाम"
+                      value={translationEdits[p._id]?.hiName ?? p.translations?.hi?.name ?? ''}
+                      onChange={(e) =>
+                        setTranslationEdits((prev) => ({
+                          ...prev,
+                          [p._id]: {
+                            hiName: e.target.value,
+                            guName: prev[p._id]?.guName ?? p.translations?.gu?.name ?? '',
+                          },
+                        }))
+                      }
+                      className="w-40 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                    />
+                    <input
+                      type="text"
+                      placeholder="ગુજરાતી નામ"
+                      value={translationEdits[p._id]?.guName ?? p.translations?.gu?.name ?? ''}
+                      onChange={(e) =>
+                        setTranslationEdits((prev) => ({
+                          ...prev,
+                          [p._id]: {
+                            hiName: prev[p._id]?.hiName ?? p.translations?.hi?.name ?? '',
+                            guName: e.target.value,
+                          },
+                        }))
+                      }
+                      className="w-40 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleDraftProductTranslations(p)}
+                      className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-300 font-semibold cursor-pointer"
+                    >
+                      Draft HI/GU
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleApproveProductTranslations(p)}
+                      className="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold cursor-pointer"
+                    >
+                      Approve Translations
+                    </button>
+                    {(p.translations?.hi?.needsApproval || p.translations?.gu?.needsApproval) && (
+                      <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">
+                        Pending translation review
+                      </span>
+                    )}
                   </div>
                 </div>
               );
@@ -922,7 +1034,7 @@ export const AdminDarkStoreOpsView: React.FC<AdminDarkStoreOpsViewProps> = ({
                 {ledgerEntries.map((le) => (
                   <tr key={le._id}>
                     <td className="py-2.5 px-4 font-mono text-[11px] text-slate-500">
-                      {new Date(le.createdAt).toLocaleString('en-IN')}
+                      {formatLocaleDateTime(le.createdAt)}
                     </td>
                     <td className="py-2.5 px-3">
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800">

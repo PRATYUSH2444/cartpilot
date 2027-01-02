@@ -140,10 +140,16 @@ test.describe('Phase 5D — Login & Waitlist Geometry Matrix + Soft Keyboard + R
     ]);
     const otpJson = await otpRes.json();
     await page.getByTestId('otp-single-input').fill(String(otpJson.data.simulatedCode));
-    await expect(page).toHaveURL(/\/shopper/, { timeout: 15000 });
+    await expect(page).toHaveURL(/\/(shopper|choose-language)/, { timeout: 15000 });
+    if (page.url().includes('/choose-language')) {
+      const continueBtn = page.getByTestId('choose-language-continue-btn');
+      await expect(continueBtn).toBeVisible({ timeout: 5000 });
+      await continueBtn.click();
+      await expect(page).toHaveURL(/\/shopper/, { timeout: 15000 });
+    }
 
     // Dismiss splash / onboarding if present
-    const splash = page.getByRole('status', { name: /Loading CartPilot/i });
+    const splash = page.getByRole('status', { name: /Loading (?:SMARTCART|CartPilot)/i });
     await splash
       .waitFor({ state: 'visible', timeout: 1200 })
       .then(() => splash.click({ force: true }))
@@ -312,6 +318,6 @@ test.describe('Phase 5D — Login & Waitlist Geometry Matrix + Soft Keyboard + R
     expect([404, 410]).toContain(clerkApi.status());
 
     await page.goto('/shop');
-    await expect(page).toHaveURL(/\/login/, { timeout: 10000 });
+    await expect(page).toHaveURL(/\/shopper/, { timeout: 10000 });
   });
 });

@@ -45,6 +45,7 @@ export interface IChatMessage extends Document {
   content: string;
   source?: MessageSource;
   modelUsed?: string;
+  resolvedLanguage?: 'en' | 'hi' | 'gu';
   toolCalls?: Array<{
     toolName: string;
     arguments: Record<string, any>;
@@ -100,6 +101,11 @@ const ChatMessageSchema = new Schema<IChatMessage>(
     },
     modelUsed: {
       type: String,
+      default: undefined,
+    },
+    resolvedLanguage: {
+      type: String,
+      enum: ['en', 'hi', 'gu'],
       default: undefined,
     },
     toolCalls: {

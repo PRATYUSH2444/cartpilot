@@ -16,6 +16,7 @@ import {
 import { Product } from './types';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE } from '../../config/api';
+import { formatLocaleDate } from '../../utils/shopperDisplay';
 
 interface DarkStoreSummary {
   _id: string;
@@ -640,8 +641,7 @@ export const MerchantFulfilmentView: React.FC<FulfilmentViewProps> = ({ products
                               </td>
                               <td className="py-2 font-mono text-[11px] text-slate-500">
                                 {line.batchNumber}
-                                {line.expiryDate &&
-                                  ` • Exp ${new Date(line.expiryDate).toLocaleDateString('en-IN')}`}
+                                {line.expiryDate && ` • Exp ${formatLocaleDate(line.expiryDate)}`}
                               </td>
                               <td className="py-2 text-right font-mono">{line.submittedQty}</td>
                               <td className="py-2 text-right font-mono text-emerald-600 font-bold">

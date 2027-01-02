@@ -67,6 +67,7 @@ export interface AuthUserDTO {
   hasRealEmail?: boolean;
   displayEmail?: string;
   isMfaVerified?: boolean;
+  preferredLanguage?: string | null;
   experienceRating?: number;
   hasSeenTour?: boolean;
   readNotificationIds?: string[];
@@ -490,6 +491,7 @@ export class AuthService {
         staffPermissions,
         mustChangePassword: user.mustChangePassword,
         isEmailVerified: Boolean(user.isEmailVerified && loginEmailStr),
+        preferredLanguage: user.preferredLanguage ?? null,
         readNotificationIds: user.readNotificationIds || [],
         dismissedNotificationIds: user.dismissedNotificationIds || [],
       },
@@ -645,6 +647,7 @@ export class AuthService {
         staffPermissions,
         mustChangePassword: user.mustChangePassword,
         isEmailVerified: Boolean(user.isEmailVerified && refreshEmailStr),
+        preferredLanguage: user.preferredLanguage ?? null,
         ...(user.role === 'ADMIN' ? { isMfaVerified: Boolean(preservedMfa) } : {}),
         readNotificationIds: user.readNotificationIds || [],
         dismissedNotificationIds: user.dismissedNotificationIds || [],
@@ -920,7 +923,8 @@ export class AuthService {
       payload: { email: normalizedEmail },
     });
 
-    const devResetLink = env.isProduction ? undefined : `/reset-password?token=${rawToken}`;
+    const allowDevReset = env.NODE_ENV === 'test' || (!env.isProduction && env.ALLOW_DEV_OTP);
+    const devResetLink = allowDevReset ? `/reset-password?token=${rawToken}` : undefined;
 
     return {
       success: true,
@@ -1251,7 +1255,7 @@ export class AuthService {
       payload: { email: user.email, action: 'MFA_CHALLENGE_ISSUED' },
     });
 
-    const allowDevMfaCode = !env.isProduction;
+    const allowDevMfaCode = env.NODE_ENV === 'test' || (!env.isProduction && env.ALLOW_DEV_OTP);
 
     return {
       mfaRequired: true,
@@ -1353,6 +1357,7 @@ export class AuthService {
         name: user.name,
         role: user.role,
         isEmailVerified: user.isEmailVerified,
+        preferredLanguage: user.preferredLanguage ?? null,
         isMfaVerified: true,
         mustChangePassword: user.mustChangePassword,
       },
@@ -1413,6 +1418,7 @@ export class AuthService {
       staffPermissions,
       mustChangePassword: user.mustChangePassword,
       isEmailVerified: user.isEmailVerified,
+      preferredLanguage: user.preferredLanguage ?? null,
       experienceRating: user.experienceRating,
       hasSeenTour: user.hasSeenTour,
       readNotificationIds: user.readNotificationIds || [],

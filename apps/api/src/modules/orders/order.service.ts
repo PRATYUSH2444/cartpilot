@@ -21,6 +21,8 @@ import { realtimeService } from '../realtime/websocket.service.js';
 import { paymentGateway } from '../payments/razorpay.gateway.js';
 import { CouponService } from '../coupons/coupon.service.js';
 import { ProductModel } from '../catalog/product.model.js';
+import { resolveProductLocalizedCopy } from '@cartpilot/shared/catalog';
+import { getInvoiceCopy } from '../../common/i18n/server-messages.js';
 import { env } from '../../config/env.config.js';
 
 export function getIstDayBounds(now = new Date()): { startUtc: Date; endUtc: Date; istNow: Date } {
@@ -369,7 +371,8 @@ export class OrderService {
     orderId: string,
     userId: string,
     role?: string,
-    _merchantId?: string
+    _merchantId?: string,
+    langOverride?: string
   ): Promise<any> {
     if (!mongoose.Types.ObjectId.isValid(orderId)) {
       throw new BadRequestError('Invalid order ID format');
@@ -397,13 +400,30 @@ export class OrderService {
       order.paymentId
         ? PaymentModel.findById(order.paymentId).lean()
         : PaymentModel.findOne({ orderId: order._id }).lean(),
-      UserModel.findById(order.userId).select('name email phone').lean(),
+      UserModel.findById(order.userId).select('name email phone preferredLanguage').lean(),
       order.storeId
         ? StoreModel.findOne({ storeId: order.storeId }).lean()
         : StoreModel.findOne({ isDefault: true }).lean(),
     ]);
 
+    const {
+      lang: invoiceLang,
+      intlLocale,
+      labels: invLabels,
+    } = getInvoiceCopy(langOverride || customerUser?.preferredLanguage);
+
     const visibleItems = order.items;
+    const productIds = visibleItems
+      .map((it) => it.productId)
+      .filter((pid) => pid && mongoose.Types.ObjectId.isValid(String(pid)));
+    const productDocs =
+      productIds.length > 0 && invoiceLang !== 'en'
+        ? await ProductModel.find({ _id: { $in: productIds } })
+            .select('_id name translations packageUnit')
+            .lean()
+        : [];
+    const productMap = new Map(productDocs.map((p) => [p._id.toString(), p]));
+
     const storeName = darkStore?.name || 'SMARTCART Dark Store Hub';
     const storeLegalName = darkStore?.legalName || darkStore?.name || 'SMARTCART Dark Store Hub';
     const storeGstin = darkStore?.gstin || undefined;
@@ -434,19 +454,33 @@ export class OrderService {
     const cgstAmount = Math.round((taxes / 2) * 100) / 100;
     const sgstAmount = Math.round((taxes - cgstAmount) * 100) / 100;
 
-    const items = visibleItems.map((item, idx) => ({
-      srNo: idx + 1,
-      name: item.name,
-      category: item.category,
-      packageSize: item.packageSize,
-      packageUnit: item.packageUnit,
-      quantity: item.quantity,
-      unitPrice: item.unitPricePaise / 100,
-      subtotal: item.subtotalPaise / 100,
-      taxRatePercent: 5,
-      hsnCode: '0709',
-      isPureVeg: true,
-    }));
+    const items = visibleItems.map((item, idx) => {
+      const prodDoc = item.productId ? productMap.get(String(item.productId)) : undefined;
+      const localized = prodDoc
+        ? resolveProductLocalizedCopy(
+            {
+              name: item.name,
+              packageUnit: item.packageUnit,
+              translations: prodDoc.translations as any,
+            },
+            invoiceLang
+          )
+        : null;
+      return {
+        srNo: idx + 1,
+        name: localized?.name || item.name,
+        originalName: item.name,
+        category: item.category,
+        packageSize: item.packageSize,
+        packageUnit: localized?.unit || item.packageUnit,
+        quantity: item.quantity,
+        unitPrice: item.unitPricePaise / 100,
+        subtotal: item.subtotalPaise / 100,
+        taxRatePercent: 5,
+        hsnCode: '0709',
+        isPureVeg: true,
+      };
+    });
 
     const resolvedMethod =
       order.paymentMethod ||
@@ -459,10 +493,10 @@ export class OrderService {
 
     const paymentModeLabel =
       resolvedMethod === 'WALLET'
-        ? 'SMARTCART Instant Wallet'
+        ? invLabels.modeWallet
         : resolvedMethod === 'COD'
-          ? 'Cash / UPI on Delivery'
-          : 'Prepaid (Razorpay / UPI / Card)';
+          ? invLabels.modeCod
+          : invLabels.modeRazorpay;
 
     const transactionId =
       paymentRecord?.gatewayPaymentId ||
@@ -474,6 +508,8 @@ export class OrderService {
 
     return {
       documentType: 'TAX_INVOICE',
+      language: invoiceLang,
+      intlLocale,
       invoiceNumber,
       orderNumber: order.orderNumber,
       orderId: order._id.toString(),
@@ -482,9 +518,7 @@ export class OrderService {
       targetDeliveryDate: order.targetDeliveryDate,
       deliverySlot:
         order.deliverySlotLabel ||
-        (order.deliverySlot === 'EVENING'
-          ? darkStore?.deliverySlots?.eveningLabel || 'Evening Slot (5:00 PM – 9:00 PM)'
-          : darkStore?.deliverySlots?.morningLabel || 'Morning Slot (6:00 AM – 10:00 AM)'),
+        (order.deliverySlot === 'EVENING' ? invLabels.slotEvening : invLabels.slotMorning),
       deliveryNote: order.deliveryNote || 'Standard Delivery',
       seller: {
         storeName,
@@ -550,9 +584,10 @@ export class OrderService {
     userId: string,
     role?: string,
     merchantId?: string,
-    overrideEmail?: string
+    overrideEmail?: string,
+    langOverride?: string
   ): Promise<{ sent: boolean; recipient: string; invoiceNumber: string }> {
-    const invoice = await this.getOrderInvoice(orderId, userId, role, merchantId);
+    const invoice = await this.getOrderInvoice(orderId, userId, role, merchantId, langOverride);
     if (role === 'MERCHANT') {
       throw new ForbiddenError('Merchants cannot email customer billing copies directly');
     }

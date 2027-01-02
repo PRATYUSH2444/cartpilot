@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useLanguage } from '../../context/LanguageContext';
 import {
   X,
   ArrowLeft,
@@ -23,9 +25,11 @@ import { useAuth } from '../../context/AuthContext';
 import {
   DELIVERY_SLOTS,
   formatFullDeliverySlot,
+  getLocalizedSlotDefinition,
   getNextDayDeliveryDate,
   SlotId,
 } from '../../config/deliverySlots';
+import { formatRupeesAmount } from '../../utils/shopperDisplay';
 import { PRICING_CONFIG, computePricing, CartItemData } from '../../config/pricingConfig';
 import { toFriendlyError } from '../../utils/friendlyError';
 import { ModalPortal } from '../common/ModalPortal';
@@ -77,6 +81,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   appliedCoupon,
 }) => {
   const { authFetch, user } = useAuth();
+  const { t } = useTranslation(['shopper', 'common']);
+  const { language } = useLanguage();
   const [selectedMethod, setSelectedMethod] = useState<'RAZORPAY' | 'WALLET' | 'COD'>('RAZORPAY');
   const [deliverySlot, setDeliverySlot] = useState<SlotId>(initialDeliverySlot);
   const [deliveryInstructions, setDeliveryInstructions] = useState(cart?.deliveryNote || '');
@@ -607,14 +613,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold flex items-center gap-1.5">
                   <MapPin className="w-4 h-4 text-[var(--info)]" />
-                  <span>Delivery address</span>
+                  <span>{t('shopper:checkout.deliveringTo')}</span>
                 </span>
                 <button
                   type="button"
                   onClick={onOpenAddressSelector}
                   className="min-h-[36px] px-1 text-xs font-semibold text-[var(--info)] hover:underline cursor-pointer"
                 >
-                  {selectedAddress ? 'Change' : 'Select address'}
+                  {selectedAddress ? t('common:change') : t('shopper:checkout.deliveringTo')}
                 </button>
               </div>
               {selectedAddress ? (
@@ -645,13 +651,16 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold flex items-center gap-1.5">
                   <Clock className="w-4 h-4 text-[var(--info)]" />
-                  <span>Delivery slot ({formattedDate})</span>
+                  <span>
+                    {t('shopper:checkout.chooseSlot')} ({formattedDate})
+                  </span>
                 </span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {DELIVERY_SLOTS.map((slot) => {
                   const isSelected = deliverySlot === slot.id;
                   const Icon = slot.id === 'morning' ? Sun : Moon;
+                  const localizedSlot = getLocalizedSlotDefinition(slot.id, language);
 
                   return (
                     <label
@@ -673,10 +682,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <Icon className="w-3.5 h-3.5 text-[var(--info)] shrink-0" />
-                          <span className="text-xs font-semibold">{slot.label}</span>
+                          <span className="text-xs font-semibold">{localizedSlot.label}</span>
                         </div>
                         <div className="text-xs text-[var(--mut)] tabular-nums mt-0.5">
-                          {slot.timeRange}
+                          {localizedSlot.timeRange}
                         </div>
                       </div>
                     </label>
@@ -690,7 +699,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold flex items-center gap-1.5">
                   <FileText className="w-4 h-4 text-[var(--brand)]" />
-                  <span>Delivery instructions (optional)</span>
+                  <span>{t('shopper:checkout.instructionsLabel')}</span>
                 </span>
                 <span className="text-xs text-[var(--mut)] tabular-nums">
                   {200 - deliveryInstructions.length}
@@ -702,7 +711,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 rows={2}
                 value={deliveryInstructions}
                 onChange={(e) => setDeliveryInstructions(e.target.value)}
-                placeholder="e.g. Ring bell, leave with guard"
+                placeholder={t('shopper:checkout.instructionsPlaceholder')}
                 className="w-full p-2.5 rounded-[var(--r-md)] bg-[var(--surface)] border border-[var(--line)] text-sm text-[var(--ink)] placeholder:text-[var(--mut)] focus:border-[var(--brand)] focus:outline-none resize-none"
               />
 
@@ -723,7 +732,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             {/* 4. Payment Method */}
             <div className="space-y-2">
               <h4 className="text-xs font-semibold text-[var(--mut)] uppercase tracking-wider">
-                Payment method
+                {t('shopper:checkout.paymentMethod')}
               </h4>
 
               <label
@@ -739,7 +748,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     <Wallet className="w-4 h-4" />
                   </span>
                   <div>
-                    <span className="text-sm font-semibold block">Wallet</span>
+                    <span className="text-sm font-semibold block">
+                      {t('shopper:checkout.payViaWallet')}
+                    </span>
                     <span
                       className={`text-xs tabular-nums ${
                         isWalletSufficient
@@ -747,8 +758,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                           : 'text-[var(--danger)] font-medium'
                       }`}
                     >
-                      Balance: ₹{walletBalance.toFixed(0)}
-                      {!isWalletSufficient ? ' (Insufficient)' : ''}
+                      {formatRupeesAmount(walletBalance, 0)}
+                      {!isWalletSufficient ? ` (${t('common:unavailable')})` : ''}
                     </span>
                   </div>
                 </div>
@@ -774,8 +785,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     <Zap className="w-4 h-4" />
                   </span>
                   <div>
-                    <span className="text-sm font-semibold block">UPI / Card / NetBanking</span>
-                    <span className="text-xs text-[var(--mut)]">Pay securely with Razorpay</span>
+                    <span className="text-sm font-semibold block">
+                      {t('shopper:checkout.payViaRazorpay')}
+                    </span>
                   </div>
                 </div>
                 <input
@@ -800,8 +812,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     <Banknote className="w-4 h-4" />
                   </span>
                   <div>
-                    <span className="text-sm font-semibold block">Cash on Delivery</span>
-                    <span className="text-xs text-[var(--mut)]">Pay when order arrives</span>
+                    <span className="text-sm font-semibold block">
+                      {t('shopper:checkout.payViaCod')}
+                    </span>
                   </div>
                 </div>
                 <input
@@ -849,36 +862,46 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
               <div className="space-y-1.5 text-xs pt-2 border-t border-[var(--line)]">
                 <div className="flex justify-between text-[var(--mut)]">
-                  <span>Items total</span>
+                  <span>{t('shopper:cart.itemsTotal')}</span>
                   <span className="font-medium text-[var(--ink)] tabular-nums">
-                    ₹{pricing.itemsTotal}
+                    {formatRupeesAmount(pricing.itemsTotal, 0)}
                   </span>
                 </div>
                 <div className="flex justify-between text-[var(--mut)]">
-                  <span>Delivery fee</span>
+                  <span>{t('shopper:cart.deliveryFee')}</span>
                   <span
                     className={`font-medium tabular-nums ${
-                      pricing.deliveryFee === 0 ? 'text-[var(--success)] font-semibold' : 'text-[var(--ink)]'
+                      pricing.deliveryFee === 0
+                        ? 'text-[var(--success)] font-semibold'
+                        : 'text-[var(--ink)]'
                     }`}
                   >
-                    {pricing.deliveryFee === 0 ? 'FREE' : `₹${pricing.deliveryFee}`}
+                    {pricing.deliveryFee === 0
+                      ? t('common:free')
+                      : formatRupeesAmount(pricing.deliveryFee, 0)}
                   </span>
                 </div>
                 <div className="flex justify-between text-[var(--mut)]">
-                  <span>Handling fee</span>
+                  <span>{t('shopper:cart.handlingFee')}</span>
                   <span className="font-medium text-[var(--ink)] tabular-nums">
-                    ₹{pricing.platformFee}
+                    {formatRupeesAmount(pricing.platformFee, 0)}
                   </span>
                 </div>
                 {pricing.couponDiscount > 0 && (
                   <div className="flex justify-between text-[var(--offer)] font-medium">
-                    <span>Coupon ({appliedCoupon?.code})</span>
-                    <span className="tabular-nums">-₹{pricing.couponDiscount}</span>
+                    <span>
+                      {t('shopper:cart.couponDiscount')} ({appliedCoupon?.code})
+                    </span>
+                    <span className="tabular-nums">
+                      -{formatRupeesAmount(pricing.couponDiscount, 0)}
+                    </span>
                   </div>
                 )}
                 <div className="pt-2 border-t border-[var(--line)] flex justify-between font-semibold text-sm">
-                  <span>To pay</span>
-                  <span className="text-base font-bold tabular-nums">₹{pricing.total}</span>
+                  <span>{t('shopper:cart.toPay')}</span>
+                  <span className="text-base font-bold tabular-nums">
+                    {formatRupeesAmount(pricing.total, 0)}
+                  </span>
                 </div>
               </div>
             </div>
@@ -903,10 +926,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               className="w-full min-h-[48px] px-4 rounded-[var(--r-md)] font-semibold text-sm flex items-center justify-center gap-2 bg-[var(--brand-btn-bg)] hover:bg-[var(--brand-hover)] text-[var(--brand-btn-ink)] disabled:opacity-50 transition-colors cursor-pointer"
             >
               {isProcessing ? (
-                <SmartCartButtonLoader label="Placing order…" tone="onYellow" />
+                <SmartCartButtonLoader label={t('shopper:checkout.processing')} tone="onYellow" />
               ) : (
                 <>
-                  <span>Place order · ₹{pricing.total}</span>
+                  <span>
+                    {t('shopper:checkout.placeOrder', {
+                      total: formatRupeesAmount(pricing.total, 0),
+                    })}
+                  </span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}

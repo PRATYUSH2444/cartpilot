@@ -1,6 +1,11 @@
 import { logger } from '../../common/logging/logger.js';
 import { env } from '../../config/env.config.js';
 import { assertSafePublicUrl, httpRequest } from '../../common/http/http-client.js';
+import {
+  formatServerRupees,
+  getInvoiceCopy,
+  resolveServerLang,
+} from '../../common/i18n/server-messages.js';
 
 export interface OrderEmailDetails {
   orderNumber: string;
@@ -11,6 +16,7 @@ export interface OrderEmailDetails {
   deliveryStreet: string;
   deliveryCity: string;
   deliveryPincode: string;
+  language?: string;
   paymentMode?: string;
   transactionId?: string;
   items?: Array<{
@@ -39,6 +45,7 @@ export interface InvoiceEmailDetails {
   deliveryCity: string;
   deliveryPincode: string;
   deliveredAt?: string;
+  language?: string;
   paymentMode?: string;
   transactionId?: string;
 }
@@ -47,6 +54,7 @@ export interface TaxInvoiceEmailPayload {
   invoiceNumber: string;
   orderNumber: string;
   placedAt: string | Date;
+  language?: string;
   seller: {
     storeName: string;
     gstin: string;
@@ -434,7 +442,7 @@ export interface AreaLaunchEmailDetails {
   state?: string;
 }
 
-const escapeHtml = (raw: string): string =>
+export const escapeHtml = (raw: unknown): string =>
   String(raw ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -457,8 +465,8 @@ export interface IEmailAdapter {
     status: 'APPROVED' | 'REJECTED' | 'SUSPENDED' | 'RESTORED',
     reason?: string
   ): Promise<boolean>;
-  sendEmailVerification(email: string, token: string): Promise<boolean>;
-  sendWelcomeEmail(email: string, name: string): Promise<boolean>;
+  sendEmailVerification(email: string, token: string, lang?: string): Promise<boolean>;
+  sendWelcomeEmail(email: string, name: string, lang?: string): Promise<boolean>;
   sendOrderConfirmationEmail(email: string, details: OrderEmailDetails): Promise<boolean>;
   sendOrderDeliveredInvoiceEmail(email: string, details: InvoiceEmailDetails): Promise<boolean>;
   sendTaxInvoiceEmail(email: string, invoice: TaxInvoiceEmailPayload): Promise<boolean>;
@@ -471,7 +479,8 @@ export interface IEmailAdapter {
   sendRefundConfirmationEmail(
     email: string,
     orderNumber: string,
-    refundRupees: number
+    refundRupees: number,
+    lang?: string
   ): Promise<boolean>;
   sendMerchantWelcomeEmail(email: string, storeName: string): Promise<boolean>;
   sendMerchantSettlementEmail(
@@ -539,12 +548,14 @@ export class ResendEmailAdapter implements IEmailAdapter {
     inviteToken: string,
     permissions: string[]
   ): Promise<boolean> {
-    const inviteUrl = `${env.isProduction ? 'https://cartpilot.app' : 'http://localhost:5173'}/accept-invite?token=${inviteToken}`;
+    const safeStore = escapeHtml(storeName);
+    const safePermissions = escapeHtml(permissions.join(', '));
+    const inviteUrl = `${env.isProduction ? 'https://cartpilot.app' : 'http://localhost:5173'}/accept-invite?token=${encodeURIComponent(inviteToken)}`;
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px;">
-        <h2 style="color: #059669; margin-bottom: 16px;">Invitation to join ${storeName} on SMARTCART</h2>
-        <p style="font-size: 15px; color: #374151;">You have been invited to collaborate as staff for <strong>${storeName}</strong>.</p>
-        <p style="font-size: 13px; color: #6b7280;">Assigned permissions: ${permissions.join(', ')}</p>
+        <h2 style="color: #059669; margin-bottom: 16px;">Invitation to join ${safeStore} on SMARTCART</h2>
+        <p style="font-size: 15px; color: #374151;">You have been invited to collaborate as staff for <strong>${safeStore}</strong>.</p>
+        <p style="font-size: 13px; color: #6b7280;">Assigned permissions: ${safePermissions}</p>
         <p style="margin: 24px 0;">
           <a href="${inviteUrl}" style="background-color: #059669; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600; display: inline-block;">Accept Invitation</a>
         </p>
@@ -559,26 +570,41 @@ export class ResendEmailAdapter implements IEmailAdapter {
     status: 'APPROVED' | 'REJECTED' | 'SUSPENDED' | 'RESTORED',
     reason?: string
   ): Promise<boolean> {
+    const safeStore = escapeHtml(storeName);
+    const safeReason = reason ? escapeHtml(reason) : '';
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px;">
         <h2 style="color: #059669; margin-bottom: 16px;">Store Status Update: ${status}</h2>
-        <p style="font-size: 15px; color: #374151;">Your merchant account for <strong>${storeName}</strong> status has been updated to <strong>${status}</strong>.</p>
-        ${reason ? `<p style="font-size: 14px; color: #dc2626; background: #fef2f2; padding: 12px; border-radius: 6px;">Reason: ${reason}</p>` : ''}
+        <p style="font-size: 15px; color: #374151;">Your merchant account for <strong>${safeStore}</strong> status has been updated to <strong>${status}</strong>.</p>
+        ${safeReason ? `<p style="font-size: 14px; color: #dc2626; background: #fef2f2; padding: 12px; border-radius: 6px;">Reason: ${safeReason}</p>` : ''}
       </div>
     `;
     return this.dispatchEmail(email, `SMARTCART Merchant Status: ${status}`, html);
   }
 
-  async sendEmailVerification(email: string, token: string): Promise<boolean> {
+  async sendEmailVerification(email: string, token: string, lang?: string): Promise<boolean> {
+    const resolved = resolveServerLang(lang);
+    const subject =
+      resolved === 'hi'
+        ? `आपका SMARTCART सत्यापन कोड: ${token}`
+        : resolved === 'gu'
+          ? `તમારો SMARTCART ચકાસણી કોડ: ${token}`
+          : `Your SMARTCART Verification Code: ${token}`;
+    const heading =
+      resolved === 'hi'
+        ? 'अपना ईमेल पता सत्यापित करें'
+        : resolved === 'gu'
+          ? 'તમારું ઈમેઇલ સરનામું ચકાસો'
+          : 'Verify Your Email Address';
     const verifyUrl = `${env.isProduction ? 'https://cartpilot.app' : 'http://localhost:5173'}/verify-email?token=${token}`;
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 32px 24px; border: 1px solid #e5e7eb; border-radius: 16px; background-color: #ffffff; color: #1f2937;">
         <div style="text-align: center; margin-bottom: 24px;">
           <h1 style="color: #059669; font-size: 26px; font-weight: 800; margin: 0; letter-spacing: -0.5px;">SMARTCART</h1>
-          <p style="color: #6b7280; font-size: 13px; font-weight: 500; margin: 4px 0 0 0;">Agentic Commerce & Fresh Produce</p>
+          <p style="color: #6b7280; font-size: 13px; font-weight: 500; margin: 4px 0 0 0;">Agentic Commerce &amp; Fresh Produce</p>
         </div>
 
-        <h2 style="color: #111827; font-size: 20px; font-weight: 700; margin-bottom: 12px; text-align: center;">Verify Your Email Address</h2>
+        <h2 style="color: #111827; font-size: 20px; font-weight: 700; margin-bottom: 12px; text-align: center;">${escapeHtml(heading)}</h2>
         <p style="font-size: 15px; color: #4b5563; line-height: 1.6; text-align: center; margin: 0 0 20px 0;">
           Welcome to SMARTCART! Use the 6-digit verification code below to confirm your account and enable seamless grocery ordering.
         </p>
@@ -608,14 +634,14 @@ export class ResendEmailAdapter implements IEmailAdapter {
 
         <hr style="border: 0; border-top: 1px solid #e5e7eb; margin: 28px 0 16px 0;" />
         <p style="font-size: 12px; color: #9ca3af; text-align: center; margin: 0;">
-          SMARTCART Agentic Commerce — 100% Certified Vegetarian Produce
+          SMARTCART Grocery Commerce
         </p>
         <p style="font-size: 11px; color: #9ca3af; text-align: center; margin: 4px 0 0 0;">
           If you did not initiate this request, you can safely ignore this email.
         </p>
       </div>
     `;
-    return this.dispatchEmail(email, `Your SMARTCART Verification Code: ${token}`, html);
+    return this.dispatchEmail(email, subject, html);
   }
 
   async sendSystemAlertEmail(details: SystemAlertDetails): Promise<boolean> {
@@ -659,13 +685,26 @@ export class ResendEmailAdapter implements IEmailAdapter {
   }
 
   async sendOrderConfirmationEmail(email: string, details: OrderEmailDetails): Promise<boolean> {
+    const resolved = resolveServerLang(details.language);
+    const subject =
+      resolved === 'hi'
+        ? `ऑर्डर की पुष्टि हुई: #${details.orderNumber}`
+        : resolved === 'gu'
+          ? `ઓર્ડર કન્ફર્મ થયો: #${details.orderNumber}`
+          : `Order Confirmed: #${details.orderNumber}`;
+    const heading =
+      resolved === 'hi'
+        ? 'ऑर्डर की पुष्टि हो गई!'
+        : resolved === 'gu'
+          ? 'ઓર્ડર કન્ફર્મ થયો!'
+          : 'Order Confirmed!';
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px;">
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px;">
-          <h2 style="color: #059669; margin: 0;">Order Confirmed!</h2>
-          <span style="font-family: monospace; font-size: 14px; background: #ecfdf5; color: #059669; padding: 4px 8px; border-radius: 4px;">#${details.orderNumber}</span>
+          <h2 style="color: #059669; margin: 0;">${escapeHtml(heading)}</h2>
+          <span style="font-family: monospace; font-size: 14px; background: #ecfdf5; color: #059669; padding: 4px 8px; border-radius: 4px;">#${escapeHtml(details.orderNumber)}</span>
         </div>
-        <p style="font-size: 15px; color: #374151;">Thank you for your order! Your groceries are being packed and prepared for express delivery.</p>
+        <p style="font-size: 15px; color: #374151;">Thank you for your order! Your groceries are being packed and prepared for next-day delivery.</p>
         
         <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; margin: 20px 0;">
           <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
@@ -674,18 +713,16 @@ export class ResendEmailAdapter implements IEmailAdapter {
           </div>
           <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
             <span style="color: #6b7280; font-size: 14px;">Total Paid:</span>
-            <span style="font-weight: 700; font-size: 16px; color: #059669;">${details.formattedTotal}</span>
+            <span style="font-weight: 700; font-size: 16px; color: #059669;">${escapeHtml(details.formattedTotal)}</span>
           </div>
           <div style="margin-top: 12px; pt: 12px; border-top: 1px solid #e5e7eb;">
             <span style="color: #6b7280; font-size: 13px;">Delivering To:</span>
-            <p style="font-size: 13px; color: #374151; margin: 4px 0 0 0;">${details.deliveryStreet}, ${details.deliveryCity} - ${details.deliveryPincode}</p>
+            <p style="font-size: 13px; color: #374151; margin: 4px 0 0 0;">${escapeHtml(details.deliveryStreet)}, ${escapeHtml(details.deliveryCity)} - ${escapeHtml(details.deliveryPincode)}</p>
           </div>
         </div>
-        
-        <p style="font-size: 12px; color: #6b7280;">100% Certified Vegetarian Produce Guaranteed.</p>
       </div>
     `;
-    return this.dispatchEmail(email, `Order Confirmed: #${details.orderNumber}`, html);
+    return this.dispatchEmail(email, subject, html);
   }
 
   async sendLowBalanceAlertEmail(email: string, balanceRupees: number): Promise<boolean> {
@@ -718,67 +755,75 @@ export class ResendEmailAdapter implements IEmailAdapter {
   async sendRefundConfirmationEmail(
     email: string,
     orderNumber: string,
-    refundRupees: number
+    refundRupees: number,
+    lang?: string
   ): Promise<boolean> {
+    const resolved = resolveServerLang(lang);
+    const formattedAmount = formatServerRupees(refundRupees, false, resolved);
+    const heading =
+      resolved === 'hi'
+        ? 'रिफंड प्रोसेस हो गया'
+        : resolved === 'gu'
+          ? 'રિફંડ પ્રોસેસ થયું'
+          : 'Refund Processed';
+    const subject =
+      resolved === 'hi'
+        ? `रिफंड जमा: ऑर्डर #${orderNumber} के लिए ${formattedAmount}`
+        : resolved === 'gu'
+          ? `રિફંડ જમા: ઓર્ડર #${orderNumber} માટે ${formattedAmount}`
+          : `Refund Credited: ${formattedAmount} for #${orderNumber}`;
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px; background-color: #ffffff;">
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px;">
-          <h2 style="color: #059669; margin: 0; font-size: 20px;">Refund Processed</h2>
-          <span style="font-family: monospace; font-size: 13px; background: #ecfdf5; color: #059669; padding: 4px 8px; border-radius: 6px; font-weight: 700;">#${orderNumber}</span>
+          <h2 style="color: #059669; margin: 0; font-size: 20px;">${escapeHtml(heading)}</h2>
+          <span style="font-family: monospace; font-size: 13px; background: #ecfdf5; color: #059669; padding: 4px 8px; border-radius: 6px; font-weight: 700;">#${escapeHtml(orderNumber)}</span>
         </div>
-        <p style="font-size: 15px; color: #374151; line-height: 1.5;">We have processed a refund of <strong>₹${refundRupees.toFixed(2)}</strong> for Order #${orderNumber}.</p>
+        <p style="font-size: 15px; color: #374151; line-height: 1.5;">We have processed a refund of <strong>${escapeHtml(formattedAmount)}</strong> for Order #${escapeHtml(orderNumber)}.</p>
         <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 16px; margin: 20px 0;">
           <p style="margin: 0; font-size: 14px; color: #166534; font-weight: 600;">
             ✓ Credited to your SMARTCART Wallet with 0 delay.
           </p>
-          <p style="margin: 6px 0 0 0; font-size: 13px; color: #15803d;">
-            The funds are immediately available for your next harvest order or scheduled morning essentials.
-          </p>
         </div>
-        <p style="font-size: 12px; color: #94a3b8; margin-top: 24px;">SMARTCART Agentic Commerce — Pure Vegetarian Quick Delivery</p>
+        <p style="font-size: 12px; color: #94a3b8; margin-top: 24px;">SMARTCART Grocery Commerce</p>
       </div>
     `;
-    return this.dispatchEmail(
-      email,
-      `Refund Credited: ₹${refundRupees.toFixed(2)} for #${orderNumber}`,
-      html
-    );
+    return this.dispatchEmail(email, subject, html);
   }
 
-  async sendWelcomeEmail(email: string, name: string): Promise<boolean> {
+  async sendWelcomeEmail(email: string, name: string, lang?: string): Promise<boolean> {
+    const resolved = resolveServerLang(lang);
+    const subject =
+      resolved === 'hi'
+        ? 'SMARTCART में आपका स्वागत है!'
+        : resolved === 'gu'
+          ? 'SMARTCART માં તમારું સ્વાગત છે!'
+          : 'Welcome to SMARTCART! Fresh groceries delivered tomorrow';
+    const welcomeTitle =
+      resolved === 'hi'
+        ? `SMARTCART में आपका स्वागत है, ${escapeHtml(name)}!`
+        : resolved === 'gu'
+          ? `SMARTCART માં તમારું સ્વાગત છે, ${escapeHtml(name)}!`
+          : `Welcome to SMARTCART, ${escapeHtml(name)}!`;
     const shopperUrl = `${env.isProduction ? 'https://cartpilot.app' : 'http://localhost:5173'}/shopper`;
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 32px 24px; border: 1px solid #e5e7eb; border-radius: 16px; background-color: #ffffff; color: #1f2937;">
         <div style="text-align: center; margin-bottom: 24px;">
           <h1 style="color: #059669; font-size: 26px; font-weight: 800; margin: 0; letter-spacing: -0.5px;">SMARTCART</h1>
-          <p style="color: #6b7280; font-size: 13px; font-weight: 500; margin: 4px 0 0 0;">100% Certified Vegetarian Produce & Agentic Commerce</p>
         </div>
-        <h2 style="color: #111827; font-size: 20px; font-weight: 700; margin-bottom: 12px;">Welcome to SMARTCART, ${name}!</h2>
+        <h2 style="color: #111827; font-size: 20px; font-weight: 700; margin-bottom: 12px;">${welcomeTitle}</h2>
         <p style="font-size: 15px; color: #4b5563; line-height: 1.6; margin: 0 0 16px 0;">
-          Your account is active. Experience fresh farm harvest delivered to your doorstep in guaranteed morning slots (6 AM – 10 AM) with zero compromise on purity.
+          Your account is active. Plan meals in seconds and get fresh groceries delivered next day (6–10 AM &amp; 5–9 PM).
         </p>
-        <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 16px; margin: 20px 0;">
-          <p style="margin: 0 0 8px 0; font-size: 14px; font-weight: 700; color: #166534;">Here is what makes your shopping seamless:</p>
-          <ul style="margin: 0; padding-left: 20px; font-size: 13px; color: #15803d; line-height: 1.6;">
-            <li>1-Tap SMARTCART Wallet with instant refunds and zero gateway failures</li>
-            <li>Autonomous Spending Guard to prevent budget overruns</li>
-            <li>Dedicated dark stores with zero cross-contamination</li>
-          </ul>
-        </div>
         <div style="text-align: center; margin: 24px 0 16px 0;">
           <a href="${shopperUrl}" style="background-color: #059669; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 14px; display: inline-block;">
             Explore Fresh Harvest
           </a>
         </div>
         <hr style="border: 0; border-top: 1px solid #e5e7eb; margin: 24px 0 12px 0;" />
-        <p style="font-size: 11px; color: #9ca3af; text-align: center; margin: 0;">Need assistance? We're here for you at support@cartpilot.app</p>
+        <p style="font-size: 11px; color: #9ca3af; text-align: center; margin: 0;">Need assistance? support@cartpilot.app</p>
       </div>
     `;
-    return this.dispatchEmail(
-      email,
-      'Welcome to SMARTCART! Fresh harvest delivered to your doorstep 🌱',
-      html
-    );
+    return this.dispatchEmail(email, subject, html);
   }
 
   async sendOrderDeliveredInvoiceEmail(
@@ -790,10 +835,10 @@ export class ResendEmailAdapter implements IEmailAdapter {
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px; background-color: #ffffff;">
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px;">
           <h2 style="color: #059669; margin: 0; font-size: 20px;">Order Delivered! ✨</h2>
-          <span style="font-family: monospace; font-size: 13px; background: #ecfdf5; color: #059669; padding: 4px 8px; border-radius: 6px; font-weight: 700;">#${details.orderNumber}</span>
+          <span style="font-family: monospace; font-size: 13px; background: #ecfdf5; color: #059669; padding: 4px 8px; border-radius: 6px; font-weight: 700;">#${escapeHtml(details.orderNumber)}</span>
         </div>
         <p style="font-size: 15px; color: #374151; line-height: 1.5;">
-          Your order #${details.orderNumber} has been safely delivered to your doorstep. We hope you enjoy the harvest!
+          Your order #${escapeHtml(details.orderNumber)} has been safely delivered to your doorstep. We hope you enjoy the harvest!
         </p>
         <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; margin: 20px 0;">
           <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
@@ -802,11 +847,11 @@ export class ResendEmailAdapter implements IEmailAdapter {
           </div>
           <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
             <span style="color: #6b7280; font-size: 14px;">Total Paid:</span>
-            <span style="font-weight: 700; font-size: 16px; color: #059669;">${details.formattedTotal}</span>
+            <span style="font-weight: 700; font-size: 16px; color: #059669;">${escapeHtml(details.formattedTotal)}</span>
           </div>
           <div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid #e5e7eb;">
             <span style="color: #6b7280; font-size: 13px;">Delivered To:</span>
-            <p style="font-size: 13px; color: #374151; margin: 4px 0 0 0;">${details.deliveryStreet}, ${details.deliveryCity} - ${details.deliveryPincode}</p>
+            <p style="font-size: 13px; color: #374151; margin: 4px 0 0 0;">${escapeHtml(details.deliveryStreet)}, ${escapeHtml(details.deliveryCity)} - ${escapeHtml(details.deliveryPincode)}</p>
           </div>
         </div>
         <p style="margin: 20px 0;">
@@ -827,12 +872,15 @@ export class ResendEmailAdapter implements IEmailAdapter {
     email: string,
     invoice: TaxInvoiceEmailPayload
   ): Promise<CarrierDispatchResult> {
+    const { lang, labels } = getInvoiceCopy(invoice.language);
     const html = this.buildTaxInvoiceHtml(invoice);
-    return this.dispatchEmailWithDetails(
-      email,
-      `Tax Invoice ${invoice.invoiceNumber} — Order #${invoice.orderNumber}`,
-      html
-    );
+    const subject =
+      lang === 'hi'
+        ? `${labels.taxInvoiceBadge} ${invoice.invoiceNumber} — ऑर्डर #${invoice.orderNumber}`
+        : lang === 'gu'
+          ? `${labels.taxInvoiceBadge} ${invoice.invoiceNumber} — ઓર્ડર #${invoice.orderNumber}`
+          : `Tax Invoice ${invoice.invoiceNumber} — Order #${invoice.orderNumber}`;
+    return this.dispatchEmailWithDetails(email, subject, html);
   }
 
   async sendTaxInvoiceEmail(email: string, invoice: TaxInvoiceEmailPayload): Promise<boolean> {
@@ -841,7 +889,8 @@ export class ResendEmailAdapter implements IEmailAdapter {
   }
 
   private buildTaxInvoiceHtml(invoice: TaxInvoiceEmailPayload): string {
-    const placedStr = new Date(invoice.placedAt).toLocaleString('en-IN', {
+    const { lang, intlLocale, labels } = getInvoiceCopy(invoice.language);
+    const placedStr = new Date(invoice.placedAt).toLocaleString(intlLocale, {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
@@ -855,11 +904,11 @@ export class ResendEmailAdapter implements IEmailAdapter {
           <tr>
             <td style="padding: 8px 10px; border-bottom: 1px solid #f1f5f9; font-size: 12px; color: #64748b;">${it.srNo}</td>
             <td style="padding: 8px 10px; border-bottom: 1px solid #f1f5f9; font-size: 13px; color: #0f172a; font-weight: 600;">
-              ${it.name}${it.packageSize && it.packageUnit ? ` <span style="color:#64748b;font-weight:400;font-size:11px;">(${it.packageSize} ${it.packageUnit})</span>` : ''}
+              ${escapeHtml(it.name)}${it.packageSize && it.packageUnit ? ` <span style="color:#64748b;font-weight:400;font-size:11px;">(${escapeHtml(it.packageSize)} ${escapeHtml(it.packageUnit)})</span>` : ''}
             </td>
             <td style="padding: 8px 10px; border-bottom: 1px solid #f1f5f9; font-size: 12px; text-align: center; color: #0f172a;">${it.quantity}</td>
-            <td style="padding: 8px 10px; border-bottom: 1px solid #f1f5f9; font-size: 12px; text-align: right; font-family: monospace; color: #475569;">₹${it.unitPrice.toFixed(2)}</td>
-            <td style="padding: 8px 10px; border-bottom: 1px solid #f1f5f9; font-size: 12px; text-align: right; font-family: monospace; font-weight: 700; color: #0f172a;">₹${it.subtotal.toFixed(2)}</td>
+            <td style="padding: 8px 10px; border-bottom: 1px solid #f1f5f9; font-size: 12px; text-align: right; font-family: monospace; color: #475569;">${escapeHtml(formatServerRupees(it.unitPrice, false, lang))}</td>
+            <td style="padding: 8px 10px; border-bottom: 1px solid #f1f5f9; font-size: 12px; text-align: right; font-family: monospace; font-weight: 700; color: #0f172a;">${escapeHtml(formatServerRupees(it.subtotal, false, lang))}</td>
           </tr>`
       )
       .join('');
@@ -868,42 +917,41 @@ export class ResendEmailAdapter implements IEmailAdapter {
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 640px; margin: 0 auto; padding: 28px; border: 1px solid #e2e8f0; border-radius: 14px; background-color: #ffffff; color: #0f172a;">
         <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e2e8f0; padding-bottom: 16px; margin-bottom: 18px;">
           <div>
-            <h1 style="margin: 0; font-size: 20px; font-weight: 800; color: #047857;">${invoice.seller.storeName}</h1>
-            <p style="margin: 4px 0 0 0; font-size: 12px; color: #64748b;">${invoice.seller.address}</p>
+            <h1 style="margin: 0; font-size: 20px; font-weight: 800; color: #047857;">${escapeHtml(invoice.seller.storeName)}</h1>
+            <p style="margin: 4px 0 0 0; font-size: 12px; color: #64748b;">${escapeHtml(invoice.seller.address)}</p>
             <p style="margin: 4px 0 0 0; font-size: 11px; color: #475569; font-family: monospace;">
-              GSTIN: <strong>${invoice.seller.gstin}</strong> &bull; FSSAI: <strong>${invoice.seller.fssaiNumber}</strong>
+              GSTIN: <strong>${escapeHtml(invoice.seller.gstin)}</strong> &bull; FSSAI: <strong>${escapeHtml(invoice.seller.fssaiNumber)}</strong>
             </p>
           </div>
           <div style="text-align: right;">
-            <span style="display: inline-block; padding: 4px 10px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 11px; font-weight: 700; font-family: monospace;">TAX INVOICE</span>
-            <p style="margin: 6px 0 0 0; font-size: 11px; color: #047857; font-weight: 700;">100% Pure Veg</p>
+            <span style="display: inline-block; padding: 4px 10px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 11px; font-weight: 700; font-family: monospace;">${escapeHtml(labels.taxInvoiceBadge)}</span>
           </div>
         </div>
 
         <table style="width: 100%; border-collapse: collapse; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 18px;">
           <tr>
-            <td style="padding: 10px 12px; font-size: 11px; color: #64748b;">Invoice No<br/><strong style="color:#0f172a;font-family:monospace;">${invoice.invoiceNumber}</strong></td>
-            <td style="padding: 10px 12px; font-size: 11px; color: #64748b;">Order ID<br/><strong style="color:#0f172a;font-family:monospace;">${invoice.orderNumber}</strong></td>
-            <td style="padding: 10px 12px; font-size: 11px; color: #64748b;">Date<br/><strong style="color:#0f172a;">${placedStr}</strong></td>
-            <td style="padding: 10px 12px; font-size: 11px; color: #64748b;">Payment<br/><strong style="color:#047857;">${invoice.payment.status}</strong></td>
+            <td style="padding: 10px 12px; font-size: 11px; color: #64748b;">${escapeHtml(labels.invoiceNo)}<br/><strong style="color:#0f172a;font-family:monospace;">${escapeHtml(invoice.invoiceNumber)}</strong></td>
+            <td style="padding: 10px 12px; font-size: 11px; color: #64748b;">${escapeHtml(labels.orderId)}<br/><strong style="color:#0f172a;font-family:monospace;">${escapeHtml(invoice.orderNumber)}</strong></td>
+            <td style="padding: 10px 12px; font-size: 11px; color: #64748b;">${escapeHtml(labels.date)}<br/><strong style="color:#0f172a;">${escapeHtml(placedStr)}</strong></td>
+            <td style="padding: 10px 12px; font-size: 11px; color: #64748b;">${escapeHtml(labels.payment)}<br/><strong style="color:#047857;">${escapeHtml(invoice.payment.status)}</strong></td>
           </tr>
         </table>
 
         <div style="margin-bottom: 18px; font-size: 12px; color: #475569;">
-          <strong style="text-transform: uppercase; font-size: 10px; color: #94a3b8; letter-spacing: 0.5px;">Billed &amp; Delivered To</strong>
-          <div style="font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px;">${invoice.customer.name}</div>
-          <div>${invoice.customer.address}</div>
-          ${invoice.customer.phone ? `<div style="font-family: monospace; font-size: 11px; color: #64748b;">${invoice.customer.phone}</div>` : ''}
+          <strong style="text-transform: uppercase; font-size: 10px; color: #94a3b8; letter-spacing: 0.5px;">${escapeHtml(labels.billedTo)}</strong>
+          <div style="font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px;">${escapeHtml(invoice.customer.name)}</div>
+          <div>${escapeHtml(invoice.customer.address)}</div>
+          ${invoice.customer.phone ? `<div style="font-family: monospace; font-size: 11px; color: #64748b;">${escapeHtml(invoice.customer.phone)}</div>` : ''}
         </div>
 
         <table style="width: 100%; border-collapse: collapse; border: 1px solid #e2e8f0; margin-bottom: 18px;">
           <thead>
             <tr style="background: #f1f5f9; text-align: left; font-size: 10px; text-transform: uppercase; color: #475569; font-family: monospace;">
               <th style="padding: 8px 10px;">#</th>
-              <th style="padding: 8px 10px;">Item</th>
-              <th style="padding: 8px 10px; text-align: center;">Qty</th>
-              <th style="padding: 8px 10px; text-align: right;">Rate</th>
-              <th style="padding: 8px 10px; text-align: right;">Amount</th>
+              <th style="padding: 8px 10px;">${escapeHtml(labels.colItem)}</th>
+              <th style="padding: 8px 10px; text-align: center;">${escapeHtml(labels.colQty)}</th>
+              <th style="padding: 8px 10px; text-align: right;">${escapeHtml(labels.colRate)}</th>
+              <th style="padding: 8px 10px; text-align: right;">${escapeHtml(labels.colAmount)}</th>
             </tr>
           </thead>
           <tbody>
@@ -913,28 +961,28 @@ export class ResendEmailAdapter implements IEmailAdapter {
 
         <div style="border-top: 1px solid #e2e8f0; padding-top: 12px; font-size: 12px;">
           <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-            <span style="color: #64748b;">Subtotal</span>
-            <span style="font-family: monospace;">₹${invoice.pricing.subtotal.toFixed(2)}</span>
+            <span style="color: #64748b;">${escapeHtml(labels.subtotal)}</span>
+            <span style="font-family: monospace;">${escapeHtml(formatServerRupees(invoice.pricing.subtotal, false, lang))}</span>
           </div>
           <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-            <span style="color: #64748b;">Delivery Fee</span>
-            <span style="font-family: monospace;">${invoice.pricing.deliveryFee === 0 ? 'FREE' : `₹${invoice.pricing.deliveryFee.toFixed(2)}`}</span>
+            <span style="color: #64748b;">${escapeHtml(labels.deliveryFee)}</span>
+            <span style="font-family: monospace;">${invoice.pricing.deliveryFee === 0 ? escapeHtml(labels.free) : escapeHtml(formatServerRupees(invoice.pricing.deliveryFee, false, lang))}</span>
           </div>
-          ${invoice.pricing.platformFee ? `<div style="display: flex; justify-content: space-between; margin-bottom: 4px;"><span style="color: #64748b;">Platform Fee</span><span style="font-family: monospace;">₹${invoice.pricing.platformFee.toFixed(2)}</span></div>` : ''}
-          ${invoice.pricing.taxes > 0 ? `<div style="display: flex; justify-content: space-between; margin-bottom: 4px;"><span style="color: #64748b;">GST Taxes</span><span style="font-family: monospace;">₹${invoice.pricing.taxes.toFixed(2)}</span></div>` : ''}
-          ${invoice.pricing.discount > 0 ? `<div style="display: flex; justify-content: space-between; margin-bottom: 4px; color: #047857;"><span>Discount</span><span style="font-family: monospace;">-₹${invoice.pricing.discount.toFixed(2)}</span></div>` : ''}
+          ${invoice.pricing.platformFee ? `<div style="display: flex; justify-content: space-between; margin-bottom: 4px;"><span style="color: #64748b;">${escapeHtml(labels.platformFee)}</span><span style="font-family: monospace;">${escapeHtml(formatServerRupees(invoice.pricing.platformFee, false, lang))}</span></div>` : ''}
+          ${invoice.pricing.taxes > 0 ? `<div style="display: flex; justify-content: space-between; margin-bottom: 4px;"><span style="color: #64748b;">${escapeHtml(labels.gstTaxes)}</span><span style="font-family: monospace;">${escapeHtml(formatServerRupees(invoice.pricing.taxes, false, lang))}</span></div>` : ''}
+          ${invoice.pricing.discount > 0 ? `<div style="display: flex; justify-content: space-between; margin-bottom: 4px; color: #047857;"><span>${escapeHtml(labels.discount)}</span><span style="font-family: monospace;">-${escapeHtml(formatServerRupees(invoice.pricing.discount, false, lang))}</span></div>` : ''}
           <div style="display: flex; justify-content: space-between; border-top: 1px solid #cbd5e1; margin-top: 8px; padding-top: 8px; font-size: 15px; font-weight: 800;">
-            <span>Total Paid</span>
-            <span style="font-family: monospace; color: #047857;">₹${invoice.pricing.total.toFixed(2)}</span>
+            <span>${escapeHtml(labels.totalPaid)}</span>
+            <span style="font-family: monospace; color: #047857;">${escapeHtml(formatServerRupees(invoice.pricing.total, false, lang))}</span>
           </div>
         </div>
 
         <p style="margin-top: 14px; font-size: 11px; color: #64748b;">
-          Payment Mode: <strong>${invoice.payment.mode}</strong> &bull; Ref: <span style="font-family: monospace;">${invoice.payment.transactionId}</span>
+          ${escapeHtml(labels.paymentMode)}: <strong>${escapeHtml(invoice.payment.mode)}</strong> &bull; Ref: <span style="font-family: monospace;">${escapeHtml(invoice.payment.transactionId)}</span>
         </p>
-        ${invoice.pricing.totalInWords ? `<p style="font-size: 11px; color: #64748b; font-style: italic;">Amount in words: ${invoice.pricing.totalInWords}</p>` : ''}
+        ${invoice.pricing.totalInWords ? `<p style="font-size: 11px; color: #64748b; font-style: italic;">${escapeHtml(labels.amountInWords)}: ${escapeHtml(invoice.pricing.totalInWords)}</p>` : ''}
         <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 18px 0 10px 0;" />
-        <p style="font-size: 10px; color: #94a3b8; text-align: center; margin: 0;">Computer Generated Tax Invoice &bull; SMARTCART Autonomous Commerce</p>
+        <p style="font-size: 10px; color: #94a3b8; text-align: center; margin: 0;">${escapeHtml(labels.footerNote)}</p>
       </div>
     `;
   }
@@ -972,7 +1020,7 @@ export class ResendEmailAdapter implements IEmailAdapter {
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px; background-color: #ffffff;">
         <h2 style="color: #059669; margin: 0 0 16px 0; font-size: 20px;">Welcome to SMARTCART Partner Network!</h2>
         <p style="font-size: 15px; color: #374151; line-height: 1.5;">
-          Thank you for registering <strong>${storeName}</strong> as a merchant partner on SMARTCART.
+          Thank you for registering <strong>${escapeHtml(storeName)}</strong> as a merchant partner on SMARTCART.
         </p>
         <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 16px; margin: 20px 0;">
           <p style="margin: 0; font-size: 14px; color: #166534; font-weight: 600;">Application Status: Pending Quality Review</p>
@@ -1158,10 +1206,10 @@ export class ConsoleEmailAdapter implements IEmailAdapter {
     return true;
   }
 
-  async sendEmailVerification(email: string, token: string): Promise<boolean> {
+  async sendEmailVerification(email: string, token: string, lang?: string): Promise<boolean> {
     const verifyUrl = `${env.isProduction ? 'https://cartpilot.app' : 'http://localhost:5173'}/verify-email?token=${token}`;
     logger.info(
-      { to: email, ...(env.isProduction ? { redacted: true } : { code: token, verifyUrl }) },
+      { to: email, lang, ...(env.isProduction ? { redacted: true } : { code: token, verifyUrl }) },
       '📧 [Console Email] Verification code dispatch'
     );
     return true;
@@ -1173,8 +1221,8 @@ export class ConsoleEmailAdapter implements IEmailAdapter {
     return true;
   }
 
-  async sendWelcomeEmail(email: string, name: string): Promise<boolean> {
-    logger.info({ to: email, name }, '📧 [Console Email] Welcome email dispatch');
+  async sendWelcomeEmail(email: string, name: string, lang?: string): Promise<boolean> {
+    logger.info({ to: email, name, lang }, '📧 [Console Email] Welcome email dispatch');
     return true;
   }
 
@@ -1230,10 +1278,11 @@ export class ConsoleEmailAdapter implements IEmailAdapter {
   async sendRefundConfirmationEmail(
     email: string,
     orderNumber: string,
-    refundRupees: number
+    refundRupees: number,
+    lang?: string
   ): Promise<boolean> {
     logger.info(
-      { to: email, orderNumber, refundRupees },
+      { to: email, orderNumber, refundRupees, lang },
       '📧 [Console Email] Refund confirmation dispatch'
     );
     return true;

@@ -1,0 +1,44 @@
+{
+  "status": {
+    "PENDING_PAYMENT": "ચુકવણી બાકી",
+    "PAID": "ચુકવણી થઈ ગઈ",
+    "CONFIRMED": "ઓર્ડર કન્ફર્મ",
+    "ACCEPTED": "હબ પર સ્વીકારાયો",
+    "PREPARING": "વસ્તુઓ તૈયાર થઈ રહી છે",
+    "PACKING": "પેકિંગ ચાલુ છે",
+    "PACKED": "પેક થઈ ગયું",
+    "READY_FOR_HANDOVER": "ડિસ્પેચ માટે તૈયાર",
+    "OUT_FOR_DELIVERY": "ડિલિવરી માટે નીકળ્યો",
+    "DISPATCHED": "ડિલિવરી માટે નીકળ્યો",
+    "DELIVERED": "ડિલિવર થયું",
+    "CANCELLED": "રદ કરાયો",
+    "FAILED": "નિષ્ફળ"
+  },
+  "title": "તમારા ઓર્ડર્સ",
+  "emptyTitle": "હજુ સુધી કોઈ ઓર્ડર નથી",
+  "emptySubtitle": "તમારા જૂના અને ચાલુ કરિયાણાના ઓર્ડર અહીં દેખાશે.",
+  "trackOrder": "ઓર્ડર ટ્રેક કરો",
+  "viewInvoice": "ટેક્સ ઇનવોઇસ",
+  "emailInvoice": "ઇનવોઇસ ઈમેઇલ કરો",
+  "cancelOrder": "ઓર્ડર રદ કરો",
+  "handoverOtp": "ડિલિવરી OTP",
+  "deliveredOn": "{{date}} ના રોજ ડિલિવર થયું",
+  "notifications": {
+    "ORDER_CONFIRMED": {
+      "title": "ઓર્ડર #{{orderNumber}} કન્ફર્મ થયો",
+      "message": "આવતીકાલે સવારે 6–10 કે સાંજે 5–9 વાગ્યે ડિલિવરી નિર્ધારિત છે."
+    },
+    "ORDER_DELIVERED": {
+      "title": "ઓર્ડર #{{orderNumber}} ડિલિવર થયો!",
+      "message": "તમારો ઓર્ડર સુરક્ષિત રીતે પહોંચી ગયો છે. SMARTCART સાથે ખરીદી કરવા બદલ આભાર!"
+    },
+    "WALLET_REFUND_PROCESSED": {
+      "title": "{{amount}} રિફંડ જમા થયું",
+      "message": "તમારા SMARTCART વોલેટમાં કોઈ વિલંબ વિના જમા કરવામાં આવ્યું છે."
+    },
+    "WALLET_LOW_BALANCE": {
+      "title": "SMARTCART વોલેટમાં {{amount}}",
+      "message": "તમારું વોલેટ બેલેન્સ ઓછું છે. ઝડપી ચેકઆઉટ માટે ગમે ત્યારે ટોપ-અપ કરો."
+    }
+  }
+}

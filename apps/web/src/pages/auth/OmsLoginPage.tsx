@@ -87,9 +87,7 @@ export const OmsLoginPage: React.FC = () => {
           <div className="flex items-center gap-3">
             <SmartCartLogo size="sm" />
             <div>
-              <span className="font-bold text-sm text-[--ink] block leading-none">
-                Order Hub
-              </span>
+              <span className="font-bold text-sm text-[--ink] block leading-none">Order Hub</span>
               <span className="text-xs text-[--mut] mt-1 block">
                 Store Dispatch &amp; Fulfilment
               </span>

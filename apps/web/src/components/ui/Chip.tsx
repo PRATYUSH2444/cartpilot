@@ -64,7 +64,13 @@ export const Chip = React.forwardRef<HTMLButtonElement, ChipProps>(
         {loading ? (
           <SmartCartCircularLoader
             size="sm"
-            tone={selected && tone === 'neutral' ? 'onDark' : selected && tone === 'primary' ? 'onYellow' : 'default'}
+            tone={
+              selected && tone === 'neutral'
+                ? 'onDark'
+                : selected && tone === 'primary'
+                  ? 'onYellow'
+                  : 'default'
+            }
           />
         ) : (
           leftIcon

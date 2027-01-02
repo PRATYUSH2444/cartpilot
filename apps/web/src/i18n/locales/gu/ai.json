@@ -1,0 +1,17 @@
+{
+  "assistantTitle": "SMARTCART AI",
+  "assistantSubtitle": "સ્માર્ટ કરિયાણું સહાયક",
+  "newChat": "નવી ચેટ",
+  "clearChat": "ચેટ સાફ કરો",
+  "inputPlaceholder": "કોઈપણ વાનગી, કરિયાણાની યાદી કે ફેરફાર લખો…",
+  "send": "મોકલો",
+  "recipeMatchTag": "રેસીપી અને પેન્ટ્રી મેચ",
+  "servingsLabel": "{{count}} વ્યક્તિઓ માટે",
+  "addSelected": "પસંદ કરેલ ઉમેરો ({{count}}) · {{total}}",
+  "alreadyHave": "ઘરે છે",
+  "swapPack": "પેક બદલો",
+  "pantryStaples": "પેન્ટ્રી વસ્તુઓ (વૈકલ્પિક)",
+  "notInStore": "સ્થાનિક દુકાનમાંથી લો (સ્ટોરમાં નથી)",
+  "spendingGuardTag": "ખર્ચ મર્યાદા સુરક્ષા",
+  "fallbackNotice": "સ્માર્ટ સર્ચ ફોલબેક સક્રિય"
+}

@@ -359,10 +359,14 @@ export async function resetPassword(
 
 export async function sendPhoneOtp(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const { phone, purpose } = req.body;
+    const { phone, purpose, lang } = req.body;
     const defaultPurpose = (req as AuthenticatedRequest).user ? 'PHONE_VERIFY' : 'PHONE_LOGIN';
+    const headerLang =
+      typeof req.headers['accept-language'] === 'string'
+        ? req.headers['accept-language'].split(',')[0]?.split(';')[0]?.trim()
+        : undefined;
     const { OtpService } = await import('./otp.service.js');
-    const result = await OtpService.sendOtp(phone, purpose || defaultPurpose);
+    const result = await OtpService.sendOtp(phone, purpose || defaultPurpose, lang || headerLang);
     res.status(200).json({
       success: true,
       data: result,

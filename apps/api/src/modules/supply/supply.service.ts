@@ -1,5 +1,9 @@
 import mongoose from 'mongoose';
 import { ProductModel, ProductCategory, PackageUnit } from '../catalog/product.model.js';
+import {
+  IncomingTranslationsInput,
+  mergeProductTranslationsPatch,
+} from '../catalog/catalog-translation.service.js';
 import { MerchantModel } from '../merchants/merchant.model.js';
 import { StoreModel } from '../location/models.js';
 import { InventoryItemModel } from '../inventory/inventory-item.model.js';
@@ -62,6 +66,8 @@ export class SupplyService {
       packageUnit: PackageUnit;
       shelfLifeDays?: number;
       aliases?: string[];
+      searchAliases?: string[];
+      translations?: IncomingTranslationsInput;
       ingredientId?: string;
       dietTags?: Array<'veg' | 'vegan' | 'jain' | 'non_veg'>;
       isVegetarian?: boolean;
@@ -84,6 +90,21 @@ export class SupplyService {
     const normalizedAliases = (input.aliases || [])
       .map((a) => a.toLowerCase().trim())
       .filter(Boolean);
+    const normalizedSearchAliases = Array.from(
+      new Set(
+        [...normalizedAliases, ...(input.searchAliases || [])]
+          .map((a) => a.toLowerCase().trim())
+          .filter(Boolean)
+      )
+    );
+    const mergedTranslations = mergeProductTranslationsPatch({
+      incoming: input.translations,
+      fallbackName: input.name.trim(),
+      fallbackDescription: (input.description || input.name).trim(),
+      fallbackUnit: input.packageUnit || 'PIECE',
+      actorId: actorUserId,
+      actorRole: 'MERCHANT',
+    });
     const mappedIngredient = resolveIngredientMappingForProduct(
       input.name,
       normalizedAliases,
@@ -116,6 +137,8 @@ export class SupplyService {
       isVegetarian: input.isVegetarian !== undefined ? Boolean(input.isVegetarian) : true,
       isActive: false, // Not visible to shoppers until Admin approves & sets price
       aliases: normalizedAliases,
+      searchAliases: normalizedSearchAliases,
+      translations: mergedTranslations,
       imageUrl: input.imageUrl || 'https://images.unsplash.com/photo-1542838132-92c53300491e?w=500',
     });
 
@@ -151,6 +174,8 @@ export class SupplyService {
       shelfLifeDays?: number;
       imageUrl?: string;
       aliases?: string[];
+      searchAliases?: string[];
+      translations?: IncomingTranslationsInput;
       withdraw?: boolean;
     }
   ) {
@@ -202,6 +227,23 @@ export class SupplyService {
     if (updates.imageUrl !== undefined) product.imageUrl = updates.imageUrl;
     if (updates.aliases !== undefined) {
       product.aliases = updates.aliases.map((a) => a.toLowerCase().trim()).filter(Boolean);
+    }
+    if (updates.searchAliases !== undefined) {
+      product.searchAliases = Array.from(
+        new Set(updates.searchAliases.map((a) => a.toLowerCase().trim()).filter(Boolean))
+      );
+    }
+    if (updates.translations !== undefined) {
+      product.translations = mergeProductTranslationsPatch({
+        existing: product.translations as any,
+        incoming: updates.translations,
+        fallbackName: product.name,
+        fallbackDescription: product.description,
+        fallbackUnit: product.packageUnit,
+        actorId: actorUserId,
+        actorRole: 'MERCHANT',
+      });
+      product.markModified('translations');
     }
     if (!product.ingredientId) {
       const remapped = resolveIngredientMappingForProduct(product.name, product.aliases || []);

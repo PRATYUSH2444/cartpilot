@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
 import { Toaster } from 'sonner';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { LanguageProvider } from './context/LanguageContext';
 import { isChunkLoadError, triggerSafeChunkReload } from './config/api';
 import { LocationProvider } from './context/LocationContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
@@ -54,6 +55,9 @@ const FieldRunnerPage = lazyWithRetry(() =>
 const DesignSystemPage = lazyWithRetry(() =>
   import('./pages/design/DesignSystemPage').then((m) => ({ default: m.DesignSystemPage }))
 );
+const ChooseLanguagePage = lazyWithRetry(() =>
+  import('./pages/auth/ChooseLanguagePage').then((m) => ({ default: m.ChooseLanguagePage }))
+);
 
 const ShopAliasRedirect: React.FC = () => {
   const location = useLocation();
@@ -78,6 +82,7 @@ const PortalSeoNoIndexGuard: React.FC = () => {
       pathname.startsWith('/shopper') ||
       pathname.startsWith('/account-security') ||
       pathname.startsWith('/accept-invite') ||
+      pathname.startsWith('/choose-language') ||
       pathname.startsWith('/field') ||
       pathname.startsWith('/design');
 
@@ -138,107 +143,108 @@ const PortalWorkspaceShell: React.FC = () => {
         }
       >
         <Routes>
-                  <Route
-                    path="/login"
-                    element={
-                      <PublicRoute>
-                        <LoginPage />
-                      </PublicRoute>
-                    }
-                  />
-                  <Route
-                    path="/admin/login"
-                    element={
-                      <PublicRoute>
-                        <AdminLoginPage />
-                      </PublicRoute>
-                    }
-                  />
-                  <Route
-                    path="/oms/login"
-                    element={
-                      <PublicRoute>
-                        <OmsLoginPage />
-                      </PublicRoute>
-                    }
-                  />
-                  <Route path="/register" element={<Navigate to="/login" replace />} />
-                  <Route
-                    path="/forgot-password"
-                    element={
-                      <PublicRoute>
-                        <ForgotPasswordPage />
-                      </PublicRoute>
-                    }
-                  />
-                  <Route
-                    path="/reset-password"
-                    element={
-                      <PublicRoute>
-                        <ResetPasswordPage />
-                      </PublicRoute>
-                    }
-                  />
-                  <Route path="/become-merchant" element={<BecomeMerchantPage />} />
-                  <Route path="/accept-invite" element={<AcceptStaffInvitePage />} />
-                  <Route path="/field/run/:token" element={<FieldRunnerPage />} />
-                  <Route path="/design" element={<DesignSystemPage />} />
+          <Route
+            path="/login"
+            element={
+              <PublicRoute>
+                <LoginPage />
+              </PublicRoute>
+            }
+          />
+          <Route
+            path="/admin/login"
+            element={
+              <PublicRoute>
+                <AdminLoginPage />
+              </PublicRoute>
+            }
+          />
+          <Route
+            path="/oms/login"
+            element={
+              <PublicRoute>
+                <OmsLoginPage />
+              </PublicRoute>
+            }
+          />
+          <Route path="/register" element={<Navigate to="/login" replace />} />
+          <Route
+            path="/forgot-password"
+            element={
+              <PublicRoute>
+                <ForgotPasswordPage />
+              </PublicRoute>
+            }
+          />
+          <Route
+            path="/reset-password"
+            element={
+              <PublicRoute>
+                <ResetPasswordPage />
+              </PublicRoute>
+            }
+          />
+          <Route path="/become-merchant" element={<BecomeMerchantPage />} />
+          <Route path="/accept-invite" element={<AcceptStaffInvitePage />} />
+          <Route path="/choose-language" element={<ChooseLanguagePage />} />
+          <Route path="/field/run/:token" element={<FieldRunnerPage />} />
+          <Route path="/design" element={<DesignSystemPage />} />
 
-                  <Route
-                    path="/account-security"
-                    element={
-                      <ProtectedRoute>
-                        <AccountSecurityPage />
-                      </ProtectedRoute>
-                    }
-                  />
+          <Route
+            path="/account-security"
+            element={
+              <ProtectedRoute>
+                <AccountSecurityPage />
+              </ProtectedRoute>
+            }
+          />
 
-                  <Route path="/shop" element={<ShopAliasRedirect />} />
-                  <Route path="/shopper" element={<ShopperWorkspace />} />
-                  <Route path="/product/:productId" element={<ShopperWorkspace />} />
-                  <Route path="/shopper/assistant" element={<ShopperWorkspace />} />
+          <Route path="/shop" element={<ShopAliasRedirect />} />
+          <Route path="/shopper" element={<ShopperWorkspace />} />
+          <Route path="/product/:productId" element={<ShopperWorkspace />} />
+          <Route path="/shopper/assistant" element={<ShopperWorkspace />} />
 
-                  <Route
-                    path="/supplier/*"
-                    element={
-                      <ProtectedRoute allowedRoles={['MERCHANT']}>
-                        <MerchantWorkspace />
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/merchant/*"
-                    element={
-                      <ProtectedRoute allowedRoles={['MERCHANT']}>
-                        <MerchantWorkspace />
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/oms/*"
-                    element={
-                      <ProtectedRoute allowedRoles={['ADMIN', 'OMS_OPERATOR']}>
-                        <OmsWorkspace />
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/orders-hub/*"
-                    element={
-                      <ProtectedRoute allowedRoles={['ADMIN', 'OMS_OPERATOR']}>
-                        <OmsWorkspace />
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/admin"
-                    element={
-                      <ProtectedRoute allowedRoles={['ADMIN']}>
-                        <AdminWorkspace />
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route path="*" element={<NotFoundPage />} />
+          <Route
+            path="/supplier/*"
+            element={
+              <ProtectedRoute allowedRoles={['MERCHANT']}>
+                <MerchantWorkspace />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/merchant/*"
+            element={
+              <ProtectedRoute allowedRoles={['MERCHANT']}>
+                <MerchantWorkspace />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/oms/*"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN', 'OMS_OPERATOR']}>
+                <OmsWorkspace />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/orders-hub/*"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN', 'OMS_OPERATOR']}>
+                <OmsWorkspace />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <AdminWorkspace />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </Suspense>
     </>
@@ -251,12 +257,14 @@ export const AppPortalBundle: React.FC = () => {
       <MotionConfig reducedMotion="user">
         <QueryClientProvider client={queryClient}>
           <AuthProvider>
-            <LocationProvider>
-              <Toaster position="top-center" richColors closeButton />
-              <PortalSeoNoIndexGuard />
-              <SessionEndedModal />
-              <PortalWorkspaceShell />
-            </LocationProvider>
+            <LanguageProvider>
+              <LocationProvider>
+                <Toaster position="top-center" richColors closeButton />
+                <PortalSeoNoIndexGuard />
+                <SessionEndedModal />
+                <PortalWorkspaceShell />
+              </LocationProvider>
+            </LanguageProvider>
           </AuthProvider>
         </QueryClientProvider>
       </MotionConfig>

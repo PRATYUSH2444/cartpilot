@@ -14,7 +14,7 @@ import {
 import { OrderData } from '../../types';
 import { InvoiceModal } from '../shopper/InvoiceModal';
 import { Button } from '../ui';
-import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
+import { formatRupeesFromPaise, formatLocaleDateTime } from '../../utils/shopperDisplay';
 
 interface OrderCardProps {
   order: OrderData;
@@ -50,7 +50,7 @@ export const OrderCard: React.FC<OrderCardProps> = ({ order, onTrackOrder, isLoa
   const shippingAddress = order?.shippingAddressSnapshot || (order as any)?.shippingAddress;
   const deliveryNote = order?.deliveryNote || (order as any)?.deliveryInstructions;
   const placedAt = order?.placedAt
-    ? new Date(order.placedAt).toLocaleString('en-IN', {
+    ? formatLocaleDateTime(order.placedAt, {
         dateStyle: 'medium',
         timeStyle: 'short',
       })

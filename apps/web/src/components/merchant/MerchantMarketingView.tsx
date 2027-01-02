@@ -1,19 +1,16 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import {
-  Plus,
-  Trash2,
-  X,
-  ToggleLeft,
-  ToggleRight,
-  Sparkles,
-  RefreshCw,
-} from 'lucide-react';
+import { Plus, Trash2, X, ToggleLeft, ToggleRight, Sparkles, RefreshCw } from 'lucide-react';
 import { CouponRecord } from './types';
 import { SmartCartCircularLoader } from '../loading';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE } from '../../config/api';
+import {
+  formatLocaleDate,
+  formatLocaleNumber,
+  formatRupeesFromPaise,
+} from '../../utils/shopperDisplay';
 
 interface MarketingStats {
   totalRedemptions: number;
@@ -215,7 +212,7 @@ export const MerchantMarketingView: React.FC = () => {
             Total Redemptions
           </span>
           <div className="mt-2 text-2xl font-bold font-mono text-slate-900 dark:text-white">
-            {stats.totalRedemptions.toLocaleString('en-IN')}
+            {formatLocaleNumber(stats.totalRedemptions)}
           </div>
           <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-1 inline-block">
             Verified checkout applications
@@ -227,7 +224,7 @@ export const MerchantMarketingView: React.FC = () => {
             Discount Given
           </span>
           <div className="mt-2 text-2xl font-bold font-mono text-slate-900 dark:text-white">
-            ₹{Math.round(stats.totalDiscountGivenPaise / 100).toLocaleString('en-IN')}
+            {formatRupeesFromPaise(stats.totalDiscountGivenPaise, 0)}
           </div>
           <span className="text-[11px] text-slate-400 mt-1 inline-block">
             Avg. ₹{avgSavingsRupees} savings / order
@@ -239,7 +236,7 @@ export const MerchantMarketingView: React.FC = () => {
             Attributed Sales
           </span>
           <div className="mt-2 text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
-            ₹{Math.round(stats.incrementalSalesPaise / 100).toLocaleString('en-IN')}
+            {formatRupeesFromPaise(stats.incrementalSalesPaise, 0)}
           </div>
           <span className="text-[11px] text-slate-400 mt-1 inline-block">
             {stats.roiMultiplier}x promo ROI
@@ -258,7 +255,7 @@ export const MerchantMarketingView: React.FC = () => {
             const isPercent = c.discountType === 'PERCENT';
             const valueNum = c.discountValue ?? c.discountPercent ?? 0;
             const expiryText = c.validUntil
-              ? new Date(c.validUntil).toLocaleDateString('en-IN', {
+              ? formatLocaleDate(c.validUntil, {
                   day: '2-digit',
                   month: 'short',
                   year: 'numeric',

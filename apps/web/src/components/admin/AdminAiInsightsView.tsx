@@ -25,15 +25,16 @@ interface AiOverviewData {
     libraryHits: number;
     cacheHits: number;
     geminiCalls: number;
-    geminiFallbacks: number;
-    degradedResponses: number;
+    degradedFallbacks?: number;
+    outOfScopeBlocked?: number;
     rateLimit429Count: number;
-    errorsCount: number;
-    guardBlockedCount: number;
+    errorsTotal?: number;
+    guardBlocked?: number;
     inputTokens: number;
     outputTokens: number;
-  };
-  budgetDaily: number;
+  } | null;
+  globalDailyBudget?: number;
+  budgetDaily?: number;
   configuredModels: string[];
   geminiConfigured: boolean;
   rates: {
@@ -48,11 +49,12 @@ interface AiOverviewData {
     activeCacheEntries: number;
   };
   modelHealth: Array<{
-    model: string;
+    modelName: string;
     consecutiveFailures: number;
-    cooldownUntil?: string;
+    circuitOpenUntil?: string;
+    exhaustedUntil?: string;
     lastError?: string;
-    lastSuccessAt?: string;
+    updatedAt?: string;
   }>;
 }
 
@@ -163,11 +165,9 @@ export const AdminAiInsightsView: React.FC<AdminAiInsightsViewProps> = ({
   };
 
   const today = overview?.today;
+  const dailyBudget = overview?.globalDailyBudget ?? overview?.budgetDaily ?? 1200;
   const budgetPct = overview
-    ? Math.min(
-        100,
-        Math.round(((today?.geminiCalls || 0) / Math.max(1, overview.budgetDaily)) * 100)
-      )
+    ? Math.min(100, Math.round(((today?.geminiCalls || 0) / Math.max(1, dailyBudget)) * 100))
     : 0;
 
   return (
@@ -175,7 +175,7 @@ export const AdminAiInsightsView: React.FC<AdminAiInsightsViewProps> = ({
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-line">
         <div className="flex items-center gap-3">
-          <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 rounded-2xl">
+          <div className="p-3 bg-[var(--info-soft)] border border-[var(--info)]/20 text-[var(--info)] rounded-2xl">
             <Activity className="w-6 h-6" />
           </div>
           <div>
@@ -220,7 +220,7 @@ export const AdminAiInsightsView: React.FC<AdminAiInsightsViewProps> = ({
               <div className="text-lg font-bold text-ink tabular-nums mt-0.5">
                 {today?.callsTotal || 0}
               </div>
-              <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium mt-0.5">
+              <div className="text-[10px] text-[var(--success)] font-medium mt-0.5">
                 {overview.rates.zeroTokenRatePct}% 0-token
               </div>
             </div>
@@ -229,11 +229,11 @@ export const AdminAiInsightsView: React.FC<AdminAiInsightsViewProps> = ({
               <div className="text-[11px] text-mut">Gemini Calls / Budget</div>
               <div className="text-lg font-bold text-ink tabular-nums mt-0.5">
                 {today?.geminiCalls || 0}{' '}
-                <span className="text-xs font-normal text-mut">/ {overview.budgetDaily}</span>
+                <span className="text-xs font-normal text-mut">/ {dailyBudget}</span>
               </div>
               <div className="w-full h-1.5 bg-surface rounded-full mt-1.5 overflow-hidden">
                 <div
-                  className={`h-full rounded-full ${budgetPct > 85 ? 'bg-rose-500' : 'bg-emerald-500'}`}
+                  className={`h-full rounded-full ${budgetPct > 85 ? 'bg-[var(--error)]' : 'bg-[var(--primary)]'}`}
                   style={{ width: `${budgetPct}%` }}
                 />
               </div>
@@ -259,13 +259,13 @@ export const AdminAiInsightsView: React.FC<AdminAiInsightsViewProps> = ({
             </div>
 
             <div className="p-3.5 rounded-xl bg-surface-2/60 border border-line">
-              <div className="text-[11px] text-mut">Fallbacks / 429s / Err</div>
+              <div className="text-[11px] text-mut">Degraded / 429s / Err</div>
               <div className="text-sm font-bold text-ink tabular-nums mt-1">
-                {today?.geminiFallbacks || 0} / {today?.rateLimit429Count || 0} /{' '}
-                {today?.errorsCount || 0}
+                {today?.degradedFallbacks || 0} / {today?.rateLimit429Count || 0} /{' '}
+                {today?.errorsTotal || 0}
               </div>
               <div className="text-[10px] text-mut mt-0.5">
-                Degraded: {today?.degradedResponses || 0} · Blocked: {today?.guardBlockedCount || 0}
+                Blocked: {today?.guardBlocked || 0} · OOS: {today?.outOfScopeBlocked || 0}
               </div>
             </div>
 
@@ -287,9 +287,13 @@ export const AdminAiInsightsView: React.FC<AdminAiInsightsViewProps> = ({
             </h4>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               {overview.configuredModels.map((modelName, i) => {
-                const mh = overview.modelHealth.find((m) => m.model === modelName);
+                const mh = overview.modelHealth.find((m) => m.modelName === modelName);
+                const nowMs = Date.now();
+                const isExhausted =
+                  Boolean(mh?.exhaustedUntil) && new Date(mh!.exhaustedUntil!).getTime() > nowMs;
                 const coolingDown =
-                  mh?.cooldownUntil && new Date(mh.cooldownUntil).getTime() > Date.now();
+                  Boolean(mh?.circuitOpenUntil) &&
+                  new Date(mh!.circuitOpenUntil!).getTime() > nowMs;
                 return (
                   <div
                     key={modelName}
@@ -303,19 +307,25 @@ export const AdminAiInsightsView: React.FC<AdminAiInsightsViewProps> = ({
                         <span className="text-xs font-bold text-ink truncate">{modelName}</span>
                       </div>
                       {mh?.lastError && (
-                        <div className="text-[10px] text-rose-500 truncate mt-1">
+                        <div className="text-[10px] text-[var(--error)] truncate mt-1">
                           {mh.lastError}
                         </div>
                       )}
                     </div>
                     <span
                       className={`text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 shrink-0 ${
-                        coolingDown
-                          ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-                          : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                        isExhausted
+                          ? 'bg-[var(--error-soft)] text-[var(--error)]'
+                          : coolingDown
+                            ? 'bg-[var(--warn-soft)] text-[var(--warn)]'
+                            : 'bg-[var(--success-soft)] text-[var(--success)]'
                       }`}
                     >
-                      {coolingDown ? (
+                      {isExhausted ? (
+                        <>
+                          <ShieldAlert className="w-3 h-3" /> Exhausted
+                        </>
+                      ) : coolingDown ? (
                         <>
                           <ShieldAlert className="w-3 h-3" /> Cooldown
                         </>
@@ -337,7 +347,7 @@ export const AdminAiInsightsView: React.FC<AdminAiInsightsViewProps> = ({
       <div className="pt-4 border-t border-line space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <BookOpen className="w-4 h-4 text-emerald-500" />
+            <BookOpen className="w-4 h-4 text-[var(--info)]" />
             <h4 className="font-heading font-bold text-sm text-ink">
               Dish Recipe Library & Review Queue
             </h4>
@@ -414,7 +424,7 @@ export const AdminAiInsightsView: React.FC<AdminAiInsightsViewProps> = ({
                         <AlertTriangle className="w-3 h-3" /> Review
                       </span>
                     ) : (
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-semibold shrink-0 flex items-center gap-1">
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--success-soft)] text-[var(--success)] font-semibold shrink-0 flex items-center gap-1">
                         <Sparkles className="w-3 h-3" /> Verified
                       </span>
                     )}

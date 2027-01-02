@@ -73,6 +73,7 @@ export const SmartCartSplash: React.FC<SmartCartSplashProps> = ({
           <div
             className="w-full h-[5px] rounded-full bg-black/15 overflow-hidden"
             role="progressbar"
+            aria-label={statusText || 'Loading progress'}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={clamped ?? undefined}

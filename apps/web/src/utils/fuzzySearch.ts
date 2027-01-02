@@ -56,7 +56,7 @@ export function searchCatalogProducts(
   if (!clean) return [];
 
   const queryTokens = clean
-    .split(/[^a-z0-9]+/i)
+    .split(/[\s,./()\-+&]+/)
     .map((t) => t.trim())
     .filter(Boolean);
 
@@ -65,18 +65,26 @@ export function searchCatalogProducts(
   const scored: Array<{ product: Product; score: number }> = [];
 
   for (const p of products) {
-    const nameLower = p.name.toLowerCase();
-    const aliasText = (p.aliases || []).join(' ').toLowerCase();
+    const hiName =
+      p.translations?.hi && p.translations.hi.needsApproval !== true ? p.translations.hi.name : '';
+    const guName =
+      p.translations?.gu && p.translations.gu.needsApproval !== true ? p.translations.gu.name : '';
+    const nameLower = `${p.name} ${hiName} ${guName}`.toLowerCase();
+    const aliasText = [...(p.aliases || []), ...(p.searchAliases || [])].join(' ').toLowerCase();
     const metaText = `${p.brand || ''} ${p.subCategory || ''} ${p.category || ''}`.toLowerCase();
 
-    if (nameLower === clean) {
+    if (
+      p.name.toLowerCase() === clean ||
+      hiName.toLowerCase() === clean ||
+      guName.toLowerCase() === clean
+    ) {
       scored.push({ product: p, score: 300 });
       continue;
     }
 
-    const nameWords = nameLower.split(/[^a-z0-9]+/i).filter(Boolean);
-    const aliasWords = aliasText.split(/[^a-z0-9]+/i).filter(Boolean);
-    const metaWords = metaText.split(/[^a-z0-9]+/i).filter(Boolean);
+    const nameWords = nameLower.split(/[\s,./()\-+&]+/).filter(Boolean);
+    const aliasWords = aliasText.split(/[\s,./()\-+&]+/).filter(Boolean);
+    const metaWords = metaText.split(/[\s,./()\-+&]+/).filter(Boolean);
 
     let totalScore = 0;
     let matchedTokens = 0;

@@ -1,7 +1,9 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { Plus, Minus, Heart } from 'lucide-react';
+import { resolveProductLocalizedCopy } from '@cartpilot/shared/catalog';
 import { Product } from '../../types';
+import { useOptionalLanguage } from '../../context/LanguageContext';
 import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
 import { ProductImage } from '../ui';
 
@@ -26,13 +28,16 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   onToggleFavorite,
   compact = false,
 }) => {
+  const langCtx = useOptionalLanguage();
+  const localized = resolveProductLocalizedCopy(product, langCtx?.language);
+  const displayName = localized.name || product.name;
   const isOutOfStock = product.availableStock <= 0;
   const hasMrpDiscount =
     typeof product.mrpPaise === 'number' && product.mrpPaise > product.pricePaise;
   const discountPct = hasMrpDiscount
     ? Math.round(((product.mrpPaise! - product.pricePaise) / product.mrpPaise!) * 100)
     : 0;
-  const weightLabel = `${product.packageSize} ${product.packageUnit}`;
+  const weightLabel = `${product.packageSize} ${localized.unit || product.packageUnit}`;
 
   return (
     <div
@@ -44,11 +49,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           type="button"
           onClick={() => onSelect(product)}
           className="w-full h-full block cursor-pointer focus-visible:outline-none"
-          aria-label={`View ${product.name}`}
+          aria-label={`View ${displayName}`}
         >
           <ProductImage
             src={product.imageUrl}
-            alt={product.name}
+            alt={displayName}
             category={product.category}
             className={`transition-transform duration-200 group-hover:scale-[1.03] ${
               isOutOfStock ? 'opacity-50 grayscale' : ''
@@ -124,7 +129,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             {weightLabel}
           </span>
           <h4 className="text-[13px] font-semibold text-[var(--ink)] leading-snug line-clamp-2 min-h-[36px]">
-            {product.name}
+            {displayName}
           </h4>
         </button>
 

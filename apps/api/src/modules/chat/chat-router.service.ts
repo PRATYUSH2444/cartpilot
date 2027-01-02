@@ -13,6 +13,9 @@ import { MapsService } from '../location/maps.service.js';
 import { logger } from '../../common/logging/logger.js';
 import { reorderFromHistoryTool, suggestSubstitutesTool } from '../agent/tools/tool-definitions.js';
 import { AiUsageService } from '../ai/ai-usage.service.js';
+import { detectUserLanguage } from '../ai/language-detector.js';
+import { getAiChatCopy } from '../../common/i18n/server-messages.js';
+import { SupportedLanguageCode } from '@cartpilot/shared/languages';
 import { IChatActiveState } from './chat-session.model.js';
 import { ChatCardType, ICardRehydrateSpec, MessageSource } from './chat-message.model.js';
 
@@ -20,6 +23,7 @@ export interface RouterResult {
   handled: boolean;
   source: MessageSource;
   modelUsed?: string;
+  resolvedLanguage?: SupportedLanguageCode;
   content: string;
   toolCalls?: Array<{
     toolName: string;
@@ -37,11 +41,11 @@ export interface RouterResult {
 export const OUT_OF_SCOPE_REPLY = 'I can help you shop. Tell me a dish or what you need.';
 
 const GREETING_REGEX =
-  /^(hi+|hello+|hey+|namaste|namaskar|good\s+(?:morning|afternoon|evening)|pranam|yo|hola|hii+)\b[!.\s?]*$/i;
+  /^(?:hi+|hello+|hey+|namaste|namaskar|kem\s*cho|su\s*khabar|good\s+(?:morning|afternoon|evening)|pranam|yo|hola|hii+|नमस्ते|नमस्कार|केમ\s*છો)\b[!.\s?]*$/iu;
 const THANKS_REGEX =
-  /^(thanks|thank\s+you|dhanyawad|shukriya|thx|tq|ty|ok\s+thanks|nice)\b[!.\s?]*$/i;
+  /^(?:thanks|thank\s+you|dhanyawad|shukriya|aabhar|thx|tq|ty|ok\s+thanks|nice|धन्यवाद|शुक्रिया|આભાર)\b[!.\s?]*$/iu;
 const HELP_REGEX =
-  /^(help|what\s+can\s+you\s+do|who\s+are\s+you|how\s+does\s+this\s+work|kya\s+kar\s+sakte\s+ho)\b[!.\s?]*$/i;
+  /^(?:help|what\s+can\s+you\s+do|who\s+are\s+you|how\s+does\s+this\s+work|kya\s+kar\s+sakte\s+ho|shu\s+kari\s+shako|मदद|સહાય|મદદ)\b[!.\s?]*$/iu;
 
 const SERVINGS_REGEX =
   /(?:for|serves?|make\s+it\s+for|feeds?|logo\s+ke\s+liye|logon\s+ke\s+liye|aadmi\s+ke\s+liye)\s*(\d{1,2})\b/i;
@@ -331,12 +335,14 @@ export class ChatRouterService {
     userId: string,
     rawText: string,
     activeState: IChatActiveState = {},
-    options?: { llmOnline?: boolean; guestToken?: string; storeId?: string }
+    options?: { llmOnline?: boolean; guestToken?: string; storeId?: string; lang?: string }
   ): Promise<RouterResult> {
     const trimmed = normalizeInput(rawText);
     const lower = trimmed.toLowerCase();
     const isGuest = Boolean(options?.guestToken) || !mongoose.Types.ObjectId.isValid(userId);
     const storeId = options?.storeId;
+    const resolvedLang = detectUserLanguage(trimmed, options?.lang).language;
+    const copy = getAiChatCopy(resolvedLang);
     const loadCart = () =>
       options?.guestToken
         ? CartService.getOrCreateGuestCart(options.guestToken)
@@ -348,8 +354,8 @@ export class ChatRouterService {
       return {
         handled: true,
         source: 'guard',
-        content:
-          'Security policy: I can only help you find groceries and add items to your cart. All prices, policies, checkout, and payments require your confirmation.',
+        resolvedLanguage: resolvedLang,
+        content: copy.guardBlocked,
       };
     }
 
@@ -358,37 +364,39 @@ export class ChatRouterService {
       return {
         handled: true,
         source: 'router',
-        content: OUT_OF_SCOPE_REPLY,
+        resolvedLanguage: resolvedLang,
+        content: copy.outOfScope,
       };
     }
 
     // ── 1. Greetings, Thanks, Help (0 tokens) ────────────────────────────────
-    if (GREETING_REGEX.test(lower)) {
+    if (GREETING_REGEX.test(trimmed)) {
       await AiUsageService.recordEvent('router_hit');
       return {
         handled: true,
         source: 'router',
-        content:
-          'Namaste! Tell me what you want to cook (like "Paneer Bhurji" or "Dal Makhani for 4") or what groceries to add to your cart.',
+        resolvedLanguage: resolvedLang,
+        content: copy.greeting,
       };
     }
 
-    if (THANKS_REGEX.test(lower)) {
+    if (THANKS_REGEX.test(trimmed)) {
       await AiUsageService.recordEvent('router_hit');
       return {
         handled: true,
         source: 'router',
-        content: 'Happy to help! Tell me another dish or tap View cart whenever you are ready.',
+        resolvedLanguage: resolvedLang,
+        content: copy.thanks,
       };
     }
 
-    if (HELP_REGEX.test(lower)) {
+    if (HELP_REGEX.test(trimmed)) {
       await AiUsageService.recordEvent('router_hit');
       return {
         handled: true,
         source: 'router',
-        content:
-          'Tell me any dish name (e.g. "Paneer Bhurji", "Dal Makhani for 6"), ask to add groceries ("2 kilo aloo daal do"), check your cart, or track your latest order.',
+        resolvedLanguage: resolvedLang,
+        content: copy.help,
       };
     }
 
@@ -398,11 +406,12 @@ export class ChatRouterService {
       return {
         handled: true,
         source: 'router',
-        content: 'Which dish would you like to cook today?',
+        resolvedLanguage: resolvedLang,
+        content: copy.clarifyDish,
         cardType: 'clarification',
         cardData: {
           clarification: 'dish',
-          prompt: 'Pick a popular dish or type your own:',
+          prompt: copy.clarifyDishPrompt,
           options: [
             { label: 'Paneer Bhurji (4 servings)', query: 'Paneer Bhurji for 4' },
             { label: 'Dal Makhani (4 servings)', query: 'Dal Makhani for 4' },
@@ -419,19 +428,21 @@ export class ChatRouterService {
 
     // ── 3. Cart Inspection & Safe Checkout Handoff (0 tokens) ────────────────
     if (
-      /^(show\s+cart|view\s+cart|my\s+cart|mera\s+cart|cart\s+dikhao|total\s+kitna\s+hai)$/i.test(
+      /^(show\s+cart|view\s+cart|my\s+cart|mera\s+cart|maru\s+cart|cart\s+dikhao|cart\s+batavo|total\s+kitna\s+hai)$/i.test(
         lower
-      )
+      ) ||
+      /^(?:मेरा\s*कार्ट|कार्ट\s*दिखाओ|મારું\s*કાર્ટ|કાર્ટ\s*(?:બતાવો|જુઓ))$/u.test(trimmed)
     ) {
       const cart = await loadCart();
       await AiUsageService.recordEvent('router_hit');
       return {
         handled: true,
         source: 'router',
+        resolvedLanguage: resolvedLang,
         content:
           cart.items.length > 0
-            ? `Your cart has ${cart.itemCount} item(s) totaling ${cart.pricing.formatted.total}.`
-            : 'Your cart is empty right now. Tell me what dish or groceries you need.',
+            ? copy.cartSummary(cart.itemCount, cart.pricing.formatted.total)
+            : copy.cartEmpty,
         cardType: cart.items.length > 0 ? 'cart' : undefined,
         cardData: cart.items.length > 0 ? (cart as any) : undefined,
         resourceType: cart.items.length > 0 ? 'cart' : undefined,
@@ -443,8 +454,8 @@ export class ChatRouterService {
       /(?:check\s+pincode|serviceable\s+(?:at|in|for)?|deliver\s+to(?:\s+pincode)?)\s*(\b[1-9][0-9]{5}\b)?/i
     );
     if (
-      /^(checkout|proceed\s+to\s+checkout|checkout\s+karo|place\s+(?:my\s+)?order|pay\s+now|order\s+karna\s+hai|select\s+address|change\s+address|delivery\s+address|choose\s+address|choose\s+slot)$/i.test(
-        lower
+      /^(checkout|proceed\s+to\s+checkout|checkout\s+karo|place\s+(?:my\s+)?order|pay\s+now|order\s+karna\s+hai|select\s+address|change\s+address|delivery\s+address|choose\s+address|choose\s+slot|चेकआउट|ચેકઆઉટ)$/iu.test(
+        trimmed
       ) ||
       Boolean(pinCheckMatch?.[1])
     ) {
@@ -454,7 +465,8 @@ export class ChatRouterService {
         return {
           handled: true,
           source: 'router',
-          content: 'Your cart is empty. Add items or ask for a dish first before checkout.',
+          resolvedLanguage: resolvedLang,
+          content: copy.cartEmptyBeforeCheckout,
         };
       }
       const addressCard = await this.buildAddressCardData({
@@ -467,9 +479,10 @@ export class ChatRouterService {
       return {
         handled: true,
         source: 'router',
+        resolvedLanguage: resolvedLang,
         content: isGuest
-          ? `Your cart (${cart.itemCount} items, ${cart.pricing.formatted.total}) is ready. Verify your +91 mobile number below to select a delivery address.`
-          : `Select a delivery address and next-day slot for your cart (${cart.itemCount} items, ${cart.pricing.formatted.total}):`,
+          ? copy.guestAddressNotice(cart.itemCount, cart.pricing.formatted.total)
+          : copy.addressPrompt(cart.itemCount, cart.pricing.formatted.total),
         cardType: 'address',
         cardData: addressCard,
         sessionStateUpdate: {
@@ -481,8 +494,8 @@ export class ChatRouterService {
 
     // ── 4. Order Status / Tracking & Reorder (0 tokens, scoped strictly to userId) ──
     if (
-      /(?:order\s+status|where\s+is\s+my\s+order|track\s+(?:my\s+)?order|mera\s+order\s+(?:kaha|status)|last\s+order\s+status)/i.test(
-        lower
+      /(?:order\s+status|where\s+is\s+my\s+order|track\s+(?:my\s+)?order|mera\s+order\s+(?:kaha|status)|maro\s+order|last\s+order\s+status|ऑर्डर\s*(?:स्टेटस|कहाँ)|ઓર્ડર\s*(?:સ્ટેટસ|ક્યાં))/iu.test(
+        trimmed
       )
     ) {
       await AiUsageService.recordEvent('router_hit');
@@ -490,7 +503,8 @@ export class ChatRouterService {
         return {
           handled: true,
           source: 'router',
-          content: 'Sign in with your +91 mobile number to check or track your orders.',
+          resolvedLanguage: resolvedLang,
+          content: copy.signInOrders,
         };
       }
       const latestOrder = await OrderModel.findOne({ userId }).sort({ createdAt: -1 }).lean();
@@ -498,13 +512,19 @@ export class ChatRouterService {
         return {
           handled: true,
           source: 'router',
-          content: 'You have not placed any orders yet.',
+          resolvedLanguage: resolvedLang,
+          content: copy.noPastOrders,
         };
       }
       return {
         handled: true,
         source: 'router',
-        content: `Order #${latestOrder.orderNumber} is currently **${latestOrder.status.replace(/_/g, ' ')}** (₹${(latestOrder.pricingSnapshot.totalPaise / 100).toFixed(2)}).`,
+        resolvedLanguage: resolvedLang,
+        content: copy.orderStatus(
+          latestOrder.orderNumber,
+          latestOrder.status.replace(/_/g, ' '),
+          `₹${(latestOrder.pricingSnapshot.totalPaise / 100).toFixed(2)}`
+        ),
         cardType: 'order',
         resourceType: 'order',
         resourceId: latestOrder._id.toString(),
@@ -909,6 +929,19 @@ export class ChatRouterService {
           ...keywords.map((kw) => ({
             name: { $regex: new RegExp(kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') },
           })),
+          ...keywords.map((kw) => ({
+            'translations.hi.name': {
+              $regex: new RegExp(kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'),
+            },
+          })),
+          ...keywords.map((kw) => ({
+            'translations.gu.name': {
+              $regex: new RegExp(kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'),
+            },
+          })),
+          ...keywords.map((kw) => ({
+            searchAliases: { $regex: new RegExp(kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') },
+          })),
           { aliases: { $in: keywords } },
         ],
       })
@@ -1103,6 +1136,7 @@ export class ChatRouterService {
             userPantryKeys: userDoc?.pantryStaples || [],
             ...(isGuest ? {} : { userId }),
             ...(storeId ? { storeId } : {}),
+            lang: resolvedLang,
           }
         );
 
@@ -1117,16 +1151,15 @@ export class ChatRouterService {
             }
           : undefined;
         const allergenNotice =
-          parsedConstraints.exclude.length > 0
-            ? 'Always check product labels for allergens.'
-            : undefined;
+          parsedConstraints.exclude.length > 0 ? copy.allergenNotice : undefined;
 
         await AiUsageService.recordEvent('library_hit');
         return {
           handled: true,
           source: 'library',
           modelUsed: libraryDish.sourceModel,
-          content: `Here are the ingredients for **${libraryDish.dishName}** (${requestedServings} servings).${allergenNotice ? ` ${allergenNotice}` : ''} Pantry staples are optional—review and tap **Add selected to cart**:`,
+          resolvedLanguage: resolvedLang,
+          content: copy.matchedDish(libraryDish.dishName, requestedServings, allergenNotice),
           toolCalls: [
             {
               toolName: 'resolveRecipe',

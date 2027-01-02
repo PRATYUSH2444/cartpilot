@@ -9,6 +9,7 @@ import {
   ChevronLeft,
 } from 'lucide-react';
 import { CartData, MandateData, LampStatus, UserAddress } from '../../types';
+import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
 
 interface ContextPanelProps {
   cart: CartData | null;
@@ -30,12 +31,7 @@ interface ContextPanelProps {
   isLoading?: boolean;
 }
 
-const formatINR = (paise: number) => {
-  return `₹${(paise / 100).toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-};
+const formatINR = (paise: number) => formatRupeesFromPaise(paise, 2);
 
 export const ContextPanel: React.FC<ContextPanelProps> = ({
   cart,

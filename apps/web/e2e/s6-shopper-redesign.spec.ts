@@ -30,15 +30,39 @@ async function signupShopperViaOtp(page: import('@playwright/test').Page) {
   await expect(otpInput).toBeVisible({ timeout: 8000 });
   await otpInput.fill(code);
 
-  await expect(page).toHaveURL(/\/shopper/, { timeout: 15000 });
+  await expect(page).toHaveURL(/\/(shopper|choose-language)/, { timeout: 15000 });
+  if (page.url().includes('/choose-language')) {
+    const continueLangBtn = page.getByTestId('choose-language-continue-btn');
+    await expect(continueLangBtn).toBeVisible({ timeout: 5000 });
+    await continueLangBtn.click();
+    await expect(page).toHaveURL(/\/shopper/, { timeout: 15000 });
+  }
 
-  // Skip WelcomeSheet ("What should we call you?") if prompted
+  // Wait for Splash screen to dismiss cleanly before WelcomeSheet / Tour appear
+  const splash = page.getByRole('status', { name: /Loading (?:SMARTCART|CartPilot)/i });
+  try {
+    await splash.waitFor({ state: 'visible', timeout: 1500 });
+    await splash.click({ force: true }).catch(() => {});
+  } catch {}
+  await splash.waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
+
+  // Skip WelcomeSheet ("What should we call you?") and optional GuidedTour if prompted
   const skipBtn = page.getByRole('button', { name: /^Skip/i }).first();
   try {
-    await skipBtn.waitFor({ state: 'visible', timeout: 3000 });
+    await skipBtn.waitFor({ state: 'visible', timeout: 5000 });
     await skipBtn.click();
+    await expect(skipBtn).not.toBeVisible({ timeout: 3000 });
   } catch {
     // Already dismissed or skipped
+  }
+
+  const skipTourBtn = page.getByRole('button', { name: /Skip tour/i });
+  try {
+    await skipTourBtn.waitFor({ state: 'visible', timeout: 2500 });
+    await skipTourBtn.click();
+    await expect(skipTourBtn).not.toBeVisible({ timeout: 3000 });
+  } catch {
+    // Tour not shown
   }
 
   return mobileDigits;
@@ -102,7 +126,9 @@ test.describe('Phase 7 Shopper Redesign End-to-End & Responsive Verification', (
     await expect(firstHeart).toHaveAttribute('aria-pressed', 'true');
 
     // Add serviceable delivery address (Patna 800020) via Location / AddressModal UI
-    const locationTrigger = page.getByRole('button', { name: /Select delivery area/i }).first();
+    const locationTrigger = page
+      .getByRole('button', { name: /Select delivery area|Set delivery location/i })
+      .first();
     if (await locationTrigger.isVisible().catch(() => false)) {
       await locationTrigger.click();
       await page.getByRole('button', { name: /Add new/i }).click();
@@ -150,7 +176,7 @@ test.describe('Phase 7 Shopper Redesign End-to-End & Responsive Verification', (
       .first()
       .click();
     await expect(page.getByTestId('browse-screen')).toBeVisible({ timeout: 5000 });
-    await page.getByTestId('browse-screen').getByText('Atta & Dal').first().click();
+    await page.getByTestId('browse-screen').getByText('Atta, Rice & Dal').first().click();
     await expect(page).toHaveURL(/cat=STAPLES|tab=browse/);
 
     // Add multiple items to reach WELCOME coupon threshold (>= ₹300)
@@ -181,9 +207,11 @@ test.describe('Phase 7 Shopper Redesign End-to-End & Responsive Verification', (
     const dialog = page.getByRole('dialog', { name: /Checkout/i });
     await expect(dialog).toBeVisible({ timeout: 5000 });
     await expect(dialog.getByText(/6:00 AM/i)).toBeVisible();
-    await dialog.getByPlaceholder(/Ring bell/i).fill('Leave at gate');
+    await dialog
+      .getByPlaceholder(/Add gate code or drop-off note|Ring bell/i)
+      .fill('Leave at gate');
 
-    const codOption = dialog.getByText(/Cash on Delivery/i).first();
+    const codOption = dialog.getByText(/Cash \/ UPI on delivery|Cash on Delivery/i).first();
     await codOption.click();
 
     const placeOrderBtn = dialog.getByRole('button', { name: /Place order/i });

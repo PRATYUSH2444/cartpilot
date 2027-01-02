@@ -162,20 +162,12 @@ export class PaymentService {
       .update(`${razorpayOrderId}|${razorpayPaymentId}`)
       .digest('hex');
 
-    const isPlaceholderKey =
-      !env.RAZORPAY_KEY_ID ||
-      !env.RAZORPAY_KEY_SECRET ||
-      env.RAZORPAY_KEY_ID.includes('placeholder') ||
-      env.RAZORPAY_KEY_SECRET.includes('placeholder');
-
-    const allowNonProdSimulation =
-      !env.isProduction &&
-      (isPlaceholderKey || env.NODE_ENV === 'test') &&
+    const allowTestSimulation =
+      env.NODE_ENV === 'test' &&
       (razorpaySignature === 'simulated_test_signature' ||
         razorpaySignature?.startsWith('sim_') ||
         razorpaySignature?.startsWith('test_') ||
-        razorpaySignature?.startsWith('test_sig_') ||
-        (isPlaceholderKey && razorpaySignature?.startsWith('pay_')));
+        razorpaySignature?.startsWith('test_sig_'));
 
     let isValid = false;
     if (isInternalMethod) {
@@ -188,7 +180,7 @@ export class PaymentService {
       )
     ) {
       isValid = true;
-    } else if (allowNonProdSimulation) {
+    } else if (allowTestSimulation) {
       isValid = true;
     }
 
@@ -257,6 +249,15 @@ export class PaymentService {
     if (order.reservationId) {
       const resDoc = await StockReservationModel.findById(order.reservationId).lean();
       if (!resDoc || resDoc.status !== 'ACTIVE' || resDoc.expiresAt.getTime() < Date.now()) {
+        if (resDoc?.status === 'ACTIVE') {
+          await InventoryService.releaseReservation(order.reservationId).catch(() => {});
+        }
+        payment.status = 'FAILED';
+        payment.failureReason = 'Stock reservation expired prior to payment confirmation';
+        await payment.save();
+        order.status = 'FAILED';
+        order.version = (order.version || 1) + 1;
+        await order.save();
         throw new AppError(
           'RESERVATION_EXPIRED',
           'Checkout reservation expired before payment could be confirmed. Please retry checkout.',
@@ -434,23 +435,29 @@ export class PaymentService {
       throw new BadRequestError('Missing raw webhook body or signature header');
     }
 
+    const webhookSecret = env.RAZORPAY_WEBHOOK_SECRET || '';
+    const isPlaceholderWebhookSecret = !webhookSecret || /placeholder/i.test(webhookSecret);
+    const allowTestWebhookBypass =
+      env.NODE_ENV === 'test' && signatureHeader === 'test_webhook_signature';
+
+    if (isPlaceholderWebhookSecret && env.NODE_ENV !== 'test') {
+      logger.error('Razorpay webhook rejected: placeholder or missing RAZORPAY_WEBHOOK_SECRET');
+      throw new AppError('WEBHOOK_NOT_CONFIGURED', 'Webhook secret is not configured', 503);
+    }
+
     // Cryptographic validation of webhook
-    const expectedSignature = crypto
-      .createHmac('sha256', env.RAZORPAY_WEBHOOK_SECRET)
-      .update(rawBody)
-      .digest('hex');
+    const expectedSignature = webhookSecret
+      ? crypto.createHmac('sha256', webhookSecret).update(rawBody).digest('hex')
+      : '';
 
     let isValid = false;
     if (
+      expectedSignature &&
       Buffer.byteLength(signatureHeader) === Buffer.byteLength(expectedSignature) &&
       crypto.timingSafeEqual(Buffer.from(signatureHeader), Buffer.from(expectedSignature))
     ) {
       isValid = true;
-    } else if (
-      !env.isProduction &&
-      env.NODE_ENV === 'test' &&
-      signatureHeader === 'test_webhook_signature'
-    ) {
+    } else if (allowTestWebhookBypass) {
       isValid = true;
     }
 
@@ -528,23 +535,48 @@ export class PaymentService {
 
           const order = await OrderModel.findById(payment.orderId);
           if (order && order.status === 'PENDING_PAYMENT') {
-            order.status = 'CONFIRMED';
-            if (!order.tokenNumber) {
-              order.tokenNumber = await OrderService.generateDailyTokenNumber(
-                order.storeId || 'store_blr_01'
-              );
-            }
-            await order.save();
-            if (order.reservationId) {
-              await InventoryService.consumeReservation(order.reservationId);
-            }
-            await CartModel.findOneAndUpdate(
-              { userId: order.userId, status: 'ACTIVE', 'items.0': { $exists: true } },
-              { $set: { items: [] }, $inc: { version: 1 } }
+            const generatedToken =
+              order.tokenNumber ||
+              (await OrderService.generateDailyTokenNumber(order.storeId || 'store_blr_01'));
+            const claimedOrder = await OrderModel.findOneAndUpdate(
+              { _id: order._id, status: 'PENDING_PAYMENT' },
+              {
+                $set: { status: 'CONFIRMED', tokenNumber: generatedToken },
+                $inc: { version: 1 },
+              },
+              { returnDocument: 'after' }
             );
-            realtimeService.emitOrderUpdated(order.userId.toString(), order);
-            const { ChatService } = await import('../chat/chat.service.js');
-            await ChatService.syncOrderWebhookToChat(order, 'CONFIRMED');
+            if (claimedOrder) {
+              let stockCommitted = false;
+              if (claimedOrder.reservationId) {
+                const consumed = await InventoryService.consumeReservation(
+                  claimedOrder.reservationId
+                );
+                stockCommitted = Boolean(consumed);
+                if (!stockCommitted) {
+                  // Reservation expired before webhook arrived: re-reserve live stock atomically and consume it
+                  const reReserved = await InventoryService.reserveStock(
+                    claimedOrder.userId.toString(),
+                    claimedOrder._id,
+                    claimedOrder.items.map((it) => ({
+                      productId: it.productId,
+                      quantity: it.quantity,
+                    })),
+                    claimedOrder.storeId
+                  );
+                  await InventoryService.consumeReservation(reReserved._id);
+                  claimedOrder.reservationId = reReserved._id;
+                  await claimedOrder.save();
+                }
+              }
+              await CartModel.findOneAndUpdate(
+                { userId: claimedOrder.userId, status: 'ACTIVE', 'items.0': { $exists: true } },
+                { $set: { items: [] }, $inc: { version: 1 } }
+              );
+              realtimeService.emitOrderUpdated(claimedOrder.userId.toString(), claimedOrder);
+              const { ChatService } = await import('../chat/chat.service.js');
+              await ChatService.syncOrderWebhookToChat(claimedOrder, 'CONFIRMED');
+            }
 
             void (async () => {
               try {

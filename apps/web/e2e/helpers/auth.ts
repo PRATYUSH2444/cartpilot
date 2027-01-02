@@ -6,7 +6,7 @@ import { Page, expect } from '@playwright/test';
  */
 export async function loginAsShopper(page: Page): Promise<void> {
   await page.goto('/login');
-  await expect(page).toHaveTitle(/CartPilot/i);
+  await expect(page).toHaveTitle(/SMARTCART|CartPilot/i);
 
   const phoneInput = page.getByPlaceholder('Enter 10-digit mobile number');
   await expect(phoneInput).toBeVisible({ timeout: 10000 });
@@ -40,10 +40,16 @@ export async function loginAsShopper(page: Page): Promise<void> {
     await page.waitForTimeout(100);
     await otpInputs.nth(0).fill(code);
   }
-  await expect(page).toHaveURL(/\/shopper/, { timeout: 15000 });
+  await expect(page).toHaveURL(/\/(shopper|choose-language)/, { timeout: 15000 });
+  if (page.url().includes('/choose-language')) {
+    const continueBtn = page.getByTestId('choose-language-continue-btn');
+    await expect(continueBtn).toBeVisible({ timeout: 5000 });
+    await continueBtn.click();
+    await expect(page).toHaveURL(/\/shopper/, { timeout: 15000 });
+  }
 
   // Wait for / dismiss the splash screen so first-run WelcomeSheet mounts deterministically
-  const splash = page.getByRole('status', { name: /Loading CartPilot/i });
+  const splash = page.getByRole('status', { name: /Loading (?:SMARTCART|CartPilot)/i });
   try {
     await splash.waitFor({ state: 'visible', timeout: 1500 });
     await splash.click({ force: true }).catch(() => {});

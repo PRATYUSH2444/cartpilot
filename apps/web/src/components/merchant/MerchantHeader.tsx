@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Search, Bell, Sun, Moon, Calendar, LogOut, User, ShieldCheck, Menu } from 'lucide-react';
 import { MerchantStoreData, MerchantTab } from './types';
 import { useLiveClock } from '../../hooks/useLiveClock';
+import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 
 interface MerchantHeaderProps {
   store: MerchantStoreData | null;
@@ -97,6 +98,9 @@ export const MerchantHeader: React.FC<MerchantHeaderProps> = ({
             {clock.formattedTime}
           </span>
         </div>
+
+        {/* Language Switcher */}
+        <LanguageSwitcher variant="surface" compact />
 
         {/* Theme Toggle */}
         <button

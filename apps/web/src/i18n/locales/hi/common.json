@@ -1,0 +1,59 @@
+{
+  "brand": "SMARTCART",
+  "loading": "लोड हो रहा है…",
+  "saving": "सहेजा जा रहा है…",
+  "continue": "जारी रखें",
+  "save": "सहेजें",
+  "cancel": "रद्द करें",
+  "close": "बंद करें",
+  "back": "पीछे",
+  "change": "बदलें",
+  "apply": "लागू करें",
+  "retry": "फिर से कोशिश करें",
+  "remove": "हटाएं",
+  "clear": "साफ़ करें",
+  "add": "जोड़ें",
+  "addUppercase": "जोड़ें",
+  "search": "खोजें",
+  "searchPlaceholder": "दूध, पनीर, आटा खोजें या AI से पूछें…",
+  "outOfStock": "स्टॉक खत्म",
+  "unavailable": "उपलब्ध नहीं",
+  "free": "मुफ़्त",
+  "itemsCount": "{{count}} आइटम",
+  "nav": {
+    "home": "होम",
+    "browse": "श्रेणियाँ",
+    "aiAssistant": "AI सहायक",
+    "cart": "कार्ट",
+    "account": "खाता",
+    "orders": "ऑर्डर",
+    "wishlist": "पसंदीदा",
+    "wallet": "वॉलेट"
+  },
+  "language": {
+    "label": "भाषा",
+    "chooseTitle": "अपनी भाषा चुनें",
+    "chooseSubtitle": "चुनें कि SMARTCART आपको स्टोर, रेसिपी, बिल और अलर्ट किस भाषा में दिखाए।",
+    "changeAnytimeHint": "आप इसे कभी भी खाता सेटिंग्स से बदल सकते हैं — आपका कार्ट या चैट सुरक्षित रहेगा।",
+    "previewBanner": "लाइव प्रीव्यू",
+    "savedToast": "भाषा {{name}} में बदल दी गई है",
+    "saveFailed": "आपकी भाषा सहेजी नहीं जा सकी। कृपया फिर से कोशिश करें।",
+    "switcherAria": "भाषा बदलें"
+  },
+  "theme": {
+    "appearance": "थीम",
+    "light": "लाइट थीम",
+    "dark": "डार्क थीम",
+    "toggleAria": "थीम बदलें"
+  },
+  "delivery": {
+    "tomorrowBanner": "अगले दिन डिलीवरी · चेकआउट पर सुबह 6–10 या शाम 5–9 चुनें",
+    "slotsSummary": "सुबह 6–10 और शाम 5–9 अगले दिन",
+    "morningSlot": "सुबह की डिलीवरी",
+    "morningWindow": "6:00 AM – 10:00 AM",
+    "eveningSlot": "शाम की डिलीवरी",
+    "eveningWindow": "5:00 PM – 9:00 PM",
+    "setLocation": "डिलीवरी स्थान चुनें",
+    "deliveringTomorrow": "कल डिलीवरी"
+  }
+}

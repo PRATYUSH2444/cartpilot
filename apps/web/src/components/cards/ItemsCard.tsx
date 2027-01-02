@@ -314,9 +314,7 @@ const RecipeHeader: React.FC<{
     )}
     <div className="flex items-center gap-2 flex-wrap">
       <h3 className="text-[20px] leading-snug font-bold text-[--ink] break-words">{dishName}</h3>
-      {isRecalculating && (
-        <SmartCartCircularLoader size="sm" className="shrink-0" />
-      )}
+      {isRecalculating && <SmartCartCircularLoader size="sm" className="shrink-0" />}
     </div>
     <p className="text-[13px] text-[--mut] tabular-nums mt-0.5">
       {isRecipeCard ? `${servingsCount} ${servingsCount === 1 ? 'serving' : 'servings'} · ` : ''}

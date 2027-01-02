@@ -13,6 +13,7 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
   const errorCode = isAppError ? err.code : 'INTERNAL_SERVER_ERROR';
   const message = isAppError ? err.message : 'An unexpected error occurred';
   const details = isAppError ? err.details : undefined;
+  const params = isAppError ? err.params : undefined;
 
   // Log error with context
   if (statusCode >= 500) {
@@ -67,6 +68,7 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
     error: {
       code: errorCode,
       message,
+      ...(params ? { params } : {}),
       ...(requestId ? { requestId } : {}),
       ...(details ? { details } : {}),
       ...(env.NODE_ENV === 'development' && statusCode >= 500 ? { stack: err.stack } : {}),

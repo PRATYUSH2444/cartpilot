@@ -10,6 +10,11 @@ import {
 } from '../../common/errors/app-error.js';
 import { logger } from '../../common/logging/logger.js';
 import { env } from '../../config/env.config.js';
+import {
+  buildOtpDispatchStatusMessage,
+  buildOtpSmsBody,
+  resolveServerLang,
+} from '../../common/i18n/server-messages.js';
 import type { AuthResult, ClientContext } from './auth.service.js';
 
 const RESEND_COOLDOWN_MS = 30 * 1000; // 30s resend cooldown
@@ -87,7 +92,8 @@ export class OtpService {
    */
   public static async sendOtp(
     phone: string,
-    purpose: OtpPurpose = 'PHONE_LOGIN'
+    purpose: OtpPurpose = 'PHONE_LOGIN',
+    langInput?: string | null
   ): Promise<{
     success: boolean;
     phone: string;
@@ -96,6 +102,8 @@ export class OtpService {
     cooldownSeconds: number;
     expiresInSeconds: number;
     message: string;
+    language: string;
+    dltPendingApproval?: boolean;
     simulated?: boolean;
     simulatedCode?: string;
     expiresAt: Date;
@@ -166,15 +174,28 @@ export class OtpService {
       }
     }
 
+    // Resolve user/request language for OTP feedback & carrier template check
+    const existingUser = await UserModel.findOne({ phone: cleanPhone })
+      .select('preferredLanguage')
+      .lean()
+      .catch(() => null);
+    const resolvedLang = resolveServerLang(existingUser?.preferredLanguage || langInput);
+
     // Attempt real SMS carrier delivery via Twilio Programmable Messaging or Twilio Verify
     let dispatchedViaCarrier = false;
     const { TwilioSmsService } = await import('../sms/twilio-sms.service.js');
     const isTwilioActive = TwilioSmsService.isTwilioConfigured();
+    const smsTemplate = buildOtpSmsBody({
+      otp: rawOtp,
+      webOtpDomain,
+      lang: resolvedLang,
+      forCarrierDispatch: isTwilioActive,
+    });
 
     if (isTwilioActive) {
       const smsResult = await TwilioSmsService.sendSms({
         to: cleanPhone,
-        body: `Your SMARTCART OTP is ${rawOtp}. Valid for 5 minutes.\n\n@${webOtpDomain} #${rawOtp}`,
+        body: smsTemplate.body,
       });
 
       if (smsResult.success) {
@@ -182,19 +203,22 @@ export class OtpService {
       } else {
         throw new BadRequestError(
           smsResult.error ||
-            'Twilio carrier rejected SMS dispatch. Please verify your phone number or Twilio settings.'
+            'Twilio carrier rejected SMS dispatch. Please verify your phone number or Twilio settings.',
+          'SMS_DISPATCH_FAILED'
         );
       }
     } else {
       if (!allowDevOtp) {
         throw new BadRequestError(
-          'SMS OTP carrier is not configured. Unable to dispatch verification code.'
+          'SMS OTP carrier is not configured. Unable to dispatch verification code.',
+          'SMS_CARRIER_UNCONFIGURED'
         );
       }
       logger.info(
         {
           phone: maskIndianPhone(cleanPhone, 'log'),
           purpose,
+          language: resolvedLang,
           ...(env.NODE_ENV !== 'production' ? { devOtp: rawOtp } : {}),
         },
         '📱 [DEV/TEST OTP] Twilio credentials not configured; local verification code generated on server log.'
@@ -212,11 +236,14 @@ export class OtpService {
       otpLength,
       cooldownSeconds: RESEND_COOLDOWN_MS / 1000,
       expiresInSeconds,
-      message: dispatchedViaCarrier
-        ? `Verification code sent via SMS to ${maskIndianPhone(cleanPhone, 'display')}`
-        : exposeDevCode
-          ? `OTP dispatched to ${maskIndianPhone(cleanPhone, 'display')}. (Dev fallback: ${rawOtp})`
-          : `Verification code sent to ${maskIndianPhone(cleanPhone, 'display')}`,
+      language: resolvedLang,
+      ...(smsTemplate.dltPendingApproval ? { dltPendingApproval: true } : {}),
+      message: buildOtpDispatchStatusMessage({
+        maskedPhone: maskIndianPhone(cleanPhone, 'display'),
+        dispatchedViaCarrier,
+        devOtp: exposeDevCode ? rawOtp : undefined,
+        lang: resolvedLang,
+      }),
       simulated: !dispatchedViaCarrier,
       ...(exposeDevCode ? { simulatedCode: rawOtp } : {}),
       expiresAt,
@@ -429,6 +456,7 @@ export class OtpService {
         mustChangePassword: false,
         isEmailVerified: Boolean(emailStr && user.isEmailVerified),
         isPhoneVerified: Boolean(user.isPhoneVerified && user.phone),
+        preferredLanguage: user.preferredLanguage ?? null,
       },
       accessToken,
       refreshToken,

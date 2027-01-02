@@ -1,15 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import {
-  Users,
-  Lock,
-  ArrowRight,
-  AlertCircle,
-  CheckCircle2,
-  Eye,
-  EyeOff,
-} from 'lucide-react';
+import { Users, Lock, ArrowRight, AlertCircle, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { API_BASE } from '../../config/api';
 import { Button } from '../../components/ui';
 import { SmartCartButtonLoader } from '../../components/loading';

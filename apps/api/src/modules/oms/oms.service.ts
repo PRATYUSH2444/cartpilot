@@ -1463,12 +1463,11 @@ export class OmsService {
       },
     });
 
-    realtimeService.emitToUser(
+    realtimeService.emitSubstitutionEvent(
       order.userId.toString(),
       'substitution:requested',
       reqDoc.toObject()
     );
-    realtimeService.emitToAdmins('substitution:requested', reqDoc.toObject());
 
     return reqDoc;
   }
@@ -1648,12 +1647,11 @@ export class OmsService {
       },
     });
 
-    realtimeService.emitToUser(
+    realtimeService.emitSubstitutionEvent(
       order.userId.toString(),
       'substitution:decided',
       claimedSub.toObject()
     );
-    realtimeService.emitToAdmins('substitution:decided', claimedSub.toObject());
     realtimeService.emitOrderUpdated(order.userId.toString(), order);
     return {
       substitution: claimedSub,

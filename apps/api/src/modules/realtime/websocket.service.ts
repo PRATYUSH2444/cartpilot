@@ -7,6 +7,7 @@ import { env } from '../../config/env.config.js';
 import { logger } from '../../common/logging/logger.js';
 import { isAllowedOrigin } from '../../common/middleware/csrf-guard.js';
 import { UserModel } from '../users/user.model.js';
+import { OrderModel } from '../orders/order.model.js';
 import { OutboxEventModel } from './outbox.model.js';
 
 interface AuthenticatedSocket extends WebSocket {
@@ -43,6 +44,7 @@ export class RealtimeService {
   private userClients: Map<string, Set<AuthenticatedSocket>> = new Map();
   private adminClients: Set<AuthenticatedSocket> = new Set();
   private supplierClients: Map<string, Set<AuthenticatedSocket>> = new Map();
+  private orderRooms: Map<string, Set<AuthenticatedSocket>> = new Map();
   private static readonly MAX_SOCKETS_PER_USER = 10;
 
   private constructor() {}
@@ -131,6 +133,12 @@ export class RealtimeService {
         if (sSet.size === 0) this.supplierClients.delete(supplierRoomKey);
       }
     }
+    for (const [orderId, roomSet] of this.orderRooms.entries()) {
+      roomSet.delete(ws);
+      if (roomSet.size === 0) {
+        this.orderRooms.delete(orderId);
+      }
+    }
   }
 
   public shutdown(): void {
@@ -156,6 +164,7 @@ export class RealtimeService {
     this.userClients.clear();
     this.adminClients.clear();
     this.supplierClients.clear();
+    this.orderRooms.clear();
     this.relayedEventIds.clear();
   }
 
@@ -217,7 +226,7 @@ export class RealtimeService {
   private persistOutbox(
     events: Array<{
       event: string;
-      roomType: 'USER' | 'ADMIN' | 'SUPPLIER' | 'CUSTOMERS';
+      roomType: 'USER' | 'ADMIN' | 'SUPPLIER' | 'CUSTOMERS' | 'ORDER';
       roomKey?: string;
       payload: Record<string, any>;
     }>
@@ -366,6 +375,7 @@ export class RealtimeService {
             createdAt: { $gt: new Date(auth.lastEventTs) },
             $or: [
               { roomType: 'USER' as const, roomKey: auth.userId },
+              ...(auth.role === 'CUSTOMER' ? [{ roomType: 'CUSTOMERS' as const }] : []),
               ...(isOpsAdmin ? [{ roomType: 'ADMIN' as const }] : []),
               ...(auth.role === 'MERCHANT'
                 ? [
@@ -399,10 +409,32 @@ export class RealtimeService {
       }
 
       ws.on('message', (message: string) => {
+        ws.isAlive = true;
         try {
           const parsed = JSON.parse(message.toString());
           if (parsed.type === 'PING') {
             ws.send(JSON.stringify({ type: 'PONG', timestamp: Date.now() }));
+            return;
+          }
+          if (parsed.type === 'order:subscribe' && typeof parsed.orderId === 'string') {
+            void this.handleOrderSubscribe(ws, parsed.orderId);
+            return;
+          }
+          if (parsed.type === 'order:unsubscribe' && typeof parsed.orderId === 'string') {
+            const set = this.orderRooms.get(parsed.orderId);
+            if (set) {
+              set.delete(ws);
+              if (set.size === 0) this.orderRooms.delete(parsed.orderId);
+            }
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.send(
+                JSON.stringify({
+                  type: 'order:unsubscribed',
+                  orderId: parsed.orderId,
+                  timestamp: Date.now(),
+                })
+              );
+            }
           }
         } catch {
           // Ignore malformed non-JSON client messages
@@ -444,6 +476,60 @@ export class RealtimeService {
     logger.info(
       '📡 Real-time WebSocket server initialized with dual-path support (/ws, /api/v1/ws)'
     );
+  }
+
+  private async handleOrderSubscribe(ws: AuthenticatedSocket, orderId: string): Promise<void> {
+    if (!ws.userId || !mongoose.Types.ObjectId.isValid(orderId)) {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(
+          JSON.stringify({
+            type: 'error',
+            code: 'FORBIDDEN',
+            event: 'order:subscribe',
+            orderId,
+            timestamp: Date.now(),
+          })
+        );
+      }
+      return;
+    }
+
+    const isOpsAdmin =
+      (ws.role === 'ADMIN' && ws.isMfaVerified !== false) || ws.role === 'OMS_OPERATOR';
+    let authorized = isOpsAdmin;
+    if (!authorized) {
+      try {
+        const ownsOrder = await OrderModel.exists({
+          _id: new mongoose.Types.ObjectId(orderId),
+          userId: new mongoose.Types.ObjectId(ws.userId),
+        });
+        authorized = Boolean(ownsOrder);
+      } catch {
+        authorized = false;
+      }
+    }
+
+    if (!authorized) {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(
+          JSON.stringify({
+            type: 'error',
+            code: 'FORBIDDEN',
+            event: 'order:subscribe',
+            orderId,
+            timestamp: Date.now(),
+          })
+        );
+      }
+      return;
+    }
+
+    if (ws.readyState !== WebSocket.OPEN) return;
+    if (!this.orderRooms.has(orderId)) {
+      this.orderRooms.set(orderId, new Set());
+    }
+    this.orderRooms.get(orderId)!.add(ws);
+    ws.send(JSON.stringify({ type: 'order:subscribed', orderId, timestamp: Date.now() }));
   }
 
   public emitToUser(userId: string, event: string, payload: any): void {
@@ -515,6 +601,50 @@ export class RealtimeService {
       { event: 'notifications:dismissed', roomType: 'USER', roomKey: userId.toString(), payload },
     ]);
     this.emitToUser(userId, 'notifications:dismissed', payload);
+  }
+
+  public emitPreferencesUpdated(
+    userId: string,
+    prefs: { preferredLanguage?: string | null; effectiveLanguage?: string }
+  ): void {
+    const payload = { type: 'PREFERENCES_UPDATED', ...prefs };
+    this.persistOutbox([
+      { event: 'preferences:updated', roomType: 'USER', roomKey: userId.toString(), payload },
+    ]);
+    this.emitToUser(userId, 'preferences:updated', payload);
+  }
+
+  public emitChatUpdated(userId: string, payload: Record<string, any>): void {
+    const fullPayload = { type: 'CHAT_UPDATED', ...payload };
+    this.persistOutbox([
+      { event: 'chat:updated', roomType: 'USER', roomKey: userId.toString(), payload: fullPayload },
+    ]);
+    this.emitToUser(userId, 'chat:updated', fullPayload);
+  }
+
+  public emitSubstitutionEvent(
+    userId: string,
+    event: 'substitution:requested' | 'substitution:decided',
+    payload: Record<string, any>
+  ): void {
+    this.persistOutbox([
+      { event, roomType: 'USER', roomKey: userId.toString(), payload },
+      { event, roomType: 'ADMIN', payload },
+    ]);
+    this.emitToUser(userId, event, payload);
+    this.emitToAdmins(event, payload);
+  }
+
+  public emitLocationServiceabilityChanged(
+    adminPayload: Record<string, any>,
+    publicPayload: Record<string, any>
+  ): void {
+    this.persistOutbox([
+      { event: 'location.serviceability.changed', roomType: 'ADMIN', payload: adminPayload },
+      { event: 'location.serviceability.changed', roomType: 'CUSTOMERS', payload: publicPayload },
+    ]);
+    this.emitToAdmins('location.serviceability.changed', adminPayload);
+    this.emitToAll('location.serviceability.changed', publicPayload);
   }
 
   public emitToAll(event: string, payload: any): void {
@@ -663,6 +793,7 @@ export class RealtimeService {
 
     const hasUserSockets = (this.userClients.get(userId.toString())?.size || 0) > 0;
     const hasAdminSockets = this.adminClients.size > 0;
+    const orderId = rawObj._id?.toString?.() || rawObj.id;
 
     // Outbox intentionally persists sanitized opsPayload (never retaining plaintext handoverOtp for 14d)
     void OutboxEventModel.create([
@@ -683,8 +814,39 @@ export class RealtimeService {
       },
     ]).catch(() => {});
 
-    this.emitToUser(userId, eventName, userPayload);
-    this.emitToAdmins(eventName, opsPayload);
+    const delivered = new Set<AuthenticatedSocket>();
+    const ts = Date.now();
+    const userWire = JSON.stringify({ event: eventName, data: userPayload, timestamp: ts });
+    const opsWire = JSON.stringify({ event: eventName, data: opsPayload, timestamp: ts });
+
+    const uClients = this.userClients.get(userId.toString());
+    if (uClients) {
+      uClients.forEach((ws) => {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(userWire);
+          delivered.add(ws);
+        }
+      });
+    }
+
+    this.adminClients.forEach((ws) => {
+      if (ws.readyState === WebSocket.OPEN && !delivered.has(ws)) {
+        ws.send(opsWire);
+        delivered.add(ws);
+      }
+    });
+
+    if (orderId) {
+      const oClients = this.orderRooms.get(orderId.toString());
+      if (oClients) {
+        oClients.forEach((ws) => {
+          if (ws.readyState === WebSocket.OPEN && !delivered.has(ws)) {
+            ws.send(ws.userId === userId.toString() ? userWire : opsWire);
+            delivered.add(ws);
+          }
+        });
+      }
+    }
   }
 
   public emitOrderCreated(userId: string, order: any): void {

@@ -79,12 +79,12 @@ export class RazorpayGateway implements IPaymentGateway {
     const secret = env.RAZORPAY_KEY_SECRET;
     const isPlaceholderSecret = !secret || /placeholder/i.test(secret);
 
-    // Simulation mode is strictly forbidden in production or when live keys exist
-    if (!env.isProduction && !this.isLiveConfigured) {
+    // Simulation mode is strictly restricted to automated tests without live keys
+    if (env.NODE_ENV === 'test' && !this.isLiveConfigured) {
       if (
         orderId.startsWith('order_sim_') ||
         signature.startsWith('sig_sim_') ||
-        isPlaceholderSecret
+        signature === 'simulated_test_signature'
       ) {
         return true;
       }

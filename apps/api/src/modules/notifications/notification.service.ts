@@ -7,10 +7,19 @@ import {
 } from '../../integrations/email/email-adapter.js';
 import { realtimeService } from '../realtime/websocket.service.js';
 import { NotificationModel } from './notification.model.js';
+import { UserModel } from '../users/user.model.js';
+import {
+  formatNotificationTemplate,
+  formatServerRupees,
+  resolveServerLang,
+} from '../../common/i18n/server-messages.js';
+import { getIntlLocale } from '@cartpilot/shared/languages';
 import mongoose from 'mongoose';
 
 export interface InAppNotificationPayload {
   id: string;
+  code?: string;
+  params?: Record<string, string | number>;
   title: string;
   message: string;
   category: 'ORDER' | 'WALLET' | 'SECURITY' | 'STORE' | 'ADMIN' | 'MERCHANT';
@@ -97,6 +106,15 @@ export class NotificationService {
     return false;
   }
 
+  private async getUserLang(userId?: string): Promise<string> {
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId)) return 'en';
+    const doc = await UserModel.findById(userId)
+      .select('preferredLanguage')
+      .lean()
+      .catch(() => null);
+    return resolveServerLang(doc?.preferredLanguage);
+  }
+
   /**
    * Dispatches and persists an in-app real-time notification to a specific user.
    */
@@ -109,6 +127,8 @@ export class NotificationService {
             $setOnInsert: {
               userId: new mongoose.Types.ObjectId(userId),
               notificationId: payload.id,
+              ...(payload.code ? { code: payload.code } : {}),
+              ...(payload.params ? { params: payload.params } : {}),
               title: payload.title,
               message: payload.message,
               category: payload.category,
@@ -139,14 +159,16 @@ export class NotificationService {
     _id?: string;
     email: string;
     name?: string;
+    preferredLanguage?: string | null;
   }): Promise<void> {
     if (!user.email) return;
     const eventKey = `welcome_${user.email}`;
     if (this.isDuplicateEvent(eventKey)) return;
 
+    const lang = resolveServerLang(user.preferredLanguage);
     const displayName = user.name || user.email.split('@')[0] || 'Friend';
     try {
-      await emailAdapter.sendWelcomeEmail(user.email, displayName);
+      await emailAdapter.sendWelcomeEmail(user.email, displayName, lang);
     } catch (err) {
       logger.warn({ err, email: user.email }, 'Shopper welcome email dispatch failed');
     }
@@ -178,15 +200,21 @@ export class NotificationService {
       deliveryPincode,
     } = params;
 
+    const lang = await this.getUserLang(userId);
+    const localizedTotal = formatServerRupees(totalPaise, true, lang) || formattedTotal;
+    const tmpl = formatNotificationTemplate('ORDER_CONFIRMED', { orderNumber }, lang);
+
     // 1. In-App Notification (vanishing lifecycle, deterministic ID)
     const inAppPayload: InAppNotificationPayload = {
       id: `order_${orderNumber}_confirmed`,
-      title: `Order #${orderNumber} Confirmed`,
-      message: `Status: CONFIRMED. Guaranteed morning delivery tomorrow between 6:00 AM and 10:00 AM.`,
+      code: tmpl.code,
+      params: tmpl.params,
+      title: tmpl.title,
+      message: tmpl.message,
       category: 'ORDER',
-      tag: 'Active Order',
+      tag: tmpl.tag,
       timestamp: new Date().toISOString(),
-      metadata: { orderNumber },
+      metadata: { orderNumber, code: tmpl.code, params: tmpl.params },
     };
     this.emitInAppNotification(userId, inAppPayload);
 
@@ -195,11 +223,12 @@ export class NotificationService {
       const emailDetails: OrderEmailDetails = {
         orderNumber,
         totalPaise,
-        formattedTotal,
+        formattedTotal: localizedTotal,
         itemsCount,
         deliveryStreet,
         deliveryCity,
         deliveryPincode,
+        language: lang,
       };
       try {
         await emailAdapter.sendOrderConfirmationEmail(email, emailDetails);
@@ -233,15 +262,20 @@ export class NotificationService {
       deliveryPincode,
     } = params;
 
+    const lang = await this.getUserLang(userId);
+    const tmpl = formatNotificationTemplate('ORDER_DELIVERED', { orderNumber }, lang);
+
     // 1. In-App Notification
     const inAppPayload: InAppNotificationPayload = {
       id: `order_${orderNumber}_delivered`,
-      title: `Order #${orderNumber} Delivered`,
-      message: `Delivered safely to your doorstep. We hope you enjoy the harvest!`,
+      code: tmpl.code,
+      params: tmpl.params,
+      title: tmpl.title,
+      message: tmpl.message,
       category: 'ORDER',
-      tag: 'Delivered',
+      tag: tmpl.tag,
       timestamp: new Date().toISOString(),
-      metadata: { orderNumber },
+      metadata: { orderNumber, code: tmpl.code, params: tmpl.params },
     };
     this.emitInAppNotification(userId, inAppPayload);
 
@@ -254,7 +288,11 @@ export class NotificationService {
         deliveryStreet,
         deliveryCity,
         deliveryPincode,
-        deliveredAt: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+        deliveredAt: new Date().toLocaleTimeString(getIntlLocale(lang as any), {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+        language: lang,
       };
       try {
         await emailAdapter.sendOrderDeliveredInvoiceEmail(email, invoiceDetails);
@@ -274,23 +312,31 @@ export class NotificationService {
     refundRupees: number;
   }): Promise<void> {
     const { orderNumber, userId, email, refundRupees } = params;
+    const lang = await this.getUserLang(userId);
+    const tmpl = formatNotificationTemplate(
+      'WALLET_REFUND_PROCESSED',
+      { orderNumber, refundRupees },
+      lang
+    );
 
     // 1. In-App Notification
     const inAppPayload: InAppNotificationPayload = {
       id: `order_${orderNumber}_refund`,
-      title: `₹${refundRupees.toFixed(2)} Refund Processed`,
-      message: `Credited to your SMARTCART Wallet with 0 delay. Ready for your next harvest order.`,
+      code: tmpl.code,
+      params: tmpl.params,
+      title: tmpl.title,
+      message: tmpl.message,
       category: 'WALLET',
-      tag: 'Refund Processed',
+      tag: tmpl.tag,
       timestamp: new Date().toISOString(),
-      metadata: { orderNumber, refundRupees },
+      metadata: { orderNumber, refundRupees, code: tmpl.code, params: tmpl.params },
     };
     this.emitInAppNotification(userId, inAppPayload);
 
     // 2. Email Confirmation (Critical)
     if (email) {
       try {
-        await emailAdapter.sendRefundConfirmationEmail(email, orderNumber, refundRupees);
+        await emailAdapter.sendRefundConfirmationEmail(email, orderNumber, refundRupees, lang);
       } catch (err) {
         logger.warn({ err, orderNumber, email }, 'Refund confirmation email dispatch failed');
       }
@@ -306,16 +352,20 @@ export class NotificationService {
     balanceRupees: number;
   }): Promise<void> {
     const { userId, email, balanceRupees } = params;
+    const lang = await this.getUserLang(userId);
+    const tmpl = formatNotificationTemplate('WALLET_LOW_BALANCE', { balanceRupees }, lang);
 
     // 1. In-App Notification (Always visible in-app when balance is low)
     const inAppPayload: InAppNotificationPayload = {
       id: `wallet_low_balance_${userId}`,
-      title: `₹${balanceRupees.toFixed(0)} in SMARTCART Wallet`,
-      message: `Your balance is running low. Top up anytime for seamless automated checkouts.`,
+      code: tmpl.code,
+      params: tmpl.params,
+      title: tmpl.title,
+      message: tmpl.message,
       category: 'WALLET',
-      tag: 'Low Balance',
+      tag: tmpl.tag,
       timestamp: new Date().toISOString(),
-      metadata: { balanceRupees },
+      metadata: { balanceRupees, code: tmpl.code, params: tmpl.params },
     };
     this.emitInAppNotification(userId, inAppPayload);
 

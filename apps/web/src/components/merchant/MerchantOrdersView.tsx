@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Search, Download, Plus, Eye, Receipt, ChevronLeft, ChevronRight } from 'lucide-react';
 import { OrderData } from './types';
 import { InvoiceModal } from '../shopper/InvoiceModal';
+import { formatLocaleDate } from '../../utils/shopperDisplay';
 
 interface OrdersViewProps {
   orders: OrderData[];
@@ -398,7 +399,7 @@ export const MerchantOrdersView: React.FC<OrdersViewProps> = ({
 
                       <td className="py-3 px-3 text-slate-400 text-[11px] font-mono">
                         {o.createdAt || o.placedAt
-                          ? new Date(o.createdAt || o.placedAt!).toLocaleDateString('en-IN', {
+                          ? formatLocaleDate(o.createdAt || o.placedAt!, {
                               day: '2-digit',
                               month: 'short',
                               hour: '2-digit',

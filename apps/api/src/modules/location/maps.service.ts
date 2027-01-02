@@ -278,7 +278,145 @@ export class MapsService {
       }
     }
 
-    // Cache valid result in MongoDB
+    // 3. Spatial DB Lookup against active Service Areas & Dark Stores (zero-network resilience)
+    if (!result) {
+      try {
+        const { ServiceAreaModel, StoreModel } = await import('./models.js');
+        const normalizedQ = cleanQuery
+          .toLowerCase()
+          .replace(/\bbangalore\b/g, 'bengaluru')
+          .replace(/[^a-z0-9\s]/g, ' ');
+        const qTokens = normalizedQ
+          .split(/\s+/)
+          .map((t) => t.trim())
+          .filter((t) => t.length >= 3);
+        const pinMatch = cleanQuery.match(/\b(\d{6})\b/);
+
+        const areas = await ServiceAreaModel.find({ status: 'active' }).lean();
+
+        // When query specifies a 6-digit PIN code, only resolve via exact active PIN match
+        // so out-of-zone PINs (e.g. 500088, 999999) are never falsely snapped to a hub.
+        if (pinMatch) {
+          const exactPinArea = areas.find(
+            (a) =>
+              String(a.pincode || '') === pinMatch[1] &&
+              typeof a.centre?.lat === 'number' &&
+              typeof a.centre?.lng === 'number'
+          );
+          if (exactPinArea) {
+            const labels = buildLocalityLabel({
+              locality: exactPinArea.locality || '',
+              city: exactPinArea.city || '',
+              district: exactPinArea.district || exactPinArea.city || '',
+              state: exactPinArea.state || '',
+              pincode: exactPinArea.pincode || '',
+            });
+            return {
+              latitude: exactPinArea.centre!.lat,
+              longitude: exactPinArea.centre!.lng,
+              lat: exactPinArea.centre!.lat,
+              lng: exactPinArea.centre!.lng,
+              formattedAddress: labels.fullCleanAddress,
+              locality: labels.locality,
+              city: labels.city,
+              district: labels.district,
+              state: labels.state,
+              pincode: labels.pincode,
+              country: 'India',
+              source: 'cache',
+              label: labels.label,
+              subLabel: labels.subLabel,
+            };
+          }
+          return null;
+        }
+
+        let bestArea: any = null;
+        let bestScore = 0;
+
+        for (const a of areas) {
+          if (typeof a.centre?.lat !== 'number' || typeof a.centre?.lng !== 'number') continue;
+          let score = 0;
+          const loc = String(a.locality || '').toLowerCase();
+          const city = String(a.city || '')
+            .toLowerCase()
+            .replace(/\bbangalore\b/g, 'bengaluru');
+          const dist = String(a.district || '').toLowerCase();
+
+          for (const tok of qTokens) {
+            if (loc && loc.includes(tok)) score += 4;
+            else if (city && city.includes(tok)) score += 2;
+            else if (dist && dist.includes(tok)) score += 1;
+          }
+          if (score > bestScore) {
+            bestScore = score;
+            bestArea = a;
+          }
+        }
+
+        if (bestArea && bestScore > 0) {
+          const labels = buildLocalityLabel({
+            locality: bestArea.locality || '',
+            city: bestArea.city || '',
+            district: bestArea.district || bestArea.city || '',
+            state: bestArea.state || '',
+            pincode: bestArea.pincode || '',
+          });
+          return {
+            latitude: bestArea.centre.lat,
+            longitude: bestArea.centre.lng,
+            lat: bestArea.centre.lat,
+            lng: bestArea.centre.lng,
+            formattedAddress: labels.fullCleanAddress,
+            locality: labels.locality,
+            city: labels.city,
+            district: labels.district,
+            state: labels.state,
+            pincode: labels.pincode,
+            country: 'India',
+            source: 'cache',
+            label: labels.label,
+            subLabel: labels.subLabel,
+          };
+        }
+
+        const stores = await StoreModel.find({ status: 'active' }).lean();
+        for (const s of stores) {
+          if (typeof s.lat !== 'number' || typeof s.lng !== 'number') continue;
+          const storeCity = String(s.city || '')
+            .toLowerCase()
+            .replace(/\bbangalore\b/g, 'bengaluru');
+          if (storeCity && qTokens.some((tok) => tok === storeCity)) {
+            const labels = buildLocalityLabel({
+              locality: (String(s.address || '').split(',')[0] || '').trim(),
+              city: s.city || '',
+              district: s.city || '',
+              state: s.state || '',
+            });
+            return {
+              latitude: s.lat,
+              longitude: s.lng,
+              lat: s.lat,
+              lng: s.lng,
+              formattedAddress: labels.fullCleanAddress,
+              locality: labels.locality,
+              city: labels.city,
+              district: labels.district,
+              state: labels.state,
+              pincode: labels.pincode,
+              country: 'India',
+              source: 'cache',
+              label: labels.label,
+              subLabel: labels.subLabel,
+            };
+          }
+        }
+      } catch {
+        // Non-fatal DB geocoding fallback
+      }
+    }
+
+    // Cache valid external result in MongoDB
     if (result) {
       try {
         await GeocodeCacheModel.updateOne(

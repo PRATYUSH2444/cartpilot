@@ -3,6 +3,7 @@ import { Search, Download, Phone, Mail, X, ChevronRight } from 'lucide-react';
 import { CustomerRecord } from './types';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
+import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
 
 export const MerchantCustomersView: React.FC = () => {
   const [search, setSearch] = useState('');
@@ -189,10 +190,7 @@ export const MerchantCustomersView: React.FC = () => {
                   </td>
 
                   <td className="py-3 px-3 font-mono font-bold text-slate-900 dark:text-white">
-                    ₹
-                    {(c.totalSpendPaise / 100).toLocaleString('en-IN', {
-                      minimumFractionDigits: 2,
-                    })}
+                    {formatRupeesFromPaise(c.totalSpendPaise, 2)}
                   </td>
 
                   <td className="py-3 px-3 text-slate-400 font-mono text-[11px]">

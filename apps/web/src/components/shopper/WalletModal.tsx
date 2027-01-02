@@ -13,7 +13,11 @@ import { useAuth } from '../../context/AuthContext';
 import { API_BASE, isRealRazorpayKey, loadRazorpayCheckoutScript } from '../../config/api';
 import { BottomSheet, Button, EmptyState } from '../ui';
 import { SmartCartButtonLoader } from '../loading';
-import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
+import {
+  formatLocaleDate,
+  formatRupeesAmount,
+  formatRupeesFromPaise,
+} from '../../utils/shopperDisplay';
 import { toFriendlyError } from '../../utils/friendlyError';
 
 interface WalletModalProps {
@@ -116,18 +120,16 @@ export const WalletModal: React.FC<WalletModalProps> = ({
     const maxRupees = limits.maxTopupPaise / 100;
 
     if (!amountToAdd || isNaN(amountToAdd) || amountToAdd < minRupees) {
-      setErrorMessage(`Please enter an amount of at least ₹${minRupees}`);
+      setErrorMessage(`Please enter an amount of at least ${formatRupeesAmount(minRupees)}`);
       return;
     }
     if (amountToAdd > maxRupees) {
-      setErrorMessage(`Maximum top-up per transaction is ₹${maxRupees.toLocaleString('en-IN')}`);
+      setErrorMessage(`Maximum top-up per transaction is ${formatRupeesAmount(maxRupees)}`);
       return;
     }
     if (liveBalancePaise + amountToAdd * 100 > limits.maxBalancePaise) {
       setErrorMessage(
-        `Adding ₹${amountToAdd} exceeds the wallet limit of ₹${(
-          limits.maxBalancePaise / 100
-        ).toLocaleString('en-IN')}`
+        `Adding ${formatRupeesAmount(amountToAdd)} exceeds the wallet limit of ${formatRupeesFromPaise(limits.maxBalancePaise)}`
       );
       return;
     }
@@ -186,7 +188,7 @@ export const WalletModal: React.FC<WalletModalProps> = ({
         setLiveBalancePaise(newBalPaise);
         onAddFunds(amountToAdd);
         setIsSuccess(true);
-        setSuccessMessage(`₹${amountToAdd.toLocaleString('en-IN')} added to your wallet.`);
+        setSuccessMessage(`${formatRupeesAmount(amountToAdd)} added to your wallet.`);
 
         await fetchWalletData();
 
@@ -270,17 +272,12 @@ export const WalletModal: React.FC<WalletModalProps> = ({
   };
 
   const formatTxDate = (isoStr: string) => {
-    try {
-      const d = new Date(isoStr);
-      return d.toLocaleDateString('en-IN', {
-        day: 'numeric',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    } catch {
-      return isoStr;
-    }
+    return formatLocaleDate(isoStr, {
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
   };
 
   return (
@@ -309,7 +306,9 @@ export const WalletModal: React.FC<WalletModalProps> = ({
               aria-label="Refresh wallet"
               title="Refresh"
             >
-              <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin text-[var(--primary-text)]' : ''}`} />
+              <RefreshCw
+                className={`w-4 h-4 ${refreshing ? 'animate-spin text-[var(--primary-text)]' : ''}`}
+              />
             </button>
             <div className="w-11 h-11 rounded-[--r-md] bg-[var(--primary-soft)] text-[var(--primary-text)] flex items-center justify-center">
               <Wallet className="w-5 h-5" />
@@ -428,7 +427,7 @@ export const WalletModal: React.FC<WalletModalProps> = ({
               ) : (
                 <>
                   <Plus className="w-4 h-4" />
-                  <span>Add ₹{targetRupees > 0 ? targetRupees.toLocaleString('en-IN') : '0'}</span>
+                  <span>Add {formatRupeesAmount(targetRupees > 0 ? targetRupees : 0)}</span>
                 </>
               )}
             </Button>

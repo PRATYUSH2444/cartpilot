@@ -1,0 +1,59 @@
+{
+  "brand": "SMARTCART",
+  "loading": "લોડ થઈ રહ્યું છે…",
+  "saving": "સાચવી રહ્યું છે…",
+  "continue": "ચાલુ રાખો",
+  "save": "સાચવો",
+  "cancel": "રદ કરો",
+  "close": "બંધ કરો",
+  "back": "પાછળ",
+  "change": "બદલો",
+  "apply": "લાગુ કરો",
+  "retry": "ફરી પ્રયાસ કરો",
+  "remove": "દૂર કરો",
+  "clear": "સાફ કરો",
+  "add": "ઉમેરો",
+  "addUppercase": "ઉમેરો",
+  "search": "શોધો",
+  "searchPlaceholder": "દૂધ, પનીર, લોટ શોધો અથવા AI ને પૂછો…",
+  "outOfStock": "સ્ટોક સમાપ્ત",
+  "unavailable": "ઉપલબ્ધ નથી",
+  "free": "મફત",
+  "itemsCount": "{{count}} વસ્તુઓ",
+  "nav": {
+    "home": "હોમ",
+    "browse": "બ્રાઉઝ",
+    "aiAssistant": "AI સહાયક",
+    "cart": "કાર્ટ",
+    "account": "ખાતું",
+    "orders": "ઓર્ડર્સ",
+    "wishlist": "પસંદગી",
+    "wallet": "વોલેટ"
+  },
+  "language": {
+    "label": "ભાષા",
+    "chooseTitle": "તમારી ભાષા પસંદ કરો",
+    "chooseSubtitle": "SMARTCART તમને સ્ટોર, રેસીપી, બિલ અને એલર્ટ કઈ ભાષામાં બતાવે તે પસંદ કરો.",
+    "changeAnytimeHint": "તમે ગમે ત્યારે ખાતાની સેટિંગ્સમાં ભાષા બદલી શકો છો — તમારું કાર્ટ કે ચેટ નહીં ખોવાય.",
+    "previewBanner": "લાઇવ પૂર્વાવલોકન",
+    "savedToast": "ભાષા {{name}} પર અપડેટ થઈ",
+    "saveFailed": "તમારી ભાષા સાચવી શકાઈ નથી. કૃપા કરીને ફરી પ્રયાસ કરો.",
+    "switcherAria": "ભાષા બદલો"
+  },
+  "theme": {
+    "appearance": "દેખાવ",
+    "light": "લાઇટ થીમ",
+    "dark": "ડાર્ક થીમ",
+    "toggleAria": "થીમ બદલો"
+  },
+  "delivery": {
+    "tomorrowBanner": "આવતીકાલે ડિલિવરી · ચેકઆઉટ પર સવારે 6–10 કે સાંજે 5–9 પસંદ કરો",
+    "slotsSummary": "આવતીકાલે સવારે 6–10 અને સાંજે 5–9",
+    "morningSlot": "સવારની ડિલિવરી",
+    "morningWindow": "6:00 AM – 10:00 AM",
+    "eveningSlot": "સાંજની ડિલિવરી",
+    "eveningWindow": "5:00 PM – 9:00 PM",
+    "setLocation": "ડિલિવરી સ્થળ પસંદ કરો",
+    "deliveringTomorrow": "આવતીકાલે ડિલિવરી"
+  }
+}

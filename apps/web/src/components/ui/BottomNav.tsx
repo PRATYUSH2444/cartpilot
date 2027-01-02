@@ -34,7 +34,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       className="w-full bg-[var(--surface)] border-t border-[var(--line)] select-none"
       style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
     >
-      <div className="max-w-lg mx-auto h-[var(--bottom-nav-h,64px)] flex items-center justify-around px-1.5">
+      <div className="max-w-lg mx-auto h-[var(--bottom-nav-h,64px)] flex items-center justify-around px-1">
         {items.map((item) => {
           const isActive = item.id === activeId;
           const badge = item.badgeCount || 0;
@@ -88,7 +88,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                   />
                 )}
               </div>
-              <span className="text-[12px] leading-tight whitespace-nowrap truncate max-w-full">
+              <span className="text-[10.5px] min-[360px]:text-[11.5px] sm:text-[12px] tracking-[-0.02em] min-[360px]:tracking-normal leading-tight whitespace-nowrap truncate max-w-full">
                 {item.label}
               </span>
             </button>

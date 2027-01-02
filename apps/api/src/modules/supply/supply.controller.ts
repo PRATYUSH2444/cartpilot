@@ -3,6 +3,7 @@ import { AuthenticatedRequest } from '../../common/middleware/auth.js';
 import { MerchantModel } from '../merchants/merchant.model.js';
 import { MerchantUserModel } from '../merchants/merchant-user.model.js';
 import { SupplyService } from './supply.service.js';
+import { CatalogTranslationService } from '../catalog/catalog-translation.service.js';
 import { ForbiddenError } from '../../common/errors/app-error.js';
 
 async function resolveSupplierId(req: AuthenticatedRequest): Promise<string> {
@@ -292,6 +293,60 @@ export class SupplyController {
     try {
       const statements = await SupplyService.listAdminStatementsAndRecordPayouts();
       res.status(200).json({ success: true, data: statements });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  public static async draftProductTranslations(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const draft = await CatalogTranslationService.draftProductTranslations({
+        name: req.body.name,
+        description: req.body.description,
+        packageUnit: req.body.packageUnit,
+        aliases: req.body.aliases,
+      });
+      res.status(200).json({ success: true, data: draft });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  public static async updateProductTranslations(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const productId = req.params.productId as string;
+      const product = await CatalogTranslationService.approveOrUpdateProductTranslations(
+        productId,
+        req.user!.id,
+        req.body
+      );
+      res.status(200).json({ success: true, data: product });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  public static async updateCategoryTranslations(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const code = req.params.code as string;
+      const category = await CatalogTranslationService.updateCategoryTranslations(
+        code,
+        req.user!.id,
+        req.body
+      );
+      res.status(200).json({ success: true, data: category });
     } catch (err) {
       next(err);
     }

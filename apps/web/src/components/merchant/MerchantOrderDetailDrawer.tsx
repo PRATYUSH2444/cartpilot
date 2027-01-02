@@ -5,6 +5,7 @@ import { SmartCartCircularLoader } from '../loading';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { InvoiceModal } from '../shopper/InvoiceModal';
+import { formatLocaleDateTime } from '../../utils/shopperDisplay';
 
 interface OrderDetailDrawerProps {
   orderId: string | null;
@@ -104,7 +105,7 @@ export const MerchantOrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
 
   const placedTimestamp =
     order.placedAt || order.createdAt
-      ? new Date(order.placedAt || order.createdAt!).toLocaleString('en-IN', {
+      ? formatLocaleDateTime(order.placedAt || order.createdAt!, {
           day: '2-digit',
           month: 'short',
           year: 'numeric',

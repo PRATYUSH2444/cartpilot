@@ -126,13 +126,48 @@ const COLOR_ROLE_ROWS = [
 ];
 
 const TYPE_SCALE = [
-  { size: 44, cls: 'text-3xl font-heading font-bold', label: 'Hero Display', sample: 'Shop by dish in seconds' },
-  { size: 32, cls: 'text-2xl font-heading font-bold', label: 'Page Title', sample: 'Fresh groceries tomorrow morning' },
-  { size: 24, cls: 'text-xl font-heading font-semibold', label: 'Section Heading', sample: 'Dal Makhani for 2' },
-  { size: 20, cls: 'text-lg font-heading font-semibold', label: 'Card Group Title', sample: 'Your weekly staples' },
-  { size: 16, cls: 'text-base font-sans font-normal', label: 'Body Copy', sample: 'Every ingredient matched against live dark-store stock.' },
-  { size: 14, cls: 'text-sm font-sans font-medium', label: 'Control / Row Label', sample: 'Morning slot · 6:00 AM – 10:00 AM' },
-  { size: 12, cls: 'text-xs font-sans font-medium', label: 'Caption / Helper', sample: '₹5 handling · Free delivery ₹500+' },
+  {
+    size: 44,
+    cls: 'text-3xl font-heading font-bold',
+    label: 'Hero Display',
+    sample: 'Shop by dish in seconds',
+  },
+  {
+    size: 32,
+    cls: 'text-2xl font-heading font-bold',
+    label: 'Page Title',
+    sample: 'Fresh groceries tomorrow morning',
+  },
+  {
+    size: 24,
+    cls: 'text-xl font-heading font-semibold',
+    label: 'Section Heading',
+    sample: 'Dal Makhani for 2',
+  },
+  {
+    size: 20,
+    cls: 'text-lg font-heading font-semibold',
+    label: 'Card Group Title',
+    sample: 'Your weekly staples',
+  },
+  {
+    size: 16,
+    cls: 'text-base font-sans font-normal',
+    label: 'Body Copy',
+    sample: 'Every ingredient matched against live dark-store stock.',
+  },
+  {
+    size: 14,
+    cls: 'text-sm font-sans font-medium',
+    label: 'Control / Row Label',
+    sample: 'Morning slot · 6:00 AM – 10:00 AM',
+  },
+  {
+    size: 12,
+    cls: 'text-xs font-sans font-medium',
+    label: 'Caption / Helper',
+    sample: '₹5 handling · Free delivery ₹500+',
+  },
 ];
 
 export const DesignSystemPage: React.FC = () => {
@@ -244,9 +279,9 @@ export const DesignSystemPage: React.FC = () => {
             Four colors, four jobs
           </h1>
           <p className="text-base text-[var(--mut)] max-w-2xl">
-            Charcoal frames the app, Tangerine drives buy actions, Tomato marks offers and
-            problems, Blue carries delivery and tracking information, and Green stays strictly on
-            small confirmation indicators.
+            Charcoal frames the app, Tangerine drives buy actions, Tomato marks offers and problems,
+            Blue carries delivery and tracking information, and Green stays strictly on small
+            confirmation indicators.
           </p>
         </section>
 
@@ -327,7 +362,9 @@ export const DesignSystemPage: React.FC = () => {
               <div className="h-14 rounded-[var(--r-card)] bg-[var(--surface-2)] border border-[var(--line)] flex items-center justify-center text-sm font-semibold">
                 14px · Cards
               </div>
-              <p className="text-xs text-[var(--mut)]">Product cards, order cards, list containers</p>
+              <p className="text-xs text-[var(--mut)]">
+                Product cards, order cards, list containers
+              </p>
             </Card>
             <Card padding="md" className="space-y-3">
               <div className="h-14 rounded-[var(--r-sheet)] bg-[var(--surface)] border border-[var(--line)] shadow-[var(--shadow-float)] flex items-center justify-center text-sm font-semibold">
@@ -523,9 +560,7 @@ export const DesignSystemPage: React.FC = () => {
                     setQuantities((p) => ({ ...p, [id]: Math.max(0, qty) }))
                   }
                   onToggleFavorite={(id) =>
-                    setFavorites((p) =>
-                      p.includes(id) ? p.filter((x) => x !== id) : [...p, id]
-                    )
+                    setFavorites((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
                   }
                 />
               ))}

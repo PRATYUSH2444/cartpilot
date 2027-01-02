@@ -3,6 +3,7 @@ import { UserPlus, Trash2, Copy, Check, X } from 'lucide-react';
 import { StaffMemberData } from './types';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
+import { formatLocaleDate } from '../../utils/shopperDisplay';
 
 interface StaffViewProps {
   staffList: StaffMemberData[];
@@ -175,7 +176,7 @@ export const MerchantStaffView: React.FC<StaffViewProps> = ({
                     </td>
 
                     <td className="py-3 px-3 text-slate-400 font-mono text-[11px]">
-                      {new Date(member.createdAt).toLocaleDateString()}
+                      {formatLocaleDate(member.createdAt)}
                     </td>
 
                     <td className="py-3 px-4 text-right">

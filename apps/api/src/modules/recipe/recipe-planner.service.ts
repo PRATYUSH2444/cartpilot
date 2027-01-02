@@ -37,10 +37,31 @@ export const EXCLUDE_DERIVATIVES: Record<string, string[]> = {
   sugar: ['sugar', 'cheeni', 'jaggery', 'gud'],
 };
 
+const UNICODE_DISH_ALIASES: Record<string, string> = {
+  'पनीर भुर्जी': 'paneer_bhurji',
+  'પનીર ભુરજી': 'paneer_bhurji',
+  'दाल मखनी': 'dal_makhani',
+  'દાળ મખની': 'dal_makhani',
+  'આલૂ મટર': 'aloo_matar',
+  'आलू मटर': 'aloo_matar',
+  'कांदा पोहा': 'kanda_poha',
+  'કાંદા પોહા': 'kanda_poha',
+  पोहा: 'kanda_poha',
+  પોહા: 'kanda_poha',
+  'पालक पनीर': 'palak_paneer',
+  'પાલક પનીર': 'palak_paneer',
+  'मटर पनीर': 'matar_paneer',
+  'વટાણા પનીર': 'matar_paneer',
+  छोले: 'chole',
+  છોલે: 'chole',
+  'राजमा चावल': 'rajma_chawal',
+  'રાજમા ભાત': 'rajma_chawal',
+};
+
 function normalizePhraseText(raw: string): string {
   return raw
     .toLowerCase()
-    .replace(/[^\w\s]/g, ' ')
+    .replace(/[^\p{L}\p{N}\p{M}\s]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -54,11 +75,12 @@ export class RecipePlannerService {
   public static normalizeDishQuery(rawQuery: string): string {
     const clean = rawQuery
       .toLowerCase()
-      .replace(/[^\w\s]/g, ' ')
+      .replace(/[^\p{L}\p{N}\p{M}\s]/gu, ' ')
       .replace(
-        /\b(?:would\s+like\s+to|want\s+to|let\s+s|how\s+to|banana\s+hai|banani\s+hai|kya\s+banaye|de\s+do|lets|let|us|i|we|me|my|need|want|to|cook|make|prepare|recipes?|ingredients|give|show|for|today|tonight|aaj|mujhe|hume|humko|banaye|chahiye|dedo|bhai|bhaiya|ji|please|pls|banao|karo)\b/g,
+        /\b(?:would\s+like\s+to|want\s+to|let\s+s|how\s+to|banana\s+hai|banani\s+hai|kya\s+banaye|de\s+do|lets|let|us|i|we|me|my|need|want|to|cook|make|prepare|recipes?|ingredients|give|show|for|today|tonight|aaj|mujhe|hume|humko|banaye|chahiye|dedo|bhai|bhaiya|ji|please|pls|banao|karo)\b/gu,
         ' '
       )
+      .replace(/(?:के\s*लिए|बनाना\s*है|बनाओ|चाहिए|मुझे|સામગ્રી|બનાવવું\s*છે|બનાવો|માટે)/gu, ' ')
       .replace(/\s+/g, ' ')
       .trim();
 
@@ -66,6 +88,9 @@ export class RecipePlannerService {
 
     if (DISH_ALIAS_MAP[clean]) {
       return DISH_ALIAS_MAP[clean]!;
+    }
+    if (UNICODE_DISH_ALIASES[clean]) {
+      return UNICODE_DISH_ALIASES[clean]!;
     }
 
     return clean.replace(/\s+/g, '_');

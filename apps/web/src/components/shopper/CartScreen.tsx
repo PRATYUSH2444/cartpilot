@@ -1,8 +1,10 @@
 import React, { useState, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ShoppingBag, Trash2, Plus, Minus, ArrowRight, Tag, Ticket, Clock } from 'lucide-react';
 import { CartData, PopulatedCartItem, Product } from '../../types';
 import { PRICING_CONFIG, computePricing, CartItemData } from '../../config/pricingConfig';
 import { AppBar, Button, Card, EmptyState, Input, ListRowsSkeleton, ProductImage } from '../ui';
+import { formatRupeesAmount } from '../../utils/shopperDisplay';
 
 export interface CartScreenProps {
   cart: CartData | null;
@@ -38,6 +40,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
   onBack,
   isLoading = false,
 }) => {
+  const { t } = useTranslation(['shopper', 'common']);
   const [localCouponCode, setLocalCouponCode] = useState('');
   const [localCouponError, setLocalCouponError] = useState<string | null>(null);
 
@@ -121,11 +124,9 @@ export const CartScreen: React.FC<CartScreenProps> = ({
     <div className="flex-1 w-full bg-[var(--bg)] text-[var(--ink)] md:overflow-y-auto pb-24 md:pb-10">
       <AppBar
         className="md:static"
-        title="Cart"
+        title={t('shopper:cart.title')}
         subtitle={
-          pricing.itemCount > 0
-            ? `${pricing.itemCount} ${pricing.itemCount === 1 ? 'item' : 'items'}`
-            : undefined
+          pricing.itemCount > 0 ? t('common:itemsCount', { count: pricing.itemCount }) : undefined
         }
         onBack={onBack || onExploreProducts}
         rightSlot={
@@ -137,7 +138,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
               disabled={isLoading}
               className="text-[var(--danger)]"
             >
-              Clear
+              {t('shopper:cart.clearCart')}
             </Button>
           ) : undefined
         }
@@ -150,9 +151,9 @@ export const CartScreen: React.FC<CartScreenProps> = ({
           <div className="max-w-md mx-auto py-8">
             <EmptyState
               icon={<ShoppingBag className="w-6 h-6" />}
-              title="Your cart is empty"
-              description="Add groceries from the store to get started."
-              actionLabel="Browse store"
+              title={t('shopper:cart.emptyTitle')}
+              description={t('shopper:cart.emptySubtitle')}
+              actionLabel={t('shopper:cart.exploreStore')}
               onAction={onExploreProducts}
             />
           </div>
@@ -175,8 +176,10 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                     <div className="flex items-center justify-between gap-2 text-xs font-medium mb-2">
                       <span>
                         {freeDeliveryRemaining > 0
-                          ? `Add ₹${freeDeliveryRemaining} more for free delivery`
-                          : 'Free delivery unlocked'}
+                          ? t('shopper:cart.addMoreForFreeDelivery', {
+                              amount: formatRupeesAmount(freeDeliveryRemaining, 0),
+                            })
+                          : t('shopper:cart.freeDeliveryUnlocked')}
                       </span>
                       <span className="tabular-nums text-[var(--mut)]">
                         ₹{pricing.itemsTotal} / ₹{livePricingConfig.freeDeliveryThreshold}
@@ -282,7 +285,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                       className="min-h-[36px] text-xs font-semibold text-[var(--offer)] hover:underline inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Ticket className="w-3.5 h-3.5" />
-                      View offers
+                      {t('shopper:cart.viewCoupons')}
                     </button>
                   )}
                 </div>
@@ -315,7 +318,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                           setLocalCouponCode(e.target.value.toUpperCase());
                           if (localCouponError) setLocalCouponError(null);
                         }}
-                        placeholder="Enter coupon code"
+                        placeholder={t('shopper:cart.couponPlaceholder')}
                         error={localCouponError}
                       />
                     </div>
@@ -325,7 +328,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                       size="lg"
                       disabled={!localCouponCode.trim() || isLoading}
                     >
-                      Apply
+                      {t('common:apply')}
                     </Button>
                   </form>
                 )}
@@ -333,41 +336,49 @@ export const CartScreen: React.FC<CartScreenProps> = ({
 
               {/* Bill Summary */}
               <Card padding="md" className="space-y-3">
-                <h2 className="text-sm font-semibold">Bill details</h2>
+                <h2 className="text-sm font-semibold">{t('shopper:cart.billDetails')}</h2>
 
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between text-[var(--mut)]">
-                    <span>Items total</span>
+                    <span>{t('shopper:cart.itemsTotal')}</span>
                     <span className="font-medium text-[var(--ink)] tabular-nums">
-                      ₹{pricing.itemsTotal}
+                      {formatRupeesAmount(pricing.itemsTotal, 0)}
                     </span>
                   </div>
                   <div className="flex justify-between text-[var(--mut)]">
-                    <span>Delivery fee</span>
+                    <span>{t('shopper:cart.deliveryFee')}</span>
                     <span className="font-medium text-[var(--ink)] tabular-nums">
                       {pricing.deliveryFee === 0 ? (
-                        <span className="text-[var(--success)] font-semibold">FREE</span>
+                        <span className="text-[var(--success)] font-semibold">
+                          {t('common:free')}
+                        </span>
                       ) : (
-                        `₹${pricing.deliveryFee}`
+                        formatRupeesAmount(pricing.deliveryFee, 0)
                       )}
                     </span>
                   </div>
                   <div className="flex justify-between text-[var(--mut)]">
-                    <span>Handling fee</span>
+                    <span>{t('shopper:cart.handlingFee')}</span>
                     <span className="font-medium text-[var(--ink)] tabular-nums">
-                      ₹{pricing.platformFee}
+                      {formatRupeesAmount(pricing.platformFee, 0)}
                     </span>
                   </div>
                   {pricing.couponDiscount > 0 && (
                     <div className="flex justify-between text-[var(--offer)] font-medium">
-                      <span>Coupon ({appliedCoupon?.code})</span>
-                      <span className="tabular-nums">-₹{pricing.couponDiscount}</span>
+                      <span>
+                        {t('shopper:cart.couponDiscount')} ({appliedCoupon?.code})
+                      </span>
+                      <span className="tabular-nums">
+                        -{formatRupeesAmount(pricing.couponDiscount, 0)}
+                      </span>
                     </div>
                   )}
 
                   <div className="pt-3 border-t border-[var(--line)] flex items-baseline justify-between">
-                    <span className="text-base font-semibold">To pay</span>
-                    <span className="text-xl font-bold tabular-nums">₹{pricing.total}</span>
+                    <span className="text-base font-semibold">{t('shopper:cart.toPay')}</span>
+                    <span className="text-xl font-bold tabular-nums">
+                      {formatRupeesAmount(pricing.total, 0)}
+                    </span>
                   </div>
                 </div>
 
@@ -380,12 +391,12 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                   rightIcon={<ArrowRight className="w-4 h-4" />}
                   data-testid="cart-proceed-checkout-btn"
                 >
-                  Proceed to checkout
+                  {t('shopper:cart.proceedToCheckout')}
                 </Button>
 
                 <p className="flex items-center justify-center gap-1.5 text-xs text-[var(--info)] font-medium pt-1">
                   <Clock className="w-3.5 h-3.5" />
-                  <span>Select next-day delivery slot &amp; instructions at checkout</span>
+                  <span>{t('common:delivery.tomorrowBanner')}</span>
                 </p>
               </Card>
             </div>

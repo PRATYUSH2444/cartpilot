@@ -10,6 +10,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { OrderData, Product, MerchantStoreData, MerchantTab } from './types';
+import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
 
 interface OverviewViewProps {
   store: MerchantStoreData | null;
@@ -113,10 +114,7 @@ export const MerchantOverviewView: React.FC<OverviewViewProps> = ({
           </div>
           <div className="mt-3 flex items-baseline justify-between">
             <div className="text-2xl font-bold font-mono text-slate-900 dark:text-white">
-              ₹
-              {(metrics.todaySalesPaise / 100).toLocaleString('en-IN', {
-                minimumFractionDigits: 0,
-              })}
+              {formatRupeesFromPaise(metrics.todaySalesPaise, 0)}
             </div>
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
               <TrendingUp className="w-3.5 h-3.5" />

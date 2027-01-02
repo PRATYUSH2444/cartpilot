@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { API_BASE, getExistingGuestToken, clearGuestToken } from '../config/api';
 import { extractOtpCooldownSeconds, toFriendlyError } from '../utils/friendlyError';
+import { realtimeClient } from '../lib/realtimeClient';
 
 export type UserRole = 'CUSTOMER' | 'MERCHANT' | 'ADMIN' | 'OMS_OPERATOR';
 
@@ -27,6 +28,7 @@ export interface UserProfile {
   experienceRating?: number;
   readNotificationIds?: string[];
   dismissedNotificationIds?: string[];
+  preferredLanguage?: string | null;
 }
 
 export interface AuthContextType {
@@ -40,7 +42,13 @@ export interface AuthContextType {
   login: (
     email: string,
     password: string
-  ) => Promise<{ success: boolean; role?: UserRole; error?: string; mustChangePassword?: boolean }>;
+  ) => Promise<{
+    success: boolean;
+    role?: UserRole;
+    error?: string;
+    mustChangePassword?: boolean;
+    preferredLanguage?: string | null;
+  }>;
   sendPhoneOtp: (
     phone: string,
     purpose?: string
@@ -60,7 +68,12 @@ export interface AuthContextType {
     phone: string,
     code: string,
     name?: string
-  ) => Promise<{ success: boolean; role?: UserRole; error?: string }>;
+  ) => Promise<{
+    success: boolean;
+    role?: UserRole;
+    error?: string;
+    preferredLanguage?: string | null;
+  }>;
   sendEmailVerification: () => Promise<{
     success: boolean;
     message?: string;
@@ -187,112 +200,132 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       const targetRole = getActiveTabRole();
-      const storedRefreshToken =
-        typeof window !== 'undefined'
-          ? localStorage.getItem(`cartpilot_refresh_token_${targetRole}`) ||
-            (targetRole === 'CUSTOMER' ? localStorage.getItem('cartpilot_refresh_token') : null)
-          : null;
+      const tokenBeforeLock = latestTokenRef.current;
 
-      // For non-customer portals opened independently (e.g. /oms/login, /admin/login),
-      // never fall back to the shared customer refresh cookie when that portal has no refresh token.
-      if (targetRole !== 'CUSTOMER' && !storedRefreshToken) {
-        return false;
-      }
-
-      const performRefreshRequest = () =>
-        fetch(`${API_BASE}/auth/refresh`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          credentials: 'include',
-          body: JSON.stringify({
-            ...(storedRefreshToken ? { refreshToken: storedRefreshToken } : {}),
-          }),
-        });
-
-      try {
-        let res = await performRefreshRequest();
-        // Single fast retry for transient cold-start 502/503/504 responses
-        if (!res.ok && res.status >= 500) {
-          await new Promise((resolve) => setTimeout(resolve, 400));
-          res = await performRefreshRequest();
+      const executeLockedRefresh = async (): Promise<boolean> => {
+        // Another tab may have broadcast a fresh accessToken while we waited on the Web Lock
+        if (!tokenBeforeLock && latestTokenRef.current && authEpochRef.current === startEpoch) {
+          return true;
         }
 
-        if (res.ok) {
-          if (authEpochRef.current !== startEpoch) {
-            return Boolean(latestTokenRef.current);
-          }
-          lastRefreshFailureAtRef.current = 0;
-          const data = await res.json();
-          const profile: UserProfile = {
-            id: data.data.user.id || data.data.user.userId,
-            email: data.data.user.email,
-            name: data.data.user.name,
-            role: data.data.user.role,
-            phone: data.data.user.phone,
-            avatarUrl: data.data.user.avatarUrl || '',
-            merchantId: data.data.user.merchantId,
-            isStaff: data.data.user.isStaff,
-            staffPermissions: data.data.user.staffPermissions,
-            mustChangePassword: data.data.user.mustChangePassword,
-            isEmailVerified: data.data.user.isEmailVerified,
-          };
+        const storedRefreshToken =
+          typeof window !== 'undefined'
+            ? localStorage.getItem(`cartpilot_refresh_token_${targetRole}`) ||
+              (targetRole === 'CUSTOMER' ? localStorage.getItem('cartpilot_refresh_token') : null)
+            : null;
 
-          latestTokenRef.current = data.data.accessToken;
-          setToken(data.data.accessToken);
-          setUser(profile);
-          setAuthStatus('AUTHENTICATED');
-          setIsSessionExpired(false);
-
-          persistRoleSession(profile.role, data.data.refreshToken);
-          try {
-            if (profile.role === 'ADMIN') {
-              sessionStorage.setItem('cartpilot_admin_token', data.data.accessToken);
-              sessionStorage.setItem('cartpilot_admin_user', JSON.stringify(profile));
-            }
-            authChannelRef.current?.postMessage({
-              type: 'AUTH_REFRESH',
-              role: profile.role,
-              accessToken: data.data.accessToken,
-              refreshToken: data.data.refreshToken,
-              user: profile,
-            });
-          } catch {}
-
-          return true;
-        } else {
-          if (authEpochRef.current !== startEpoch) {
-            return Boolean(latestTokenRef.current);
-          }
-          lastRefreshFailureAtRef.current = Date.now();
-          const isAuthRejection = res.status === 401 || res.status === 403;
-          if (isAuthRejection) {
-            const hadSession =
-              Boolean(latestTokenRef.current) ||
-              localStorage.getItem(`cartpilot_has_session_${targetRole}`) === 'true' ||
-              (targetRole === 'CUSTOMER' &&
-                localStorage.getItem('cartpilot_has_session') === 'true');
-            latestTokenRef.current = null;
-            setToken(null);
-            setUser(null);
-            setAuthStatus('UNAUTHENTICATED');
-            clearRoleSessionStorage(targetRole);
-            try {
-              if (hadSession && targetRole === 'CUSTOMER') {
-                sessionStorage.setItem(
-                  'cartpilot_login_notice',
-                  'Sign in with your mobile number.'
-                );
-              }
-            } catch {}
-          }
+        // For non-customer portals opened independently (e.g. /oms/login, /admin/login),
+        // never fall back to the shared customer refresh cookie when that portal has no refresh token.
+        if (targetRole !== 'CUSTOMER' && !storedRefreshToken) {
           return false;
         }
-      } catch {
-        // Network/CORS/transient failure: record failure cooldown WITHOUT wiping persisted refresh token
-        lastRefreshFailureAtRef.current = Date.now();
-        return false;
+
+        const performRefreshRequest = () =>
+          fetch(`${API_BASE}/auth/refresh`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            credentials: 'include',
+            body: JSON.stringify({
+              ...(storedRefreshToken ? { refreshToken: storedRefreshToken } : {}),
+            }),
+          });
+
+        try {
+          let res = await performRefreshRequest();
+          // Single fast retry for transient cold-start 502/503/504 responses
+          if (!res.ok && res.status >= 500) {
+            await new Promise((resolve) => setTimeout(resolve, 400));
+            res = await performRefreshRequest();
+          }
+
+          if (res.ok) {
+            if (authEpochRef.current !== startEpoch) {
+              return Boolean(latestTokenRef.current);
+            }
+            lastRefreshFailureAtRef.current = 0;
+            const data = await res.json();
+            const profile: UserProfile = {
+              id: data.data.user.id || data.data.user.userId,
+              email: data.data.user.email,
+              name: data.data.user.name,
+              role: data.data.user.role,
+              phone: data.data.user.phone,
+              avatarUrl: data.data.user.avatarUrl || '',
+              merchantId: data.data.user.merchantId,
+              isStaff: data.data.user.isStaff,
+              staffPermissions: data.data.user.staffPermissions,
+              mustChangePassword: data.data.user.mustChangePassword,
+              isEmailVerified: data.data.user.isEmailVerified,
+              preferredLanguage: data.data.user.preferredLanguage ?? null,
+            };
+
+            latestTokenRef.current = data.data.accessToken;
+            setToken(data.data.accessToken);
+            setUser(profile);
+            setAuthStatus('AUTHENTICATED');
+            setIsSessionExpired(false);
+
+            persistRoleSession(profile.role, data.data.refreshToken);
+            try {
+              if (profile.role === 'ADMIN') {
+                sessionStorage.setItem('cartpilot_admin_token', data.data.accessToken);
+                sessionStorage.setItem('cartpilot_admin_user', JSON.stringify(profile));
+              }
+              authChannelRef.current?.postMessage({
+                type: 'AUTH_REFRESH',
+                role: profile.role,
+                accessToken: data.data.accessToken,
+                refreshToken: data.data.refreshToken,
+                user: profile,
+              });
+            } catch {}
+
+            return true;
+          } else {
+            if (authEpochRef.current !== startEpoch) {
+              return Boolean(latestTokenRef.current);
+            }
+            lastRefreshFailureAtRef.current = Date.now();
+            const isAuthRejection = res.status === 401 || res.status === 403;
+            if (isAuthRejection) {
+              const hadSession =
+                Boolean(latestTokenRef.current) ||
+                localStorage.getItem(`cartpilot_has_session_${targetRole}`) === 'true' ||
+                (targetRole === 'CUSTOMER' &&
+                  localStorage.getItem('cartpilot_has_session') === 'true');
+              latestTokenRef.current = null;
+              setToken(null);
+              setUser(null);
+              setAuthStatus('UNAUTHENTICATED');
+              clearRoleSessionStorage(targetRole);
+              try {
+                if (hadSession && targetRole === 'CUSTOMER') {
+                  sessionStorage.setItem(
+                    'cartpilot_login_notice',
+                    'Sign in with your mobile number.'
+                  );
+                }
+              } catch {}
+            }
+            return false;
+          }
+        } catch {
+          // Network/CORS/transient failure: record failure cooldown WITHOUT wiping persisted refresh token
+          lastRefreshFailureAtRef.current = Date.now();
+          return false;
+        }
+      };
+
+      try {
+        if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+          return await navigator.locks.request(
+            `cartpilot_auth_refresh_${targetRole}`,
+            executeLockedRefresh
+          );
+        }
+        return await executeLockedRefresh();
       } finally {
         activeRefreshPromiseRef.current = null;
       }
@@ -395,6 +428,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const timer = setTimeout(() => {
             refreshSession();
           }, delay);
+
           return () => clearTimeout(timer);
         }
       }
@@ -406,6 +440,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         },
         15 * 60 * 1000
       );
+
       return () => clearTimeout(timer);
     }
   }, [token, refreshSession]);
@@ -478,6 +513,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     };
     initAuth();
+
     return () => {
       isMounted = false;
     };
@@ -604,6 +640,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           staffPermissions: data.data.user.staffPermissions,
           mustChangePassword: data.data.user.mustChangePassword,
           isEmailVerified: Boolean(data.data.user.isEmailVerified && hasRealEmail),
+          preferredLanguage: data.data.user.preferredLanguage ?? null,
         };
 
         authEpochRef.current += 1;
@@ -629,6 +666,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           success: true,
           role: profile.role,
           mustChangePassword: profile.mustChangePassword,
+          preferredLanguage: profile.preferredLanguage,
         };
       } else {
         return {
@@ -737,6 +775,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           staffPermissions: data.data.user.staffPermissions,
           mustChangePassword: data.data.user.mustChangePassword,
           isEmailVerified: Boolean(data.data.user.isEmailVerified && hasRealEmail),
+          preferredLanguage: data.data.user.preferredLanguage ?? null,
         };
 
         authEpochRef.current += 1;
@@ -761,6 +800,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return {
           success: true,
           role: profile.role,
+          preferredLanguage: profile.preferredLanguage,
         };
       } else {
         return {
@@ -928,6 +968,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
     } catch {}
   };
+
+  useEffect(() => {
+    realtimeClient.setRefreshHandler(refreshSession);
+    return () => {
+      realtimeClient.setRefreshHandler(null);
+    };
+  }, [refreshSession]);
 
   return (
     <AuthContext.Provider

@@ -1,0 +1,59 @@
+{
+  "brand": "SMARTCART",
+  "loading": "Loading…",
+  "saving": "Saving…",
+  "continue": "Continue",
+  "save": "Save",
+  "cancel": "Cancel",
+  "close": "Close",
+  "back": "Back",
+  "change": "Change",
+  "apply": "Apply",
+  "retry": "Retry",
+  "remove": "Remove",
+  "clear": "Clear",
+  "add": "Add",
+  "addUppercase": "ADD",
+  "search": "Search",
+  "searchPlaceholder": "Search milk, paneer, atta, or ask AI…",
+  "outOfStock": "Out of stock",
+  "unavailable": "Unavailable",
+  "free": "FREE",
+  "itemsCount": "{{count}} items",
+  "nav": {
+    "home": "Home",
+    "browse": "Browse",
+    "aiAssistant": "AI Assistant",
+    "cart": "Cart",
+    "account": "Account",
+    "orders": "Orders",
+    "wishlist": "Wishlist",
+    "wallet": "Wallet"
+  },
+  "language": {
+    "label": "Language",
+    "chooseTitle": "Choose your language",
+    "chooseSubtitle": "Pick how SMARTCART talks to you across the store, recipes, bills, and alerts.",
+    "changeAnytimeHint": "You can change this anytime in Account settings without losing your cart or chat.",
+    "previewBanner": "Live preview",
+    "savedToast": "Language updated to {{name}}",
+    "saveFailed": "Couldn't save your language preference. Please try again.",
+    "switcherAria": "Switch interface language"
+  },
+  "theme": {
+    "appearance": "Appearance",
+    "light": "Light theme",
+    "dark": "Dark theme",
+    "toggleAria": "Toggle theme"
+  },
+  "delivery": {
+    "tomorrowBanner": "Next-day delivery · Choose 6–10 AM or 5–9 PM at checkout",
+    "slotsSummary": "6–10 AM and 5–9 PM next-day",
+    "morningSlot": "Morning Delivery",
+    "morningWindow": "6:00 AM – 10:00 AM",
+    "eveningSlot": "Evening Delivery",
+    "eveningWindow": "5:00 PM – 9:00 PM",
+    "setLocation": "Set delivery location",
+    "deliveringTomorrow": "Delivering tomorrow"
+  }
+}

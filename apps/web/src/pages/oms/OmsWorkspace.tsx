@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
+import { realtimeClient } from '../../lib/realtimeClient';
 import {
   AlertTriangle,
   Archive,
@@ -31,7 +34,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { API_BASE, connectRealtimeSocket, safeCloseSocket } from '../../config/api';
+import { API_BASE } from '../../config/api';
 import { useAuth } from '../../context/AuthContext';
 import { SmartCartIcon, SmartCartLogo } from '../../components/BrandMark';
 import { InvoiceModal } from '../../components/shopper/InvoiceModal';
@@ -88,6 +91,7 @@ function resolveSectionFromPath(
 
 export const OmsWorkspace: React.FC = () => {
   const { user, token, authFetch, logout } = useAuth();
+  const { t } = useTranslation(['oms', 'common']);
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -315,74 +319,49 @@ export const OmsWorkspace: React.FC = () => {
     loadSummaryAndOrders();
   }, [loadSummaryAndOrders]);
 
-  // Real-time WebSocket connection
+  // Real-time WebSocket connection via unified client manager
   useEffect(() => {
     if (!token) return;
-    let ws: WebSocket | null = null;
-    let closedByEffect = false;
-    let retryTimer: ReturnType<typeof setTimeout> | null = null;
-    let attempt = 0;
-
-    const connect = () => {
-      if (closedByEffect) return;
-      setWsState('RECONNECTING');
-      try {
-        ws = connectRealtimeSocket(token, lastWsEventTsRef.current);
-        ws.onopen = () => {
-          attempt = 0;
-          setWsState('LIVE');
-        };
-        ws.onmessage = (evt) => {
-          try {
-            const msg = JSON.parse(evt.data);
-            if (typeof msg.timestamp === 'number') {
-              lastWsEventTsRef.current = Math.max(lastWsEventTsRef.current, msg.timestamp);
-            }
-            if (msg.event === 'order:created' || msg.event === 'order:updated') {
-              const evtData = msg.data || msg.payload || {};
-              const num = evtData.orderNumber || 'Order';
-              setNotifications((prev) => [
-                {
-                  id: `${Date.now()}_${Math.random()}`,
-                  text: `${num} ${msg.event === 'order:created' ? 'placed' : `updated (${evtData.status || 'live'})`}`,
-                  time: formatIstTimestamp(new Date().toISOString()),
-                },
-                ...prev.slice(0, 14),
-              ]);
-              if (msg.event === 'order:created' && soundEnabled) {
-                playNotificationBeep(soundVolume);
-              }
-              if (activeSectionRef.current === 'orders' && selectedOrderRef.current) {
-                setPendingNewCount((c) => c + 1);
-              } else {
-                loadSummaryAndOrders(true);
-              }
-            } else if (msg.event === 'stock:changed') {
-              setLastSyncedAt(new Date().toISOString());
-            }
-          } catch {}
-        };
-        ws.onerror = () => {
-          setWsState('OFFLINE');
-        };
-        ws.onclose = () => {
-          if (closedByEffect) return;
-          setWsState('OFFLINE');
-          attempt += 1;
-          const delay = Math.min(15000, 1500 * attempt);
-          retryTimer = setTimeout(connect, delay);
-        };
-      } catch {
-        setWsState('OFFLINE');
+    const release = realtimeClient.acquire(token);
+    const unsubscribeState = realtimeClient.subscribeState((nextState) => {
+      setWsState(nextState);
+    });
+    const unsubscribeReconnect = realtimeClient.subscribeReconnect(() => {
+      loadSummaryAndOrders(true);
+    });
+    const unsubscribeMsgs = realtimeClient.subscribe((msg) => {
+      if (typeof msg.timestamp === 'number') {
+        lastWsEventTsRef.current = Math.max(lastWsEventTsRef.current, msg.timestamp);
       }
-    };
+      if (msg.event === 'order:created' || msg.event === 'order:updated') {
+        const evtData = msg.data || msg.payload || {};
+        const num = evtData.orderNumber || 'Order';
+        setNotifications((prev) => [
+          {
+            id: `${Date.now()}_${Math.random()}`,
+            text: `${num} ${msg.event === 'order:created' ? 'placed' : `updated (${evtData.status || 'live'})`}`,
+            time: formatIstTimestamp(new Date().toISOString()),
+          },
+          ...prev.slice(0, 14),
+        ]);
+        if (msg.event === 'order:created' && soundEnabled) {
+          playNotificationBeep(soundVolume);
+        }
+        if (activeSectionRef.current === 'orders' && selectedOrderRef.current) {
+          setPendingNewCount((c) => c + 1);
+        } else {
+          loadSummaryAndOrders(true);
+        }
+      } else if (msg.event === 'stock:changed') {
+        setLastSyncedAt(new Date().toISOString());
+      }
+    });
 
-    const connectTimer = setTimeout(connect, 30);
     return () => {
-      closedByEffect = true;
-      clearTimeout(connectTimer);
-      if (retryTimer) clearTimeout(retryTimer);
-      safeCloseSocket(ws);
+      unsubscribeMsgs();
+      unsubscribeReconnect();
+      unsubscribeState();
+      release();
     };
   }, [token, soundEnabled, soundVolume, loadSummaryAndOrders]);
 
@@ -500,7 +479,7 @@ export const OmsWorkspace: React.FC = () => {
       items: [
         {
           id: 'today' as OmsSectionId,
-          label: 'Today',
+          label: t('oms:todayBoard'),
           icon: LayoutDashboard,
           badge: summary?.todayOrders,
         },
@@ -512,19 +491,19 @@ export const OmsWorkspace: React.FC = () => {
         },
         {
           id: 'picking' as OmsSectionId,
-          label: 'Picking',
+          label: t('oms:picking'),
           icon: ClipboardList,
           badge: (summary?.accepted ?? 0) + (summary?.picking ?? 0),
         },
         {
           id: 'packing' as OmsSectionId,
-          label: 'Packing',
+          label: t('oms:packing'),
           icon: Package,
           badge: (summary?.packing ?? 0) + (summary?.packed ?? 0),
         },
         {
           id: 'dispatch' as OmsSectionId,
-          label: 'Dispatch',
+          label: t('oms:dispatch'),
           icon: Truck,
           badge: summary?.outForDelivery,
         },
@@ -533,10 +512,10 @@ export const OmsWorkspace: React.FC = () => {
     {
       label: 'Store & Governance',
       items: [
-        { id: 'inventory' as OmsSectionId, label: 'Inventory & GRN', icon: Boxes },
+        { id: 'inventory' as OmsSectionId, label: t('oms:inventory'), icon: Boxes },
         {
           id: 'exceptions' as OmsSectionId,
-          label: 'Exceptions',
+          label: t('oms:exceptions'),
           icon: AlertTriangle,
           badge: summary?.exceptionsCount,
           dangerBadge: (summary?.exceptionsCount ?? 0) > 0,
@@ -794,6 +773,8 @@ export const OmsWorkspace: React.FC = () => {
                 {wsState === 'LIVE' ? 'Live' : wsState === 'RECONNECTING' ? 'Syncing' : 'Offline'}
               </span>
             </div>
+
+            <LanguageSwitcher variant="surface" compact />
 
             <button
               type="button"

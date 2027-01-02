@@ -1,0 +1,44 @@
+{
+  "status": {
+    "PENDING_PAYMENT": "भुगतान बाकी",
+    "PAID": "भुगतान हो गया",
+    "CONFIRMED": "ऑर्डर कन्फर्म",
+    "ACCEPTED": "हब पर स्वीकार",
+    "PREPARING": "सामान तैयार हो रहा है",
+    "PACKING": "पैक हो रहा है",
+    "PACKED": "पैक हो गया",
+    "READY_FOR_HANDOVER": "डिस्पैच के लिए तैयार",
+    "OUT_FOR_DELIVERY": "डिलीवरी के लिए निकला",
+    "DISPATCHED": "डिलीवरी के लिए निकला",
+    "DELIVERED": "डिलीवर हुआ",
+    "CANCELLED": "रद्द किया गया",
+    "FAILED": "विफल"
+  },
+  "title": "आपके ऑर्डर",
+  "emptyTitle": "अभी कोई ऑर्डर नहीं",
+  "emptySubtitle": "आपके पिछले और सक्रिय किराना ऑर्डर यहाँ दिखेंगे।",
+  "trackOrder": "ऑर्डर ट्रैक करें",
+  "viewInvoice": "टैक्स चालान",
+  "emailInvoice": "ईमेल पर भेजें",
+  "cancelOrder": "ऑर्डर रद्द करें",
+  "handoverOtp": "डिलीवरी हैंडओवर OTP",
+  "deliveredOn": "{{date}} को डिलीवर हुआ",
+  "notifications": {
+    "ORDER_CONFIRMED": {
+      "title": "ऑर्डर #{{orderNumber}} की पुष्टि हो गई",
+      "message": "अगले दिन सुबह 6–10 बजे या शाम 5–9 बजे डिलीवरी तय की गई है।"
+    },
+    "ORDER_DELIVERED": {
+      "title": "ऑर्डर #{{orderNumber}} डिलीवर हो गया!",
+      "message": "आपका ऑर्डर आपके दरवाज़े पर सुरक्षित पहुँच गया है। SMARTCART चुनने के लिए धन्यवाद!"
+    },
+    "WALLET_REFUND_PROCESSED": {
+      "title": "{{amount}} रिफंड जमा हो गया",
+      "message": "आपके SMARTCART वॉलेट में बिना किसी देरी के जमा कर दिया गया है।"
+    },
+    "WALLET_LOW_BALANCE": {
+      "title": "SMARTCART वॉलेट में {{amount}}",
+      "message": "आपका वॉलेट बैलेंस कम हो रहा है। तेज़ चेकआउट के लिए कभी भी टॉप-अप करें।"
+    }
+  }
+}

@@ -7,11 +7,12 @@ import React, {
   ReactNode,
 } from 'react';
 import { UserAddress, ServiceabilityInfo, LocalityLabelInfo } from '../types';
-import { API_BASE, connectRealtimeSocket, safeCloseSocket } from '../config/api';
+import { API_BASE } from '../config/api';
 import { useAuth } from './AuthContext';
 import { LocationService, WaitlistJoinResult } from '../services/LocationService';
 import { getShopperDisplayName } from '../utils/shopperDisplay';
 import { toFriendlyError } from '../utils/friendlyError';
+import { realtimeClient } from '../lib/realtimeClient';
 
 interface Coordinates {
   latitude: number;
@@ -402,57 +403,42 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
     [currentLocation, selectedAddress, currentCoordinates, token]
   );
 
-  // Real-time Serviceability updates via WebSocket (deferred to avoid React StrictMode mount/abort noise)
+  // Real-time Serviceability updates via shared WebSocket client
   useEffect(() => {
-    let ws: WebSocket | null = null;
-    let isDisposed = false;
-    const connectTimer = setTimeout(() => {
-      if (isDisposed) return;
-      try {
-        ws = connectRealtimeSocket(token);
+    const release = realtimeClient.acquire(token);
+    const unsubscribe = realtimeClient.subscribe((payload) => {
+      if (
+        payload.event === 'location.serviceability.changed' ||
+        payload.type === 'location.serviceability.changed'
+      ) {
+        const evtData = payload.data || {};
+        const changedArea = evtData.area;
+        const currentPin = currentLocation?.pincode || selectedAddress?.pincode;
+        if (!currentPin) return;
 
-        ws.onmessage = (event) => {
-          try {
-            const payload = JSON.parse(event.data);
-            if (
-              payload.event === 'location.serviceability.changed' ||
-              payload.type === 'location.serviceability.changed'
-            ) {
-              const evtData = payload.data || {};
-              const changedArea = evtData.area;
-              const currentPin = currentLocation?.pincode || selectedAddress?.pincode;
-              if (!currentPin) return;
+        const action = evtData.action;
+        const changedPin = changedArea?.pincode || evtData.pincode;
+        const isBulkPinMatch =
+          action === 'bulk_import' &&
+          Array.isArray(evtData.pincodes) &&
+          evtData.pincodes.includes(currentPin);
 
-              const action = evtData.action;
-              const changedPin = changedArea?.pincode || evtData.pincode;
-              const isBulkPinMatch =
-                action === 'bulk_import' &&
-                Array.isArray(evtData.pincodes) &&
-                evtData.pincodes.includes(currentPin);
-
-              if (changedPin === currentPin || isBulkPinMatch) {
-                checkServiceability(
-                  selectedAddress?.latitude ?? currentCoordinates?.latitude,
-                  selectedAddress?.longitude ?? currentCoordinates?.longitude,
-                  currentPin
-                );
-                if (
-                  action === 'launched' ||
-                  (changedArea?.status === 'active' && action !== 'deleted')
-                ) {
-                  setIsCelebrationBannerVisible(true);
-                }
-              }
-            }
-          } catch {}
-        };
-      } catch {}
-    }, 30);
+        if (changedPin === currentPin || isBulkPinMatch) {
+          checkServiceability(
+            selectedAddress?.latitude ?? currentCoordinates?.latitude,
+            selectedAddress?.longitude ?? currentCoordinates?.longitude,
+            currentPin
+          );
+          if (action === 'launched' || (changedArea?.status === 'active' && action !== 'deleted')) {
+            setIsCelebrationBannerVisible(true);
+          }
+        }
+      }
+    });
 
     return () => {
-      isDisposed = true;
-      clearTimeout(connectTimer);
-      safeCloseSocket(ws);
+      unsubscribe();
+      release();
     };
   }, [
     currentLocation?.pincode,

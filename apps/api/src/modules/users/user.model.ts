@@ -1,5 +1,6 @@
 import mongoose, { Schema, Document, Model } from 'mongoose';
 import { tryNormalizeIndianPhone } from '@cartpilot/shared/phone';
+import { SUPPORTED_LANGUAGE_CODES, SupportedLanguageCode } from '@cartpilot/shared/languages';
 
 export type UserRole = 'CUSTOMER' | 'MERCHANT' | 'ADMIN' | 'OMS_OPERATOR';
 export type UserGender = 'MALE' | 'FEMALE' | 'OTHER' | 'PREFER_NOT_TO_SAY';
@@ -46,6 +47,7 @@ export interface IUser extends Document {
   lastMfaVerifiedAt?: Date | null;
   walletBalancePaise: number;
   themePreference?: 'LIGHT' | 'DARK';
+  preferredLanguage?: SupportedLanguageCode;
   hasSeenTour?: boolean;
   experienceRating?: number;
   readNotificationIds?: string[];
@@ -207,6 +209,11 @@ const UserSchema = new Schema<IUser>(
       type: String,
       enum: ['LIGHT', 'DARK'],
       default: 'LIGHT',
+    },
+    preferredLanguage: {
+      type: String,
+      enum: [...SUPPORTED_LANGUAGE_CODES],
+      default: undefined,
     },
     hasSeenTour: {
       type: Boolean,

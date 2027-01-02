@@ -2,7 +2,23 @@ import { Request, Response } from 'express';
 import { AuthenticatedRequest } from '../../common/middleware/auth.js';
 import { BadRequestError } from '../../common/errors/app-error.js';
 import { extractGuestToken, extractStoreId } from '../cart/cart.controller.js';
+import { isSupportedLanguage, normalizeLanguageCode } from '@cartpilot/shared/languages';
 import { ChatService } from './chat.service.js';
+
+function extractRequestLanguage(req: Request): string | undefined {
+  const rawBodyLang = typeof req.body?.lang === 'string' ? req.body.lang : undefined;
+  const rawHeaderLang =
+    (typeof req.headers['x-lang'] === 'string' ? req.headers['x-lang'] : undefined) ||
+    (typeof req.headers['accept-language'] === 'string'
+      ? req.headers['accept-language'].split(',')[0]
+      : undefined);
+  const candidate = rawBodyLang || rawHeaderLang;
+  if (!candidate) return undefined;
+  const firstToken = candidate.trim().toLowerCase().split(/[-_]/)[0];
+  return firstToken && isSupportedLanguage(firstToken)
+    ? normalizeLanguageCode(firstToken)
+    : undefined;
+}
 import {
   CreateSessionInput,
   UpdateSessionInput,
@@ -78,6 +94,7 @@ export class ChatController {
   public async sendMessage(req: AuthenticatedRequest, res: Response): Promise<void> {
     const sessionId = req.params.id as string;
     const storeId = extractStoreId(req);
+    const lang = extractRequestLanguage(req);
     const { content } = req.body as SendMessageInput;
 
     const result = await ChatService.sendMessage(
@@ -85,7 +102,8 @@ export class ChatController {
       req.user!.id,
       content,
       undefined,
-      storeId
+      storeId,
+      lang
     );
 
     res.status(200).json({
@@ -97,6 +115,7 @@ export class ChatController {
   public async streamMessage(req: AuthenticatedRequest, res: Response): Promise<void> {
     const sessionId = req.params.id as string;
     const storeId = extractStoreId(req);
+    const lang = extractRequestLanguage(req);
     const { content } = req.body as SendMessageInput;
 
     res.setHeader('Content-Type', 'text/event-stream');
@@ -123,7 +142,8 @@ export class ChatController {
         (stage, label) => {
           writeEvent('progress', { stage, label });
         },
-        storeId
+        storeId,
+        lang
       );
       writeEvent('done', { success: true, data: result });
     } catch (err: any) {
@@ -244,10 +264,17 @@ export class ChatController {
   public async sendGuestMessage(req: Request, res: Response): Promise<void> {
     const guestToken = extractGuestToken(req);
     const storeId = extractStoreId(req);
+    const lang = extractRequestLanguage(req);
     if (!guestToken) throw new BadRequestError('Valid x-guest-token header is required');
     const { content } = req.body as SendMessageInput;
     const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId : undefined;
-    const result = await ChatService.sendGuestMessage(guestToken, content, sessionId, storeId);
+    const result = await ChatService.sendGuestMessage(
+      guestToken,
+      content,
+      sessionId,
+      storeId,
+      lang
+    );
     res.status(200).json({ success: true, data: result });
   }
 

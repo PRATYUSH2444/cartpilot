@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { SmartCartLogo } from '../../components/BrandMark';
+import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
 import {
   BUSINESS_DISCLOSURE_FIELDS,
   LEGAL_POLICIES,
@@ -107,6 +108,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({ doc }) => {
               })}
             </nav>
 
+            <LanguageSwitcher variant="landing" compact />
             <button
               type="button"
               onClick={handleToggleTheme}

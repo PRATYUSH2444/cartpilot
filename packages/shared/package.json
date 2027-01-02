@@ -14,6 +14,14 @@
     "./phone": {
       "types": "./src/phone.d.ts",
       "default": "./src/phone.js"
+    },
+    "./languages": {
+      "types": "./src/languages.d.ts",
+      "default": "./src/languages.js"
+    },
+    "./catalog": {
+      "types": "./src/catalog.d.ts",
+      "default": "./src/catalog.js"
     }
   }
 }

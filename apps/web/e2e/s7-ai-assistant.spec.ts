@@ -22,7 +22,13 @@ async function signupShopperViaOtp(page: import('@playwright/test').Page) {
   await expect(otpInput).toBeVisible({ timeout: 8000 });
   await otpInput.fill(code);
 
-  await expect(page).toHaveURL(/\/shopper/, { timeout: 15000 });
+  await expect(page).toHaveURL(/\/(shopper|choose-language)/, { timeout: 15000 });
+  if (page.url().includes('/choose-language')) {
+    const continueLangBtn = page.getByTestId('choose-language-continue-btn');
+    await expect(continueLangBtn).toBeVisible({ timeout: 5000 });
+    await continueLangBtn.click();
+    await expect(page).toHaveURL(/\/shopper/, { timeout: 15000 });
+  }
 
   const skipBtn = page.getByRole('button', { name: /^Skip/i }).first();
   try {
@@ -45,7 +51,7 @@ test.describe('Phase 6 — Grounded AI Shopping Assistant End-to-End Flow', () =
     await expect(aiBtn).toBeVisible({ timeout: 10000 });
     await aiBtn.click();
 
-    const composer = page.getByPlaceholder(/Ask for groceries/i);
+    const composer = page.getByPlaceholder(/Ask for (?:any dish|groceries)/i);
     await expect(composer).toBeVisible({ timeout: 8000 });
 
     // 1. Out-of-scope question must be politely bounded without leaking open-ended prose
@@ -63,15 +69,18 @@ test.describe('Phase 6 — Grounded AI Shopping Assistant End-to-End Flow', () =
       timeout: 12000,
     });
 
-    // Step servings up to 5 and wait for recalculate API response
-    const incBtn = page.getByRole('button', { name: /Increase servings/i }).first();
+    // Toggle pantry staples and wait for recalculate API response
+    const pantryCheckbox = page.getByRole('checkbox', { name: /Include pantry staples/i }).first();
+    await expect(pantryCheckbox).toBeVisible({ timeout: 5000 });
     await Promise.all([
       page.waitForResponse((r) => r.url().includes('/recalculate') && r.status() === 200),
-      incBtn.click(),
+      pantryCheckbox.click(),
     ]);
 
     // 3. Add selected items to cart via server add-to-cart and trigger Undo toast
-    const addBulkBtn = page.getByRole('button', { name: /Add selected to cart/i }).first();
+    const addBulkBtn = page
+      .getByRole('button', { name: /Add (?:Selected Items )?to Cart|Add to cart/i })
+      .first();
     await expect(addBulkBtn).toBeEnabled({ timeout: 5000 });
     await Promise.all([
       page.waitForResponse((r) => r.url().includes('/add-to-cart') && r.status() === 200),
@@ -94,13 +103,19 @@ test.describe('Phase 6 — Grounded AI Shopping Assistant End-to-End Flow', () =
     // 5. Clear chat history cleanly
     const clearBtn = page.getByRole('button', { name: /Clear chat/i }).first();
     await expect(clearBtn).toBeVisible({ timeout: 5000 });
+    await clearBtn.click();
+    const confirmDialog = page.getByRole('alertdialog', { name: /Confirm clear chat/i });
+    await expect(confirmDialog).toBeVisible({ timeout: 5000 });
+    const confirmClearBtn = confirmDialog.getByRole('button', { name: /Clear chat/i });
     await Promise.all([
       page.waitForResponse(
         (r) => r.url().includes('/messages') && r.request().method() === 'DELETE'
       ),
-      clearBtn.click(),
+      confirmClearBtn.click(),
     ]);
-    await expect(page.getByText(/How can CartPilot help you today/i).first()).toBeVisible({
+    await expect(
+      page.getByText(/How can (?:SMARTCART|CartPilot) help you today/i).first()
+    ).toBeVisible({
       timeout: 8000,
     });
   });

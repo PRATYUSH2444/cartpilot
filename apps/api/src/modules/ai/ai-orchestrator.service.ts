@@ -1,15 +1,14 @@
 import crypto from 'crypto';
-import {
-  ChatRouterService,
-  OUT_OF_SCOPE_REPLY,
-  RouterResult,
-} from '../chat/chat-router.service.js';
+import { ChatRouterService, RouterResult } from '../chat/chat-router.service.js';
 import { IChatActiveState } from '../chat/chat-session.model.js';
 import { ChatCardType, ICardRehydrateSpec, MessageSource } from '../chat/chat-message.model.js';
 import { AiUsageService } from './ai-usage.service.js';
 import { AiCacheService } from './ai-cache.service.js';
-import { GeminiNluService } from './gemini-nlu.service.js';
+import { LLMFactory } from './llm-factory.js';
+import { detectUserLanguage } from './language-detector.js';
 import { DegradedSearchService } from './degraded-search.service.js';
+import { getAiChatCopy } from '../../common/i18n/server-messages.js';
+import { SupportedLanguageCode } from '@cartpilot/shared/languages';
 import { ParsedAiIntent } from './ai-cache.model.js';
 import {
   RecipePlannerService,
@@ -29,6 +28,7 @@ export interface OrchestrationResult {
   content: string;
   source: MessageSource;
   modelUsed?: string;
+  resolvedLanguage?: SupportedLanguageCode;
   toolCalls: Array<{ toolName: string; arguments: Record<string, any>; result?: any }>;
   cardType?: ChatCardType;
   cardData?: Record<string, any>;
@@ -49,6 +49,7 @@ export class AiOrchestratorService {
     guestToken?: string;
     sessionId?: string;
     storeId?: string;
+    lang?: string;
     text: string;
     sessionState?: IChatActiveState;
     lastMessageHash?: string;
@@ -60,6 +61,7 @@ export class AiOrchestratorService {
       guestToken,
       sessionId,
       storeId,
+      lang,
       text,
       sessionState = {},
       lastMessageHash,
@@ -70,6 +72,9 @@ export class AiOrchestratorService {
     const actorKey = userId || `guest:${guestToken || 'anon'}`;
     const trimmed = text.trim();
     const messageHash = this.hashMessage(trimmed);
+    const langInfo = detectUserLanguage(trimmed, lang);
+    const resolvedLang = langInfo.language;
+    const copy = getAiChatCopy(resolvedLang);
 
     const emit = (stage: AiProgressStage, label: string) => {
       try {
@@ -83,8 +88,9 @@ export class AiOrchestratorService {
     if (trimmed.length === 0) {
       await AiUsageService.recordEvent('guard_blocked');
       return {
-        content: 'Tell me what dish you want to cook or what groceries you need.',
+        content: copy.emptyInput,
         source: 'guard',
+        resolvedLanguage: resolvedLang,
         toolCalls: [],
         messageHash,
       };
@@ -93,9 +99,9 @@ export class AiOrchestratorService {
     if (trimmed.length > 300) {
       await AiUsageService.recordEvent('guard_blocked');
       return {
-        content:
-          'Please keep your request under 300 characters (for example: "Paneer Bhurji for 4").',
+        content: copy.tooLong,
         source: 'guard',
+        resolvedLanguage: resolvedLang,
         toolCalls: [],
         messageHash,
       };
@@ -109,8 +115,9 @@ export class AiOrchestratorService {
     ) {
       await AiUsageService.recordEvent('guard_blocked');
       return {
-        content: 'Still working on that — or check the reply just above!',
+        content: copy.duplicateBurst,
         source: 'guard',
+        resolvedLanguage: resolvedLang,
         toolCalls: [],
         messageHash,
       };
@@ -122,6 +129,7 @@ export class AiOrchestratorService {
       return {
         content: `Daily smart assistant limit (${userBudget.limit}) reached. You can still browse all products, search catalog, and manage your cart normally!`,
         source: 'guard',
+        resolvedLanguage: resolvedLang,
         toolCalls: [],
         messageHash,
       };
@@ -132,11 +140,13 @@ export class AiOrchestratorService {
     // ── Layer 2 & Layer 3: Rule Router + Learned Dish Memory (0 tokens) ────────
     // When live LLM is available, static 147 seeds do NOT intercept before Gemini;
     // already LLM-learned dishes saved in MongoDB still resolve instantly at 0 tokens!
-    const llmOnline = Boolean(GeminiNluService.getActiveApiKey());
+    const llmProvider = LLMFactory.getProvider();
+    const llmOnline = llmProvider.isConfigured();
     const routed: RouterResult = await ChatRouterService.route(actorKey, trimmed, sessionState, {
       llmOnline,
       ...(guestToken ? { guestToken } : {}),
       ...(storeId ? { storeId } : {}),
+      lang: resolvedLang,
     });
     if (routed.handled) {
       emit('checking_stock', 'Checking stock');
@@ -200,6 +210,7 @@ export class AiOrchestratorService {
         content: routed.content,
         source: routed.source,
         modelUsed: routed.modelUsed,
+        resolvedLanguage: routed.resolvedLanguage || resolvedLang,
         toolCalls: routed.toolCalls || [],
         cardType: routed.cardType,
         cardData,
@@ -211,11 +222,14 @@ export class AiOrchestratorService {
       };
     }
 
-    // ── Layer 4: Normalized Versioned ai_cache (0 tokens, never caches price/stock) ──
-    const cacheLookup = await AiCacheService.getCachedIntent(trimmed, {
+    // ── Layer 4: Normalized Versioned ai_cache (lang + store + state key) ──
+    const cacheContext = {
       lastDishKey: sessionState.lastDishKey,
       servings: sessionState.servings,
-    });
+      lang: resolvedLang,
+      storeId,
+    };
+    const cacheLookup = await AiCacheService.getCachedIntent(trimmed, cacheContext);
 
     if (cacheLookup.hit) {
       await AiUsageService.recordEvent('cache_hit');
@@ -225,6 +239,7 @@ export class AiOrchestratorService {
         guestToken,
         sessionId,
         storeId,
+        lang: resolvedLang,
         rawText: trimmed,
         intent: cacheLookup.parsedIntent,
         source: 'cache',
@@ -237,22 +252,25 @@ export class AiOrchestratorService {
       return executed;
     }
 
-    // ── Layer 5: Single Grounded Gemini Call (Interactions API + Zod) ────────
-    const geminiResult = await GeminiNluService.parseIntent(
+    // ── Layer 5: Single Grounded LLM Call via LLMFactory (Interactions + Zod) ──
+    const geminiResult = await llmProvider.parseIntent(
       trimmed,
       {
         lastDish: sessionState.lastDish || null,
         servings: sessionState.servings || null,
         lastItemIdsCount: sessionState.lastItemIds?.length || 0,
       },
-      actorKey
+      actorKey,
+      resolvedLang
     );
 
     if (geminiResult.ok) {
-      await AiCacheService.setCachedIntent(trimmed, geminiResult.intent, geminiResult.modelUsed, {
-        lastDishKey: sessionState.lastDishKey,
-        servings: sessionState.servings,
-      });
+      await AiCacheService.setCachedIntent(
+        trimmed,
+        geminiResult.intent,
+        geminiResult.modelUsed,
+        cacheContext
+      );
 
       emit('checking_stock', 'Checking stock');
       const executed = await this.executeParsedIntent({
@@ -260,6 +278,7 @@ export class AiOrchestratorService {
         guestToken,
         sessionId,
         storeId,
+        lang: resolvedLang,
         rawText: trimmed,
         intent: geminiResult.intent,
         source: 'gemini',
@@ -278,6 +297,7 @@ export class AiOrchestratorService {
         llmOnline: false,
         ...(guestToken ? { guestToken } : {}),
         ...(storeId ? { storeId } : {}),
+        lang: resolvedLang,
       });
       if (seedBackup.handled) {
         emit('checking_stock', 'Checking stock');
@@ -333,6 +353,7 @@ export class AiOrchestratorService {
           content: seedBackup.content,
           source: seedBackup.source,
           modelUsed: seedBackup.modelUsed || 'seed_backup',
+          resolvedLanguage: seedBackup.resolvedLanguage || resolvedLang,
           toolCalls: seedBackup.toolCalls || [],
           cardType: seedBackup.cardType,
           cardData,
@@ -345,13 +366,14 @@ export class AiOrchestratorService {
       }
     }
 
-    // ── Layer 6: Degraded Mode (Real catalog keyword search + clear notice) ───
+    // ── Layer 6: Degraded Mode (Real localized catalog keyword search + clear notice) ───
     emit('checking_stock', 'Checking stock');
-    const degraded = await DegradedSearchService.search(trimmed);
+    const degraded = await DegradedSearchService.search(trimmed, resolvedLang, storeId);
     emit('ready', 'Ready');
     return {
       content: degraded.content,
       source: 'degraded',
+      resolvedLanguage: resolvedLang,
       toolCalls: [],
       cardType: degraded.cardType,
       cardData: degraded.cardData,
@@ -408,6 +430,7 @@ export class AiOrchestratorService {
     guestToken?: string;
     sessionId?: string;
     storeId?: string;
+    lang?: SupportedLanguageCode;
     rawText?: string;
     intent: ParsedAiIntent;
     source: MessageSource;
@@ -421,6 +444,7 @@ export class AiOrchestratorService {
       guestToken,
       sessionId,
       storeId,
+      lang = 'en',
       rawText = '',
       intent,
       source,
@@ -430,12 +454,14 @@ export class AiOrchestratorService {
     } = params;
     const isGuest = !userId || Boolean(guestToken);
     const guard = this.buildGuardConstraints(intent, rawText, sessionState);
+    const copy = getAiChatCopy(lang);
 
     if (intent.intent === 'out_of_scope') {
       return {
-        content: OUT_OF_SCOPE_REPLY,
+        content: copy.outOfScope,
         source,
         modelUsed,
+        resolvedLanguage: lang,
         toolCalls: [],
         messageHash,
       };
@@ -447,10 +473,11 @@ export class AiOrchestratorService {
         content:
           intent.question ||
           (clarType === 'servings' && sessionState.lastDish
-            ? `How many people are you cooking ${sessionState.lastDish} for?`
-            : 'Which dish or grocery items are you looking for?'),
+            ? copy.clarifyServings(sessionState.lastDish)
+            : copy.clarifyServings()),
         source,
         modelUsed,
+        resolvedLanguage: lang,
         toolCalls: [],
         cardType: 'clarification',
         cardData: {
@@ -480,6 +507,7 @@ export class AiOrchestratorService {
       if (intent.items.length > 0) {
         const match = await CatalogMatcherService.matchProductList(intent.items, {
           ...(storeId ? { storeId } : {}),
+          lang,
         });
         const firstAvail = match.lines.find((l) => l.product && l.status !== 'OUT_OF_STOCK');
         if (match.lines.length === 1 && firstAvail?.product) {
@@ -491,9 +519,14 @@ export class AiOrchestratorService {
               )
             : await CartService.addItem(userId!, firstAvail.product.id, firstAvail.packCount);
           return {
-            content: `Added **${firstAvail.product.name} × ${firstAvail.packCount}** to your cart (${cart.pricing.formatted.total}).`,
+            content: copy.addedToCart(
+              firstAvail.product.name,
+              firstAvail.packCount,
+              cart.pricing.formatted.total
+            ),
             source,
             modelUsed,
+            resolvedLanguage: lang,
             toolCalls: [
               {
                 toolName: 'addCartItem',
@@ -511,9 +544,10 @@ export class AiOrchestratorService {
           };
         }
         return {
-          content: `Matched ${match.availableCount} of ${match.totalIngredientsCount} item(s). Review and add to cart:`,
+          content: copy.matchedList(match.availableCount, match.totalIngredientsCount),
           source,
           modelUsed,
+          resolvedLanguage: lang,
           toolCalls: [],
           cardType: 'items',
           cardData: ChatRouterService.formatMatchCardData(match, { status: 'PRODUCT_LIST_MATCH' }),
@@ -532,10 +566,11 @@ export class AiOrchestratorService {
       return {
         content:
           cart.items.length > 0
-            ? `Your cart has ${cart.itemCount} item(s) totaling ${cart.pricing.formatted.total}.`
-            : 'Your cart is empty right now.',
+            ? copy.cartSummary(cart.itemCount, cart.pricing.formatted.total)
+            : copy.cartEmpty,
         source,
         modelUsed,
+        resolvedLanguage: lang,
         toolCalls: [],
         cardType: cart.items.length > 0 ? 'cart' : undefined,
         cardData: cart.items.length > 0 ? (cart as any) : undefined,
@@ -548,9 +583,10 @@ export class AiOrchestratorService {
     if (intent.intent === 'order_help' || intent.intent === 'support') {
       if (isGuest) {
         return {
-          content: 'Sign in with your +91 mobile number to view or track your orders.',
+          content: copy.signInOrders,
           source,
           modelUsed,
+          resolvedLanguage: lang,
           toolCalls: [],
           messageHash,
         };
@@ -558,18 +594,19 @@ export class AiOrchestratorService {
       const latestOrder = await OrderModel.findOne({ userId }).sort({ createdAt: -1 }).lean();
       if (!latestOrder) {
         return {
-          content:
-            'You have no past orders yet. Orders deliver next day in 6–10 AM or 5–9 PM slots selected at checkout.',
+          content: copy.noPastOrders,
           source,
           modelUsed,
+          resolvedLanguage: lang,
           toolCalls: [],
           messageHash,
         };
       }
       return {
-        content: `Your latest order #${latestOrder.orderNumber} is **${latestOrder.status.replace(/_/g, ' ')}**.`,
+        content: copy.orderStatus(latestOrder.orderNumber, latestOrder.status.replace(/_/g, ' ')),
         source,
         modelUsed,
+        resolvedLanguage: lang,
         toolCalls: [],
         cardType: 'order',
         resourceType: 'order',
@@ -592,6 +629,7 @@ export class AiOrchestratorService {
         diet: guard.diet,
         excludedKeys: guard.excludedKeys,
         ...(storeId ? { storeId } : {}),
+        lang,
       });
       const planMeta = await RecipePlannerService.savePlanVersion({
         planId: sessionState.activePlanId,
@@ -624,12 +662,10 @@ export class AiOrchestratorService {
       }).catch(() => undefined);
 
       return {
-        content:
-          match.availableCount > 0
-            ? `Matched ${match.availableCount} of ${match.totalIngredientsCount} item(s) to our live catalog:`
-            : 'None of those requested items are currently stocked in our catalog.',
+        content: copy.matchedList(match.availableCount, match.totalIngredientsCount),
         source,
         modelUsed,
+        resolvedLanguage: lang,
         toolCalls: [],
         cardType: 'items',
         cardData: ChatRouterService.formatMatchCardData(match, {
@@ -702,10 +738,11 @@ export class AiOrchestratorService {
     }
 
     if (!plan) {
-      const degraded = await DegradedSearchService.search(dishTitle);
+      const degraded = await DegradedSearchService.search(dishTitle, lang, storeId);
       return {
         content: degraded.content,
         source: 'degraded',
+        resolvedLanguage: lang,
         toolCalls: [],
         cardType: degraded.cardType,
         cardData: degraded.cardData,
@@ -756,6 +793,7 @@ export class AiOrchestratorService {
         userPantryKeys: userDoc?.pantryStaples || [],
         ...(isGuest ? {} : { userId }),
         ...(storeId ? { storeId } : {}),
+        lang,
       }
     );
 
@@ -820,9 +858,15 @@ export class AiOrchestratorService {
       : '';
 
     return {
-      content: `Matched ingredients for **${plan.dishName}** (${servings} servings) against live stock.${guard.allergenNotice ? ` ${guard.allergenNotice}` : ''}${budgetNote}`,
+      content: copy.matchedDish(
+        plan.dishName,
+        servings,
+        guard.allergenNotice ? copy.allergenNotice : undefined,
+        budgetNote
+      ),
       source,
       modelUsed,
+      resolvedLanguage: lang,
       toolCalls: [
         {
           toolName: 'resolveRecipe',

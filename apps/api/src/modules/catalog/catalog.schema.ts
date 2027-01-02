@@ -38,6 +38,7 @@ export const productSearchSchema = z
       .enum(['true', 'false'])
       .transform((val) => val === 'true')
       .optional(),
+    lang: z.string().trim().max(16).optional(),
     page: z.coerce.number().min(1).default(1),
     limit: z.coerce.number().min(1).max(100).default(20),
   })

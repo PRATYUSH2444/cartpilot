@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { formatLocaleDate } from '../../utils/shopperDisplay';
 import {
   AlertCircle,
   Barcode,
@@ -1412,7 +1413,7 @@ export const OmsOrderDrawer: React.FC<OmsOrderDrawerProps> = ({
                                   )}
                                   {item.expiryDate && (
                                     <span className="font-mono">
-                                      Exp: {new Date(item.expiryDate).toLocaleDateString('en-IN')}
+                                      Exp: {formatLocaleDate(item.expiryDate)}
                                     </span>
                                   )}
                                 </div>

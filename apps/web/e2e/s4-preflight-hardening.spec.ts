@@ -73,7 +73,7 @@ test.describe.serial('Task S4 Preflight Hardening Suite (S3.1)', () => {
         }
 
         await page.locator('[data-testid="tab-chat"]').click();
-        await page.locator('textarea[placeholder*="Ask for groceries"]').fill('Fresh vegetables');
+        await page.locator('textarea[placeholder*="Ask for"]').fill('Fresh vegetables');
         const sendBtn = page.locator('button[aria-label="Send message"]');
         await expect(sendBtn).toBeVisible();
         const sendBox = await sendBtn.boundingBox();
@@ -113,7 +113,7 @@ test.describe.serial('Task S4 Preflight Hardening Suite (S3.1)', () => {
       await page.goto('/shopper');
       await expect(page).toHaveURL(/\/shopper/);
       await page
-        .getByRole('status', { name: /Loading CartPilot/i })
+        .getByRole('status', { name: /Loading (?:SMARTCART|CartPilot)/i })
         .waitFor({ state: 'detached', timeout: 5000 })
         .catch(() => {});
       await page.waitForTimeout(300);
@@ -192,7 +192,12 @@ test.describe.serial('Task S4 Preflight Hardening Suite (S3.1)', () => {
         await page.setViewportSize({ width: vp.width, height: vp.height });
         await page.goto('/shopper');
         await expect(page).toHaveURL(/\/shopper/);
-        await page.waitForTimeout(500);
+        const accountControl =
+          vp.type === 'mobile'
+            ? page.getByTestId('tab-account')
+            : page.getByTestId('header-profile-btn');
+        await expect(accountControl).toBeVisible({ timeout: 10000 });
+        await page.waitForTimeout(300);
 
         const screenshotPath = path.join(visualMatrixDir, `viewport-${vp.slug}.png`);
         await page.screenshot({ path: screenshotPath, fullPage: true });

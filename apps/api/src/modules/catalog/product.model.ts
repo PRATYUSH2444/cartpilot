@@ -24,6 +24,16 @@ export type ProductCategory =
 export type PackageUnit = 'G' | 'KG' | 'ML' | 'L' | 'PIECE';
 export type ProductDietTag = 'veg' | 'vegan' | 'jain' | 'non_veg';
 
+export interface IProductTranslation {
+  name: string;
+  description?: string;
+  unit?: string;
+  needsApproval?: boolean;
+  source?: 'SEED' | 'HUMAN' | 'AI_DRAFT';
+  approvedBy?: string;
+  approvedAt?: Date;
+}
+
 export interface IProduct extends Document {
   _id: mongoose.Types.ObjectId;
   merchantId: mongoose.Types.ObjectId;
@@ -37,6 +47,13 @@ export interface IProduct extends Document {
   availableStock: number;
   reservedStock: number;
   aliases: string[]; // Normalized aliases: ["pyaz", "kanda", "onion"]
+  searchAliases: string[]; // Multilingual native-script + phonetic search aliases
+  translations?: {
+    en?: IProductTranslation;
+    hi?: IProductTranslation;
+    gu?: IProductTranslation;
+    [key: string]: IProductTranslation | undefined;
+  };
   ingredientId?: string; // Canonical ID e.g. "ing_paneer"
   ingredientKeys: string[]; // Canonical lowercase ingredient keys: ["onion", "paneer"]
   dietTags: ProductDietTag[];
@@ -153,6 +170,15 @@ const ProductSchema = new Schema<IProduct>(
       default: [],
       index: true,
     },
+    searchAliases: {
+      type: [String],
+      default: [],
+      index: true,
+    },
+    translations: {
+      type: Schema.Types.Mixed,
+      default: {},
+    },
     ingredientId: {
       type: String,
       trim: true,
@@ -267,10 +293,18 @@ ProductSchema.index(
     name: 'text',
     description: 'text',
     aliases: 'text',
+    searchAliases: 'text',
+    'translations.en.name': 'text',
+    'translations.hi.name': 'text',
+    'translations.gu.name': 'text',
   },
   {
     weights: {
       name: 10,
+      'translations.hi.name': 10,
+      'translations.gu.name': 10,
+      'translations.en.name': 9,
+      searchAliases: 8,
       aliases: 8,
       description: 2,
     },

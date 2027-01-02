@@ -4,6 +4,11 @@ import { MerchantStoreData } from './types';
 import { SmartCartCircularLoader } from '../loading';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE } from '../../config/api';
+import {
+  formatLocaleDate,
+  formatLocaleDateTime,
+  formatRupeesFromPaise,
+} from '../../utils/shopperDisplay';
 
 interface MerchantFinanceViewProps {
   store?: MerchantStoreData | null;
@@ -94,7 +99,7 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({ store 
       'Date,Product,Movement Type,Units,Supply Rate (INR),Amount (INR),Hub,Batch\n' +
       movements
         .map((m) => {
-          const d = m.date ? new Date(m.date).toLocaleString('en-IN') : '';
+          const d = m.date ? formatLocaleDateTime(m.date) : '';
           return `"${d}","${m.productName}","${m.type}",${m.units},${(
             m.unitSupplyPricePaise / 100
           ).toFixed(
@@ -156,7 +161,7 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({ store 
             Earned on Sold Units
           </span>
           <div className="mt-2 text-2xl font-bold font-mono text-slate-900 dark:text-white">
-            ₹{(summary.earnedSoldPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+            {formatRupeesFromPaise(summary.earnedSoldPaise, 2)}
           </div>
           <span className="text-[11px] text-slate-400 mt-1 inline-block">
             {summary.totalUnitsSold} units sold across Dark Stores
@@ -168,10 +173,7 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({ store 
             Returns Deduction
           </span>
           <div className="mt-2 text-2xl font-bold font-mono text-rose-600 dark:text-rose-400">
-            -₹
-            {(summary.returnsDeductionPaise / 100).toLocaleString('en-IN', {
-              maximumFractionDigits: 2,
-            })}
+            -{formatRupeesFromPaise(summary.returnsDeductionPaise, 2)}
           </div>
           <span className="text-[11px] text-slate-400 mt-1 inline-block">
             {summary.totalUnitsReturned} unit(s) returned / sent back
@@ -183,7 +185,7 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({ store 
             Paid to Date
           </span>
           <div className="mt-2 text-2xl font-bold font-mono text-slate-900 dark:text-white">
-            ₹{(summary.totalPaidPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+            {formatRupeesFromPaise(summary.totalPaidPaise, 2)}
           </div>
           <span className="text-[11px] text-slate-400 mt-1 inline-block">
             {payouts.length} payout transfer(s) recorded
@@ -195,7 +197,7 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({ store 
             Amount Owed (Receivable)
           </span>
           <div className="mt-2 text-2xl font-bold font-mono text-emerald-700 dark:text-emerald-300">
-            ₹{(summary.amountOwedPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+            {formatRupeesFromPaise(summary.amountOwedPaise, 2)}
           </div>
           <span className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-1 inline-block font-medium">
             Net Consignment Earned: ₹{(summary.netEarnedPaise / 100).toFixed(0)}
@@ -252,9 +254,7 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({ store 
                     </td>
                     <td className="py-2.5 text-slate-700 dark:text-slate-300">{p.periodLabel}</td>
                     <td className="py-2.5 font-mono text-slate-500">{p.referenceNumber}</td>
-                    <td className="py-2.5 text-slate-500">
-                      {new Date(p.paidAt).toLocaleDateString('en-IN')}
-                    </td>
+                    <td className="py-2.5 text-slate-500">{formatLocaleDate(p.paidAt)}</td>
                     <td className="py-2.5 text-right font-mono font-bold text-slate-900 dark:text-white">
                       <span className="inline-flex items-center gap-1">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />₹
@@ -292,7 +292,7 @@ export const MerchantFinanceView: React.FC<MerchantFinanceViewProps> = ({ store 
                 <tr key={m.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                   <td className="py-3 text-slate-500 font-mono text-[11px]">
                     {m.date
-                      ? new Date(m.date).toLocaleDateString('en-IN', {
+                      ? formatLocaleDate(m.date, {
                           day: '2-digit',
                           month: 'short',
                         })

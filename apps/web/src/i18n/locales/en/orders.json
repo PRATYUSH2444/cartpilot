@@ -1,0 +1,44 @@
+{
+  "status": {
+    "PENDING_PAYMENT": "Payment pending",
+    "PAID": "Paid",
+    "CONFIRMED": "Order confirmed",
+    "ACCEPTED": "Accepted at hub",
+    "PREPARING": "Preparing items",
+    "PACKING": "Packing at hub",
+    "PACKED": "Packed & ready",
+    "READY_FOR_HANDOVER": "Ready for dispatch",
+    "OUT_FOR_DELIVERY": "Out for delivery",
+    "DISPATCHED": "Out for delivery",
+    "DELIVERED": "Delivered",
+    "CANCELLED": "Cancelled",
+    "FAILED": "Failed"
+  },
+  "title": "Your orders",
+  "emptyTitle": "No orders yet",
+  "emptySubtitle": "Your past and active grocery orders will show up here.",
+  "trackOrder": "Track order",
+  "viewInvoice": "Tax invoice",
+  "emailInvoice": "Email invoice",
+  "cancelOrder": "Cancel order",
+  "handoverOtp": "Delivery handover OTP",
+  "deliveredOn": "Delivered on {{date}}",
+  "notifications": {
+    "ORDER_CONFIRMED": {
+      "title": "Order #{{orderNumber}} Confirmed",
+      "message": "Next-day delivery scheduled between 6:00 AM – 10:00 AM or 5:00 PM – 9:00 PM."
+    },
+    "ORDER_DELIVERED": {
+      "title": "Order #{{orderNumber}} Delivered!",
+      "message": "Delivered safely to your doorstep. Thank you for shopping with SMARTCART!"
+    },
+    "WALLET_REFUND_PROCESSED": {
+      "title": "{{amount}} Refund Processed",
+      "message": "Credited to your SMARTCART Wallet with 0 delay."
+    },
+    "WALLET_LOW_BALANCE": {
+      "title": "{{amount}} in SMARTCART Wallet",
+      "message": "Your wallet balance is running low. Top up anytime for instant checkouts."
+    }
+  }
+}

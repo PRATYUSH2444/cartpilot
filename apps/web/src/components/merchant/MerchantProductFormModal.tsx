@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Check, Image as ImageIcon } from 'lucide-react';
+import { Check, Image as ImageIcon, Sparkles, Globe } from 'lucide-react';
 import { Product } from './types';
+import { API_BASE } from '../../config/api';
+import { useAuth } from '../../context/AuthContext';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 
@@ -23,12 +25,21 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
   isSubmitting,
 }) => {
   useScrollLock(isOpen, { onEscape: onClose });
+  const { authFetch } = useAuth();
 
   const [activeSection, setActiveSection] = useState<FormSection>('basic');
+  const [translationLangTab, setTranslationLangTab] = useState<'en' | 'hi' | 'gu'>('en');
+  const [isDraftingTranslations, setIsDraftingTranslations] = useState(false);
 
   // Form Fields
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [hiName, setHiName] = useState('');
+  const [hiDescription, setHiDescription] = useState('');
+  const [guName, setGuName] = useState('');
+  const [guDescription, setGuDescription] = useState('');
+  const [searchAliases, setSearchAliases] = useState('');
+  const [draftNeedsApproval, setDraftNeedsApproval] = useState(false);
   const [brand, setBrand] = useState('Fresh Greens');
   const [sku, setSku] = useState('');
   const [barcode, setBarcode] = useState('');
@@ -57,11 +68,28 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
       setShelfLifeDays((productToEdit.shelfLifeDays || 7).toString());
       setImageUrl(productToEdit.imageUrl || '');
       setAliases((productToEdit.aliases || []).join(', '));
+      setSearchAliases((productToEdit.searchAliases || []).join(', '));
+      setHiName(productToEdit.translations?.hi?.name || '');
+      setHiDescription(productToEdit.translations?.hi?.description || '');
+      setGuName(productToEdit.translations?.gu?.name || '');
+      setGuDescription(productToEdit.translations?.gu?.description || '');
+      setDraftNeedsApproval(
+        Boolean(
+          productToEdit.translations?.hi?.needsApproval ||
+          productToEdit.translations?.gu?.needsApproval
+        )
+      );
       setSku(productToEdit.slug || '');
     } else {
       setName('');
       setBrand('');
       setDescription('');
+      setHiName('');
+      setHiDescription('');
+      setGuName('');
+      setGuDescription('');
+      setSearchAliases('');
+      setDraftNeedsApproval(false);
       setCategory('FRUITS_VEGETABLES');
       setSupplyPriceRupees('');
       setPackageSize('500');
@@ -71,10 +99,48 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
       setAliases('');
       setSku('');
     }
+    setTranslationLangTab('en');
     setActiveSection('basic');
   }, [productToEdit, isOpen]);
 
   if (!isOpen) return null;
+
+  const handleGenerateTranslationDraft = async () => {
+    if (!name.trim() || isDraftingTranslations) return;
+    setIsDraftingTranslations(true);
+    try {
+      const aliasArr = aliases
+        .split(',')
+        .map((a) => a.trim())
+        .filter(Boolean);
+      const res = await authFetch(`${API_BASE}/supply/products/draft-translations`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: name.trim(),
+          description: description.trim() || undefined,
+          packageUnit,
+          aliases: aliasArr,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json?.data?.translations) {
+        const t = json.data.translations;
+        if (t.hi?.name) setHiName(t.hi.name);
+        if (t.hi?.description) setHiDescription(t.hi.description);
+        if (t.gu?.name) setGuName(t.gu.name);
+        if (t.gu?.description) setGuDescription(t.gu.description);
+        if (Array.isArray(json.data.searchAliases)) {
+          setSearchAliases(json.data.searchAliases.join(', '));
+        }
+        setDraftNeedsApproval(true);
+      }
+    } catch {
+      // Non-blocking
+    } finally {
+      setIsDraftingTranslations(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,6 +151,35 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
       .split(',')
       .map((a) => a.trim().toLowerCase())
       .filter(Boolean);
+    const searchAliasesList = searchAliases
+      .split(',')
+      .map((a) => a.trim().toLowerCase())
+      .filter(Boolean);
+
+    const translationsPayload: Record<string, any> = {
+      en: {
+        name: name.trim(),
+        description: (description || name).trim(),
+        needsApproval: false,
+        source: 'HUMAN',
+      },
+    };
+    if (hiName.trim()) {
+      translationsPayload.hi = {
+        name: hiName.trim(),
+        description: hiDescription.trim() || hiName.trim(),
+        needsApproval: draftNeedsApproval,
+        source: draftNeedsApproval ? 'AI_DRAFT' : 'HUMAN',
+      };
+    }
+    if (guName.trim()) {
+      translationsPayload.gu = {
+        name: guName.trim(),
+        description: guDescription.trim() || guName.trim(),
+        needsApproval: draftNeedsApproval,
+        source: draftNeedsApproval ? 'AI_DRAFT' : 'HUMAN',
+      };
+    }
 
     await onSubmit({
       name,
@@ -97,6 +192,8 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
       shelfLifeDays: shelfLife,
       imageUrl,
       aliases: aliasesList,
+      searchAliases: searchAliasesList,
+      translations: translationsPayload,
     });
   };
 
@@ -195,34 +292,154 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
               {activeSection === 'basic' && (
                 <div className="space-y-4 animate-in fade-in duration-150">
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white pb-2 border-b border-slate-100 dark:border-slate-800">
-                    Basic Information
+                    Basic Information &amp; Translations
                   </h3>
 
-                  <div>
-                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Product Name *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="e.g. Fresh Organic Tomatoes"
-                      className="w-full p-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-1 focus:ring-emerald-500"
-                    />
-                  </div>
+                  {/* Multilingual EN / HI / GU Tabs + AI Draft Button */}
+                  <div className="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/30 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1">
+                        {(
+                          [
+                            { code: 'en', label: 'English' },
+                            { code: 'hi', label: 'हिन्दी' },
+                            { code: 'gu', label: 'ગુજરાતી' },
+                          ] as const
+                        ).map((tab) => (
+                          <button
+                            key={tab.code}
+                            type="button"
+                            onClick={() => setTranslationLangTab(tab.code)}
+                            className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors ${
+                              translationLangTab === tab.code
+                                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                            }`}
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!name.trim() || isDraftingTranslations}
+                        onClick={() => void handleGenerateTranslationDraft()}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 text-[11px] font-semibold disabled:opacity-50 cursor-pointer"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>
+                          {isDraftingTranslations ? 'Drafting...' : 'Draft HI & GU with AI'}
+                        </span>
+                      </button>
+                    </div>
 
-                  <div>
-                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Description
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={description}
-                      onChange={(e) => setDescription(e.target.value)}
-                      placeholder="Farm fresh hand-picked red tomatoes rich in vitamins..."
-                      className="w-full p-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-1 focus:ring-emerald-500"
-                    />
+                    {translationLangTab === 'en' ? (
+                      <div className="space-y-3">
+                        <div>
+                          <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                            Product Name (English) *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            placeholder="e.g. Fresh Organic Tomatoes"
+                            className="w-full p-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-1 focus:ring-emerald-500"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                            Description (English)
+                          </label>
+                          <textarea
+                            rows={3}
+                            value={description}
+                            onChange={(e) => setDescription(e.target.value)}
+                            placeholder="Farm fresh hand-picked red tomatoes..."
+                            className="w-full p-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-1 focus:ring-emerald-500"
+                          />
+                        </div>
+                      </div>
+                    ) : translationLangTab === 'hi' ? (
+                      <div className="space-y-3">
+                        <div>
+                          <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                            उत्पाद का नाम (हिन्दी)
+                          </label>
+                          <input
+                            type="text"
+                            value={hiName}
+                            onChange={(e) => {
+                              setHiName(e.target.value);
+                              setDraftNeedsApproval(false);
+                            }}
+                            placeholder="उदा. देसी लाल टमाटर"
+                            className="w-full p-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                            विवरण (हिन्दी)
+                          </label>
+                          <textarea
+                            rows={3}
+                            value={hiDescription}
+                            onChange={(e) => {
+                              setHiDescription(e.target.value);
+                              setDraftNeedsApproval(false);
+                            }}
+                            placeholder="रसीले और ताज़ा देसी टमाटर..."
+                            className="w-full p-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        <div>
+                          <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                            વસ્તુનું નામ (ગુજરાતી)
+                          </label>
+                          <input
+                            type="text"
+                            value={guName}
+                            onChange={(e) => {
+                              setGuName(e.target.value);
+                              setDraftNeedsApproval(false);
+                            }}
+                            placeholder="દા.ત. દેશી લાલ ટામેટા"
+                            className="w-full p-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                            વર્ણન (ગુજરાતી)
+                          </label>
+                          <textarea
+                            rows={3}
+                            value={guDescription}
+                            onChange={(e) => {
+                              setGuDescription(e.target.value);
+                              setDraftNeedsApproval(false);
+                            }}
+                            placeholder="રસદાર દેશી ટામેટા..."
+                            className="w-full p-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="pt-1 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                      <span className="inline-flex items-center gap-1">
+                        <Globe className="w-3.5 h-3.5" />
+                        Search aliases: {searchAliases || 'Add bilingual keywords below'}
+                      </span>
+                      {draftNeedsApproval && (
+                        <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 font-semibold">
+                          AI draft · pending review
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -376,7 +593,7 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
 
                   <div>
                     <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Search Aliases & Keywords (comma-separated)
+                      Search Aliases &amp; Keywords (comma-separated)
                     </label>
                     <input
                       type="text"
@@ -386,8 +603,24 @@ export const MerchantProductFormModal: React.FC<ProductFormModalProps> = ({
                       className="w-full p-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
                     />
                     <p className="text-[11px] text-slate-400 mt-1">
-                      Helps SMARTCART AI shopping assistant understand colloquial and multilingual
-                      search queries
+                      Helps SMARTCART AI shopping assistant understand colloquial queries
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Multilingual Search Aliases (Devanagari / Gujarati / Phonetic)
+                    </label>
+                    <input
+                      type="text"
+                      value={searchAliases}
+                      onChange={(e) => setSearchAliases(e.target.value)}
+                      placeholder="टमाटर, ટામેટા, टमेटर, tameta, tamatar"
+                      className="w-full p-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    />
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      Auto-populated when you click &quot;Draft HI &amp; GU with AI&quot; in Basic
+                      Info
                     </p>
                   </div>
                 </div>

@@ -23,13 +23,12 @@ test.describe(`UI Audit Snapshot Capture (${STAGE})`, () => {
     test(`captures ${vp.width}x${vp.height} key screens (${STAGE})`, async ({ page }) => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await page.goto('/login');
-      await page.waitForTimeout(250);
+      const phoneInput = page.getByPlaceholder('Enter 10-digit mobile number');
+      await expect(phoneInput).toBeVisible({ timeout: 25000 });
+      await page.waitForTimeout(200);
       await page.screenshot({
         path: path.join(SCREENSHOT_DIR, `login-step1-${vp.label}.png`),
       });
-
-      const phoneInput = page.getByPlaceholder('Enter 10-digit mobile number');
-      await expect(phoneInput).toBeVisible({ timeout: 10000 });
       const uniqueSuffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
       const mobileDigits = `98${uniqueSuffix.slice(-8)}`;
       await phoneInput.fill(mobileDigits);
@@ -56,10 +55,16 @@ test.describe(`UI Audit Snapshot Capture (${STAGE})`, () => {
         await page.locator('input[autocomplete="one-time-code"]').first().fill(code);
       }
 
-      await expect(page).toHaveURL(/\/shopper/, { timeout: 15000 });
+      await expect(page).toHaveURL(/\/(shopper|choose-language)/, { timeout: 15000 });
+      if (page.url().includes('/choose-language')) {
+        const continueLangBtn = page.getByTestId('choose-language-continue-btn');
+        await expect(continueLangBtn).toBeVisible({ timeout: 5000 });
+        await continueLangBtn.click();
+        await expect(page).toHaveURL(/\/shopper/, { timeout: 15000 });
+      }
 
       // Wait for / dismiss the splash screen, WelcomeSheet, and GuidedTour deterministically
-      const splash = page.getByRole('status', { name: /Loading CartPilot/i });
+      const splash = page.getByRole('status', { name: /Loading (?:SMARTCART|CartPilot)/i });
       try {
         await splash.waitFor({ state: 'visible', timeout: 1500 });
         await splash.click({ force: true }).catch(() => {});

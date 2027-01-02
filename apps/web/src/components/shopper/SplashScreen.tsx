@@ -1,9 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { SmartCartSplash } from '../loading/SmartCartSplash';
-import {
-  hasCompletedStartupSplash,
-  markStartupSplashCompleted,
-} from '../loading/splashState';
+import { hasCompletedStartupSplash, markStartupSplashCompleted } from '../loading/splashState';
 
 interface SplashScreenProps {
   isActive?: boolean;

@@ -1,6 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { Plus, Minus, Heart, Sparkles, Clock } from 'lucide-react';
+import { resolveProductLocalizedCopy } from '@cartpilot/shared/catalog';
 import { Product, PopulatedCartItem } from '../../types';
+import { useOptionalLanguage } from '../../context/LanguageContext';
 import { BottomSheet, Button, ProductImage } from '../ui';
 import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
 import { findProductVariants, findSimilarProducts } from '../../utils/fuzzySearch';
@@ -46,8 +48,11 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
     return findSimilarProducts(product, allProducts, 6);
   }, [product, allProducts]);
 
+  const langCtx = useOptionalLanguage();
   if (!product) return null;
 
+  const localized = resolveProductLocalizedCopy(product, langCtx?.language);
+  const displayName = localized.name || product.name;
   const isWishlisted = controlledWishlisted ?? favoriteIds.includes(product._id) ?? localWishlisted;
   const cartItem = cartItems?.find((i) => i.productId === product._id);
   const currentInCart = cartItem?.quantity ?? 0;
@@ -58,7 +63,7 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
   const discountPct = hasMrpDiscount
     ? Math.round(((product.mrpPaise! - product.pricePaise) / product.mrpPaise!) * 100)
     : 0;
-  const weightLabel = `${product.packageSize} ${product.packageUnit}`;
+  const weightLabel = `${product.packageSize} ${localized.unit || product.packageUnit}`;
 
   const getCartQty = (id: string) => cartItems?.find((i) => i.productId === id)?.quantity || 0;
 
@@ -66,7 +71,7 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
     <BottomSheet
       open={isOpen}
       onClose={onClose}
-      title={product.name}
+      title={displayName}
       subtitle={`${product.brand ? `${product.brand} · ` : ''}${weightLabel}`}
       maxWidthClass="sm:max-w-lg"
       testId="product-sheet"
@@ -240,12 +245,14 @@ export const ProductSheet: React.FC<ProductSheetProps> = ({
         )}
 
         {/* Description */}
-        {product.description && (
+        {(localized.description || product.description) && (
           <div className="space-y-1 pt-1">
             <h3 className="text-xs font-semibold text-[var(--mut)] uppercase tracking-wider">
               Product details
             </h3>
-            <p className="text-sm text-[var(--mut)] leading-relaxed">{product.description}</p>
+            <p className="text-sm text-[var(--mut)] leading-relaxed">
+              {localized.description || product.description}
+            </p>
           </div>
         )}
 

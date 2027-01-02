@@ -3,7 +3,7 @@ import mongoose, { Schema, Document, Model } from 'mongoose';
 export interface IOutboxEvent extends Document {
   _id: mongoose.Types.ObjectId;
   event: string;
-  roomType: 'USER' | 'ADMIN' | 'SUPPLIER' | 'CUSTOMERS';
+  roomType: 'USER' | 'ADMIN' | 'SUPPLIER' | 'CUSTOMERS' | 'ORDER';
   roomKey?: string;
   originInstanceId?: string;
   payload: Record<string, any>;
@@ -16,7 +16,7 @@ const OutboxEventSchema = new Schema<IOutboxEvent>(
     event: { type: String, required: true, index: true },
     roomType: {
       type: String,
-      enum: ['USER', 'ADMIN', 'SUPPLIER', 'CUSTOMERS'],
+      enum: ['USER', 'ADMIN', 'SUPPLIER', 'CUSTOMERS', 'ORDER'],
       required: true,
       index: true,
     },

@@ -1,8 +1,11 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
+import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
 import { AuditEvent, ChainVerification } from '../../types';
 import { SmartCartIcon } from '../../components/BrandMark';
+import { formatLocaleDateTime } from '../../utils/shopperDisplay';
 import {
   ShieldCheck,
   CheckCircle2,
@@ -171,6 +174,7 @@ function escapeCsvCell(value: unknown): string {
 export const AdminWorkspace: React.FC = () => {
   const navigate = useNavigate();
   const { token, authFetch, logout } = useAuth();
+  const { t } = useTranslation(['admin', 'common']);
   const [isDark, setIsDark] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem('cartpilot_theme');
@@ -1124,7 +1128,7 @@ export const AdminWorkspace: React.FC = () => {
           <button
             type="button"
             onClick={handleAdminLogout}
-            title="Sign Out"
+            title={t('common:nav.account')}
             className="p-2 rounded-xl text-mut hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
           >
             <LogOut className="w-4 h-4" />
@@ -1202,6 +1206,8 @@ export const AdminWorkspace: React.FC = () => {
                 </button>
               )}
             </div>
+
+            <LanguageSwitcher variant="surface" compact />
 
             {/* Export / Download Dropdown */}
             <div className="relative">
@@ -1565,7 +1571,7 @@ export const AdminWorkspace: React.FC = () => {
                                 {event.resourceType}:{event.resourceId.substring(0, 8)}
                               </td>
                               <td className="py-3 px-4 text-mut text-[11px]">
-                                {new Date(event.timestamp).toLocaleString()}
+                                {formatLocaleDateTime(event.timestamp)}
                               </td>
                               <td className="py-3 px-4">
                                 <div className="flex items-center gap-2">

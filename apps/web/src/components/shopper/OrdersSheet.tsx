@@ -6,7 +6,8 @@ import { useScrollLock } from '../../hooks/useScrollLock';
 import { InvoiceModal } from './InvoiceModal';
 import { Button, EmptyState } from '../ui';
 import { SmartCartButtonLoader } from '../loading';
-import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
+import { formatLocaleDateTime, formatRupeesFromPaise } from '../../utils/shopperDisplay';
+import i18n from '../../i18n';
 
 interface OrdersSheetProps {
   isOpen: boolean;
@@ -29,35 +30,9 @@ const CANCELLABLE_STATUSES = new Set([
 ]);
 
 function getHumanStatus(status: string): string {
-  switch (status) {
-    case 'DELIVERED':
-      return 'Delivered';
-    case 'OUT_FOR_DELIVERY':
-    case 'DISPATCHED':
-      return 'Out for delivery';
-    case 'PACKED':
-    case 'READY_FOR_HANDOVER':
-      return 'Packed & ready';
-    case 'ACCEPTED':
-    case 'PREPARING':
-    case 'PACKING':
-      return 'Being packed';
-    case 'CONFIRMED':
-    case 'PAID':
-      return 'Order confirmed';
-    case 'PENDING_PAYMENT':
-      return 'Payment pending';
-    case 'CANCELLED':
-      return 'Cancelled';
-    case 'REJECTED':
-      return 'Unable to fulfill';
-    case 'FAILED':
-      return 'Failed';
-    case 'REFUNDED':
-      return 'Refunded';
-    default:
-      return status;
-  }
+  return i18n.t(`orders:status.${status}`, {
+    defaultValue: status.replace(/_/g, ' ').toLowerCase(),
+  });
 }
 
 function getStatusPillClass(status: string): string {
@@ -231,17 +206,14 @@ export const OrdersSheet: React.FC<OrdersSheetProps> = ({
                         </div>
                         <span className="text-xs text-[--mut] mt-0.5 block tabular-nums">
                           {order.placedAt || (order as any).createdAt
-                            ? new Date(order.placedAt || (order as any).createdAt).toLocaleString(
-                                'en-IN',
-                                {
-                                  day: '2-digit',
-                                  month: 'short',
-                                  year: 'numeric',
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                }
-                              )
-                            : 'Recent'}
+                            ? formatLocaleDateTime(order.placedAt || (order as any).createdAt, {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })
+                            : i18n.t('common:loading')}
                         </span>
                       </div>
 

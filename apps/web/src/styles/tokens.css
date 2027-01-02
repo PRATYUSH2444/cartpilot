@@ -15,9 +15,13 @@
 }
 
 :root {
-  /* Typography: Bricolage Grotesque for headings, Instrument Sans for UI (no monospace in shopper UI) */
-  --font-heading: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', system-ui, sans-serif;
-  --font-sans: 'Instrument Sans Variable', 'Instrument Sans', system-ui, sans-serif;
+  /* Typography: Bricolage Grotesque for headings, Instrument Sans + Noto Devanagari/Gujarati for UI */
+  --font-heading:
+    'Bricolage Grotesque Variable', 'Bricolage Grotesque', 'Noto Sans Devanagari',
+    'Noto Sans Gujarati', system-ui, sans-serif;
+  --font-sans:
+    'Instrument Sans Variable', 'Instrument Sans', 'Noto Sans Devanagari', 'Noto Sans Gujarati',
+    system-ui, sans-serif;
   --font-body: var(--font-sans);
 
   /* Type Scale (12, 14, 16, 20, 24, 32, 44) */
@@ -108,7 +112,7 @@
   --brand-hover: var(--primary-hover);
   --brand-btn-bg: var(--primary);
   --brand-btn-ink: var(--on-primary);
-  --on-brand: var(--on-primary);
+  --on-brand: #ffffff;
   --brand-soft: var(--primary-soft);
 
   --ok: var(--success);

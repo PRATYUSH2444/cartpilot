@@ -793,15 +793,6 @@ export class InventoryService {
           'Rolling back partial stock reservations due to failure'
         );
         for (const reserved of reservedSoFar) {
-          await ProductModel.updateOne(
-            { _id: reserved.productId },
-            {
-              $inc: {
-                availableStock: reserved.quantity,
-                reservedStock: -reserved.quantity,
-              },
-            }
-          );
           const inv = await InventoryItemModel.findOneAndUpdate(
             {
               storeId: resolvedStoreId,
@@ -830,6 +821,17 @@ export class InventoryService {
               referenceId: cartId.toString(),
             });
           }
+          const agg = await this.syncProductAggregateStock(reserved.productId);
+          if (inv) {
+            realtimeService.emitStockChanged({
+              storeId: resolvedStoreId,
+              productId: reserved.productId.toString(),
+              onHand: inv.onHand,
+              reserved: inv.reserved,
+              availableStock: agg.availableStock,
+              supplierId: (inv.supplierId || reserved.supplierId)?.toString(),
+            });
+          }
         }
       }
       throw err;
@@ -856,10 +858,6 @@ export class InventoryService {
     const storeId = reservation.storeId || (await this.getOrResolveDefaultStoreId());
 
     for (const item of reservation.items) {
-      await ProductModel.updateOne(
-        { _id: item.productId, reservedStock: { $gte: item.quantity } },
-        { $inc: { reservedStock: -item.quantity } }
-      );
       const inv = await InventoryItemModel.findOneAndUpdate(
         {
           storeId,
@@ -871,43 +869,50 @@ export class InventoryService {
         { returnDocument: 'after' }
       );
 
-      if (inv) {
-        const allocations = await this.allocateFefoBatches(storeId, item.productId, item.quantity);
-        const prod = await ProductModel.findById(item.productId)
-          .select('supplyPricePaise pricePaise merchantId')
-          .lean();
-        const supplyUnit = prod?.supplyPricePaise ?? Math.round((prod?.pricePaise || 0) * 0.8);
-
-        await InventoryLedgerModel.create({
-          storeId,
-          productId: item.productId,
-          supplierId: inv.supplierId || prod?.merchantId,
-          batchNumber: allocations.map((a) => a.batchNumber).join(', ') || undefined,
-          type: 'SOLD',
-          quantityDelta: -item.quantity,
-          reservedDelta: -item.quantity,
-          onHandBefore: inv.onHand + item.quantity,
-          onHandAfter: inv.onHand,
-          reservedBefore: inv.reserved + item.quantity,
-          reservedAfter: inv.reserved,
-          unitSupplyPricePaise: supplyUnit,
-          actorId: reservation.userId.toString(),
-          actorRole: 'SYSTEM',
-          reason: 'Reservation committed on confirmed order payment (FEFO allocated)',
-          referenceType: 'RESERVATION',
-          referenceId: reservation._id.toString(),
-        });
-
-        const agg = await this.syncProductAggregateStock(item.productId);
-        realtimeService.emitStockChanged({
-          storeId,
-          productId: item.productId.toString(),
-          onHand: inv.onHand,
-          reserved: inv.reserved,
-          availableStock: agg.availableStock,
-          supplierId: (inv.supplierId || prod?.merchantId)?.toString(),
-        });
+      if (!inv) {
+        logger.error(
+          { reservationId: reservation._id.toString(), productId: item.productId.toString() },
+          'consumeReservation: store InventoryItem guard missed reserved/onHand counter'
+        );
+        await this.syncProductAggregateStock(item.productId);
+        continue;
       }
+
+      const allocations = await this.allocateFefoBatches(storeId, item.productId, item.quantity);
+      const prod = await ProductModel.findById(item.productId)
+        .select('supplyPricePaise pricePaise merchantId')
+        .lean();
+      const supplyUnit = prod?.supplyPricePaise ?? Math.round((prod?.pricePaise || 0) * 0.8);
+
+      await InventoryLedgerModel.create({
+        storeId,
+        productId: item.productId,
+        supplierId: inv.supplierId || prod?.merchantId,
+        batchNumber: allocations.map((a) => a.batchNumber).join(', ') || undefined,
+        type: 'SOLD',
+        quantityDelta: -item.quantity,
+        reservedDelta: -item.quantity,
+        onHandBefore: inv.onHand + item.quantity,
+        onHandAfter: inv.onHand,
+        reservedBefore: inv.reserved + item.quantity,
+        reservedAfter: inv.reserved,
+        unitSupplyPricePaise: supplyUnit,
+        actorId: reservation.userId.toString(),
+        actorRole: 'SYSTEM',
+        reason: 'Reservation committed on confirmed order payment (FEFO allocated)',
+        referenceType: 'RESERVATION',
+        referenceId: reservation._id.toString(),
+      });
+
+      const agg = await this.syncProductAggregateStock(item.productId);
+      realtimeService.emitStockChanged({
+        storeId,
+        productId: item.productId.toString(),
+        onHand: inv.onHand,
+        reserved: inv.reserved,
+        availableStock: agg.availableStock,
+        supplierId: (inv.supplierId || prod?.merchantId)?.toString(),
+      });
     }
 
     logger.info(
@@ -1077,21 +1082,21 @@ export class InventoryService {
       if (updated) {
         const storeId = updated.storeId || (await this.getOrResolveDefaultStoreId());
         for (const item of res.items) {
-          await ProductModel.updateOne(
-            { _id: item.productId, reservedStock: { $gte: item.quantity } },
-            {
-              $inc: {
-                availableStock: item.quantity,
-                reservedStock: -item.quantity,
-              },
-            }
-          );
           const inv = await InventoryItemModel.findOneAndUpdate(
             { storeId, productId: item.productId, reserved: { $gte: item.quantity } },
             { $inc: { reserved: -item.quantity } },
             { returnDocument: 'after' }
           );
           if (inv) {
+            const agg = await this.syncProductAggregateStock(item.productId);
+            realtimeService.emitStockChanged({
+              storeId,
+              productId: item.productId.toString(),
+              onHand: inv.onHand,
+              reserved: inv.reserved,
+              availableStock: agg.availableStock,
+              supplierId: inv.supplierId?.toString(),
+            });
             await InventoryLedgerModel.create({
               storeId,
               productId: item.productId,
@@ -1109,6 +1114,19 @@ export class InventoryService {
               referenceType: 'RESERVATION',
               referenceId: res._id.toString(),
             });
+          } else {
+            const hasStoreLedger = await InventoryItemModel.exists({ productId: item.productId });
+            if (!hasStoreLedger) {
+              await ProductModel.updateOne(
+                { _id: item.productId, reservedStock: { $gte: item.quantity } },
+                {
+                  $inc: {
+                    availableStock: item.quantity,
+                    reservedStock: -item.quantity,
+                  },
+                }
+              );
+            }
           }
         }
         sweptCount++;

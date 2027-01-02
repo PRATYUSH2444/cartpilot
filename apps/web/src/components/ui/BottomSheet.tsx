@@ -37,7 +37,12 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className={cn('fixed inset-0 bg-black/65 transition-opacity duration-200', zIndexClass || 'z-[1000]')} />
+        <Dialog.Overlay
+          className={cn(
+            'fixed inset-0 bg-black/65 transition-opacity duration-200',
+            zIndexClass || 'z-[1000]'
+          )}
+        />
         <Dialog.Content
           data-testid={testId}
           aria-describedby={undefined}

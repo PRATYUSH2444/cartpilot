@@ -3,6 +3,7 @@ import { Search, Plus, Download, X } from 'lucide-react';
 import { Product } from './types';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
+import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
 
 interface InventoryViewProps {
   products: Product[];
@@ -141,7 +142,7 @@ export const MerchantInventoryView: React.FC<InventoryViewProps> = ({
             Total Stock Value
           </div>
           <div className="mt-2 text-2xl font-bold font-mono text-slate-900 dark:text-white">
-            ₹{(stats.totalValuePaise / 100).toLocaleString('en-IN', { minimumFractionDigits: 0 })}
+            {formatRupeesFromPaise(stats.totalValuePaise, 0)}
           </div>
           <span className="text-[11px] text-slate-400 mt-1 inline-block">
             Across active warehouse SKUs

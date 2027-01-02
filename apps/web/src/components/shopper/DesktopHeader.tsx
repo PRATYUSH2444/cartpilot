@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   MapPin,
   ChevronDown,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import { TabKey } from './BottomTabBar';
 import { SmartCartLogo } from '../BrandMark';
+import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 import { CartData, UserAddress } from '../../types';
 import { formatRupeesFromPaise, getShopperDisplayName } from '../../utils/shopperDisplay';
 
@@ -72,6 +74,7 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
   favoritesCount = 0,
   sticky = true,
 }) => {
+  const { t } = useTranslation(['common', 'shopper', 'auth']);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
 
@@ -104,7 +107,7 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
       ]
         .filter(Boolean)
         .join(', ')
-    : 'Select delivery area';
+    : t('auth:selectDeliveryArea');
 
   const cleanUserName = getShopperDisplayName(userName);
   const formattedWallet = formatRupeesFromPaise(Math.round(walletBalance * 100));
@@ -145,11 +148,11 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
             type="button"
             onClick={onOpenSearchModal}
             role="search"
-            aria-label="Search groceries"
+            aria-label={t('common:search')}
             className="flex-1 min-h-[44px] px-3.5 rounded-[var(--r-control)] bg-white/10 border border-white/15 hover:border-white/30 flex items-center gap-2.5 text-sm text-white/75 cursor-pointer transition-colors min-w-0"
           >
             <Search className="w-4 h-4 shrink-0 text-white/75" />
-            <span className="truncate">Search vegetables, fruits, dairy...</span>
+            <span className="truncate">{t('common:searchPlaceholder')}</span>
           </button>
 
           <button
@@ -163,7 +166,7 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
             }`}
           >
             <Sparkles className="w-4 h-4 shrink-0" />
-            <span className="whitespace-nowrap">AI Assistant</span>
+            <span className="whitespace-nowrap">{t('common:nav.aiAssistant')}</span>
           </button>
         </div>
 
@@ -180,12 +183,10 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
               aria-selected={activeTab === 'home'}
               onClick={() => onSelectTab('home')}
               className={`min-h-[36px] px-2.5 lg:px-3 rounded-[6px] text-xs font-semibold cursor-pointer transition-colors ${
-                activeTab === 'home'
-                  ? 'bg-white text-[#1C1917]'
-                  : 'text-white/75 hover:text-white'
+                activeTab === 'home' ? 'bg-white text-[#1C1917]' : 'text-white/75 hover:text-white'
               }`}
             >
-              Home
+              {t('common:nav.home')}
             </button>
             <button
               type="button"
@@ -199,14 +200,16 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
                   : 'text-white/75 hover:text-white'
               }`}
             >
-              Browse
+              {t('common:nav.browse')}
             </button>
           </div>
+
+          <LanguageSwitcher variant="headerDark" compact />
 
           <button
             type="button"
             onClick={onOpenWishlist}
-            aria-label="Wishlist"
+            aria-label={t('common:nav.wishlist')}
             className="relative w-10 h-10 min-w-[40px] min-h-[40px] rounded-[var(--r-control)] hover:bg-white/10 text-white/80 hover:text-white flex items-center justify-center cursor-pointer transition-colors shrink-0"
           >
             <Heart className="w-4 h-4" />
@@ -218,7 +221,7 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
           <button
             type="button"
             onClick={onOpenNotifications}
-            aria-label="Notifications"
+            aria-label={t('shopper:account.notifications')}
             className="relative w-10 h-10 min-w-[40px] min-h-[40px] rounded-[var(--r-control)] hover:bg-white/10 text-white/80 hover:text-white flex items-center justify-center cursor-pointer transition-colors shrink-0"
           >
             <Bell className="w-4 h-4" />
@@ -243,7 +246,7 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
             className="min-h-[40px] px-3 rounded-[var(--r-control)] bg-[var(--primary)] text-[var(--on-primary)] hover:bg-[var(--primary-hover)] text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
           >
             <ShoppingBag className="w-4 h-4 shrink-0" />
-            <span>Cart</span>
+            <span>{t('common:nav.cart')}</span>
             {cartCount > 0 && (
               <span className="px-1.5 py-0.5 rounded-full bg-[#1C1917]/15 text-[11px] font-bold tabular-nums">
                 {cartCount > 99 ? '99+' : cartCount}
@@ -320,7 +323,7 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
                       className="w-full min-h-[44px] px-3.5 flex items-center gap-2.5 text-sm text-[var(--ink)] hover:bg-[var(--surface-2)] cursor-pointer"
                     >
                       <Package className="w-4 h-4 text-[var(--mut)]" />
-                      <span>Orders</span>
+                      <span>{t('shopper:account.orders')}</span>
                     </button>
                     <button
                       type="button"
@@ -331,7 +334,7 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
                       className="w-full min-h-[44px] px-3.5 flex items-center gap-2.5 text-sm text-[var(--ink)] hover:bg-[var(--surface-2)] cursor-pointer"
                     >
                       <Shield className="w-4 h-4 text-[var(--mut)]" />
-                      <span>Spending limits</span>
+                      <span>{t('shopper:account.spendingLimits')}</span>
                     </button>
                   </div>
 
@@ -345,7 +348,7 @@ export const DesktopHeader: React.FC<DesktopHeaderProps> = ({
                       className="w-full min-h-[44px] px-3.5 flex items-center gap-2.5 text-sm font-medium text-[var(--danger)] hover:bg-[var(--danger-soft)] cursor-pointer"
                     >
                       <LogOut className="w-4 h-4" />
-                      <span>Log out</span>
+                      <span>{t('shopper:account.logOut')}</span>
                     </button>
                   </div>
                 </div>

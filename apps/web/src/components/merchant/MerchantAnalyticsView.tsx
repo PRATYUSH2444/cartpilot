@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { TrendingUp, Calendar, Download, Award } from 'lucide-react';
 import { Product, OrderData } from './types';
+import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
 
 interface AnalyticsViewProps {
   products: Product[];
@@ -132,7 +133,7 @@ export const MerchantAnalyticsView: React.FC<AnalyticsViewProps> = ({
           </span>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="text-2xl font-bold font-mono text-slate-900 dark:text-white">
-              ₹{(totalRevenuePaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+              {formatRupeesFromPaise(totalRevenuePaise, 0)}
             </span>
             <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-0.5">
               <TrendingUp className="w-3 h-3" /> Live
@@ -166,7 +167,7 @@ export const MerchantAnalyticsView: React.FC<AnalyticsViewProps> = ({
           </span>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="text-2xl font-bold font-mono text-slate-900 dark:text-white">
-              ₹{(avgOrderValuePaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+              {formatRupeesFromPaise(avgOrderValuePaise, 0)}
             </span>
             <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-0.5">
               <TrendingUp className="w-3 h-3" /> Calculated
@@ -202,9 +203,8 @@ export const MerchantAnalyticsView: React.FC<AnalyticsViewProps> = ({
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">Revenue Trend</h3>
               <p className="text-xs text-slate-400">Daily gross retail sales volume</p>
             </div>
-            <span className="font-mono text-xs text-slate-400">
-              Daily Average: ₹
-              {(dailyAveragePaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+            <span className="font-mono font-bold text-xs text-slate-400">
+              Daily Average: {formatRupeesFromPaise(dailyAveragePaise, 0)}
             </span>
           </div>
 
@@ -275,7 +275,7 @@ export const MerchantAnalyticsView: React.FC<AnalyticsViewProps> = ({
 
                 <div className="text-right flex-shrink-0 ml-2">
                   <span className="font-mono font-bold text-xs text-slate-900 dark:text-white">
-                    ₹{(p.salesPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                    {formatRupeesFromPaise(p.salesPaise, 0)}
                   </span>
                 </div>
               </div>

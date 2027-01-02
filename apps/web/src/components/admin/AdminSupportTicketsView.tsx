@@ -20,6 +20,7 @@ import {
 import { API_BASE } from '../../config/api';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
+import { formatLocaleDate, formatLocaleDateTime } from '../../utils/shopperDisplay';
 
 export interface SupportTicketItem {
   _id: string;
@@ -517,7 +518,7 @@ export const AdminSupportTicketsView: React.FC<AdminSupportTicketsViewProps> = (
                       </span>
                       <span className="text-[10px] text-mut flex items-center gap-1 mt-0.5">
                         <Clock className="w-3 h-3" />
-                        {new Date(t.createdAt).toLocaleDateString()}
+                        {formatLocaleDate(t.createdAt)}
                       </span>
                     </td>
                     <td className="py-3.5 px-4 align-top">
@@ -655,7 +656,7 @@ export const AdminSupportTicketsView: React.FC<AdminSupportTicketsViewProps> = (
                     </span>
                   </div>
                   <p className="text-xs text-mut mt-0.5">
-                    Submitted {new Date(selectedTicket.createdAt).toLocaleString()}
+                    Submitted {formatLocaleDateTime(selectedTicket.createdAt)}
                   </p>
                 </div>
                 <button

@@ -242,7 +242,9 @@ export const OmsConfirmDialog: React.FC<{
                 : 'bg-[var(--oms-accent)] text-[var(--oms-accent-ink)] hover:opacity-90'
             }`}
           >
-            {busy && <SmartCartCircularLoader size="sm" tone={tone === 'danger' ? 'onDark' : 'default'} />}
+            {busy && (
+              <SmartCartCircularLoader size="sm" tone={tone === 'danger' ? 'onDark' : 'default'} />
+            )}
             <span>{confirmLabel}</span>
           </button>
         </div>

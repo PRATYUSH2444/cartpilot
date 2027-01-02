@@ -1,0 +1,17 @@
+{
+  "assistantTitle": "SMARTCART AI",
+  "assistantSubtitle": "स्मार्ट किराना सहायक",
+  "newChat": "नई चैट",
+  "clearChat": "चैट साफ़ करें",
+  "inputPlaceholder": "कोई भी डिश, किराना लिस्ट या बदलाव लिखें…",
+  "send": "भेजें",
+  "recipeMatchTag": "रेसिपी और पैंट्री मिलान",
+  "servingsLabel": "{{count}} लोगों के लिए",
+  "addSelected": "चुने हुए जोड़ें ({{count}}) · {{total}}",
+  "alreadyHave": "घर पर है",
+  "swapPack": "पैक बदलें",
+  "pantryStaples": "पैंट्री सामग्री (वैकल्पिक)",
+  "notInStore": "स्थानीय दुकान से लें (स्टोर में नहीं)",
+  "spendingGuardTag": "खर्च सीमा सुरक्षा",
+  "fallbackNotice": "स्मार्ट खोज फ़ॉलबैक सक्रिय"
+}

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ShoppingBag,
   MapPin,
@@ -15,10 +16,17 @@ import {
   Copy,
   Check,
   Send,
+  Globe,
 } from 'lucide-react';
+import {
+  ACTIVE_LANGUAGES,
+  SupportedLanguageCode,
+  getLanguageConfig,
+} from '@cartpilot/shared/languages';
 import { OrderData, UserAddress } from '../../types';
 import { API_BASE } from '../../config/api';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { AvatarModal } from './AvatarModal';
 import { BottomSheet, Button, Card, ListRow } from '../ui';
 import {
@@ -82,7 +90,12 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
   onToggleTheme,
 }) => {
   const { authFetch, setUserProfile } = useAuth();
+  const { t } = useTranslation(['common']);
+  const { language, setLanguage, isSaving: isSavingLanguage } = useLanguage();
+  const currentLanguageMeta = getLanguageConfig(language);
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
+  const [isLanguageSheetOpen, setIsLanguageSheetOpen] = useState(false);
+  const [langError, setLangError] = useState<string | null>(null);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [supportCategory, setSupportCategory] = useState('Order & Delivery');
   const [supportMessage, setSupportMessage] = useState('');
@@ -346,8 +359,23 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
             />
           )}
           <ListRow
-            title="Appearance"
-            subtitle={isDark ? 'Dark theme' : 'Light theme'}
+            title={t('common:language.label')}
+            subtitle={currentLanguageMeta.nativeName}
+            value={
+              currentLanguageMeta.englishName !== currentLanguageMeta.nativeName
+                ? currentLanguageMeta.englishName
+                : undefined
+            }
+            leftIcon={<Globe className="w-4 h-4" />}
+            onClick={() => {
+              setLangError(null);
+              setIsLanguageSheetOpen(true);
+            }}
+            testId="account-row-language"
+          />
+          <ListRow
+            title={t('common:theme.appearance')}
+            subtitle={isDark ? t('common:theme.dark') : t('common:theme.light')}
             leftIcon={isDark ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
             onClick={onToggleTheme}
             showChevron={false}
@@ -506,6 +534,61 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
               </Button>
             </form>
           )}
+        </div>
+      </BottomSheet>
+
+      <BottomSheet
+        open={isLanguageSheetOpen}
+        onClose={() => setIsLanguageSheetOpen(false)}
+        title={t('common:language.chooseTitle')}
+        subtitle={t('common:language.chooseSubtitle')}
+      >
+        <div className="space-y-3">
+          {langError && (
+            <p role="alert" className="text-xs font-medium text-[var(--danger)]">
+              {langError}
+            </p>
+          )}
+          <div className="grid grid-cols-1 gap-2">
+            {ACTIVE_LANGUAGES.map((lang) => {
+              const selected = lang.code === language;
+              return (
+                <button
+                  key={lang.code}
+                  type="button"
+                  disabled={isSavingLanguage}
+                  data-testid={`account-lang-option-${lang.code}`}
+                  onClick={async () => {
+                    setLangError(null);
+                    const ok = await setLanguage(lang.code as SupportedLanguageCode, {
+                      persist: true,
+                    });
+                    if (!ok) {
+                      setLangError(t('common:language.saveFailed'));
+                      return;
+                    }
+                    setIsLanguageSheetOpen(false);
+                  }}
+                  className={`w-full text-left px-3.5 py-3 rounded-[var(--r-card)] border flex items-center justify-between gap-3 cursor-pointer transition-colors min-h-[52px] ${
+                    selected
+                      ? 'border-[var(--brand-btn-bg)] bg-[var(--brand-btn-bg)]/10'
+                      : 'border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-2)]'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-[var(--ink)]">{lang.nativeName}</div>
+                    <div className="text-xs text-[var(--mut)]">{lang.englishName}</div>
+                  </div>
+                  {selected && (
+                    <span className="w-6 h-6 rounded-full bg-[var(--brand-btn-bg)] text-[var(--on-primary)] flex items-center justify-center shrink-0">
+                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-[11px] text-[var(--mut)]">{t('common:language.changeAnytimeHint')}</p>
         </div>
       </BottomSheet>
 

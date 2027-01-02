@@ -1,3 +1,5 @@
+import i18n from '../i18n';
+
 export interface FriendlyErrorInput {
   code?: string;
   message?: string;
@@ -75,7 +77,9 @@ function humanizePlurals(text: string): string {
  */
 export function toFriendlyError(input: unknown, fallback: string = DEFAULT_FALLBACK): string {
   const { code, raw, waitSeconds } = extractRawMessageAndCode(input);
-  const cleanFallback = humanizePlurals(fallback || DEFAULT_FALLBACK);
+  const cleanFallback = humanizePlurals(
+    fallback || i18n.t('errors:unknown', { defaultValue: DEFAULT_FALLBACK })
+  );
   const text = raw.replace(/\s*\(\d{3}\)\s*/g, ' ').trim();
 
   if (!text && !code) return cleanFallback;
@@ -87,20 +91,31 @@ export function toFriendlyError(input: unknown, fallback: string = DEFAULT_FALLB
   ) {
     const secs = waitSeconds ?? extractOtpCooldownSeconds(text);
     return secs
-      ? `Your code is already on its way. Enter it below, or try again in ${secs}s.`
-      : 'Your code is already on its way. Please check your SMS or try again in a moment.';
+      ? i18n.t('errors:OTP_COOLDOWN_SECONDS', {
+          seconds: secs,
+          defaultValue: `Your code is already on its way. Enter it below, or try again in ${secs}s.`,
+        })
+      : i18n.t('errors:OTP_COOLDOWN_ACTIVE', {
+          defaultValue:
+            'Your code is already on its way. Please check your SMS or try again in a moment.',
+        });
   }
 
   // 2. OTP wrong attempt with remaining tries
   const attemptMatch = text.match(/(\d+)\s+attempt(?:\(s\)|s)?\s+remaining/i);
   if (attemptMatch?.[1]) {
     const left = Number(attemptMatch[1]);
-    return `That code didn't match. Please try again (${left} ${left === 1 ? 'try' : 'tries'} left).`;
+    return i18n.t('errors:OTP_WRONG_ATTEMPTS_LEFT', {
+      count: left,
+      defaultValue: `That code didn't match. Please try again (${left} ${left === 1 ? 'try' : 'tries'} left).`,
+    });
   }
 
   // 3. Account/OTP temporary lockouts
   if (/15 minutes/i.test(text) || /too many incorrect/i.test(text)) {
-    return 'Too many incorrect tries for now. Please wait 15 minutes before trying again.';
+    return i18n.t('errors:OTP_LOCKED', {
+      defaultValue: 'Too many incorrect tries for now. Please wait 15 minutes before trying again.',
+    });
   }
 
   // 4. Stock / inventory availability errors (never show raw store IDs or "Requested: X, Available: Y")
@@ -111,9 +126,16 @@ export function toFriendlyError(input: unknown, fallback: string = DEFAULT_FALLB
     const [, itemName, , availStr] = reserveStockMatch;
     const avail = Number(availStr);
     if (avail <= 0) {
-      return `${itemName} is out of stock at your nearby store right now. Remove it or pick it up locally to continue.`;
+      return i18n.t('errors:ITEM_OUT_OF_STOCK', {
+        item: itemName,
+        defaultValue: `${itemName} is out of stock at your nearby store right now. Remove it or pick it up locally to continue.`,
+      });
     }
-    return `Only ${avail} ${avail === 1 ? 'pack' : 'packs'} of ${itemName} available at your nearby store.`;
+    return i18n.t('errors:ITEM_LIMITED_STOCK', {
+      item: itemName,
+      count: avail,
+      defaultValue: `Only ${avail} ${avail === 1 ? 'pack' : 'packs'} of ${itemName} available at your nearby store.`,
+    });
   }
 
   const cartStockMatch = text.match(
@@ -124,18 +146,31 @@ export function toFriendlyError(input: unknown, fallback: string = DEFAULT_FALLB
     const avail = Number(availStr);
     const cleanName = (rawItemName || 'This item').replace(/\.$/, '').trim();
     if (avail <= 0) {
-      return `${cleanName} is out of stock at your nearby store right now.`;
+      return i18n.t('errors:ITEM_OUT_OF_STOCK_SHORT', {
+        item: cleanName,
+        defaultValue: `${cleanName} is out of stock at your nearby store right now.`,
+      });
     }
-    return `Only ${avail} ${avail === 1 ? 'pack' : 'packs'} of ${cleanName} available right now.`;
+    return i18n.t('errors:ITEM_LIMITED_STOCK_SHORT', {
+      item: cleanName,
+      count: avail,
+      defaultValue: `Only ${avail} ${avail === 1 ? 'pack' : 'packs'} of ${cleanName} available right now.`,
+    });
   }
 
   if (code === 'INSUFFICIENT_STOCK' || /insufficient stock/i.test(text)) {
-    return 'Some items are out of stock at your nearby store. Please review your cart before placing the order.';
+    return i18n.t('errors:INSUFFICIENT_STOCK', {
+      defaultValue:
+        'Some items are out of stock at your nearby store. Please review your cart before placing the order.',
+    });
   }
 
   // 4b. Rate limits
   if (code === 'OTP_PHONE_RATE_LIMIT_EXCEEDED' || code === 'OTP_IP_RATE_LIMIT_EXCEEDED') {
-    return "You've requested several codes recently. Check your SMS inbox or try again in a little while.";
+    return i18n.t('errors:OTP_RATE_LIMIT', {
+      defaultValue:
+        "You've requested several codes recently. Check your SMS inbox or try again in a little while.",
+    });
   }
   if (
     code === 'RATE_LIMIT_EXCEEDED' ||
@@ -143,12 +178,16 @@ export function toFriendlyError(input: unknown, fallback: string = DEFAULT_FALLB
     code === 'TOO_MANY_REQUESTS' ||
     /too many (requests|authentication|location)/i.test(text)
   ) {
-    return "You're moving a little fast — please pause for a moment and try again.";
+    return i18n.t('errors:RATE_LIMIT_EXCEEDED', {
+      defaultValue: "You're moving a little fast — please pause for a moment and try again.",
+    });
   }
 
   // 5. Expired / invalid OTP
   if (/invalid or expired otp|invalid verification code|expired verification code/i.test(text)) {
-    return "That code didn't work or has expired. Tap Resend for a fresh one.";
+    return i18n.t('errors:OTP_INVALID', {
+      defaultValue: "That code didn't work or has expired. Tap Resend for a fresh one.",
+    });
   }
 
   // 6. Auth / session / token errors
@@ -158,17 +197,25 @@ export function toFriendlyError(input: unknown, fallback: string = DEFAULT_FALLB
       text
     )
   ) {
-    return 'Please sign in to continue.';
+    return i18n.t('errors:UNAUTHORIZED', {
+      defaultValue: 'Please sign in to continue.',
+    });
   }
 
   // 7. SMS carrier issues
   if (/twilio|sms otp carrier|unable to dispatch verification code/i.test(text)) {
-    return "We couldn't send an SMS right now. Please check your number and try again shortly.";
+    return i18n.t('errors:SMS_FAILED', {
+      defaultValue:
+        "We couldn't send an SMS right now. Please check your number and try again shortly.",
+    });
   }
 
   // 8. Payment / verification
   if (/razorpay|payment verification failed|signature/i.test(text)) {
-    return "Payment couldn't be confirmed just yet. No worries — if anything was debited, it settles or refunds automatically.";
+    return i18n.t('errors:PAYMENT_FAILED', {
+      defaultValue:
+        "Payment couldn't be confirmed just yet. No worries — if anything was debited, it settles or refunds automatically.",
+    });
   }
 
   // 9. Network / server / JSON errors (never expose runtime internals to shoppers)
@@ -177,7 +224,10 @@ export function toFriendlyError(input: unknown, fallback: string = DEFAULT_FALLB
       text
     )
   ) {
-    return 'Having trouble connecting right now. Please check your internet and try again.';
+    return i18n.t('errors:network', {
+      defaultValue:
+        'Having trouble connecting right now. Please check your internet and try again.',
+    });
   }
 
   // 10. Clean technical phrasing from otherwise useful server/validation messages

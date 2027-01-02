@@ -1,10 +1,19 @@
+export type ErrorParams = Record<string, string | number | boolean>;
+
 export class AppError extends Error {
   public readonly statusCode: number;
   public readonly code: string;
   public readonly details?: unknown;
+  public readonly params?: ErrorParams;
   public readonly isOperational: boolean;
 
-  constructor(arg1: string, arg2?: number | string, arg3?: string | number, details?: unknown) {
+  constructor(
+    arg1: string,
+    arg2?: number | string,
+    arg3?: string | number,
+    details?: unknown,
+    params?: ErrorParams
+  ) {
     let message = arg1;
     let statusCode = 500;
     let code = 'INTERNAL_SERVER_ERROR';
@@ -29,6 +38,7 @@ export class AppError extends Error {
     this.statusCode = statusCode;
     this.code = code;
     this.details = details;
+    this.params = params;
     this.isOperational = true;
 
     Error.captureStackTrace(this, this.constructor);

@@ -4,6 +4,10 @@ import mongoose from 'mongoose';
 import { MerchantModel, IMerchant, MerchantStatus } from './merchant.model.js';
 import { OrderModel, IOrder } from '../orders/order.model.js';
 import { ProductModel, IProduct, ProductCategory, PackageUnit } from '../catalog/product.model.js';
+import {
+  IncomingTranslationsInput,
+  mergeProductTranslationsPatch,
+} from '../catalog/catalog-translation.service.js';
 import { UserModel } from '../users/user.model.js';
 import { MerchantUserModel, MerchantPermission } from './merchant-user.model.js';
 import { StaffInvitationModel } from './staff-invitation.model.js';
@@ -1051,6 +1055,8 @@ export class MerchantService {
       shelfLifeDays?: number;
       availableStock?: number;
       aliases?: string[];
+      searchAliases?: string[];
+      translations?: IncomingTranslationsInput;
       ingredientId?: string;
       dietTags?: Array<'veg' | 'vegan' | 'jain' | 'non_veg'>;
       isVegetarian?: boolean;
@@ -1085,6 +1091,21 @@ export class MerchantService {
     const normalizedAliases = (input.aliases || [])
       .map((a) => a.toLowerCase().trim())
       .filter((a) => a.length > 0);
+    const normalizedSearchAliases = Array.from(
+      new Set(
+        [...normalizedAliases, ...(input.searchAliases || [])]
+          .map((a) => a.toLowerCase().trim())
+          .filter(Boolean)
+      )
+    );
+    const mergedTranslations = mergeProductTranslationsPatch({
+      incoming: input.translations,
+      fallbackName: input.name.trim(),
+      fallbackDescription: (input.description || input.name).trim(),
+      fallbackUnit: input.packageUnit || 'PIECE',
+      actorId: actorUserId,
+      actorRole: 'MERCHANT',
+    });
 
     const mappedIngredient = resolveIngredientMappingForProduct(
       input.name,
@@ -1109,6 +1130,8 @@ export class MerchantService {
       reservedStock: 0,
       approvalStatus: 'PENDING',
       aliases: normalizedAliases,
+      searchAliases: normalizedSearchAliases,
+      translations: mergedTranslations,
       ingredientId: mappedIngredient.ingredientId,
       ingredientKeys: mappedIngredient.ingredientKeys,
       dietTags:
@@ -1154,6 +1177,8 @@ export class MerchantService {
       packageSize?: number;
       packageUnit?: PackageUnit;
       aliases?: string[];
+      searchAliases?: string[];
+      translations?: IncomingTranslationsInput;
       ingredientId?: string;
       dietTags?: Array<'veg' | 'vegan' | 'jain' | 'non_veg'>;
       isVegetarian?: boolean;
@@ -1216,6 +1241,23 @@ export class MerchantService {
       product.aliases = input.aliases
         .map((a) => a.toLowerCase().trim())
         .filter((a) => a.length > 0);
+    }
+    if (input.searchAliases !== undefined) {
+      product.searchAliases = Array.from(
+        new Set(input.searchAliases.map((a) => a.toLowerCase().trim()).filter(Boolean))
+      );
+    }
+    if (input.translations !== undefined) {
+      product.translations = mergeProductTranslationsPatch({
+        existing: product.translations as any,
+        incoming: input.translations,
+        fallbackName: product.name,
+        fallbackDescription: product.description,
+        fallbackUnit: product.packageUnit,
+        actorId: actorUserId,
+        actorRole: 'MERCHANT',
+      });
+      product.markModified('translations');
     }
 
     if (input.ingredientId !== undefined || !product.ingredientId) {

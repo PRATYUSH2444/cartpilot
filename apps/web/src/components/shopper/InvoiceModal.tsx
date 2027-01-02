@@ -17,6 +17,7 @@ import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { SmartCartLogo } from '../BrandMark';
 import { SmartCartCircularLoader } from '../loading';
+import { formatLocaleDateTime } from '../../utils/shopperDisplay';
 
 interface InvoiceModalProps {
   isOpen: boolean;
@@ -388,7 +389,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             {activeOrders.map((ord) => {
               const inv = buildFallbackInvoice(ord, viewerRole, serverInvoices[ord._id]);
               const placedDateStr = inv.placedAt
-                ? new Date(inv.placedAt).toLocaleString('en-IN', {
+                ? formatLocaleDateTime(inv.placedAt, {
                     day: '2-digit',
                     month: 'short',
                     year: 'numeric',
@@ -396,7 +397,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     minute: '2-digit',
                     hour12: true,
                   })
-                : new Date().toLocaleString('en-IN');
+                : formatLocaleDateTime(new Date());
 
               return (
                 <div

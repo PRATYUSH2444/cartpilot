@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useNavigate, useLocation, Navigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   INDIAN_MOBILE_10_REGEX,
   sanitizeIndianPhoneInput,
@@ -9,17 +10,8 @@ import { useAuth, UserRole } from '../../context/AuthContext';
 import { toFriendlyError } from '../../utils/friendlyError';
 import { useLocation as useDeliveryLocation } from '../../context/LocationContext';
 import { getRoleHomePath } from '../../config/api';
-import {
-  ArrowLeft,
-  AlertCircle,
-  Compass,
-  Eye,
-  EyeOff,
-  MapPin,
-  Moon,
-  Sun,
-} from 'lucide-react';
-import { BottomSheet, Button, Input, OtpInput } from '../../components/ui';
+import { ArrowLeft, AlertCircle, Compass, Eye, EyeOff, MapPin, Moon, Sun } from 'lucide-react';
+import { BottomSheet, Button, Input, LanguageSwitcher, OtpInput } from '../../components/ui';
 import { SmartCartLogo } from '../../components/BrandMark';
 import {
   ThemePreference,
@@ -34,6 +26,7 @@ type CredentialWithOtp = Credential & { code?: string };
 const DEFAULT_OTP_RESEND_SECONDS = 30;
 
 export const LoginPage: React.FC = () => {
+  const { t } = useTranslation(['auth', 'common']);
   const {
     login,
     sendPhoneOtp,
@@ -61,7 +54,9 @@ export const LoginPage: React.FC = () => {
   const [portalMode, setPortalMode] = useState<'SHOPPER' | 'MERCHANT'>(initialMode);
 
   const [themePref, setThemePref] = useState<ThemePreference>(() => getStoredThemePreference());
-  const [isDark, setIsDark] = useState<boolean>(() => applyThemePreference(getStoredThemePreference()));
+  const [isDark, setIsDark] = useState<boolean>(() =>
+    applyThemePreference(getStoredThemePreference())
+  );
 
   useEffect(() => {
     setIsDark(applyThemePreference(themePref));
@@ -72,7 +67,8 @@ export const LoginPage: React.FC = () => {
     return undefined;
   }, [themePref]);
 
-  const toggleTheme = () => setThemePref((prev) => (prev === 'dark' || (prev === 'system' && isDark) ? 'light' : 'dark'));
+  const toggleTheme = () =>
+    setThemePref((prev) => (prev === 'dark' || (prev === 'system' && isDark) ? 'light' : 'dark'));
 
   // Phone OTP state (Fix 2 single numeric value)
   const [phoneStep, setPhoneStep] = useState<'NUMBER' | 'OTP'>('NUMBER');
@@ -113,14 +109,20 @@ export const LoginPage: React.FC = () => {
   const from = fromState?.pathname ? `${fromState.pathname}${fromState.search || ''}` : undefined;
 
   const redirectAfterAuth = useCallback(
-    (userRole: UserRole) => {
+    (userRole: UserRole, preferredLanguage?: string | null) => {
+      const intended =
+        from && !from.startsWith('/login') && !from.startsWith('/register') ? fromState : undefined;
+      if (userRole === 'CUSTOMER' && !preferredLanguage) {
+        navigate('/choose-language', { replace: true, state: { from: intended } });
+        return;
+      }
       if (from && !from.startsWith('/login') && !from.startsWith('/register')) {
         navigate(from, { replace: true });
         return;
       }
       navigate(getRoleHomePath(userRole), { replace: true });
     },
-    [from, navigate]
+    [from, fromState, navigate]
   );
 
   useEffect(() => {
@@ -145,7 +147,7 @@ export const LoginPage: React.FC = () => {
       try {
         const result = await loginWithPhoneOtp(`+91${phoneNumber}`, clean);
         if (result.success && result.role) {
-          redirectAfterAuth(result.role);
+          redirectAfterAuth(result.role, result.preferredLanguage);
         } else {
           setErrorMessage(
             toFriendlyError(
@@ -344,7 +346,7 @@ export const LoginPage: React.FC = () => {
     setIsLoading(false);
 
     if (result.success && result.role) {
-      redirectAfterAuth(result.role);
+      redirectAfterAuth(result.role, result.preferredLanguage);
     } else {
       setErrorMessage(
         toFriendlyError(result.error, "That email or password didn't match. Please try again.")
@@ -358,46 +360,45 @@ export const LoginPage: React.FC = () => {
     <div className="min-h-dvh w-full flex flex-col lg:flex-row bg-[var(--bg)] text-[var(--ink)]">
       {/* Desktop Showcase Column (>= 1024px) */}
       <aside className="hidden lg:flex lg:w-[44%] shrink-0 flex-col justify-between p-10 xl:p-12 border-r border-white/10 bg-[var(--header)] text-[var(--header-ink)]">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <SmartCartLogo size="md" />
 
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label="Toggle theme"
-            className="min-w-[44px] min-h-[44px] rounded-[var(--r-md)] border border-white/15 bg-white/10 text-white/85 hover:text-white hover:bg-white/15 flex items-center justify-center cursor-pointer transition-colors"
-          >
-            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
+          <div className="flex items-center gap-2">
+            <LanguageSwitcher variant="headerDark" compact />
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={t('common:theme.toggleAria')}
+              className="min-w-[44px] min-h-[44px] rounded-[var(--r-md)] border border-white/15 bg-white/10 text-white/85 hover:text-white hover:bg-white/15 flex items-center justify-center cursor-pointer transition-colors"
+            >
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+          </div>
         </div>
 
         <div className="my-auto max-w-md space-y-6">
           <div className="space-y-2.5">
             <p className="text-3xl xl:text-4xl font-bold tracking-tight leading-[1.15] text-white">
-              Fresh groceries, delivered next day.
+              {t('auth:asideHeadline')}
             </p>
-            <p className="text-[15px] text-white/75 leading-relaxed">
-              Sign in with your mobile number to browse fresh produce, dairy, and pantry staples.
-            </p>
+            <p className="text-[15px] text-white/75 leading-relaxed">{t('auth:asideSubtitle')}</p>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div className="p-3.5 rounded-[var(--r-card)] bg-white/10 border border-white/15">
-              <p className="text-sm font-semibold text-[#8AAEFF]">
-                Morning &amp; evening slots
-              </p>
-              <p className="text-xs text-white/75 mt-0.5">6–10 AM and 5–9 PM next-day</p>
+              <p className="text-sm font-semibold text-[#8AAEFF]">{t('auth:asideSlotsTitle')}</p>
+              <p className="text-xs text-white/75 mt-0.5">{t('auth:asideSlotsBody')}</p>
             </div>
             <div className="p-3.5 rounded-[var(--r-card)] bg-white/10 border border-white/15">
               <p className="text-sm font-semibold text-[var(--primary)]">
-                Fresh produce &amp; pantry
+                {t('auth:asidePantryTitle')}
               </p>
-              <p className="text-xs text-white/75 mt-0.5">Curated everyday essentials</p>
+              <p className="text-xs text-white/75 mt-0.5">{t('auth:asidePantryBody')}</p>
             </div>
           </div>
         </div>
 
-        <p className="text-xs text-white/70">Next-day delivery across serviceable PINs</p>
+        <p className="text-xs text-white/70">{t('auth:asideFooter')}</p>
       </aside>
 
       {/* Main Auth Column — top-aligned on mobile OTP step so keyboard never clips header */}
@@ -410,14 +411,17 @@ export const LoginPage: React.FC = () => {
         >
           <SmartCartLogo size="sm" />
 
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label="Toggle theme"
-            className="min-w-[44px] min-h-[44px] -mr-2 rounded-[var(--r-md)] text-[var(--mut)] hover:text-[var(--ink)] flex items-center justify-center cursor-pointer transition-colors"
-          >
-            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
+          <div className="flex items-center gap-1.5 -mr-1">
+            <LanguageSwitcher variant="surface" compact />
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={t('common:theme.toggleAria')}
+              className="min-w-[44px] min-h-[44px] rounded-[var(--r-md)] text-[var(--mut)] hover:text-[var(--ink)] flex items-center justify-center cursor-pointer transition-colors"
+            >
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+          </div>
         </header>
 
         {/* Main Content Area */}
@@ -451,7 +455,7 @@ export const LoginPage: React.FC = () => {
             {portalMode === 'SHOPPER' ? (
               phoneStep === 'NUMBER' ? (
                 <form onSubmit={handleSendPhoneOtp} className="space-y-4">
-                  <h1 className="text-2xl font-bold tracking-tight">Log in or sign up</h1>
+                  <h1 className="text-2xl font-bold tracking-tight">{t('auth:loginTitle')}</h1>
 
                   {/* Compact 1-line dynamic delivery area control */}
                   <div
@@ -461,7 +465,7 @@ export const LoginPage: React.FC = () => {
                     <div className="flex items-center gap-1.5 min-w-0">
                       <MapPin className="w-3.5 h-3.5 text-[var(--info)] shrink-0" />
                       <span className="truncate">
-                        Delivering to{' '}
+                        {t('auth:deliveringTo')}{' '}
                         <strong className="font-medium text-[var(--ink)]">
                           {deliveryLineLabel}
                         </strong>
@@ -476,28 +480,27 @@ export const LoginPage: React.FC = () => {
                         }}
                         className="font-semibold text-[var(--info)] hover:underline cursor-pointer min-h-[44px] inline-flex items-center shrink-0"
                       >
-                        Change
+                        {t('common:change')}
                       </button>
                     </div>
                   </div>
 
                   {serviceability?.status === 'not_serviceable' && (
                     <p className="text-xs text-[var(--warn)] -mt-2">
-                      Delivery is not yet available at this PIN. You can still sign in to join the
-                      waitlist.
+                      {t('auth:outsideDeliveryArea')}
                     </p>
                   )}
 
                   <Input
                     id="shopper-mobile-input"
-                    label="Mobile number"
+                    label={t('auth:mobileLabel')}
                     type="tel"
                     inputMode="numeric"
                     autoComplete="tel-national"
                     maxLength={10}
                     value={phoneNumber}
                     onChange={handlePhoneChange}
-                    placeholder="Enter 10-digit mobile number"
+                    placeholder={t('auth:mobilePlaceholder')}
                     prefix={<span className="tabular-nums">+91</span>}
                     autoFocus
                   />
@@ -511,7 +514,7 @@ export const LoginPage: React.FC = () => {
                     disabled={!isPhoneValid}
                     data-testid="login-continue-btn"
                   >
-                    {isLoading ? 'Sending OTP…' : 'Continue'}
+                    {isLoading ? t('auth:sendingOtp') : t('common:continue')}
                   </Button>
 
                   <div className="pt-1 text-center">
@@ -519,7 +522,7 @@ export const LoginPage: React.FC = () => {
                       to="/shopper"
                       className="text-xs font-semibold text-[var(--info)] hover:underline inline-flex items-center gap-1 min-h-[36px]"
                     >
-                      <span>Browse store &amp; AI planner first</span>
+                      <span>{t('auth:browseFirst')}</span>
                       <span aria-hidden="true">&rarr;</span>
                     </Link>
                   </div>
@@ -534,7 +537,7 @@ export const LoginPage: React.FC = () => {
                         setOtpValue('');
                         setErrorMessage(null);
                       }}
-                      aria-label="Back"
+                      aria-label={t('common:back')}
                       className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-[var(--ink)] hover:bg-[var(--surface-2)] cursor-pointer transition-colors"
                     >
                       <ArrowLeft className="w-5 h-5" />
@@ -542,10 +545,9 @@ export const LoginPage: React.FC = () => {
                   </div>
 
                   <div className="space-y-1">
-                    <h1 className="text-2xl font-bold tracking-tight">Enter OTP</h1>
+                    <h1 className="text-2xl font-bold tracking-tight">{t('auth:enterOtpTitle')}</h1>
                     <p className="text-sm text-[var(--mut)]">
-                      Sent to{' '}
-                      <span className="text-[var(--ink)] font-medium">{formattedSentPhone}</span>{' '}
+                      {t('auth:otpSentTo', { phone: formattedSentPhone })}{' '}
                       <span aria-hidden="true">·</span>{' '}
                       <button
                         type="button"

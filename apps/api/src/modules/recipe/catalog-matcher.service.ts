@@ -1,3 +1,5 @@
+import { resolveProductLocalizedCopy } from '@cartpilot/shared/catalog';
+import { getAiChatCopy, resolveServerLang } from '../../common/i18n/server-messages.js';
 import { ProductModel, IProduct } from '../catalog/product.model.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { CanonicalIngredientModel, ICanonicalIngredient } from './canonical-ingredient.model.js';
@@ -337,8 +339,11 @@ export class CatalogMatcherService {
       userPantryKeys?: string[];
       userId?: string;
       storeId?: string;
+      lang?: string;
     }
   ): Promise<CatalogMatchResult> {
+    const lang = resolveServerLang(options?.lang);
+    const copy = getAiChatCopy(lang);
     const safeServings = Math.max(1, Math.min(50, Math.round(servings || 2)));
     const servingsBase = Math.max(1, Math.round(options?.servingsBase || 4));
     const excludedSet = new Set((options?.excludedKeys || []).map((k) => k.toLowerCase()));
@@ -537,6 +542,23 @@ export class CatalogMatcherService {
         }
       }
 
+      if (candidates.length === 0 && (normKey || normName)) {
+        const directTransHits = products.filter((p) => {
+          const pAliases = (p.searchAliases || []).map(normalizeTerm);
+          const hiName = normalizeTerm((p as any).translations?.hi?.name || '');
+          const guName = normalizeTerm((p as any).translations?.gu?.name || '');
+          return (
+            pAliases.some((a) => a.includes(normKey) || normKey.includes(a)) ||
+            (hiName && (hiName.includes(normName) || normName.includes(hiName))) ||
+            (guName && (guName.includes(normName) || normName.includes(guName)))
+          );
+        });
+        if (directTransHits.length > 0) {
+          candidates = directTransHits;
+          matchMethod = 'text_fuzzy';
+        }
+      }
+
       // Step 3b: Text / Fuzzy match across product names
       if (candidates.length === 0) {
         const NON_DISCRIMINATING_TOKENS = new Set([
@@ -669,9 +691,10 @@ export class CatalogMatcherService {
         );
         for (const sc of sameCategoryInStock.slice(0, 2)) {
           seenSubIds.add(sc._id.toString());
+          const scDisplayName = resolveProductLocalizedCopy(sc, lang).name || sc.name;
           substituteOptions.push({
             id: sc._id.toString(),
-            name: sc.name,
+            name: scDisplayName,
             category: sc.category,
             packageSize: sc.packageSize,
             packageUnit: sc.packageUnit,
@@ -757,7 +780,7 @@ export class CatalogMatcherService {
           cheaperPackTip = solved.cheaperSingleTip;
           selectedPacks = solved.picks.map((pk) => ({
             productId: pk.product._id.toString(),
-            name: pk.product.name,
+            name: resolveProductLocalizedCopy(pk.product, lang).name || pk.product.name,
             packageSize: pk.product.packageSize,
             packageUnit: pk.product.packageUnit,
             packCount: pk.packCount,
@@ -781,15 +804,15 @@ export class CatalogMatcherService {
       }
 
       let status: IngredientMatchStatus = 'IN_STOCK';
-      let statusLabel = 'In stock';
+      let statusLabel: string = copy.inStock;
 
       if (chosenPrimary.availableStock <= 0) {
         status = 'OUT_OF_STOCK';
-        statusLabel = 'Out of stock';
+        statusLabel = copy.outOfStock;
         missingCount++;
       } else if (chosenPrimary.availableStock < packCount || chosenPrimary.availableStock <= 5) {
         status = 'LOW_STOCK';
-        statusLabel = `Only ${chosenPrimary.availableStock} left`;
+        statusLabel = copy.lowStock(chosenPrimary.availableStock);
         availableCount++;
       } else {
         availableCount++;
@@ -856,7 +879,7 @@ export class CatalogMatcherService {
         subtotalPaise,
         product: {
           id: chosenPrimary._id.toString(),
-          name: chosenPrimary.name,
+          name: resolveProductLocalizedCopy(chosenPrimary, lang).name || chosenPrimary.name,
           slug: chosenPrimary.slug,
           category: chosenPrimary.category,
           packageSize: chosenPrimary.packageSize,
@@ -921,6 +944,7 @@ export class CatalogMatcherService {
       diet?: 'any' | 'veg' | 'vegan' | 'jain' | 'non_veg';
       excludedKeys?: string[];
       storeId?: string;
+      lang?: string;
     }
   ): Promise<CatalogMatchResult> {
     const specs: IRecipeIngredient[] = requestedItems.map((item) => {
@@ -954,6 +978,7 @@ export class CatalogMatcherService {
       ...(options?.diet ? { diet: options.diet } : {}),
       ...(options?.excludedKeys ? { excludedKeys: options.excludedKeys } : {}),
       ...(options?.storeId ? { storeId: options.storeId } : {}),
+      ...(options?.lang ? { lang: options.lang } : {}),
     });
   }
 }

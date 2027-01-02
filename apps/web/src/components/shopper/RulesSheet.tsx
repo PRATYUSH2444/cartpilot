@@ -16,7 +16,7 @@ import { useScrollLock } from '../../hooks/useScrollLock';
 import { ModalPortal } from '../common/ModalPortal';
 import { Button } from '../ui';
 import { SmartCartButtonLoader } from '../loading';
-import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
+import { formatRupeesAmount, formatRupeesFromPaise } from '../../utils/shopperDisplay';
 import { toFriendlyError } from '../../utils/friendlyError';
 
 interface RulesSheetProps {
@@ -451,7 +451,7 @@ const LimitCard: React.FC<LimitCardProps> = ({
               : 'bg-[--surface] hover:bg-[--surface-2] text-[--ink-2] border border-[--line]'
           }`}
         >
-          ₹{amt.toLocaleString('en-IN')}
+          {formatRupeesAmount(amt)}
         </button>
       ))}
     </div>

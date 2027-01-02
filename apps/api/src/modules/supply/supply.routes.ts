@@ -37,6 +37,42 @@ const ReviewProposalBodySchema = z.object({
   rejectionReason: z.string().trim().max(500).optional(),
 });
 
+const TranslationEntrySchema = z.object({
+  name: z.string().trim().min(1).max(160).optional(),
+  description: z.string().trim().max(2000).optional(),
+  unit: z.string().trim().max(32).optional(),
+  needsApproval: z.boolean().optional(),
+  source: z.enum(['SEED', 'HUMAN', 'AI_DRAFT']).optional(),
+});
+
+const TranslationsMapSchema = z
+  .object({
+    en: TranslationEntrySchema.optional(),
+    hi: TranslationEntrySchema.optional(),
+    gu: TranslationEntrySchema.optional(),
+  })
+  .optional();
+
+const DraftTranslationsBodySchema = z.object({
+  name: z.string().trim().min(2).max(160),
+  description: z.string().trim().max(2000).optional(),
+  packageUnit: z.string().trim().max(32).optional(),
+  aliases: z.array(z.string().trim().max(80)).max(30).optional(),
+});
+
+const UpdateProductTranslationsBodySchema = z.object({
+  translations: TranslationsMapSchema,
+  searchAliases: z.array(z.string().trim().max(80)).max(40).optional(),
+  approveDrafts: z.boolean().optional(),
+});
+
+const UpdateCategoryTranslationsBodySchema = z.object({
+  en: z.string().trim().min(1).max(80).optional(),
+  hi: z.string().trim().min(1).max(80).optional(),
+  gu: z.string().trim().min(1).max(80).optional(),
+  needsApproval: z.boolean().optional(),
+});
+
 const ProposeProductBodySchema = z.object({
   name: z.string().trim().min(2).max(160),
   brand: z.string().trim().max(100).optional(),
@@ -48,6 +84,8 @@ const ProposeProductBodySchema = z.object({
   packageUnit: z.string().trim().max(32).optional(),
   shelfLifeDays: z.number().int().positive().max(3650).optional(),
   aliases: z.array(z.string().trim().max(80)).max(30).optional(),
+  searchAliases: z.array(z.string().trim().max(80)).max(40).optional(),
+  translations: TranslationsMapSchema,
   imageUrl: z.string().trim().max(1000).optional(),
 });
 
@@ -62,6 +100,12 @@ supplyRouter.get(
   SupplyController.listActiveDarkStores
 );
 supplyRouter.get('/products', requireRole('MERCHANT'), SupplyController.listSupplierProducts);
+supplyRouter.post(
+  '/products/draft-translations',
+  requireRole('MERCHANT', 'ADMIN'),
+  validateBody(DraftTranslationsBodySchema),
+  SupplyController.draftProductTranslations
+);
 supplyRouter.post(
   '/products',
   requireRole('MERCHANT'),
@@ -100,6 +144,19 @@ supplyRouter.post(
   validateParams(ProductIdParamSchema),
   validateBody(ReviewProposalBodySchema),
   SupplyController.reviewProductProposal
+);
+supplyRouter.patch(
+  '/admin/catalog/:productId/translations',
+  requireRole('ADMIN'),
+  validateParams(ProductIdParamSchema),
+  validateBody(UpdateProductTranslationsBodySchema),
+  SupplyController.updateProductTranslations
+);
+supplyRouter.patch(
+  '/admin/categories/:code',
+  requireRole('ADMIN'),
+  validateBody(UpdateCategoryTranslationsBodySchema),
+  SupplyController.updateCategoryTranslations
 );
 
 supplyRouter.get(

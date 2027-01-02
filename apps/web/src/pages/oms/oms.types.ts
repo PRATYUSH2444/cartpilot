@@ -1,3 +1,9 @@
+import {
+  formatLocaleDate,
+  formatLocaleDateTime,
+  formatRupeesFromPaise,
+} from '../../utils/shopperDisplay';
+
 export type OmsSectionId =
   | 'today'
   | 'orders'
@@ -171,19 +177,11 @@ export interface OmsPrintJob {
 }
 
 export function formatCurrencyPaise(paise?: number | null): string {
-  const value = (paise ?? 0) / 100;
-  return `₹${value.toLocaleString('en-IN', {
-    minimumFractionDigits: value % 1 === 0 ? 0 : 2,
-    maximumFractionDigits: 2,
-  })}`;
+  return formatRupeesFromPaise(paise ?? 0);
 }
 
 export function formatCurrencyPaiseExact(paise?: number | null): string {
-  const value = (paise ?? 0) / 100;
-  return `₹${value.toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+  return formatRupeesFromPaise(paise ?? 0, 2);
 }
 
 export function formatHumanDuration(fromIso?: string | null): string {
@@ -202,7 +200,7 @@ export function formatHumanDuration(fromIso?: string | null): string {
 
 export function formatIstTimestamp(iso?: string | null): string {
   if (!iso) return '—';
-  return new Date(iso).toLocaleString('en-IN', {
+  return formatLocaleDateTime(iso, {
     timeZone: 'Asia/Kolkata',
     day: '2-digit',
     month: 'short',
@@ -214,7 +212,7 @@ export function formatIstTimestamp(iso?: string | null): string {
 
 export function formatIstDateOnly(iso?: string | null): string {
   if (!iso) return '—';
-  return new Date(iso).toLocaleDateString('en-IN', {
+  return formatLocaleDate(iso, {
     timeZone: 'Asia/Kolkata',
     day: '2-digit',
     month: 'short',

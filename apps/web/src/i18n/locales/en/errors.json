@@ -1,0 +1,19 @@
+{
+  "network": "Having trouble connecting right now. Please check your internet and try again.",
+  "unknown": "Something didn't go as planned. Please try again.",
+  "OTP_COOLDOWN_SECONDS": "Your code is already on its way. Enter it below, or try again in {{seconds}}s.",
+  "OTP_COOLDOWN_ACTIVE": "Your code is already on its way. Please check your SMS or try again in a moment.",
+  "OTP_WRONG_ATTEMPTS_LEFT": "That code didn't match. Please try again ({{count}} left).",
+  "OTP_LOCKED": "Too many incorrect tries for now. Please wait 15 minutes before trying again.",
+  "OTP_RATE_LIMIT": "You've requested several codes recently. Check your SMS inbox or try again in a little while.",
+  "OTP_INVALID": "That code didn't work or has expired. Tap Resend for a fresh one.",
+  "ITEM_OUT_OF_STOCK": "{{item}} is out of stock at your nearby store right now. Remove it or pick it up locally to continue.",
+  "ITEM_OUT_OF_STOCK_SHORT": "{{item}} is out of stock at your nearby store right now.",
+  "ITEM_LIMITED_STOCK": "Only {{count}} pack(s) of {{item}} available at your nearby store.",
+  "ITEM_LIMITED_STOCK_SHORT": "Only {{count}} pack(s) of {{item}} available right now.",
+  "INSUFFICIENT_STOCK": "Some items are out of stock at your nearby store. Please review your cart before placing the order.",
+  "RATE_LIMIT_EXCEEDED": "You're moving a little fast — please pause for a moment and try again.",
+  "UNAUTHORIZED": "Please sign in to continue.",
+  "SMS_FAILED": "We couldn't send an SMS right now. Please check your number and try again shortly.",
+  "PAYMENT_FAILED": "Payment couldn't be confirmed just yet. No worries — if anything was debited, it settles or refunds automatically."
+}

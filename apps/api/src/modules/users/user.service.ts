@@ -1,7 +1,13 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { normalizeIndianPhone, tryNormalizeIndianPhone } from '@cartpilot/shared/phone';
+import {
+  DEFAULT_LANGUAGE,
+  SUPPORTED_LANGUAGE_CODES,
+  SupportedLanguageCode,
+} from '@cartpilot/shared/languages';
 import { UserModel, UserGender, INotificationPreferences } from './user.model.js';
+import { realtimeService } from '../realtime/websocket.service.js';
 import { SessionModel } from '../auth/session.model.js';
 import { AddressModel } from './address.model.js';
 import { WalletService } from '../wallet/wallet.service.js';
@@ -20,8 +26,17 @@ export interface UpdateProfileDTO {
   gender?: UserGender;
   dietaryPreferences?: string[];
   notificationPreferences?: Partial<INotificationPreferences>;
+  themePreference?: 'LIGHT' | 'DARK';
+  preferredLanguage?: SupportedLanguageCode;
   hasSeenTour?: boolean;
   experienceRating?: number;
+}
+
+export interface UpdatePreferencesDTO {
+  preferredLanguage?: SupportedLanguageCode;
+  themePreference?: 'LIGHT' | 'DARK';
+  dietaryPreferences?: string[];
+  notificationPreferences?: Partial<INotificationPreferences>;
 }
 
 export class UserService {
@@ -62,6 +77,8 @@ export class UserService {
       },
       isEmailVerified: Boolean(user.isEmailVerified && emailStr),
       isPhoneVerified: Boolean(user.isPhoneVerified && user.phone),
+      preferredLanguage: user.preferredLanguage ?? null,
+      themePreference: user.themePreference || 'LIGHT',
       hasSeenTour: Boolean(user.hasSeenTour),
       experienceRating: user.experienceRating ?? null,
       readNotificationIds: user.readNotificationIds || [],
@@ -163,12 +180,98 @@ export class UserService {
       user.hasSeenTour = Boolean(input.hasSeenTour);
     }
 
+    if (input.themePreference !== undefined) {
+      user.themePreference = input.themePreference;
+    }
+
+    if (input.preferredLanguage !== undefined) {
+      user.preferredLanguage = input.preferredLanguage;
+    }
+
     if (input.experienceRating !== undefined) {
       user.experienceRating = Math.max(1, Math.min(5, Math.round(Number(input.experienceRating))));
     }
 
     await user.save();
     return this.getProfile(userId);
+  }
+
+  public static async getPreferences(userId: string): Promise<{
+    preferredLanguage: SupportedLanguageCode | null;
+    effectiveLanguage: SupportedLanguageCode;
+    themePreference: 'LIGHT' | 'DARK';
+    notificationPreferences: INotificationPreferences;
+    dietaryPreferences: string[];
+    supportedLanguages: ReadonlyArray<SupportedLanguageCode>;
+  }> {
+    const user = await UserModel.findById(new mongoose.Types.ObjectId(userId));
+    if (!user || !user.isActive || user.isSuspended) {
+      throw new NotFoundError('User profile not found');
+    }
+    return {
+      preferredLanguage: user.preferredLanguage ?? null,
+      effectiveLanguage: user.preferredLanguage || DEFAULT_LANGUAGE,
+      themePreference: user.themePreference || 'LIGHT',
+      notificationPreferences: user.notificationPreferences || {
+        email: true,
+        sms: true,
+        push: true,
+        inApp: true,
+      },
+      dietaryPreferences: user.dietaryPreferences || [],
+      supportedLanguages: SUPPORTED_LANGUAGE_CODES,
+    };
+  }
+
+  public static async updatePreferences(
+    userId: string,
+    input: UpdatePreferencesDTO
+  ): Promise<{
+    preferredLanguage: SupportedLanguageCode | null;
+    effectiveLanguage: SupportedLanguageCode;
+    themePreference: 'LIGHT' | 'DARK';
+    notificationPreferences: INotificationPreferences;
+    dietaryPreferences: string[];
+    supportedLanguages: ReadonlyArray<SupportedLanguageCode>;
+  }> {
+    const user = await UserModel.findById(new mongoose.Types.ObjectId(userId));
+    if (!user || !user.isActive || user.isSuspended) {
+      throw new NotFoundError('User profile not found');
+    }
+
+    let languageChanged = false;
+    if (input.preferredLanguage !== undefined) {
+      if (user.preferredLanguage !== input.preferredLanguage) {
+        languageChanged = true;
+      }
+      user.preferredLanguage = input.preferredLanguage;
+    }
+
+    if (input.themePreference !== undefined) {
+      user.themePreference = input.themePreference;
+    }
+
+    if (input.dietaryPreferences !== undefined) {
+      user.dietaryPreferences = input.dietaryPreferences;
+    }
+
+    if (input.notificationPreferences !== undefined) {
+      user.notificationPreferences = {
+        ...user.notificationPreferences,
+        ...input.notificationPreferences,
+      };
+    }
+
+    await user.save();
+
+    if (languageChanged && user.preferredLanguage) {
+      realtimeService.emitPreferencesUpdated(userId, {
+        preferredLanguage: user.preferredLanguage,
+        effectiveLanguage: user.preferredLanguage,
+      });
+    }
+
+    return this.getPreferences(userId);
   }
 
   public static async changePassword(

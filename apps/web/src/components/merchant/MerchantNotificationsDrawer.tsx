@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Bell, AlertTriangle, Clock, CheckCheck } from 'lucide-react';
 import { Product } from './types';
+import { formatLocaleDate } from '../../utils/shopperDisplay';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 
@@ -103,7 +104,7 @@ export const MerchantNotificationsDrawer: React.FC<NotificationsDrawerProps> = (
           id: notifId,
           type: 'inventory',
           title: `Near expiry batch ${ex.batchNumber}: ${ex.productName}`,
-          description: `${ex.qtyRemaining} units in ${ex.storeId} (${ex.binLocation}) expiring ${new Date(ex.expiryDate).toLocaleDateString('en-IN')}`,
+          description: `${ex.qtyRemaining} units in ${ex.storeId} (${ex.binLocation}) expiring ${formatLocaleDate(ex.expiryDate)}`,
           timeAgo: 'Expiry Alert',
           unread: !readIds.has(notifId),
         });

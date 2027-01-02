@@ -598,7 +598,8 @@ export class ChatService {
     userId: string,
     content: string,
     onProgress?: (stage: AiProgressStage, label: string) => void,
-    storeIdOverride?: string
+    storeIdOverride?: string,
+    langOverride?: string
   ): Promise<SendMessageResponse> {
     if (!mongoose.Types.ObjectId.isValid(sessionId)) {
       throw new BadRequestError('Invalid session ID format');
@@ -611,14 +612,22 @@ export class ChatService {
 
     this.assertOwner(session, userId);
 
-    return this.executeMessageTurn(session, { userId }, content, onProgress, storeIdOverride);
+    return this.executeMessageTurn(
+      session,
+      { userId },
+      content,
+      onProgress,
+      storeIdOverride,
+      langOverride
+    );
   }
 
   public static async sendGuestMessage(
     guestToken: string,
     content: string,
     sessionId?: string,
-    storeIdOverride?: string
+    storeIdOverride?: string,
+    langOverride?: string
   ): Promise<SendMessageResponse & { sessionId: string }> {
     const cleanGuest = guestToken.trim();
     if (!cleanGuest || cleanGuest.length < 12) {
@@ -640,7 +649,8 @@ export class ChatService {
       { guestToken: cleanGuest },
       content,
       undefined,
-      storeIdOverride
+      storeIdOverride,
+      langOverride
     );
     return {
       ...res,
@@ -653,7 +663,8 @@ export class ChatService {
     owner: { userId?: string; guestToken?: string },
     content: string,
     onProgress?: (stage: AiProgressStage, label: string) => void,
-    storeIdOverride?: string
+    storeIdOverride?: string,
+    langOverride?: string
   ): Promise<SendMessageResponse> {
     const isGuest = Boolean(owner.guestToken) || !owner.userId;
     const userObjectId = owner.userId ? new mongoose.Types.ObjectId(owner.userId) : undefined;
@@ -701,11 +712,27 @@ export class ChatService {
 
     const wsRealtime = RealtimeService.getInstance();
     const storeId = await this.resolveSessionStoreId(session, owner.userId, storeIdOverride);
+    let effectiveLangHint = langOverride;
+    if (
+      !effectiveLangHint &&
+      !isGuest &&
+      owner.userId &&
+      mongoose.Types.ObjectId.isValid(owner.userId)
+    ) {
+      const uPref = await UserModel.findById(owner.userId)
+        .select('preferredLanguage')
+        .lean()
+        .catch(() => null);
+      if (uPref?.preferredLanguage) {
+        effectiveLangHint = uPref.preferredLanguage;
+      }
+    }
     const result = await AiOrchestratorService.processUserMessage({
       userId: owner.userId,
       guestToken: owner.guestToken,
       sessionId,
       ...(storeId ? { storeId } : {}),
+      ...(effectiveLangHint ? { lang: effectiveLangHint } : {}),
       text: content,
       sessionState: baseState,
       lastMessageHash: session.lastMessageHash,
@@ -744,6 +771,7 @@ export class ChatService {
       content: result.content,
       source: result.source,
       modelUsed: result.modelUsed,
+      resolvedLanguage: result.resolvedLanguage,
       toolCalls: result.toolCalls && result.toolCalls.length > 0 ? result.toolCalls : undefined,
       cardType: result.cardType,
       cardData: result.cardData,
@@ -935,7 +963,7 @@ export class ChatService {
     }
 
     if (!isGuest && owner.userId) {
-      RealtimeService.getInstance().emitToUser(owner.userId, 'chat:updated', { sessionId });
+      RealtimeService.getInstance().emitChatUpdated(owner.userId, { sessionId });
     }
 
     return {
@@ -1158,7 +1186,7 @@ export class ChatService {
       cardData,
     });
 
-    RealtimeService.getInstance().emitToUser(userId, 'chat:updated', {
+    RealtimeService.getInstance().emitChatUpdated(userId, {
       sessionId,
       messageId: message._id.toString(),
     });
@@ -1267,7 +1295,7 @@ export class ChatService {
       ).catch(() => {});
     }
 
-    RealtimeService.getInstance().emitToUser(userId, 'chat:updated', { sessionId });
+    RealtimeService.getInstance().emitChatUpdated(userId, { sessionId });
 
     return {
       ...(chosenAddress ? { address: chosenAddress } : {}),
@@ -1672,7 +1700,7 @@ export class ChatService {
       });
     }
 
-    RealtimeService.getInstance().emitToUser(userId, 'chat:updated', {
+    RealtimeService.getInstance().emitChatUpdated(userId, {
       sessionId,
       messageId: message._id.toString(),
     });
@@ -1908,7 +1936,7 @@ export class ChatService {
       });
     }
 
-    RealtimeService.getInstance().emitToUser(userId, 'chat:updated', {
+    RealtimeService.getInstance().emitChatUpdated(userId, {
       sessionId,
       messageId: paymentMessage._id.toString(),
     });
@@ -2084,7 +2112,7 @@ export class ChatService {
       await orderMessage.save();
     }
 
-    RealtimeService.getInstance().emitToUser(userId, 'chat:updated', {
+    RealtimeService.getInstance().emitChatUpdated(userId, {
       sessionId: session._id.toString(),
       messageId: orderMessage._id.toString(),
       recoveredOrderId: order._id.toString(),
@@ -2121,7 +2149,7 @@ export class ChatService {
             },
             { $set: { 'cardData.status': 'FAILED' } }
           ).catch(() => {});
-          RealtimeService.getInstance().emitToUser(userId, 'chat:updated', {
+          RealtimeService.getInstance().emitChatUpdated(userId, {
             sessionId: session._id.toString(),
             failedOrderId: order._id.toString(),
           });
@@ -2336,7 +2364,7 @@ export class ChatService {
     session.updatedAt = new Date();
     await session.save();
 
-    RealtimeService.getInstance().emitToUser(userId, 'chat:updated', { sessionId });
+    RealtimeService.getInstance().emitChatUpdated(userId, { sessionId });
   }
 
   /**

@@ -1,4 +1,5 @@
 import { logger } from '../../common/logging/logger.js';
+import { escapeHtml } from '../../integrations/email/email-adapter.js';
 import { env } from '../../config/env.config.js';
 import { dispatchViaHttpsCarriers } from '../../integrations/email/email-adapter.js';
 
@@ -215,17 +216,17 @@ export class HttpsEmailService {
               Inquiry Received Successfully
             </h1>
             <div style="margin-top: 8px; font-size: 13px; font-weight: 600; background: rgba(255, 255, 255, 0.2); display: inline-block; padding: 4px 12px; border-radius: 20px;">
-              Ticket #${params.ticketId}
+              Ticket #${escapeHtml(params.ticketId)}
             </div>
           </div>
           <div style="padding: 24px 28px;">
-            <p style="font-size: 15px; color: #1e293b; margin-top: 0;">Hi <strong>${params.name}</strong>,</p>
+            <p style="font-size: 15px; color: #1e293b; margin-top: 0;">Hi <strong>${escapeHtml(params.name)}</strong>,</p>
             <p style="font-size: 14px; color: #475569; line-height: 1.6;">
-              Thank you for contacting SMARTCART Support. We have received your inquiry regarding <strong>${params.topic}</strong> and our team is actively reviewing your request.
+              Thank you for contacting SMARTCART Support. We have received your inquiry regarding <strong>${escapeHtml(params.topic)}</strong> and our team is actively reviewing your request.
             </p>
             <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #059669; border-radius: 8px; padding: 14px 16px; margin: 20px 0; font-size: 14px; color: #334155;">
               <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 6px;">Your Inquiry:</div>
-              ${params.message}
+              ${escapeHtml(params.message)}
             </div>
             <p style="font-size: 14px; color: #475569; line-height: 1.6;">
               Our dedicated support team will review your ticket and reply directly to this email address shortly.
@@ -267,14 +268,14 @@ export class HttpsEmailService {
         <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden;">
           <div style="background: linear-gradient(135deg, #059669 0%, #047857 100%); padding: 24px; color: #ffffff;">
             <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #a7f3d0;">SMARTCART Support Desk</div>
-            <h1 style="margin: 6px 0 0 0; font-size: 20px; font-weight: 800;">Ticket #${params.ticketId} &bull; ${params.status}</h1>
+            <h1 style="margin: 6px 0 0 0; font-size: 20px; font-weight: 800;">Ticket #${escapeHtml(params.ticketId)} &bull; ${escapeHtml(params.status)}</h1>
           </div>
           <div style="padding: 24px 28px;">
-            <p style="font-size: 15px; margin-top: 0;">Hi <strong>${params.name}</strong>,</p>
+            <p style="font-size: 15px; margin-top: 0;">Hi <strong>${escapeHtml(params.name)}</strong>,</p>
             <p style="font-size: 14px; color: #475569; line-height: 1.6;">
-              Our support team has reviewed your inquiry regarding <strong>${params.topic}</strong>:
+              Our support team has reviewed your inquiry regarding <strong>${escapeHtml(params.topic)}</strong>:
             </p>
-            <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-left: 4px solid #059669; border-radius: 8px; padding: 16px; margin: 20px 0; font-size: 14px; color: #064e3b; white-space: pre-wrap;">${params.adminReply}</div>
+            <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-left: 4px solid #059669; border-radius: 8px; padding: 16px; margin: 20px 0; font-size: 14px; color: #064e3b; white-space: pre-wrap;">${escapeHtml(params.adminReply)}</div>
             <p style="font-size: 13px; color: #64748b;">You can also view this response directly inside your SMARTCART workspace.</p>
           </div>
           <div style="background: #f8fafc; padding: 14px; text-align: center; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0;">

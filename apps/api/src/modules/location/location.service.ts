@@ -821,16 +821,10 @@ export class LocationService {
     const area = await ServiceAreaModel.create(data);
     const publicArea = toPublicAreaBroadcast(area);
 
-    realtimeService.emitToAdmins('location.serviceability.changed', {
-      action: 'created',
-      pincode: area.pincode,
-      area,
-    });
-    realtimeService.emitToAll('location.serviceability.changed', {
-      action: 'created',
-      pincode: area.pincode,
-      area: publicArea,
-    });
+    realtimeService.emitLocationServiceabilityChanged(
+      { action: 'created', pincode: area.pincode, area },
+      { action: 'created', pincode: area.pincode, area: publicArea }
+    );
 
     return area;
   }
@@ -847,16 +841,10 @@ export class LocationService {
     if (!area) throw new NotFoundError('Service area not found');
     const publicArea = toPublicAreaBroadcast(area);
 
-    realtimeService.emitToAdmins('location.serviceability.changed', {
-      action: 'updated',
-      pincode: area.pincode,
-      area,
-    });
-    realtimeService.emitToAll('location.serviceability.changed', {
-      action: 'updated',
-      pincode: area.pincode,
-      area: publicArea,
-    });
+    realtimeService.emitLocationServiceabilityChanged(
+      { action: 'updated', pincode: area.pincode, area },
+      { action: 'updated', pincode: area.pincode, area: publicArea }
+    );
 
     return area;
   }
@@ -868,16 +856,10 @@ export class LocationService {
     const area = await ServiceAreaModel.findByIdAndDelete(id);
     if (!area) throw new NotFoundError('Service area not found');
 
-    realtimeService.emitToAdmins('location.serviceability.changed', {
-      action: 'deleted',
-      id,
-      pincode: area.pincode,
-    });
-    realtimeService.emitToAll('location.serviceability.changed', {
-      action: 'deleted',
-      id,
-      pincode: area.pincode,
-    });
+    realtimeService.emitLocationServiceabilityChanged(
+      { action: 'deleted', id, pincode: area.pincode },
+      { action: 'deleted', id, pincode: area.pincode }
+    );
 
     return { success: true };
   }
@@ -897,16 +879,10 @@ export class LocationService {
     const result = await ServiceAreaModel.bulkWrite(ops);
     const pincodes = areas.map((a) => a.pincode).filter(Boolean);
 
-    realtimeService.emitToAdmins('location.serviceability.changed', {
-      action: 'bulk_import',
-      count: areas.length,
-      pincodes,
-    });
-    realtimeService.emitToAll('location.serviceability.changed', {
-      action: 'bulk_import',
-      count: areas.length,
-      pincodes,
-    });
+    realtimeService.emitLocationServiceabilityChanged(
+      { action: 'bulk_import', count: areas.length, pincodes },
+      { action: 'bulk_import', count: areas.length, pincodes }
+    );
 
     return result;
   }
@@ -1047,17 +1023,19 @@ export class LocationService {
     }
 
     const publicArea = toPublicAreaBroadcast(activeArea);
-    realtimeService.emitToAdmins('location.serviceability.changed', {
-      action: 'launched',
-      pincode: cleanPin,
-      notifiedCount: waiting.length,
-      area: activeArea,
-    });
-    realtimeService.emitToAll('location.serviceability.changed', {
-      action: 'launched',
-      pincode: cleanPin,
-      area: publicArea,
-    });
+    realtimeService.emitLocationServiceabilityChanged(
+      {
+        action: 'launched',
+        pincode: cleanPin,
+        notifiedCount: waiting.length,
+        area: activeArea,
+      },
+      {
+        action: 'launched',
+        pincode: cleanPin,
+        area: publicArea,
+      }
+    );
 
     logger.info(
       { pincode: cleanPin, count: waiting.length },

@@ -18,6 +18,7 @@ const PUBLIC_AUTH_PATHS = new Set([
 ]);
 
 function canRoleVisitPath(role: UserRole, path: string): boolean {
+  if (path === '/choose-language') return true;
   if (role === 'ADMIN') return true;
   if (role === 'OMS_OPERATOR')
     return (
@@ -58,6 +59,15 @@ export const PublicRoute: React.FC<PublicRouteProps> = ({ children }) => {
     const fromPath = fromState?.pathname;
     const fromFull = fromPath ? `${fromPath}${fromState?.search || ''}` : undefined;
     const roleHome = getRoleHomePath(user.role);
+
+    if (user.role === 'CUSTOMER' && !user.preferredLanguage) {
+      const intendedFrom =
+        fromPath && !PUBLIC_AUTH_PATHS.has(fromPath) && canRoleVisitPath(user.role, fromPath)
+          ? fromState
+          : { pathname: roleHome };
+      return <Navigate to="/choose-language" state={{ from: intendedFrom }} replace />;
+    }
+
     const target =
       fromPath &&
       fromFull &&

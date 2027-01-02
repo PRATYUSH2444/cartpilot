@@ -1,7 +1,15 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
-import { Button, Chip, EmptyState, ErrorState, Input, StatusBadge, Toast } from '../../components/ui';
+import {
+  Button,
+  Chip,
+  EmptyState,
+  ErrorState,
+  Input,
+  StatusBadge,
+  Toast,
+} from '../../components/ui';
 import { DesignSystemPage } from './DesignSystemPage';
 
 describe('DesignSystemPage & base components (Four colors, four jobs)', () => {
@@ -29,8 +37,16 @@ describe('DesignSystemPage & base components (Four colors, four jobs)', () => {
   it('supports primary, secondary, text, danger, loading, and disabled states cleanly', () => {
     const primaryHtml = renderToStaticMarkup(<Button variant="primary">Buy</Button>);
     const textHtml = renderToStaticMarkup(<Button variant="text">Learn more</Button>);
-    const dangerHtml = renderToStaticMarkup(<Button variant="danger" loading>Removing</Button>);
-    const chipHtml = renderToStaticMarkup(<Chip selected tone="info">Selected slot</Chip>);
+    const dangerHtml = renderToStaticMarkup(
+      <Button variant="danger" loading>
+        Removing
+      </Button>
+    );
+    const chipHtml = renderToStaticMarkup(
+      <Chip selected tone="info">
+        Selected slot
+      </Chip>
+    );
     const badgeHtml = renderToStaticMarkup(<StatusBadge tone="success" label="Confirmed" />);
     const inputErrHtml = renderToStaticMarkup(<Input label="Pin" error="Invalid pincode" />);
     const toastHtml = renderToStaticMarkup(<Toast tone="error" message="Try again" />);

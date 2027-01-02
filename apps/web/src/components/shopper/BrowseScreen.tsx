@@ -1,4 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
+import { localizeCategory } from '@cartpilot/shared';
+import { useLanguage } from '../../context/LanguageContext';
 import {
   Search,
   Heart,
@@ -256,6 +259,21 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
   productsError = null,
   onRetryProducts,
 }) => {
+  const { t } = useTranslation(['shopper', 'common']);
+  const { language } = useLanguage();
+  const resolveBrowseCategoryName = (cat: CategoryDef) => {
+    if (cat.id === 'ALL') return t('shopper:browse.allItems');
+    if (cat.id === 'VEGETABLES') return localizeCategory('VEGETABLES', language);
+    if (cat.id === 'DAIRY') return localizeCategory('DAIRY_BREAKFAST', language);
+    if (cat.id === 'STAPLES') return localizeCategory('ATTA_RICE_DAL', language);
+    if (cat.id === 'MASALA') return localizeCategory('MASALA_DRY_FRUITS', language);
+    if (cat.id === 'BAKERY') return localizeCategory('BAKERY', language);
+    if (cat.id === 'SNACKS') return localizeCategory('SNACKS_MUNCHIES', language);
+    if (cat.id === 'BEVERAGES') return localizeCategory('COLD_DRINKS_JUICES', language);
+    if (cat.id === 'INSTANT') return localizeCategory('INSTANT_FROZEN_FOOD', language);
+    if (cat.id === 'CARE') return localizeCategory('HOUSEHOLD_ESSENTIALS', language);
+    return cat.name;
+  };
   const [activeCategory, setActiveCategory] = useState<string>(() => {
     if (initialCategory && initialCategory !== 'ALL') return initialCategory;
     return readInitialParam('cat') || 'ALL';
@@ -469,7 +487,7 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
               </button>
             )}
             <div className="min-w-0">
-              <h1 className="text-base font-bold leading-tight">Browse</h1>
+              <h1 className="text-base font-bold leading-tight">{t('common:nav.browse')}</h1>
               {onOpenAddresses && (
                 <button
                   type="button"
@@ -568,7 +586,7 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
                 : 'border-[var(--line)] bg-[var(--surface)] text-[var(--ink)]'
             }`}
           >
-            In stock
+            {t('shopper:browse.inStockOnly')}
           </button>
 
           {(
@@ -649,8 +667,12 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
                   />
                 </div>
                 <span className="text-[11px] md:text-xs leading-tight line-clamp-2">
-                  <span className="md:hidden">{cat.shortName}</span>
-                  <span className="hidden md:inline">{cat.name}</span>
+                  <span className="md:hidden">
+                    {cat.id === 'ALL'
+                      ? t('shopper:browse.allItems')
+                      : resolveBrowseCategoryName(cat)}
+                  </span>
+                  <span className="hidden md:inline">{resolveBrowseCategoryName(cat)}</span>
                 </span>
               </button>
             );
@@ -676,9 +698,9 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
             />
           ) : categorySections.length === 0 ? (
             <EmptyState
-              title="No matching items"
-              description="Try clearing your search or price filters."
-              actionLabel={hasActiveFilters ? 'Reset filters' : undefined}
+              title={t('shopper:browse.emptyTitle')}
+              description={t('shopper:browse.emptySubtitle')}
+              actionLabel={hasActiveFilters ? t('common:clear') : undefined}
               onAction={hasActiveFilters ? resetFilters : undefined}
             />
           ) : (
@@ -697,7 +719,7 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
                       id={`browse-sec-${category.id}`}
                       className="text-sm sm:text-base font-bold tracking-tight"
                     >
-                      {category.name}
+                      {resolveBrowseCategoryName(category)}
                     </h2>
                     <p className="text-[11px] text-[var(--mut)]">{category.subtitle}</p>
                   </div>
@@ -827,9 +849,7 @@ export const BrowseScreen: React.FC<BrowseScreenProps> = ({
               aria-checked={inStockOnly}
               onClick={() => setInStockOnly((v) => !v)}
               className={`w-11 h-6 rounded-full p-0.5 transition-colors flex items-center cursor-pointer ${
-                inStockOnly
-                  ? 'bg-[var(--primary)] justify-end'
-                  : 'bg-[var(--line)] justify-start'
+                inStockOnly ? 'bg-[var(--primary)] justify-end' : 'bg-[var(--line)] justify-start'
               }`}
             >
               <span className="w-5 h-5 rounded-full bg-white shadow-sm" />

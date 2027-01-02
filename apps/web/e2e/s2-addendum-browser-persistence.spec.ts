@@ -14,7 +14,7 @@ test.describe('S2 Addendum 5: Browser Persistence & Reload Survival Proof', () =
     await expect(page.locator('[data-testid="context-panel"]')).toBeVisible({ timeout: 15000 });
 
     // 3. Send a chat message into the persistent chat session and wait for DB persistence
-    const chatInput = page.locator('textarea[placeholder*="Ask for groceries"]');
+    const chatInput = page.locator('textarea[placeholder*="Ask for"]');
     await expect(chatInput).toBeVisible();
     const testMessageText = `Persistence Verification Message ${Date.now()}`;
     const msgPostPromise = page.waitForResponse(

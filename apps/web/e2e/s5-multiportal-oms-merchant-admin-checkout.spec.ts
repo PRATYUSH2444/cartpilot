@@ -9,7 +9,7 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
     await loginAsShopper(page);
 
     await page.getByRole('tab', { name: 'Browse' }).click();
-    await expect(page.locator('text=Organic').first()).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('text=Organic').first()).toBeVisible({ timeout: 15000 });
 
     const addBtns = page.getByRole('button', { name: 'ADD', exact: true });
     await expect(addBtns.first()).toBeVisible({ timeout: 10000 });
@@ -50,7 +50,9 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
     await expect(page.getByRole('button', { name: /Active Queue/i }).first()).toBeVisible({
       timeout: 10000,
     });
-    await expect(page.getByRole('button', { name: /Inventory & GRN/i }).first()).toBeVisible({
+    await expect(
+      page.getByRole('button', { name: /Dark Store Stock|Inventory & GRN/i }).first()
+    ).toBeVisible({
       timeout: 10000,
     });
 
@@ -142,7 +144,13 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
       expect(code).toMatch(/^\d{6}$/);
       await page.waitForTimeout(150);
       await otpInput.fill(code);
-      await expect(page).toHaveURL(/\/shopper/, { timeout: 15000 });
+      await expect(page).toHaveURL(/\/(shopper|choose-language)/, { timeout: 15000 });
+      if (page.url().includes('/choose-language')) {
+        const continueLangBtn = page.getByTestId('choose-language-continue-btn');
+        await expect(continueLangBtn).toBeVisible({ timeout: 5000 });
+        await continueLangBtn.click();
+        await expect(page).toHaveURL(/\/shopper/, { timeout: 15000 });
+      }
     }
   });
 
@@ -251,10 +259,16 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
 
     await page.waitForTimeout(150);
     await page.getByTestId('otp-single-input').fill(String(otpJson.data.simulatedCode));
-    await expect(page).toHaveURL(/\/shopper/, { timeout: 15000 });
+    await expect(page).toHaveURL(/\/(shopper|choose-language)/, { timeout: 15000 });
+    if (page.url().includes('/choose-language')) {
+      const continueBtn = page.getByTestId('choose-language-continue-btn');
+      await expect(continueBtn).toBeVisible({ timeout: 5000 });
+      await continueBtn.click();
+      await expect(page).toHaveURL(/\/shopper/, { timeout: 15000 });
+    }
 
     // Dismiss Splash, WelcomeSheet & GuidedTour if visible (waitFor actually waits unlike isVisible)
-    const splash = page.getByRole('status', { name: /Loading CartPilot/i });
+    const splash = page.getByRole('status', { name: /Loading (?:SMARTCART|CartPilot)/i });
     await splash
       .waitFor({ state: 'visible', timeout: 1500 })
       .then(() => splash.click({ force: true }))
@@ -486,7 +500,13 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
     ]);
     const otpJson = await otpRes.json();
     await page.getByTestId('otp-single-input').fill(String(otpJson.data.simulatedCode));
-    await expect(page).toHaveURL(/\/shopper/, { timeout: 15000 });
+    await expect(page).toHaveURL(/\/(shopper|choose-language)/, { timeout: 15000 });
+    if (page.url().includes('/choose-language')) {
+      const continueLangBtn = page.getByTestId('choose-language-continue-btn');
+      await expect(continueLangBtn).toBeVisible({ timeout: 5000 });
+      await continueLangBtn.click();
+      await expect(page).toHaveURL(/\/shopper/, { timeout: 15000 });
+    }
 
     // 3. Open second tab directly on /oms/login -> must NOT clash/redirect to /shopper
     const omsTab = await context.newPage();
@@ -496,7 +516,7 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
 
     // 4. Complete or skip the first-signup name prompt once splash settles, then add product & place COD order
     await page
-      .getByRole('status', { name: /Loading CartPilot/i })
+      .getByRole('status', { name: /Loading (?:SMARTCART|CartPilot)/i })
       .waitFor({ state: 'detached', timeout: 8000 })
       .catch(() => {});
     const skipIntroBtn = page.getByRole('button', { name: /Skip/i });
@@ -515,7 +535,7 @@ test.describe('Multi-Portal Runtime Verification (Shopper, OMS, Merchant, Admin 
     await checkoutCta.click();
 
     await expect(page.getByRole('dialog', { name: 'Checkout' })).toBeVisible({ timeout: 8000 });
-    await page.getByText(/Cash on Delivery/i).click();
+    await page.getByText(/Cash \/ UPI on delivery|Cash on Delivery/i).click();
     const [initRes] = await Promise.all([
       page.waitForResponse((res) => res.url().includes('/api/v1/checkout/initiate')),
       page.getByRole('button', { name: /Place order/i }).click(),

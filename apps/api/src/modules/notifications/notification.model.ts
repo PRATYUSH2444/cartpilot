@@ -4,6 +4,8 @@ export interface INotification extends Document {
   _id: mongoose.Types.ObjectId;
   userId: mongoose.Types.ObjectId;
   notificationId: string;
+  code?: string;
+  params?: Record<string, string | number>;
   title: string;
   message: string;
   category: 'ORDER' | 'WALLET' | 'SECURITY' | 'STORE' | 'ADMIN' | 'MERCHANT';
@@ -27,6 +29,13 @@ const NotificationSchema = new Schema<INotification>(
       type: String,
       required: true,
       trim: true,
+    },
+    code: {
+      type: String,
+      trim: true,
+    },
+    params: {
+      type: Schema.Types.Mixed,
     },
     title: {
       type: String,

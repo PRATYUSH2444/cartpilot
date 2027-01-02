@@ -17,10 +17,12 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { API_BASE, connectRealtimeSocket, safeCloseSocket } from '../../config/api';
+import { API_BASE } from '../../config/api';
+import { realtimeClient } from '../../lib/realtimeClient';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { InvoiceModal } from '../shopper/InvoiceModal';
+import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
 
 interface AdminFulfilmentViewsProps {
   token: string | null;
@@ -127,7 +129,7 @@ export const AdminTodayBoardView: React.FC<
             <DollarSign className="w-4 h-4 text-emerald-500" />
           </div>
           <div className="text-2xl sm:text-3xl font-heading font-black text-ink my-1">
-            ₹{((board?.revenuePaise ?? 0) / 100).toLocaleString('en-IN')}
+            {formatRupeesFromPaise(board?.revenuePaise ?? 0)}
           </div>
           <span className="text-[11px] text-mut font-medium">Integer paise settled</span>
         </div>
@@ -329,26 +331,19 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
   // Real-time WebSocket pulse sync for Admin Orders Pulse
   useEffect(() => {
     if (!token) return;
-    let ws: WebSocket | null = null;
-    let isDisposed = false;
-    const connectTimer = setTimeout(() => {
-      if (isDisposed) return;
-      try {
-        ws = connectRealtimeSocket(token);
-        ws.onmessage = (evt) => {
-          try {
-            const msg = JSON.parse(evt.data);
-            if (msg.event === 'order:updated' || msg.event === 'stock:changed') {
-              fetchOrders(true);
-            }
-          } catch {}
-        };
-      } catch {}
-    }, 30);
+    const release = realtimeClient.acquire(token);
+    const unsubscribe = realtimeClient.subscribe((msg) => {
+      if (
+        msg.event === 'order:updated' ||
+        msg.event === 'order:created' ||
+        msg.event === 'stock:changed'
+      ) {
+        fetchOrders(true);
+      }
+    });
     return () => {
-      isDisposed = true;
-      clearTimeout(connectTimer);
-      safeCloseSocket(ws);
+      unsubscribe();
+      release();
     };
   }, [token, fetchOrders]);
 
@@ -411,7 +406,7 @@ export const AdminOrdersView: React.FC<AdminFulfilmentViewsProps> = ({
           { label: 'Dispatched', val: summary?.outForDelivery ?? 0 },
           {
             label: 'Today Revenue',
-            val: `₹${((summary?.todayRevenuePaise ?? 0) / 100).toLocaleString('en-IN')}`,
+            val: formatRupeesFromPaise(summary?.todayRevenuePaise ?? 0),
           },
         ].map((item) => (
           <div key={item.label} className="p-3.5 rounded-2xl bg-card border border-brd">

@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { SmartCartLogo } from '../../components/BrandMark';
+import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
 import { API_BASE, getRoleHomePath } from '../../config/api';
 import { DELIVERY_SLOTS } from '../../config/deliverySlots';
 import { PRICING_CONFIG } from '../../config/pricingConfig';
@@ -15,13 +17,16 @@ import { LANDING_FAQ_ENTRIES, STATIC_DISH_EXAMPLES, StaticDishExample } from './
 
 interface LandingNavItem {
   id: 'how-it-works' | 'delivery-and-fees' | 'support';
-  label: string;
+  labelKey:
+    | 'shopper:landing.howItWorks'
+    | 'shopper:landing.deliveryAndOffers'
+    | 'shopper:landing.contactAndSupport';
 }
 
 const NAV_ITEMS: LandingNavItem[] = [
-  { id: 'how-it-works', label: 'How it works' },
-  { id: 'delivery-and-fees', label: 'Delivery & offers' },
-  { id: 'support', label: 'Contact & Support' },
+  { id: 'how-it-works', labelKey: 'shopper:landing.howItWorks' },
+  { id: 'delivery-and-fees', labelKey: 'shopper:landing.deliveryAndOffers' },
+  { id: 'support', labelKey: 'shopper:landing.contactAndSupport' },
 ];
 
 interface SupportReceipt {
@@ -94,6 +99,7 @@ function detectSignedInDestination(): string | null {
 }
 
 export const LandingPage: React.FC = () => {
+  const { t } = useTranslation(['shopper', 'common']);
   const [signedInHome, setSignedInHome] = useState<string | null>(null);
   const [isDark, setIsDark] = useState<boolean>(getInitialLandingDark);
   const [activeNav, setActiveNav] = useState<LandingNavItem['id']>('how-it-works');
@@ -241,7 +247,7 @@ export const LandingPage: React.FC = () => {
     }
   };
 
-  const ctaLabel = signedInHome ? 'Open app' : 'Start shopping';
+  const ctaLabel = signedInHome ? t('shopper:landing.openApp') : t('shopper:landing.startShopping');
   const ctaTarget = signedInHome ?? '/login';
 
   const activeDish =
@@ -355,13 +361,14 @@ export const LandingPage: React.FC = () => {
                       : 'font-medium text-lp-muted hover:text-lp-text'
                   }`}
                 >
-                  {item.label}
+                  {t(item.labelKey)}
                 </a>
               );
             })}
           </nav>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <LanguageSwitcher variant="landing" compact />
             <button
               id="landing-theme-toggle"
               type="button"
@@ -371,7 +378,12 @@ export const LandingPage: React.FC = () => {
               className="inline-flex items-center justify-center w-11 h-11 rounded-xl border border-lp-line bg-lp-surface text-lp-text hover:bg-lp-surface-alt transition-colors duration-200 motion-reduce:transition-none"
             >
               {isDark ? (
-                <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="none" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  className="w-[18px] h-[18px]"
+                  fill="none"
+                  aria-hidden="true"
+                >
                   <circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="2" />
                   <path
                     d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"
@@ -381,7 +393,12 @@ export const LandingPage: React.FC = () => {
                   />
                 </svg>
               ) : (
-                <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="none" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  className="w-[18px] h-[18px]"
+                  fill="none"
+                  aria-hidden="true"
+                >
                   <path
                     d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"
                     stroke="currentColor"
@@ -442,7 +459,7 @@ export const LandingPage: React.FC = () => {
                 onClick={(e) => scrollToSection(e, item.id)}
                 className="min-h-[44px] px-3 rounded-xl flex items-center text-sm font-medium text-lp-text hover:bg-lp-surface"
               >
-                {item.label}
+                {t(item.labelKey)}
               </a>
             ))}
           </nav>
@@ -468,18 +485,16 @@ export const LandingPage: React.FC = () => {
                     strokeLinejoin="round"
                   />
                 </svg>
-                <span>AI-Powered Grocery Assistant</span>
+                <span>{t('shopper:landing.heroEyebrow')}</span>
               </div>
 
               <div className="space-y-3">
                 <h1 className="font-lp-heading font-bold tracking-[-0.03em] text-[1.875rem] sm:text-[2.375rem] lg:text-[2.65rem] leading-[1.08] text-lp-text">
-                  Shop by dish, powered by AI. Delivered tomorrow.
+                  {t('shopper:landing.heroTitle')}
                 </h1>
 
                 <p className="text-sm sm:text-base text-lp-muted leading-relaxed max-w-xl">
-                  Tell SMARTCART AI what you are cooking or need for the week in English or
-                  Hinglish. Our intelligent assistant calculates ingredients, matches live store
-                  stock, and fills your cart—ready for review.
+                  {t('shopper:landing.heroSubtitle')}
                 </p>
               </div>
 
@@ -495,7 +510,7 @@ export const LandingPage: React.FC = () => {
                   onClick={(e) => scrollToSection(e, 'how-it-works')}
                   className="inline-flex items-center justify-center min-h-[46px] px-4 rounded-xl border border-lp-line bg-lp-surface hover:bg-lp-surface-alt text-lp-text font-medium text-sm transition-colors duration-200 motion-reduce:transition-none"
                 >
-                  See how AI works
+                  {t('shopper:landing.browseStoreCta')}
                 </a>
               </div>
 
@@ -503,7 +518,7 @@ export const LandingPage: React.FC = () => {
               <div className="p-3.5 rounded-2xl bg-lp-surface border border-lp-line space-y-2.5 max-w-xl">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs font-semibold text-lp-text">
-                    Check availability in your pincode
+                    {t('shopper:landing.checkPincodePrompt')}
                   </p>
                   <div className="flex flex-wrap gap-1.5 text-[11px]">
                     {DELIVERY_HUB_AREAS.map((hub) => {
@@ -765,8 +780,8 @@ export const LandingPage: React.FC = () => {
                   3. Approve &amp; schedule
                 </h3>
                 <p className="text-sm text-lp-muted leading-relaxed">
-                  Edit quantities, pick tomorrow’s delivery window, apply offers, and confirm payment
-                  only when you are completely ready.
+                  Edit quantities, pick tomorrow’s delivery window, apply offers, and confirm
+                  payment only when you are completely ready.
                 </p>
               </article>
             </div>

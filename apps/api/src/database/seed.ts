@@ -28,6 +28,9 @@ import {
 } from './seed-data.js';
 import { CouponService } from '../modules/coupons/coupon.service.js';
 import { InventoryService } from '../modules/inventory/inventory.service.js';
+import { syncDefaultCategories } from '../modules/catalog/category.model.js';
+import { buildFallbackTranslationsForProduct } from './product-translations.data.js';
+import { backfillCatalogTranslations } from './migrations/backfill-product-translations.js';
 import { env } from '../config/env.config.js';
 import { logger } from '../common/logging/logger.js';
 
@@ -546,15 +549,19 @@ export async function runSeed(dropExisting = false): Promise<void> {
   }
 
   // 4. Seed Products for Merchant A (Fresh Greens Organics)
+  await syncDefaultCategories();
   let freshGreensProductCount = 0;
   for (const productData of SEED_PRODUCTS_FRESH_GREENS) {
     const keys = inferIngredientKeys(productData.name, productData.aliases);
+    const loc = buildFallbackTranslationsForProduct(productData);
     await ProductModel.findOneAndUpdate(
       { merchantId: freshGreensId, slug: productData.slug },
       {
         ...productData,
         merchantId: freshGreensId,
         ingredientKeys: keys,
+        translations: loc.translations,
+        searchAliases: loc.searchAliases,
         isVegetarian: true,
         isActive: true,
       },
@@ -568,12 +575,15 @@ export async function runSeed(dropExisting = false): Promise<void> {
   let desiKiranaProductCount = 0;
   for (const productData of SEED_PRODUCTS_DESI_KIRANA) {
     const keys = inferIngredientKeys(productData.name, productData.aliases);
+    const loc = buildFallbackTranslationsForProduct(productData);
     await ProductModel.findOneAndUpdate(
       { merchantId: desiKiranaId, slug: productData.slug },
       {
         ...productData,
         merchantId: desiKiranaId,
         ingredientKeys: keys,
+        translations: loc.translations,
+        searchAliases: loc.searchAliases,
         isVegetarian: true,
         isActive: true,
       },
@@ -1228,6 +1238,7 @@ export async function ensureOperationalBootstrap(): Promise<void> {
   if (freshGreensMerchant?._id) {
     for (const productData of SEED_PRODUCTS_FRESH_GREENS) {
       const keys = inferIngredientKeys(productData.name, productData.aliases);
+      const loc = buildFallbackTranslationsForProduct(productData);
       missingProductOps.push({
         updateOne: {
           filter: { slug: productData.slug },
@@ -1236,6 +1247,8 @@ export async function ensureOperationalBootstrap(): Promise<void> {
               ...productData,
               merchantId: freshGreensMerchant._id,
               ingredientKeys: keys,
+              translations: loc.translations,
+              searchAliases: loc.searchAliases,
               isVegetarian: true,
               isActive: true,
               approvalStatus: 'APPROVED',
@@ -1249,6 +1262,7 @@ export async function ensureOperationalBootstrap(): Promise<void> {
   if (desiKiranaMerchant?._id) {
     for (const productData of SEED_PRODUCTS_DESI_KIRANA) {
       const keys = inferIngredientKeys(productData.name, productData.aliases);
+      const loc = buildFallbackTranslationsForProduct(productData);
       missingProductOps.push({
         updateOne: {
           filter: { slug: productData.slug },
@@ -1257,6 +1271,8 @@ export async function ensureOperationalBootstrap(): Promise<void> {
               ...productData,
               merchantId: desiKiranaMerchant._id,
               ingredientKeys: keys,
+              translations: loc.translations,
+              searchAliases: loc.searchAliases,
               isVegetarian: true,
               isActive: true,
               approvalStatus: 'APPROVED',
@@ -1416,6 +1432,9 @@ export async function ensureOperationalBootstrap(): Promise<void> {
 
   // 5c. Idempotently repair stale/broken Unsplash product URLs on canonical catalog items
   await syncCatalogProductImages();
+
+  // 5d. Idempotently backfill multilingual categories, translations.{en,hi,gu} & searchAliases[]
+  await backfillCatalogTranslations();
 
   // 6. Idempotently ensure canonical_ingredients and 100+ seeded recipes exist (without overwriting admin edits)
   await ensureAiLibrarySeeded(false);

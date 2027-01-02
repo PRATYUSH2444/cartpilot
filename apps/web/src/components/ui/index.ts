@@ -13,3 +13,4 @@ export { ErrorState, type ErrorStateProps } from './ErrorState';
 export { AppBar, type AppBarProps } from './AppBar';
 export { BottomNav, type BottomNavProps, type BottomNavItem } from './BottomNav';
 export { ProductImage, type ProductImageProps } from './ProductImage';
+export { LanguageSwitcher, type LanguageSwitcherProps } from './LanguageSwitcher';

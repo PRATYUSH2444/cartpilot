@@ -134,11 +134,16 @@ export class AddressService {
     const userObjectId = new mongoose.Types.ObjectId(userId);
 
     let coordsOrPinChanged = false;
+    let pinUpdatedWithoutNewCoords = false;
     if (input.pincode) {
       if (!/^[1-9][0-9]{5}$/.test(input.pincode.trim())) {
         throw new BadRequestError('PIN code must be a valid 6-digit Indian postal code');
       }
-      address.pincode = input.pincode.trim();
+      const nextPin = input.pincode.trim();
+      if (nextPin !== address.pincode) {
+        pinUpdatedWithoutNewCoords = true;
+      }
+      address.pincode = nextPin;
       coordsOrPinChanged = true;
     }
 
@@ -162,10 +167,30 @@ export class AddressService {
     if (input.latitude !== undefined) {
       address.latitude = input.latitude;
       coordsOrPinChanged = true;
+      pinUpdatedWithoutNewCoords = false;
     }
     if (input.longitude !== undefined) {
       address.longitude = input.longitude;
       coordsOrPinChanged = true;
+      pinUpdatedWithoutNewCoords = false;
+    }
+
+    if (pinUpdatedWithoutNewCoords) {
+      address.latitude = undefined;
+      address.longitude = undefined;
+      try {
+        const geo = await MapsService.geocode(
+          [address.areaLocality, address.city, address.state, address.pincode]
+            .filter(Boolean)
+            .join(' ')
+        );
+        if (geo) {
+          address.latitude = geo.latitude;
+          address.longitude = geo.longitude;
+        }
+      } catch {
+        // Non-fatal geocoding fallback miss; keep coords unset rather than stale
+      }
     }
 
     if (coordsOrPinChanged) {

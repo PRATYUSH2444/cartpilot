@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Product, MerchantStoreData, MerchantTab, MerchantStoreAnalytics } from './types';
 import { useLiveClock } from '../../hooks/useLiveClock';
+import { formatLocaleDate, formatRupeesFromPaise } from '../../utils/shopperDisplay';
 
 interface MerchantHomeViewProps {
   store: MerchantStoreData | null;
@@ -58,7 +59,7 @@ export const MerchantHomeView: React.FC<MerchantHomeViewProps> = ({
       const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
       days.push({
         date: d.toISOString().slice(0, 10),
-        label: `${d.getDate()} ${d.toLocaleDateString('en-US', { month: 'short' })}`,
+        label: `${d.getDate()} ${formatLocaleDate(d, { month: 'short' })}`,
         salesPaise: 0,
         orderCount: 0,
       });
@@ -115,7 +116,7 @@ export const MerchantHomeView: React.FC<MerchantHomeViewProps> = ({
               Consignment Sold Today
             </span>
             <div className="text-2xl font-bold font-mono text-slate-900 dark:text-white mt-1">
-              ₹{(todaySalesPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+              {formatRupeesFromPaise(todaySalesPaise, 0)}
             </div>
             <div
               className={`mt-1 flex items-center gap-1 text-[11px] font-semibold ${
@@ -260,7 +261,7 @@ export const MerchantHomeView: React.FC<MerchantHomeViewProps> = ({
               <div>
                 <span className="text-xs text-slate-400">Consignment Offtake Trend</span>
                 <div className="mt-1 text-2xl font-bold font-mono text-slate-900 dark:text-white">
-                  ₹{(todaySalesPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                  {formatRupeesFromPaise(todaySalesPaise, 0)}
                 </div>
               </div>
               <select

@@ -1,0 +1,17 @@
+{
+  "assistantTitle": "SMARTCART AI",
+  "assistantSubtitle": "Smart grocery assistant",
+  "newChat": "New chat",
+  "clearChat": "Clear chat",
+  "inputPlaceholder": "Ask for any dish, grocery list, or cart change…",
+  "send": "Send",
+  "recipeMatchTag": "Recipe & Pantry Match",
+  "servingsLabel": "Serves {{count}}",
+  "addSelected": "Add selected ({{count}}) · {{total}}",
+  "alreadyHave": "Already have",
+  "swapPack": "Swap pack",
+  "pantryStaples": "Pantry staples (optional)",
+  "notInStore": "Buy locally (not in store)",
+  "spendingGuardTag": "Spending Guard",
+  "fallbackNotice": "Smart search fallback active"
+}

@@ -1,8 +1,11 @@
+import { resolveProductLocalizedCopy } from '@cartpilot/shared/catalog';
 import { ProductModel } from '../catalog/product.model.js';
+import { InventoryItemModel } from '../inventory/inventory-item.model.js';
 import { CanonicalIngredientModel } from '../recipe/canonical-ingredient.model.js';
 import { RecipePlanModel } from '../recipe/recipe-plan.model.js';
 import { ChatRouterService } from '../chat/chat-router.service.js';
 import { CatalogMatchResult } from '../recipe/catalog-matcher.service.js';
+import { getAiChatCopy, resolveServerLang } from '../../common/i18n/server-messages.js';
 import { AiUsageService } from './ai-usage.service.js';
 
 const STOP_WORDS = new Set([
@@ -37,37 +40,56 @@ const STOP_WORDS = new Set([
   'banana',
   'daal',
   'do',
+  'मुझे',
+  'बनाना',
+  'चाहिए',
+  'के',
+  'लिए',
+  'और',
+  'डाल',
+  'दो',
+  'મારે',
+  'બનાવવું',
+  'જોઈએ',
+  'માટે',
+  'અને',
+  'ઉમેરો',
 ]);
 
 export class DegradedSearchService {
   /**
-   * Layer 6 Fallback: Pure catalog keyword search + clear degraded notice.
+   * Layer 6 Fallback: Multilingual pure catalog keyword search + clear degraded notice.
    * NEVER invents products and NEVER falls back to an unrelated paneer recipe template.
    */
-  public static async search(rawText: string): Promise<{
+  public static async search(
+    rawText: string,
+    langInput?: string | null,
+    storeId?: string
+  ): Promise<{
     content: string;
     cardType?: 'items' | 'degraded';
     cardData?: Record<string, any>;
   }> {
     await AiUsageService.recordEvent('degraded_fallback');
+    const lang = resolveServerLang(langInput);
+    const copy = getAiChatCopy(lang);
 
     const tokens = Array.from(
       new Set(
         rawText
           .toLowerCase()
-          .replace(/[^\w\s]/g, ' ')
+          .replace(/[^\p{L}\p{N}\p{M}\s]/gu, ' ')
           .split(/\s+/)
-          .filter((t) => t.length >= 3 && !STOP_WORDS.has(t))
+          .filter((t) => t.length >= 2 && !STOP_WORDS.has(t))
       )
-    ).slice(0, 5);
+    ).slice(0, 6);
 
     if (tokens.length === 0) {
       return {
-        content:
-          'Smart suggestions are busy right now. Try searching in Browse or ask for a dish like Paneer Bhurji or Dal Makhani.',
+        content: copy.degradedBusyPrompt,
         cardType: 'degraded',
         cardData: {
-          notice: 'Smart suggestions are busy',
+          notice: copy.degradedShort,
           suggestions: ['Paneer Bhurji', 'Dal Makhani', 'Aloo Matar', 'Show cart'],
         },
       };
@@ -93,6 +115,9 @@ export class DegradedSearchService {
         approvalStatus: { $nin: ['PENDING', 'REJECTED'] },
         $or: [
           ...regexes.map((re) => ({ name: { $regex: re } })),
+          ...regexes.map((re) => ({ 'translations.hi.name': { $regex: re } })),
+          ...regexes.map((re) => ({ 'translations.gu.name': { $regex: re } })),
+          ...regexes.map((re) => ({ searchAliases: { $regex: re } })),
           { aliases: { $in: tokens } },
           { ingredientKeys: { $in: tokens } },
         ],
@@ -125,16 +150,33 @@ export class DegradedSearchService {
 
     mergedProducts = mergedProducts.slice(0, 6);
 
+    if (storeId && mergedProducts.length > 0) {
+      const invRows = await InventoryItemModel.find({
+        storeId,
+        productId: { $in: mergedProducts.map((p) => p._id) },
+      })
+        .select('productId onHand reserved')
+        .lean();
+      const invMap = new Map(
+        invRows.map((i) => [
+          i.productId.toString(),
+          Math.max(0, (i.onHand || 0) - (i.reserved || 0)),
+        ])
+      );
+      mergedProducts = mergedProducts.map((p) => {
+        const s = invMap.get(p._id.toString());
+        return s !== undefined ? ({ ...p, availableStock: s } as typeof p) : p;
+      });
+    }
+
     if (mergedProducts.length === 0) {
       const suggestionText =
-        recipeHits.length > 0
-          ? ` Did you mean: ${recipeHits.map((r) => r.dishName).join(', ')}?`
-          : ' Try searching directly in Browse or naming a specific item.';
+        recipeHits.length > 0 ? ` (${recipeHits.map((r) => r.dishName).join(', ')})` : '';
       return {
-        content: `Smart suggestions are busy right now, and no exact catalog items matched "${tokens.join(' ')}".${suggestionText}`,
+        content: copy.degradedNoMatch(tokens.join(' '), suggestionText),
         cardType: 'degraded',
         cardData: {
-          notice: 'Smart suggestions are busy',
+          notice: copy.degradedShort,
           suggestions: recipeHits.map((r) => r.dishName),
         },
       };
@@ -142,7 +184,7 @@ export class DegradedSearchService {
 
     const matchResult: CatalogMatchResult = {
       dishKey: 'degraded_catalog_search',
-      dishName: `Catalog matches (${tokens.join(', ')})`,
+      dishName: tokens.join(', '),
       servings: 1,
       servingsBase: 1,
       totalIngredientsCount: mergedProducts.length,
@@ -156,41 +198,49 @@ export class DegradedSearchService {
       defaultSelectedTotalPaise: mergedProducts
         .filter((p) => p.availableStock > 0)
         .reduce((s, p) => s + p.pricePaise, 0),
-      lines: mergedProducts.map((p) => ({
-        ingredientKey: p.slug,
-        ingredientName: p.name,
-        role: 'core',
-        isPantry: false,
-        defaultSelected: p.availableStock > 0,
-        requiredAmount: p.packageSize,
-        requiredUnit: p.packageUnit,
-        status:
-          p.availableStock <= 0 ? 'OUT_OF_STOCK' : p.availableStock <= 5 ? 'LOW_STOCK' : 'IN_STOCK',
-        statusLabel:
-          p.availableStock <= 0
-            ? 'Out of stock'
-            : p.availableStock <= 5
-              ? `Only ${p.availableStock} left`
-              : 'In stock',
-        matchMethod: 'text_fuzzy',
-        packCount: 1,
-        subtotalPaise: p.pricePaise,
-        product: {
-          id: p._id.toString(),
-          name: p.name,
-          slug: p.slug,
-          category: p.category,
-          packageSize: p.packageSize,
-          packageUnit: p.packageUnit,
-          unitPricePaise: p.pricePaise,
-          availableStock: p.availableStock,
-          imageUrl: p.imageUrl,
-        },
-      })),
+      lines: mergedProducts.map((p) => {
+        const localized = resolveProductLocalizedCopy(p, lang);
+        const displayName = localized.name || p.name;
+        return {
+          ingredientKey: p.slug,
+          ingredientName: displayName,
+          role: 'core',
+          isPantry: false,
+          defaultSelected: p.availableStock > 0,
+          requiredAmount: p.packageSize,
+          requiredUnit: p.packageUnit,
+          status:
+            p.availableStock <= 0
+              ? 'OUT_OF_STOCK'
+              : p.availableStock <= 5
+                ? 'LOW_STOCK'
+                : 'IN_STOCK',
+          statusLabel:
+            p.availableStock <= 0
+              ? copy.outOfStock
+              : p.availableStock <= 5
+                ? copy.lowStock(p.availableStock)
+                : copy.inStock,
+          matchMethod: 'text_fuzzy',
+          packCount: 1,
+          subtotalPaise: p.pricePaise,
+          product: {
+            id: p._id.toString(),
+            name: displayName,
+            slug: p.slug,
+            category: p.category,
+            packageSize: p.packageSize,
+            packageUnit: p.packageUnit,
+            unitPricePaise: p.pricePaise,
+            availableStock: p.availableStock,
+            imageUrl: p.imageUrl,
+          },
+        };
+      }),
     };
 
     return {
-      content: 'Smart suggestions are busy right now — here are matching items from our catalog:',
+      content: copy.degradedMatched,
       cardType: 'items',
       cardData: ChatRouterService.formatMatchCardData(matchResult, {
         status: 'DEGRADED_CATALOG_MATCH',

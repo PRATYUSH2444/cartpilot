@@ -70,8 +70,15 @@ export class OrderController {
       const role = req.user!.role;
       const merchantId = req.user!.merchantId;
       const id = req.params.id as string;
+      const langOverride = typeof req.query.lang === 'string' ? req.query.lang : undefined;
 
-      const invoice = await OrderService.getOrderInvoice(id, userId, role, merchantId);
+      const invoice = await OrderService.getOrderInvoice(
+        id,
+        userId,
+        role,
+        merchantId,
+        langOverride
+      );
 
       res.status(200).json({
         success: true,
@@ -93,13 +100,20 @@ export class OrderController {
       const merchantId = req.user!.merchantId;
       const id = req.params.id as string;
       const overrideEmail = typeof req.body?.email === 'string' ? req.body.email : undefined;
+      const langOverride =
+        typeof req.body?.lang === 'string'
+          ? req.body.lang
+          : typeof req.query.lang === 'string'
+            ? req.query.lang
+            : undefined;
 
       const result = await OrderService.emailOrderInvoice(
         id,
         userId,
         role,
         merchantId,
-        overrideEmail
+        overrideEmail,
+        langOverride
       );
 
       res.status(200).json({

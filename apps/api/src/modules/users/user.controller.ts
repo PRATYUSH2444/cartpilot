@@ -158,4 +158,30 @@ export class UserController {
       next(err);
     }
   }
+
+  public static async getPreferences(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const prefs = await UserService.getPreferences(req.user!.userId);
+      res.status(200).json({ success: true, data: prefs });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  public static async updatePreferences(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const prefs = await UserService.updatePreferences(req.user!.userId, req.body);
+      res.status(200).json({ success: true, data: prefs });
+    } catch (err) {
+      next(err);
+    }
+  }
 }

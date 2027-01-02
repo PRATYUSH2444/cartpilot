@@ -1,4 +1,5 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Menu,
@@ -23,6 +24,8 @@ import { OrderCard } from '../cards/OrderCard';
 import { AddressCard } from '../cards/AddressCard';
 import { ReviewCard, ReviewCardData, ReviewStockIssue } from '../cards/ReviewCard';
 import { PaymentCard } from '../cards/PaymentCard';
+import { RulesCard } from '../cards/RulesCard';
+import { MandateRules } from '../../types';
 import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
 import { SmartCartAILoader, SmartCartButtonLoader } from '../loading';
 
@@ -90,6 +93,9 @@ interface AIShopScreenProps {
   onCheckChatPaymentStatus?: (orderId: string) => Promise<void>;
   onCancelChatPayment?: (orderId: string) => Promise<void>;
   onOpenRules?: () => void;
+  mandateRules?: MandateRules | null;
+  onSelectPreset?: (presetKey: string) => Promise<void>;
+  onApplyRemedy?: (action: string, requiredCapPaise?: number) => Promise<void>;
   isAuthenticated?: boolean;
   onRequireLogin?: () => void;
   onTrackOrder?: (order: any) => void;
@@ -162,6 +168,9 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
   onCheckChatPaymentStatus,
   onCancelChatPayment,
   onOpenRules,
+  mandateRules,
+  onSelectPreset,
+  onApplyRemedy,
   isAuthenticated = true,
   onRequireLogin,
   onTrackOrder,
@@ -172,6 +181,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
   lampReasonText,
   isKeyboardOpen = false,
 }) => {
+  const { t } = useTranslation(['ai', 'common']);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
@@ -615,6 +625,51 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
             </div>
           )}
 
+          {Boolean(msg.cardType === 'rules') && (
+            <div className="w-full">
+              <RulesCard
+                rules={
+                  (msg.cardData as any)?.rules ||
+                  mandateRules || {
+                    maxOrderAmountPaise: 50000,
+                    dailyBudgetPaise: 150000,
+                    requireApprovalAbovePaise: 50000,
+                    autoApproveUpToPaise: 30000,
+                    perOrderCapPaise: 100000,
+                    dailyCapPaise: 150000,
+                  }
+                }
+                currentCartTotalPaise={cart?.pricing?.totalPaise || 0}
+                onSelectPreset={onSelectPreset}
+                onApplyRemedy={onApplyRemedy}
+              />
+            </div>
+          )}
+
+          {Boolean(msg.cardType === 'degraded' && msg.cardData) && (
+            <div className="w-full rounded-[var(--r-lg)] border border-[var(--line)] bg-[var(--surface)] p-3.5 space-y-2.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[var(--warn)]">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{String((msg.cardData as any)?.notice || 'Showing catalog matches')}</span>
+              </div>
+              {Array.isArray((msg.cardData as any)?.suggestions) &&
+                (msg.cardData as any).suggestions.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {((msg.cardData as any).suggestions as string[]).map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => onSendMessage(s)}
+                        className="px-3 py-1.5 rounded-full bg-[var(--surface-2)] border border-[var(--line)] hover:border-[var(--primary)] text-xs font-semibold text-[var(--ink)] transition-colors cursor-pointer"
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                )}
+            </div>
+          )}
+
           <div className="w-full flex items-center justify-between gap-3 px-0.5 pt-0.5">
             <div className="flex items-center gap-2 min-w-0">
               {msg.cardType === 'items' ? (
@@ -676,9 +731,9 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
           </button>
           <div className="min-w-0">
             <h2 className="font-bold text-[15px] leading-tight truncate text-white">
-              SMARTCART AI
+              {t('ai:assistantTitle')}
             </h2>
-            <p className="text-[12px] text-white/75 truncate">Smart grocery assistant</p>
+            <p className="text-[12px] text-white/75 truncate">{t('ai:assistantSubtitle')}</p>
           </div>
         </div>
 
@@ -729,7 +784,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                   onClick={() => setConfirmClearChat(false)}
                   className="min-h-[36px] px-3 rounded-[10px] border border-[--line] bg-[--surface] text-[13px] font-semibold text-[--ink-2] hover:text-[--ink] cursor-pointer transition-colors"
                 >
-                  Cancel
+                  {t('common:cancel')}
                 </button>
                 <button
                   type="button"
@@ -739,7 +794,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                   }}
                   className="min-h-[36px] px-3 rounded-[10px] bg-[--danger] text-white text-[13px] font-semibold hover:opacity-90 cursor-pointer transition-opacity"
                 >
-                  Clear chat
+                  {t('ai:clearChat')}
                 </button>
               </div>
             </div>
@@ -989,7 +1044,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
               value={composerText}
               onChange={(e) => setComposerText(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Ask for a dish, list, or item…"
+              placeholder={t('ai:inputPlaceholder')}
               className="flex-1 resize-none bg-transparent py-2 text-[15px] text-[--ink] placeholder:text-[--mut] focus:outline-none min-h-[40px] max-h-28 leading-[22px] font-sans"
             />
             {composerText.length > 240 && (
@@ -1002,7 +1057,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
               <button
                 type="button"
                 onClick={onStopGeneration}
-                className="w-10 h-10 rounded-full bg-[--ink] text-[--bg] hover:opacity-90 flex items-center justify-center transition-opacity cursor-pointer shrink-0"
+                className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-[--ink] text-[--bg] hover:opacity-90 flex items-center justify-center transition-opacity cursor-pointer shrink-0"
                 title="Stop generation"
                 aria-label="Stop generation"
               >
@@ -1020,7 +1075,7 @@ export const AIShopScreen: React.FC<AIShopScreenProps> = ({
                   }
                 }}
                 disabled={!composerText.trim()}
-                className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors shrink-0 ${
+                className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center transition-colors shrink-0 ${
                   composerText.trim()
                     ? 'bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--on-primary)] cursor-pointer'
                     : 'bg-[--surface-2] text-[--mut] opacity-60 cursor-not-allowed'

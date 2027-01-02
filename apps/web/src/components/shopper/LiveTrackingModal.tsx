@@ -19,7 +19,7 @@ import { useScrollLock } from '../../hooks/useScrollLock';
 import { InvoiceModal } from './InvoiceModal';
 import { Button, EmptyState } from '../ui';
 import { SmartCartButtonLoader } from '../loading';
-import { formatRupeesFromPaise } from '../../utils/shopperDisplay';
+import { formatLocaleDateTime, formatRupeesFromPaise } from '../../utils/shopperDisplay';
 
 interface LiveTrackingModalProps {
   isOpen: boolean;
@@ -173,16 +173,12 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
 
   const formatTime = (iso?: string) => {
     if (!iso) return null;
-    try {
-      return new Date(iso).toLocaleString('en-IN', {
-        day: '2-digit',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    } catch {
-      return null;
-    }
+    return formatLocaleDateTime(iso, {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
   };
 
   const timelineSteps = [

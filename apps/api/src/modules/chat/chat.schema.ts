@@ -25,6 +25,8 @@ export const SendMessageSchema = z.object({
     .trim()
     .min(1, 'Message content cannot be empty')
     .max(300, 'Please keep requests under 300 characters'),
+  lang: z.string().trim().max(16).optional(),
+  sessionId: z.string().regex(OBJECT_ID_REGEX, 'Invalid chat session ID format').optional(),
 });
 
 export const RecalculateCardSchema = z.object({

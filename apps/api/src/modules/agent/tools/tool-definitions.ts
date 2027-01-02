@@ -618,6 +618,25 @@ export const reorderFromHistoryTool: ToolDefinition = {
   },
 };
 
+const StartCheckoutInputSchema = z.object({});
+
+export const startCheckoutTool: ToolDefinition = {
+  name: 'startCheckout',
+  description:
+    'Prepares the shopper cart for address & slot selection review without initiating any payment charge.',
+  schema: StartCheckoutInputSchema,
+  parametersJsonSchema: { type: 'object', properties: {} },
+  execute: async (_input, context) => {
+    const cart = await CartService.getOrCreateActiveCart(context.userId);
+    return {
+      stage: 'ADDRESS',
+      requiresConfirmation: true,
+      itemCount: cart.itemCount,
+      pricing: cart.pricing,
+    };
+  },
+};
+
 // Strict Allowlist of permitted AI tools
 export const ALLOWED_TOOLS: Record<string, ToolDefinition> = {
   matchIngredientsToCatalog: matchIngredientsToCatalogTool,
@@ -631,4 +650,5 @@ export const ALLOWED_TOOLS: Record<string, ToolDefinition> = {
   getSpendingRules: getSpendingRulesTool,
   suggestSubstitutes: suggestSubstitutesTool,
   reorderFromHistory: reorderFromHistoryTool,
+  startCheckout: startCheckoutTool,
 };

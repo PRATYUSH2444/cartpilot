@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { API_BASE, connectRealtimeSocket, safeCloseSocket } from '../../config/api';
+import { API_BASE } from '../../config/api';
+import { realtimeClient } from '../../lib/realtimeClient';
 import { ModalPortal } from '../../components/common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import {
@@ -309,50 +310,21 @@ export const MerchantWorkspace: React.FC = () => {
       fetchMerchantData(true);
     }, 15000);
 
-    let ws: WebSocket | null = null;
-    let isMounted = true;
-    let retryTimer: ReturnType<typeof setTimeout> | null = null;
-    let attempt = 0;
-    let lastEventTs = 0;
-
-    const connectWs = () => {
-      if (!isMounted) return;
-      try {
-        ws = connectRealtimeSocket(token, lastEventTs);
-        ws.onopen = () => {
-          attempt = 0;
-        };
-        ws.onmessage = (evt) => {
-          try {
-            const msg = JSON.parse(evt.data);
-            if (typeof msg.timestamp === 'number') {
-              lastEventTs = Math.max(lastEventTs, msg.timestamp);
-            }
-            if (
-              msg.event === 'stock:changed' ||
-              msg.event === 'shipment:received' ||
-              msg.event === 'notification:new'
-            ) {
-              fetchMerchantData(true);
-            }
-          } catch {}
-        };
-        ws.onclose = () => {
-          if (!isMounted) return;
-          attempt += 1;
-          retryTimer = setTimeout(connectWs, Math.min(15000, 1500 * attempt));
-        };
-      } catch {}
-    };
-
-    const connectTimer = setTimeout(connectWs, 30);
+    const release = realtimeClient.acquire(token);
+    const unsubscribe = realtimeClient.subscribe((msg) => {
+      if (
+        msg.event === 'stock:changed' ||
+        msg.event === 'shipment:received' ||
+        msg.event === 'notification:new'
+      ) {
+        fetchMerchantData(true);
+      }
+    });
 
     return () => {
-      isMounted = false;
-      clearTimeout(connectTimer);
-      if (retryTimer) clearTimeout(retryTimer);
+      unsubscribe();
+      release();
       clearInterval(pollInterval);
-      safeCloseSocket(ws);
     };
   }, [token, user, fetchMerchantData]);
 

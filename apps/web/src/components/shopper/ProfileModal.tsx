@@ -15,10 +15,15 @@ import {
   Bell,
   Lock,
   Camera,
+  Globe,
+  Check,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { ACTIVE_LANGUAGES, SupportedLanguageCode } from '@cartpilot/shared/languages';
 import { UserProfile, UserGender, INotificationPreferences } from '../../types';
 import { API_BASE } from '../../config/api';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { AvatarModal } from './AvatarModal';
 import { ModalPortal } from '../common/ModalPortal';
 import { useScrollLock } from '../../hooks/useScrollLock';
@@ -56,6 +61,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     sendEmailVerification,
     verifyEmail,
   } = useAuth();
+  const { t } = useTranslation(['common']);
+  const { language, setLanguage, isSaving: isSavingLanguage } = useLanguage();
   const activeToken = token || contextToken;
   const [activeTab, setActiveTab] = useState<'PROFILE' | 'SECURITY' | 'PREFERENCES'>('PROFILE');
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -857,7 +864,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                           disabled={isVerifyingEmailOtp || emailOtpCode.trim().length !== 6}
                           className="px-4 py-2 rounded-[var(--r-control)] bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--on-primary)] text-xs font-bold disabled:opacity-50 transition-all flex items-center gap-1.5 cursor-pointer"
                         >
-                          {isVerifyingEmailOtp && <SmartCartCircularLoader size="sm" tone="onYellow" />}
+                          {isVerifyingEmailOtp && (
+                            <SmartCartCircularLoader size="sm" tone="onYellow" />
+                          )}
                           Confirm & Verify
                         </button>
                         <button
@@ -1167,6 +1176,48 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   )}
                 </div>
 
+                {/* Interface Language */}
+                <div className="pt-4 border-t border-stone-200 dark:border-zinc-800 space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <Globe className="w-4 h-4 text-[var(--info)]" />
+                    <h4 className="text-xs font-semibold text-stone-900 dark:text-white">
+                      {t('common:language.label')}
+                    </h4>
+                  </div>
+                  <p className="text-[11px] text-stone-500 dark:text-zinc-400">
+                    {t('common:language.changeAnytimeHint')}
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {ACTIVE_LANGUAGES.map((lang) => {
+                      const active = lang.code === language;
+                      return (
+                        <button
+                          key={lang.code}
+                          type="button"
+                          disabled={isSavingLanguage}
+                          data-testid={`profile-lang-${lang.code}`}
+                          onClick={() =>
+                            void setLanguage(lang.code as SupportedLanguageCode, { persist: true })
+                          }
+                          className={`px-3 py-2.5 rounded-xl border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                            active
+                              ? 'border-[var(--primary)] bg-[var(--primary)]/10 text-stone-900 dark:text-white'
+                              : 'border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 hover:border-stone-300 dark:hover:border-zinc-700'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold truncate">{lang.nativeName}</div>
+                            <div className="text-[11px] text-stone-500 dark:text-zinc-400 truncate">
+                              {lang.englishName}
+                            </div>
+                          </div>
+                          {active && <Check className="w-3.5 h-3.5 text-[var(--ink)] shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 {/* Notification Preferences */}
                 <div className="pt-4 border-t border-stone-200 dark:border-zinc-800 space-y-3">
                   <div className="flex items-center gap-2 mb-2">
@@ -1312,7 +1363,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     disabled={isChangingPassword}
                     className="px-5 py-2.5 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white transition-all flex items-center gap-1.5 shadow-sm disabled:opacity-50 cursor-pointer"
                   >
-                    {isChangingPassword ? <SmartCartCircularLoader size="sm" tone="onDark" /> : null}
+                    {isChangingPassword ? (
+                      <SmartCartCircularLoader size="sm" tone="onDark" />
+                    ) : null}
                     Change Password & Revoke Old Sessions
                   </button>
                 </div>

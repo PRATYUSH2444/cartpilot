@@ -1,5 +1,13 @@
 export type LampStatus = 'none' | 'go' | 'ask' | 'stop';
 
+export interface ProductTranslationEntry {
+  name: string;
+  description?: string;
+  unit?: string;
+  needsApproval?: boolean;
+  source?: 'SEED' | 'HUMAN' | 'AI_DRAFT';
+}
+
 export interface Product {
   _id: string;
   name: string;
@@ -16,6 +24,12 @@ export interface Product {
   packageUnit: string;
   availableStock: number;
   aliases: string[];
+  searchAliases?: string[];
+  translations?: Record<string, ProductTranslationEntry | undefined>;
+  localizedName?: string;
+  localizedDescription?: string;
+  localizedUnit?: string;
+  localizedCategory?: string;
   isVegetarian: boolean;
   isActive?: boolean;
   imageUrl?: string;

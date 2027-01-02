@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
+import { localizeCategory } from '@cartpilot/shared';
+import { useLanguage } from '../../context/LanguageContext';
 import useEmblaCarousel from 'embla-carousel-react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -287,6 +290,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   productsError = null,
   onRetryProducts,
 }) => {
+  const { t } = useTranslation(['shopper', 'common']);
+  const { language } = useLanguage();
   const [activeCategoryTab, setActiveCategoryTab] = useState<string>('ALL');
   const [copiedCoupon, setCopiedCoupon] = useState<string | null>(null);
   const [tickerIndex, setTickerIndex] = useState(0);
@@ -337,6 +342,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       !['DELIVERED', 'CANCELLED', 'FAILED', 'REJECTED'].includes(String(o.status).toUpperCase())
   );
 
+  const resolveTileLabel = (id: string, fallback: string) => {
+    if (id === 'ALL') return t('shopper:browse.allItems');
+    if (id === 'VEGETABLES') return localizeCategory('VEGETABLES', language);
+    if (id === 'DAIRY') return localizeCategory('DAIRY_BREAKFAST', language);
+    if (id === 'STAPLES') return localizeCategory('ATTA_RICE_DAL', language);
+    if (id === 'MASALA') return localizeCategory('MASALA_DRY_FRUITS', language);
+    if (id === 'BAKERY') return localizeCategory('BAKERY', language);
+    if (id === 'SNACKS') return localizeCategory('SNACKS_MUNCHIES', language);
+    if (id === 'BEVERAGES') return localizeCategory('COLD_DRINKS_JUICES', language);
+    if (id === 'INSTANT') return localizeCategory('INSTANT_FROZEN_FOOD', language);
+    if (id === 'PERSONAL_CARE') return localizeCategory('PERSONAL_CARE', language);
+    if (id === 'HOUSEHOLD_ESSENTIALS') return localizeCategory('HOUSEHOLD_ESSENTIALS', language);
+    if (id === 'PET_BABY') return localizeCategory('BABY_CARE', language);
+    return fallback;
+  };
+
   const areaLabel = selectedAddress
     ? [
         selectedAddress.areaLocality || selectedAddress.apartmentStreet,
@@ -344,7 +365,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       ]
         .filter(Boolean)
         .join(', ')
-    : 'Select delivery area';
+    : t('common:delivery.setLocation');
 
   // Real data-backed horizontal product rails (hidden completely when empty)
   const orderAgainProducts = useMemo(() => {
@@ -506,7 +527,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <ChevronDown className="w-3.5 h-3.5 text-white/70 shrink-0" />
           </button>
           <span className="px-2 py-0.5 rounded-[var(--r-control)] bg-[var(--info-soft)] text-[var(--info)] text-xs font-semibold whitespace-nowrap shrink-0">
-            Delivery tomorrow
+            {t('common:delivery.deliveringTomorrow')}
           </span>
         </div>
       </div>
@@ -576,7 +597,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       isActive ? 'font-bold' : 'font-medium'
                     }`}
                   >
-                    {tab.label}
+                    {resolveTileLabel(tab.id, tab.label)}
                   </span>
 
                   {isActive && (
@@ -600,16 +621,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         <div className="px-3 py-2 rounded-[var(--r-md)] bg-[var(--info-soft)] border border-[var(--info)]/20 flex items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2 min-w-0 text-[var(--info)] font-medium">
             <Clock className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">
-              Next-day delivery · Choose 6–10 AM or 5–9 PM at checkout
-            </span>
+            <span className="truncate">{t('common:delivery.tomorrowBanner')}</span>
           </div>
           <button
             type="button"
             onClick={() => onSelectTab('browse', 'ALL')}
             className="shrink-0 font-bold text-[var(--info)] hover:underline cursor-pointer"
           >
-            Browse store
+            {t('common:nav.browse')}
           </button>
         </div>
 
@@ -715,9 +734,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                             <h2 className="text-lg sm:text-xl font-bold leading-snug">
                               {camp.title}
                             </h2>
-                            <p className="text-xs leading-relaxed line-clamp-2">
-                              {camp.subtitle}
-                            </p>
+                            <p className="text-xs leading-relaxed line-clamp-2">{camp.subtitle}</p>
                             <button
                               type="button"
                               onClick={() => void handleHeroAction(camp)}
@@ -786,14 +803,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <section aria-labelledby="home-grocery-heading" className="space-y-3">
               <div className="flex items-center justify-between">
                 <h2 id="home-grocery-heading" className="text-base font-bold tracking-tight">
-                  Grocery &amp; Kitchen
+                  {t('shopper:home.categoriesHeading')}
                 </h2>
                 <button
                   type="button"
                   onClick={() => onSelectTab('browse', 'ALL')}
                   className="min-h-[36px] px-2 text-xs font-semibold text-[var(--brand)] hover:underline cursor-pointer"
                 >
-                  See all
+                  {t('shopper:home.seeAll')}
                 </button>
               </div>
 
@@ -816,7 +833,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       />
                     </div>
                     <span className="text-[11px] sm:text-xs font-semibold text-[var(--ink)] leading-tight line-clamp-2 px-0.5">
-                      {tile.label}
+                      {resolveTileLabel(tile.id, tile.label)}
                     </span>
                   </button>
                 ))}
@@ -827,7 +844,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             {hasCareOrInstant && (
               <section aria-labelledby="home-everyday-heading" className="space-y-3">
                 <h2 id="home-everyday-heading" className="text-base font-bold tracking-tight">
-                  Household, Instant &amp; Everyday Care
+                  {t('shopper:home.dailyEssentials')}
                 </h2>
                 <div className="grid grid-cols-4 sm:grid-cols-4 lg:grid-cols-8 gap-2 sm:gap-3">
                   {EVERYDAY_CARE_TILES.map((tile) => (
